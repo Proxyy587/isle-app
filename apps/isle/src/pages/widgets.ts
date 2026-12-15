@@ -9,7 +9,7 @@ import type { Page } from "./types";
 const X = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7l10 10M17 7L7 17"/></svg>';
 
 export const widgets: Page = {
-  id: "widgets", name: "Widgets", icon: "widgets", width: 600, xl: 740,
+  id: "widgets", name: "Widgets", icon: "widgets", width: 660, xl: 760,
   mount(el, ctx) {
     let saved = load<string[]>("widgets.layout", DEFAULT_LAYOUT).filter((id) => widget(id));
     let draft = saved.slice(), editing = false, disposers: (() => void)[] = [];
@@ -36,7 +36,7 @@ export const widgets: Page = {
       }
       if (!draft.length) row.innerHTML = `<div class="empty-state"><b>No widgets</b><span>${editing ? "Add one below." : "Choose Customize to add some."}</span></div>`;
       const hidden = allWidgets().filter((w) => !draft.includes(w.id));
-      tray.hidden = !editing; tray.innerHTML = editing ? `<span class="dim">Add</span>${hidden.length ? hidden.map((w) => `<button class="chip" data-add="${w.id}">${icons.plus}${w.name}</button>`).join("") : `<span class="dim">Every widget is on the page</span>`}` : "";
+      tray.hidden = !editing; tray.innerHTML = editing ? `<span class="tray-l"><b>Customize</b><span class="dim">Drag to reorder, add below</span></span>${hidden.length ? hidden.map((w) => `<button class="chip" data-add="${w.id}">${icons.plus}${w.name}</button>`).join("") : `<span class="dim">Every widget is on the page</span>`}` : "";
       hint.textContent = editing ? "Drag to reorder" : "";
       btns.innerHTML = editing ? `<span class="chips"><button class="chip" data-cancel>Cancel</button><button class="chip pri" data-done>Done</button></span>` : `<button class="chip" data-edit>Customize</button>`;
     };

@@ -4,6 +4,7 @@
 export interface Pointer { x: number; y: number; inside: boolean; down?: boolean }
 export interface Media { title: string; artist: string; album?: string; playing: boolean; position: number; duration: number; art?: string; app?: string }
 export interface Stats { cpu: number; ramUsed: number; ramTotal: number; netDown: number; netUp: number }
+export interface AgentProc { pid: number; harness: string; name: string; cwd: string | null; cpu: number; runSecs: number; background: boolean }
 export interface Battery { percent: number; charging: boolean }
 export interface Notch { has: boolean; width: number; height: number }
 export interface Capabilities { hardwareNotch: boolean; haptics: boolean; media: boolean; blur: boolean }
@@ -22,6 +23,8 @@ export interface Bridge {
   mediaCommand(c: MediaCommand): void;
   stats(): Promise<Stats | null>;
   battery(): Promise<Battery | null>;
+  /** AI harnesses running on this computer (a process-list scan; never reads their files). */
+  agentScan(): Promise<AgentProc[]>;
   quit(): void;
   /** Trackpad haptics where the OS has them (macOS). A no-op elsewhere; the UI draws visual stand-ins. */
   haptic(kind: "tick" | "snap" | "success"): void;
@@ -42,6 +45,8 @@ const demo = new URLSearchParams(location.search).has("demo");
 const isTauri = "__TAURI_INTERNALS__" in window;
 
 export const STAGE = { w: 820, h: 470 } as const;
+
+const DEMO_ART = "data:image/svg+xml;utf8," + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><rect width="100" height="100" fill="#b4472f"/><circle cx="70" cy="34" r="20" fill="#f0b44c"/><path d="M0 100 L0 70 L30 48 L55 72 L80 56 L100 74 L100 100Z" fill="#3a1d1a"/></svg>');
 
 function browserBridge(): Bridge {
   let pos = 23, playing = true, last = performance.now();
@@ -65,7 +70,7 @@ function browserBridge(): Bridge {
       const now = performance.now();
       if (playing) pos = (pos + (now - last) / 1000) % 221;
       last = now;
-      return { title: "Midnight Run", artist: "The Paper Kites", playing, position: pos, duration: 221, app: "Demo" };
+      return { title: "Midnight Run", artist: "The Paper Kites", playing, position: pos, duration: 221, app: "Spotify", art: DEMO_ART };
     },
     mediaCommand(c) {
       if (c === "playpause") playing = !playing;
@@ -73,6 +78,7 @@ function browserBridge(): Bridge {
     },
     stats: async () => (demo ? { cpu: 14 + Math.random() * 8, ramUsed: 14.4, ramTotal: 24, netDown: 2.4e3, netUp: 2.6e3 } : null),
     battery: async () => (demo ? { percent: 100, charging: true } : null),
+    agentScan: async () => (demo ? [{ pid: 4101, harness: "claude", name: "Claude Code", cwd: "/Users/you/Developer/isle", cpu: 14, runSecs: 1260, background: false }, { pid: 4188, harness: "codex", name: "Codex", cwd: "/Users/you/Developer/api", cpu: 0.4, runSecs: 5400, background: false }] : []),
     quit() {},
     notch: async () => ({ has: new URLSearchParams(location.search).has("notch"), width: 200, height: 37 }),
     onNotch() {},
@@ -114,6 +120,7 @@ function tauriBridge(): Bridge {
     mediaCommand(c) { call("media_command", { command: c }).catch(() => {}); },
     stats: () => call<Stats | null>("stats").catch(() => null),
     battery: () => call<Battery | null>("battery").catch(() => null),
+    agentScan: () => call<AgentProc[]>("agent_scan").catch(() => []),
     quit() { call("quit").catch(() => {}); },
     haptic(kind) { call("haptic", { kind }).catch(() => {}); },
     notch: () => call<Notch>("notch").catch(() => ({ has: false, width: 0, height: 0 })),

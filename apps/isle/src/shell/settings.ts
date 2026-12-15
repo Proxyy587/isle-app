@@ -6,6 +6,8 @@ export type OpenStyle = "grow" | "drop" | "fade" | "none";
 export type IdleState = "hidden" | "sliver" | "activity";
 export type Shape = "auto" | "notch" | "pill" | "flush";
 export type Intro = "first-run" | "always" | "never";
+export type MusicActivity = "keep" | "brief" | "off";
+export type HomeSlot = "system" | "clock" | "agents" | "none";
 export type Feel = "snappy" | "balanced" | "soft";
 
 export interface Settings {
@@ -19,6 +21,11 @@ export interface Settings {
   feel: Feel;
   intro: Intro;
   haptics: boolean;
+  musicActivity: MusicActivity;
+  musicBars: boolean;
+  homeSlot: HomeSlot;
+  agentScan: boolean;
+  agentsPill: boolean;
   scale: number;
   roundness: number; // 0..1
   accent: string;
@@ -41,13 +48,18 @@ export const DEFAULTS: Settings = {
   feel: "balanced",
   intro: "first-run",
   haptics: true,
+  musicActivity: "keep",
+  musicBars: true,
+  homeSlot: "system",
+  agentScan: true,
+  agentsPill: true,
   scale: 1,
   roundness: 0.6,
   accent: "#0A84FF",
   reduceMotion: "system",
   pinned: false,
   hour12: true,
-  pages: ["home", "clipboard", "shelf", "timer", "widgets"],
+  pages: ["home", "clipboard", "shelf", "timer", "agents", "widgets"],
   clipboardMax: 50,
   clipboardKeepHours: 168,
 };
@@ -82,7 +94,7 @@ export const FEEL = {
   soft: { open: { response: 0.56, damping: 0.86 }, close: { response: 0.42, damping: 0.94 }, content: { response: 0.4, damping: 0.92 } },
 } as const;
 
-const KEY = "isle.settings.2";
+const KEY = "isle.settings.3";
 export function loadSettings(): Settings {
   try { return normalize(JSON.parse(localStorage.getItem(KEY) ?? "null")); } catch { return { ...DEFAULTS }; }
 }

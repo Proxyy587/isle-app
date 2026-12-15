@@ -31,6 +31,39 @@ fn running(app: &str) -> bool {
     run("osascript", &["-e", &format!("application \"{app}\" is running")]).as_deref() == Some("true")
 }
 
+/// Cover art is fetched once per track and sent to the page once (then the page keeps it), so polling stays cheap.
+static ART: std::sync::Mutex<(String, Option<String>, bool)> = std::sync::Mutex::new((String::new(), None, false));
+
+fn fetch_art(app: &str) -> Option<String> {
+    let dir = std::env::temp_dir();
+    let raw = dir.join("isle-art-raw");
+    let small = dir.join("isle-art.jpg");
+    let (raw_s, small_s) = (raw.to_str()?, small.to_str()?);
+    let _ = std::fs::remove_file(&raw);
+    if app == "Spotify" {
+        let url = run("osascript", &["-e", "tell application \"Spotify\" to return artwork url of current track"])?;
+        if !url.starts_with("https://") {
+            return None;
+        }
+        run("curl", &["-sfL", "--max-time", "4", &url, "-o", raw_s])?;
+    } else {
+        let script = format!(
+            "tell application \"Music\"\nif (count of artworks of current track) is 0 then return \"none\"\nset d to raw data of artwork 1 of current track\nset f to open for access POSIX file \"{raw_s}\" with write permission\nset eof f to 0\nwrite d to f\nclose access f\nreturn \"ok\"\nend tell"
+        );
+        if run("osascript", &["-e", &script])? != "ok" {
+            return None;
+        }
+    }
+    // Shrink to a 256 px JPEG with the system's own `sips`; fall back to the original bytes.
+    let bytes = if run("sips", &["-s", "format", "jpeg", "-Z", "256", raw_s, "--out", small_s]).is_some() { std::fs::read(&small).ok()? } else { std::fs::read(&raw).ok()? };
+    let _ = std::fs::remove_file(&raw);
+    let _ = std::fs::remove_file(&small);
+    if bytes.is_empty() {
+        return None;
+    }
+    Some(super::image_data_url(&bytes))
+}
+
 pub fn media() -> Option<Media> {
     for app in PLAYERS {
         if !running(app) {
@@ -45,6 +78,23 @@ pub fn media() -> Option<Media> {
             continue;
         }
         let num = |s: &str| s.replace(',', ".").parse::<f64>().unwrap_or(0.0);
+        let key = format!("{app}|{}|{}", l[0], l[1]);
+        let art = {
+            let mut c = ART.lock().ok()?;
+            if c.0 != key {
+                *c = (key, None, false);
+            }
+            if c.1.is_none() {
+                c.1 = fetch_art(app);
+            }
+            // Send it once; the page keeps it until the track changes.
+            if c.1.is_some() && !c.2 {
+                c.2 = true;
+                c.1.clone()
+            } else {
+                None
+            }
+        };
         return Some(Media {
             title: l[0].into(),
             artist: l[1].into(),
@@ -52,7 +102,7 @@ pub fn media() -> Option<Media> {
             playing: l[3] == "playing",
             position: num(l[4]),
             duration: num(l[5]),
-            art: None,
+            art,
             app: Some(app.into()),
         });
     }

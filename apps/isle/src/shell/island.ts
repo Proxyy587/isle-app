@@ -56,8 +56,8 @@ export class Island {
     this.ctx = {
       settings, update: (patch) => this.update(patch),
       toast: (t) => this.toast(t), alert: (t) => this.alert(t), hold: () => this.machine.hold(), isOpen: () => this.machine.state === "open",
-      live: (src, on, text, art) => { on ? this.live.set(src, text ?? "") : this.live.delete(src); if (src === "music") this.liveArt = on && art ? art : ""; this.machine.setLive(this.live.size > 0); this.drawCompact(); },
-      haptic: (k) => this.haptic(k),
+      live: (src, on, text, art) => this.setLive(src, on, text, art),
+      haptic: () => {}, // clicks inside the island never buzz; only opening and alerts do
       expanded: () => this.expandedOn,
       onExpand: (cb) => { this.expandSubs.add(cb); return () => this.expandSubs.delete(cb); },
     };
@@ -110,15 +110,41 @@ export class Island {
     this.tabsEl.replaceChildren(this.tabSeg.el);
   }
 
+  /** Something is happening (a track, a timer, an agent): tell the pill. Text changes re-run "show briefly" for music. */
+  private setLive(src: string, on: boolean, text?: string, art?: string) {
+    const was = this.live.get(src);
+    on ? this.live.set(src, text ?? "") : this.live.delete(src);
+    if (src === "music") {
+      this.liveArt = on ? art ?? "" : "";
+      if (on && was !== text) { this.musicSince = performance.now(); clearTimeout(this.briefTimer); if (this.settings.musicActivity === "brief") this.briefTimer = setTimeout(() => this.refreshPill(), 6200) as unknown as number; }
+    }
+    this.refreshPill();
+  }
+  private musicSince = 0; private briefTimer = 0;
+  /** What the closed island shows, in priority order: music, a timer, a working agent. null shows nothing. */
+  private pill(): "music" | "timer" | "agents" | null {
+    const m = this.settings.musicActivity;
+    if (this.live.has("music") && m !== "off" && (m === "keep" || performance.now() - this.musicSince < 6000)) return "music";
+    if (this.live.has("timer")) return "timer";
+    if (this.live.has("agents") && this.settings.agentsPill) return "agents";
+    return null;
+  }
+  private refreshPill() {
+    this.machine.setLive(this.pill() !== null);
+    this.drawCompact();
+    if (this.machine.state !== "open") this.aim("rest", true);
+  }
+
   private drawCompact() {
-    const music = this.live.get("music"), tm = this.live.get("timer"), ag = this.live.get("agents");
-    const text = (tm ?? ag ?? music ?? "").replace(/</g, "&lt;");
-    const thumb = this.liveArt ? `<img class="cthumb" alt="" src="${this.liveArt}">` : "";
-    const bars = music ? `${thumb}<span class="bars on"><s></s><s></s><s></s><s></s></span>` : ag ? `<i class="dot attn"></i>` : `<span></span>`;
-    const label = `<span class="tnum clabel">${text}</span>`;
-    // Notch: wings either side of the camera (bars left, text right). Pill: bars, text, bars.
+    const kind = this.pill(), bars = this.settings.musicBars;
+    const art = this.liveArt ? `<img class="cthumb" alt="" src="${this.liveArt}">` : `<span class="cthumb ph"></span>`;
+    const eq = `<span class="bars${bars ? " on" : ""}"><s></s><s></s><s></s><s></s></span>`;
+    let left = "", right = "";
+    if (kind === "music") { left = art; right = bars ? eq : `<span class="cpause"></span>`; }
+    else if (kind === "timer") { left = `<span class="cglyph">${icons.timer}</span>`; right = `<span class="tnum clabel">${(this.live.get("timer") ?? "").replace(/</g, "&lt;")}</span>`; }
+    else if (kind === "agents") { left = `<i class="dot run"></i>`; right = `<span class="tnum clabel">${(this.live.get("agents") ?? "").replace(/</g, "&lt;")}</span>`; }
     this.compactEl.classList.toggle("wings", this.shape() === "notch");
-    this.compactEl.innerHTML = this.shape() === "notch" ? bars + label : bars + label + (music ? bars : "<span></span>");
+    this.compactEl.innerHTML = left + right;
   }
 
   // ---- notch layout (docs/isle/architecture.md; mirrors Belay's NotchBand) ----
@@ -193,7 +219,6 @@ export class Island {
   toast(text: string) {
     if (!this.toastEl.isConnected) { this.toastEl.className = "toast"; this.sheet.append(this.toastEl); }
     this.toastEl.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>${text.replace(/</g, "&lt;")}`;
-    this.haptic("snap");
     this.toastEl.classList.remove("show"); void this.toastEl.offsetWidth; this.toastEl.classList.add("show");
     clearTimeout(this.toastTimer); this.toastTimer = setTimeout(() => this.toastEl.classList.remove("show"), 1400) as unknown as number;
   }
@@ -216,7 +241,6 @@ export class Island {
       if (!fast) el.animate([{ opacity: 0, transform: `translateX(${dir * 10}px)`, filter: "blur(6px)" }, { opacity: 1, transform: "none", filter: "blur(0)" }], { duration: t, easing: "cubic-bezier(.3,.7,.3,1)" });
     }
     this.tabSeg?.set(this.settings.pages.includes(id) ? id : null);
-    if (old && animate) this.haptic("tick");
     this.expandBtn.hidden = !page.xl; if (!page.xl && this.expandedOn) this.setExpanded(false);
     this.measure();
   }
@@ -239,8 +263,8 @@ export class Island {
   private spec(k: "open" | "close" | "content"): SpringSpec { return this.motion() === "none" ? { response: 0.12, damping: 1 } : FEEL[this.settings.feel][k]; }
 
   private restSize() {
-    if (this.shape() === "notch") { const n = this.notch; return { w: n.width + (this.live.size ? 2 * WING : 0), h: n.height }; }
-    if (this.live.size) return { w: COMPACT.w * this.settings.scale, h: COMPACT.h * this.settings.scale };
+    if (this.shape() === "notch") { const n = this.notch; return { w: n.width + (this.pill() ? 2 * WING : 0), h: n.height }; }
+    if (this.pill()) return { w: COMPACT.w * this.settings.scale, h: COMPACT.h * this.settings.scale };
     if (this.settings.idleState === "sliver") return this.peek ? { w: SLIVER.w * 1.35, h: SLIVER.h + 2 } : SLIVER;
     return { w: 0, h: 0 };
   }
@@ -334,7 +358,7 @@ export class Island {
       const pad = this.machine.state === "open" ? 10 : 0;
       hit = Math.abs(x - STAGE.w / 2) <= w / 2 + pad && y <= h + 6 + pad;
     }
-    const near = !hit && this.machine.state !== "open" && !this.live.size && this.shape() !== "notch" && this.settings.idleState === "sliver" && Math.abs(x - STAGE.w / 2) < 150 && y >= 0 && y < 64;
+    const near = !hit && this.machine.state !== "open" && !this.pill() && this.shape() !== "notch" && this.settings.idleState === "sliver" && Math.abs(x - STAGE.w / 2) < 150 && y >= 0 && y < 64;
     if (near !== this.peek) { this.peek = near; if (this.machine.state !== "open") this.aim("rest", true, { response: 0.28, damping: 0.8 }); }
     if (hit !== this.pointerInside) { this.pointerInside = hit; this.machine.pointer(hit); }
     if (hit && down && this.machine.state !== "open") this.machine.openNow(); // something is being carried to the island

@@ -1,6 +1,7 @@
 //! Isle's native shell. It does three things: keep one transparent window pinned to the top-center of the screen the
 //! cursor is on, tell the UI where the cursor is (the window is click-through outside the island, so the page cannot
 //! see it), and answer data requests. No product logic lives here; OS code lives in `platform/`.
+mod agents;
 mod belayd;
 mod platform;
 
@@ -169,6 +170,11 @@ fn spawn_clipboard(app: AppHandle) {
 }
 
 #[tauri::command]
+fn agent_scan(scanner: State<Mutex<agents::Scanner>>) -> Vec<agents::AgentProc> {
+    scanner.lock().map(|mut s| s.scan()).unwrap_or_default()
+}
+
+#[tauri::command]
 fn belayd_send(line: String, link: State<Arc<belayd::Link>>) -> bool {
     belayd::send(&link, &line)
 }
@@ -263,6 +269,7 @@ fn spawn_tracker(app: AppHandle) {
 pub fn run() {
     tauri::Builder::default()
         .manage(Shared::default())
+        .manage(Mutex::new(agents::Scanner::default()))
         .manage(ClipLast::default())
         .manage(Arc::new(belayd::Link::default()))
         .manage(Mutex::new(Sampler {
@@ -272,7 +279,7 @@ pub fn run() {
             rx: 0,
             tx: 0,
         }))
-        .invoke_handler(tauri::generate_handler![capabilities, set_hit_rect, media, media_command, stats, battery, notch, belayd_send, belayd_connected, haptic, quit, copy_text, reveal, open_path])
+        .invoke_handler(tauri::generate_handler![capabilities, set_hit_rect, media, media_command, stats, battery, notch, belayd_send, belayd_connected, agent_scan, haptic, quit, copy_text, reveal, open_path])
         .setup(|app| {
             platform::prepare_app(app.handle());
             if let Some(win) = app.get_webview_window("main") {

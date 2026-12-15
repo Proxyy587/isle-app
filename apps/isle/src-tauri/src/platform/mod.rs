@@ -65,3 +65,35 @@ pub(crate) fn run(program: &str, args: &[&str]) -> Option<String> {
     }
     Some(String::from_utf8_lossy(&out.stdout).trim().to_string())
 }
+
+/// Standard base64 (no external crate): used to hand cover art to the page as a data URL.
+pub(crate) fn base64(bytes: &[u8]) -> String {
+    const T: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    let mut out = String::with_capacity(bytes.len() * 4 / 3 + 4);
+    for c in bytes.chunks(3) {
+        let n = (c[0] as u32) << 16 | (*c.get(1).unwrap_or(&0) as u32) << 8 | *c.get(2).unwrap_or(&0) as u32;
+        out.push(T[(n >> 18 & 63) as usize] as char);
+        out.push(T[(n >> 12 & 63) as usize] as char);
+        out.push(if c.len() > 1 { T[(n >> 6 & 63) as usize] as char } else { '=' });
+        out.push(if c.len() > 2 { T[(n & 63) as usize] as char } else { '=' });
+    }
+    out
+}
+
+pub(crate) fn image_data_url(bytes: &[u8]) -> String {
+    let mime = if bytes.starts_with(&[0x89, 0x50]) { "image/png" } else if bytes.starts_with(&[0x49, 0x49, 0x2A]) || bytes.starts_with(&[0x4D, 0x4D, 0x00]) { "image/tiff" } else { "image/jpeg" };
+    format!("data:{mime};base64,{}", base64(bytes))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::base64;
+    #[test]
+    fn base64_matches_the_standard() {
+        assert_eq!(base64(b""), "");
+        assert_eq!(base64(b"f"), "Zg==");
+        assert_eq!(base64(b"fo"), "Zm8=");
+        assert_eq!(base64(b"foo"), "Zm9v");
+        assert_eq!(base64(b"hello!"), "aGVsbG8h");
+    }
+}

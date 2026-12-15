@@ -3,13 +3,15 @@
 // own events to this shape (the UI renders, belayd decides: ADR 0001).
 
 export type RowState = "running" | "waiting" | "idle" | "done" | "failed" | "cancelled";
-export type Source = "acp" | "hook" | "history";
+export type Source = "acp" | "hook" | "history" | "proc";
 export interface Sub { id: string; name: string; state: "running" | "waiting" | "done" | "failed"; last?: string }
 export interface AgentRow {
   key: string;
   agent: { id: string; name: string; version?: string; caps: { list: boolean; resume: boolean; subagents: boolean } };
   source: Source;
   title: string; cwd: string; updatedAt: string;
+  /** When the process or session began (ISO), for the elapsed time. */
+  startedAt?: string;
   state: RowState;
   now?: string;
   mode?: string;

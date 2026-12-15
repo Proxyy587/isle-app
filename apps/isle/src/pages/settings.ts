@@ -3,6 +3,7 @@ import { icons } from "../shell/icons";
 import type { Settings } from "../shell/settings";
 import { esc } from "../shell/ui";
 import { clearClipboard } from "./clipboard";
+import { setScanning } from "../widgets/agents/store";
 import type { Page } from "./types";
 
 type Row =
@@ -29,8 +30,17 @@ const GROUPS: { id: string; name: string; icon: string; rows: Row[] }[] = [
     { k: "accent", label: "Accent", kind: "swatch" },
     { k: "hour12", label: "12-hour clock", kind: "switch" },
   ] },
+  { id: "music", name: "Music", icon: icons.play, rows: [
+    { k: "musicActivity", label: "While music plays", kind: "choice", opts: [["keep", "Keep showing"], ["brief", "Show briefly"], ["off", "Don't show"]], hint: "Cover and bars beside the camera when the island is closed" },
+    { k: "musicBars", label: "Animated bars", kind: "switch", hint: "Little bars that move while a track plays" },
+    { k: "homeSlot", label: "Home side panel", kind: "choice", opts: [["system", "System"], ["clock", "Clock"], ["agents", "Agents"], ["none", "None"]], hint: "What sits beside the player" },
+  ] },
+  { id: "agents", name: "Agents", icon: icons.agents, rows: [
+    { k: "agentScan", label: "Detect running agents", kind: "switch", hint: "Claude Code, Codex, Gemini CLI, opencode and more show up by themselves. Only the process list is read" },
+    { k: "agentsPill", label: "Show in the closed island", kind: "switch", hint: "A dot and count beside the camera while an agent works" },
+  ] },
   { id: "feel", name: "Feedback", icon: icons.play, rows: [
-    { k: "haptics", label: "Trackpad haptics", kind: "switch", hint: "A small tap on open, switch and copy" },
+    { k: "haptics", label: "Trackpad haptics", kind: "switch", hint: "A small tap when the island opens or an alarm rings. Never on clicks" },
     { k: "reduceMotion", label: "Reduce motion", kind: "choice", opts: [["system", "System"], ["on", "On"], ["off", "Off"]] },
     { k: "intro", label: "Intro animation", kind: "choice", opts: [["first-run", "First run"], ["always", "Always"], ["never", "Never"]] },
   ] },
@@ -40,7 +50,7 @@ const GROUPS: { id: string; name: string; icon: string; rows: Row[] }[] = [
   ] },
 ];
 const SWATCHES = ["#0A84FF", "#30D158", "#FF9F0A", "#FF453A", "#BF5AF2", "#F5F5F7"];
-const PAGES: [string, string][] = [["home", "Home"], ["clipboard", "Clipboard"], ["shelf", "Shelf"], ["timer", "Timer"], ["widgets", "Widgets"]];
+const PAGES: [string, string][] = [["home", "Home"], ["clipboard", "Clipboard"], ["shelf", "Shelf"], ["timer", "Timer"], ["agents", "Agents"], ["widgets", "Widgets"]];
 let lastGroup = "open";
 
 export const settingsPage: Page = {
@@ -94,7 +104,7 @@ export const settingsPage: Page = {
       const ch = t.closest<HTMLElement>("[data-v]");
       if (ch) { const k = (ch.parentElement as HTMLElement).dataset.choice!; ctx.update({ [k]: ch.dataset.v } as Partial<Settings>); ctx.haptic("tick"); draw(); return; }
       const sw = t.closest<HTMLElement>("[data-sw]");
-      if (sw) { const k = sw.dataset.sw!, on = sw.getAttribute("aria-checked") !== "true"; sw.setAttribute("aria-checked", String(on)); ctx.update({ [k]: on } as Partial<Settings>); ctx.haptic("snap"); return; }
+      if (sw) { const k = sw.dataset.sw!, on = sw.getAttribute("aria-checked") !== "true"; sw.setAttribute("aria-checked", String(on)); ctx.update({ [k]: on } as Partial<Settings>); if (k === "agentScan") setScanning(on); return; }
       const ac = t.closest<HTMLElement>("[data-accent]");
       if (ac) { ctx.update({ accent: ac.dataset.accent! }); ctx.haptic("tick"); draw(); return; }
       const pg = t.closest<HTMLElement>("[data-page]");
@@ -110,7 +120,7 @@ export const settingsPage: Page = {
         return;
       }
       if (t.closest("[data-clear]")) { clearClipboard(); ctx.toast("Cleared"); }
-      else if (t.closest("[data-reset]")) { try { localStorage.removeItem("isle.settings.2"); } catch { /* ignore */ } location.reload(); }
+      else if (t.closest("[data-reset]")) { try { localStorage.removeItem("isle.settings.3"); } catch { /* ignore */ } location.reload(); }
       else if (t.closest("[data-quit]")) bridge.quit();
     });
     draw();
