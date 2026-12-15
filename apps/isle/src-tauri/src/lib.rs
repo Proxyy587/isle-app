@@ -1,0 +1,324 @@
+//! Isle's native shell. It does three things: keep one transparent window pinned to the top-center of the screen the
+//! cursor is on, tell the UI where the cursor is (the window is click-through outside the island, so the page cannot
+//! see it), and answer data requests. No product logic lives here; OS code lives in `platform/`.
+mod belayd;
+mod platform;
+
+use platform::{Capabilities, Media, MediaCommand};
+use serde::{Deserialize, Serialize};
+use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
+use tauri::{AppHandle, Emitter, Manager, PhysicalPosition, State};
+
+/// Logical size of the stage window; must match STAGE in src/platform/bridge.ts.
+const STAGE_W: f64 = 820.0;
+const STAGE_H: f64 = 470.0;
+
+#[derive(Deserialize, Clone, Copy, Debug)]
+struct Rect {
+    x: f64,
+    y: f64,
+    w: f64,
+    h: f64,
+}
+
+#[derive(Default)]
+struct Shared {
+    hit: Mutex<Option<Rect>>,
+    notch: Mutex<platform::Notch>,
+}
+
+struct Sampler {
+    sys: sysinfo::System,
+    nets: sysinfo::Networks,
+    last: Instant,
+    rx: u64,
+    tx: u64,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct Stats {
+    cpu: f32,
+    ram_used: f64,
+    ram_total: f64,
+    net_down: f64,
+    net_up: f64,
+}
+
+#[derive(Serialize)]
+struct Battery {
+    percent: f32,
+    charging: bool,
+}
+
+#[derive(Serialize, Clone)]
+struct Pointer {
+    x: f64,
+    y: f64,
+    inside: bool,
+    down: bool,
+}
+
+#[tauri::command]
+fn capabilities() -> Capabilities {
+    platform::capabilities()
+}
+
+#[tauri::command]
+fn set_hit_rect(state: State<Shared>, rect: Option<Rect>) {
+    *state.hit.lock().unwrap() = rect;
+}
+
+#[tauri::command]
+fn notch(state: State<Shared>) -> platform::Notch {
+    *state.notch.lock().unwrap()
+}
+
+#[tauri::command]
+fn media() -> Option<Media> {
+    platform::media()
+}
+
+#[tauri::command]
+fn media_command(command: MediaCommand) {
+    platform::media_command(command)
+}
+
+#[tauri::command]
+fn stats(s: State<Mutex<Sampler>>) -> Option<Stats> {
+    let mut s = s.lock().ok()?;
+    s.sys.refresh_cpu_usage();
+    s.sys.refresh_memory();
+    s.nets.refresh(true);
+    let (rx, tx) = s.nets.iter().fold((0u64, 0u64), |a, (_, d)| (a.0 + d.total_received(), a.1 + d.total_transmitted()));
+    let dt = s.last.elapsed().as_secs_f64().max(0.2);
+    let down = if s.rx == 0 { 0.0 } else { rx.saturating_sub(s.rx) as f64 / dt };
+    let up = if s.tx == 0 { 0.0 } else { tx.saturating_sub(s.tx) as f64 / dt };
+    s.rx = rx;
+    s.tx = tx;
+    s.last = Instant::now();
+    let gb = 1024.0 * 1024.0 * 1024.0;
+    Some(Stats { cpu: s.sys.global_cpu_usage(), ram_used: s.sys.used_memory() as f64 / gb, ram_total: s.sys.total_memory() as f64 / gb, net_down: down, net_up: up })
+}
+
+#[tauri::command]
+fn battery() -> Option<Battery> {
+    let m = battery::Manager::new().ok()?;
+    let b = m.batteries().ok()?.next()?.ok()?;
+    let charging = matches!(b.state(), battery::State::Charging | battery::State::Full);
+    Some(Battery { percent: b.state_of_charge().value * 100.0, charging })
+}
+
+#[tauri::command]
+fn copy_text(text: String, last: State<ClipLast>) {
+    *last.0.lock().unwrap() = Some(text.clone());
+    if let Ok(mut cb) = arboard::Clipboard::new() {
+        let _ = cb.set_text(text);
+    }
+}
+
+#[tauri::command]
+fn reveal(path: String) {
+    platform::reveal(&path);
+}
+
+#[tauri::command]
+fn open_path(path: String) {
+    platform::open_path(&path);
+}
+
+#[derive(Default)]
+struct ClipLast(Mutex<Option<String>>);
+
+#[derive(Serialize, Clone)]
+struct ClipEvent {
+    text: String,
+}
+
+/// Watches the clipboard. On Mac a cheap change counter decides when to read; elsewhere the text is compared at 2 Hz.
+fn spawn_clipboard(app: AppHandle) {
+    std::thread::spawn(move || {
+        let last = app.state::<ClipLast>();
+        let mut token = platform::clipboard_change_token();
+        let mut first = true;
+        loop {
+            std::thread::sleep(Duration::from_millis(500));
+            let now = platform::clipboard_change_token();
+            if now.is_some() && now == token && !first {
+                continue;
+            }
+            token = now;
+            if platform::clipboard_is_private() {
+                continue;
+            }
+            let Ok(mut cb) = arboard::Clipboard::new() else { continue };
+            let Ok(text) = cb.get_text() else { first = false; continue };
+            let mut l = last.0.lock().unwrap();
+            if l.as_deref() == Some(text.as_str()) || text.trim().is_empty() {
+                first = false;
+                continue;
+            }
+            *l = Some(text.clone());
+            if !first {
+                let _ = app.emit("isle://clipboard", ClipEvent { text: text.chars().take(20_000).collect() });
+            }
+            first = false;
+        }
+    });
+}
+
+#[tauri::command]
+fn belayd_send(line: String, link: State<Arc<belayd::Link>>) -> bool {
+    belayd::send(&link, &line)
+}
+
+#[tauri::command]
+fn belayd_connected(link: State<Arc<belayd::Link>>) -> bool {
+    belayd::connected(&link)
+}
+
+#[tauri::command]
+fn haptic(kind: String) {
+    platform::haptic(&kind);
+}
+
+#[tauri::command]
+fn quit(app: AppHandle) {
+    app.exit(0);
+}
+
+/// Cursor tracking and window placement. Polls slowly (8 Hz) while the cursor is far from the island, and at about 60 Hz
+/// only while it is near, so an idle Isle costs almost nothing.
+fn spawn_tracker(app: AppHandle) {
+    std::thread::spawn(move || {
+        let Some(win) = app.get_webview_window("main") else { return };
+        let shared = app.state::<Shared>();
+        let mut placed: Option<(i32, i32, u32, u32)> = None; // monitor origin and size we last placed on
+        let mut ignoring: Option<bool> = None;
+        let mut last_inside = false;
+        let mut last_pt = (f64::NAN, f64::NAN);
+        loop {
+            let mut wait = 125;
+            if let Ok(pos) = app.cursor_position() {
+                let mons = app.available_monitors().unwrap_or_default();
+                let mon = mons
+                    .iter()
+                    .find(|m| {
+                        let p = m.position();
+                        let s = m.size();
+                        pos.x >= p.x as f64 && pos.x < (p.x + s.width as i32) as f64 && pos.y >= p.y as f64 && pos.y < (p.y + s.height as i32) as f64
+                    })
+                    .cloned();
+                if let Some(m) = mon {
+                    let key = (m.position().x, m.position().y, m.size().width, m.size().height);
+                    let scale = m.scale_factor();
+                    if placed != Some(key) {
+                        placed = Some(key);
+                        let _ = win.set_size(tauri::LogicalSize::new(STAGE_W, STAGE_H));
+                        let x = m.position().x + ((m.size().width as f64 - STAGE_W * scale) / 2.0).round() as i32;
+                        let _ = win.set_position(PhysicalPosition::new(x, m.position().y));
+                        // Measure the notch of the screen we just moved to (on the main thread, after the move lands).
+                        let (a, w2) = (app.clone(), win.clone());
+                        std::thread::spawn(move || {
+                            std::thread::sleep(Duration::from_millis(200));
+                            let (a2, w3) = (a.clone(), w2.clone());
+                            let _ = a.run_on_main_thread(move || {
+                                if let Some(n) = platform::notch_main(&w3) {
+                                    *a2.state::<Shared>().notch.lock().unwrap() = n;
+                                    let _ = a2.emit("isle://notch", n);
+                                }
+                            });
+                        });
+                    }
+                    let origin_x = m.position().x as f64 + (m.size().width as f64 - STAGE_W * scale) / 2.0;
+                    let rx = (pos.x - origin_x) / scale;
+                    let ry = (pos.y - m.position().y as f64) / scale;
+                    let inside = rx >= 0.0 && rx < STAGE_W && ry >= 0.0 && ry < STAGE_H;
+                    if inside || last_inside {
+                        wait = 16;
+                    }
+                    // Click-through everywhere except the island's own shape.
+                    let hit = *shared.hit.lock().unwrap();
+                    let down = inside && platform::pointer_down();
+                    // While a drag is in progress near the top-center, accept it: the window must stop being click-through.
+                    let drag_zone = down && (rx - STAGE_W / 2.0).abs() < 190.0 && ry < 150.0;
+                    let over = drag_zone || (inside && hit.map(|r| rx >= r.x && rx <= r.x + r.w && ry >= r.y && ry <= r.y + r.h).unwrap_or(false));
+                    if ignoring != Some(!over) {
+                        ignoring = Some(!over);
+                        let _ = win.set_ignore_cursor_events(!over);
+                    }
+                    if (inside || last_inside) && (inside != last_inside || (rx, ry) != last_pt) {
+                        let _ = app.emit("isle://pointer", Pointer { x: rx, y: ry, inside, down });
+                        last_pt = (rx, ry);
+                    }
+                    last_inside = inside;
+                }
+            }
+            std::thread::sleep(Duration::from_millis(wait));
+        }
+    });
+}
+
+pub fn run() {
+    tauri::Builder::default()
+        .manage(Shared::default())
+        .manage(ClipLast::default())
+        .manage(Arc::new(belayd::Link::default()))
+        .manage(Mutex::new(Sampler {
+            sys: sysinfo::System::new(),
+            nets: sysinfo::Networks::new_with_refreshed_list(),
+            last: Instant::now(),
+            rx: 0,
+            tx: 0,
+        }))
+        .invoke_handler(tauri::generate_handler![capabilities, set_hit_rect, media, media_command, stats, battery, notch, belayd_send, belayd_connected, haptic, quit, copy_text, reveal, open_path])
+        .setup(|app| {
+            platform::prepare_app(app.handle());
+            if let Some(win) = app.get_webview_window("main") {
+                platform::configure_window(&win);
+                let _ = win.set_ignore_cursor_events(true);
+            }
+            use tauri::menu::{Menu, MenuItem};
+            use tauri::tray::TrayIconBuilder;
+            let quit_item = MenuItem::with_id(app, "quit", "Quit Isle", true, None::<&str>)?;
+            let menu = Menu::with_items(app, &[&quit_item])?;
+            let mut tray = TrayIconBuilder::new().menu(&menu).on_menu_event(|app, e| {
+                if e.id() == "quit" {
+                    app.exit(0);
+                }
+            });
+            if let Some(icon) = app.default_window_icon() {
+                tray = tray.icon(icon.clone());
+            }
+            tray.build(app)?;
+            if let Some(win) = app.get_webview_window("main") {
+                let handle = app.handle().clone();
+                win.on_window_event(move |ev| {
+                    use tauri::{DragDropEvent, WindowEvent};
+                    if let WindowEvent::DragDrop(d) = ev {
+                        match d {
+                            DragDropEvent::Enter { .. } | DragDropEvent::Over { .. } => {
+                                let _ = handle.emit("isle://drag", true);
+                            }
+                            DragDropEvent::Leave => {
+                                let _ = handle.emit("isle://drag", false);
+                            }
+                            DragDropEvent::Drop { paths, .. } => {
+                                let list: Vec<String> = paths.iter().map(|p| p.to_string_lossy().to_string()).collect();
+                                let _ = handle.emit("isle://drop", list);
+                                let _ = handle.emit("isle://drag", false);
+                            }
+                            _ => {}
+                        }
+                    }
+                });
+            }
+            belayd::spawn(app.handle().clone(), app.state::<Arc<belayd::Link>>().inner().clone());
+            spawn_clipboard(app.handle().clone());
+            spawn_tracker(app.handle().clone());
+            Ok(())
+        })
+        .run(tauri::generate_context!())
+        .expect("error while running Isle");
+}

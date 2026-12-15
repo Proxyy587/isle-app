@@ -1,0 +1,27 @@
+# Builds and tests Isle on all three operating systems. This is how Windows and Linux get verified without owning those
+# machines: the Rust shell must compile, the TypeScript tests must pass, and the installers must build on each OS.
+# UNVERIFIED until the repo is pushed and this has run once. Runtime behavior (window, hover, media) still needs a person.
+name: isle
+on:
+  push: { paths: ["apps/isle/**", ".github/workflows/isle.yml"] }
+  pull_request: { paths: ["apps/isle/**"] }
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix: { os: [macos-latest, windows-latest, ubuntu-22.04] }
+    runs-on: ${{ matrix.os }}
+    defaults: { run: { working-directory: apps/isle } }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Linux packages for the webview
+        if: matrix.os == 'ubuntu-22.04'
+        run: sudo apt-get update && sudo apt-get install -y libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf libxdo-dev libssl-dev
+      - run: bun install
+      - run: bun run typecheck
+      - run: bun test src
+      - run: bunx tauri build
+      - uses: actions/upload-artifact@v4
+        with: { name: "isle-${{ matrix.os }}", path: "apps/isle/src-tauri/target/release/bundle/**" }

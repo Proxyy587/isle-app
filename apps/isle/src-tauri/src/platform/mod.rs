@@ -1,0 +1,67 @@
+//! The only place that knows which OS we are on (AGENTS.md platform rules). The UI asks for capabilities and data;
+//! it never checks the OS name. Each OS file offers the same four functions.
+
+use serde::{Deserialize, Serialize};
+
+#[derive(Serialize, Clone, Debug, Default)]
+#[serde(rename_all = "camelCase")]
+pub struct Media {
+    pub title: String,
+    pub artist: String,
+    pub album: Option<String>,
+    pub playing: bool,
+    pub position: f64,
+    pub duration: f64,
+    pub art: Option<String>,
+    pub app: Option<String>,
+}
+
+#[derive(Deserialize, Debug)]
+#[serde(rename_all = "camelCase")]
+pub enum MediaCommand {
+    Playpause,
+    Next,
+    Prev,
+    Seek(f64),
+}
+
+#[derive(Serialize, Clone, Copy, Debug)]
+#[serde(rename_all = "camelCase")]
+pub struct Capabilities {
+    pub hardware_notch: bool,
+    pub haptics: bool,
+    pub media: bool,
+    pub blur: bool,
+}
+
+/// The hardware notch of the screen the window is on (logical points). `has: false` means draw a pill instead.
+#[derive(Serialize, Clone, Copy, Debug, Default, PartialEq)]
+pub struct Notch {
+    pub has: bool,
+    pub width: f64,
+    pub height: f64,
+}
+
+#[cfg(target_os = "macos")]
+mod macos;
+#[cfg(target_os = "macos")]
+pub use macos::*;
+
+#[cfg(target_os = "windows")]
+mod windows;
+#[cfg(target_os = "windows")]
+pub use windows::*;
+
+#[cfg(all(unix, not(target_os = "macos")))]
+mod linux;
+#[cfg(all(unix, not(target_os = "macos")))]
+pub use linux::*;
+
+/// Run a program with an argv array (no shell), return trimmed stdout when it exits 0.
+pub(crate) fn run(program: &str, args: &[&str]) -> Option<String> {
+    let out = std::process::Command::new(program).args(args).output().ok()?;
+    if !out.status.success() {
+        return None;
+    }
+    Some(String::from_utf8_lossy(&out.stdout).trim().to_string())
+}

@@ -1,0 +1,71 @@
+//! Linux. Media through `playerctl` (MPRIS over D-Bus) when installed. UNVERIFIED: never run on Linux yet.
+//! Window: X11 dock hints and gtk-layer-shell for Wayland are Phase 1 follow-ups (docs/isle/architecture.md).
+use super::{Notch, run, Capabilities, Media, MediaCommand};
+use tauri::{AppHandle, WebviewWindow};
+
+pub fn prepare_app(_app: &AppHandle) {}
+
+pub fn configure_window(win: &WebviewWindow) {
+    let _ = win.set_always_on_top(true);
+    let _ = win.set_skip_taskbar(true);
+}
+
+pub fn capabilities() -> Capabilities {
+    Capabilities { hardware_notch: false, haptics: false, media: run("playerctl", &["--version"]).is_some(), blur: false }
+}
+
+pub fn media() -> Option<Media> {
+    let out = run("playerctl", &["metadata", "--format", "{{title}}\n{{artist}}\n{{album}}\n{{status}}\n{{position}}\n{{mpris:length}}\n{{mpris:artUrl}}\n{{playerName}}"])?;
+    let l: Vec<&str> = out.lines().collect();
+    if l.len() < 6 || l[0].is_empty() {
+        return None;
+    }
+    let micros = |s: &str| s.parse::<f64>().unwrap_or(0.0) / 1e6;
+    Some(Media {
+        title: l[0].into(),
+        artist: l[1].into(),
+        album: Some(l[2].into()),
+        playing: l[3] == "Playing",
+        position: micros(l[4]),
+        duration: micros(l[5]),
+        art: None, // file:// art needs a read-through command; Phase 2
+        app: l.get(7).map(|s| s.to_string()),
+    })
+}
+
+pub fn media_command(c: MediaCommand) {
+    let _ = match c {
+        MediaCommand::Playpause => run("playerctl", &["play-pause"]),
+        MediaCommand::Next => run("playerctl", &["next"]),
+        MediaCommand::Prev => run("playerctl", &["previous"]),
+        MediaCommand::Seek(s) => run("playerctl", &["position", &format!("{s}")]),
+    };
+}
+
+pub fn pointer_down() -> bool {
+    false // UNVERIFIED stub: X11 button-state query not written yet, so file drops need the island to be open first
+}
+
+pub fn clipboard_change_token() -> Option<i64> {
+    None // no cheap change counter: the watcher compares text instead
+}
+
+pub fn clipboard_is_private() -> bool {
+    false
+}
+
+pub fn reveal(path: &str) {
+    let dir = std::path::Path::new(path).parent().map(|p| p.to_string_lossy().to_string()).unwrap_or_else(|| path.to_string());
+    let _ = run("xdg-open", &[&dir]);
+}
+
+pub fn open_path(path: &str) {
+    let _ = run("xdg-open", &[path]);
+}
+
+pub fn notch_main(_win: &WebviewWindow) -> Option<Notch> {
+    Some(Notch::default())
+}
+
+/// No trackpad haptics here; the UI draws its visual stand-ins (pulse, squash) instead.
+pub fn haptic(_kind: &str) {}

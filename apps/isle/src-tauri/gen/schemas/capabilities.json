@@ -1,0 +1,1 @@
+{"default":{"identifier":"default","description":"The island window: events from the shell and Isle's own commands, nothing else.","local":true,"windows":["main"],"permissions":["core:event:default"]}}

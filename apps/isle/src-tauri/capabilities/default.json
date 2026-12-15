@@ -1,0 +1,7 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "default",
+  "description": "The island window: events from the shell and Isle's own commands, nothing else.",
+  "windows": ["main"],
+  "permissions": ["core:event:default"]
+}
