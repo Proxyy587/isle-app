@@ -820,3 +820,5 @@ svg.plat{fill:currentColor!important;stroke:none!important}
 .sxa-glyph svg,.oswitch svg{width:18px;height:18px}
 .btn .bi svg.plat,.split .btn svg.plat{width:16px;height:16px}
 .hero-sub{max-width:34em;margin:14px auto 0;color:var(--ink2);font-size:15px;line-height:1.6}
+
+.ph-badge{display:inline-block;margin-top:18px;line-height:0}.ph-badge img{width:250px;height:54px;max-width:100%}
