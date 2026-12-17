@@ -128,67 +128,93 @@ def emb(id,page,theme="midnight",extra="",lazy=True):
     return f'<iframe id="{id}" title="Isle, {page} page" {"loading=\"lazy\" " if lazy else ""}src="app/index.html?demo&embed&fill&notch&theme={theme}&page={page}{extra}"></iframe>'
 
 # ---------------------------------------------------------------- index
+def pet(kind, dl=0):
+    S = {
+'gull': '<svg viewBox="0 0 48 48"><path d="M20 38v6M28 38v6M17 44h6M25 44h6" stroke="#f08c3a" stroke-width="2.4" fill="none" stroke-linecap="round"/><ellipse cx="24" cy="28" rx="15" ry="11" fill="#fff"/><path d="M12 26q12-8 24 2q-8 8-24-2Z" fill="#c9d4e6"/><circle cx="33" cy="17" r="8" fill="#fff"/><path d="M39 16l8 3-8 3Z" fill="#f08c3a"/><circle cx="34" cy="15" r="1.6" fill="#1a2a44"/></svg>',
+'crab': '<svg viewBox="0 0 48 48"><path d="M10 34q-6-4-6-12M38 34q6-4 6-12" stroke="#c9432d" stroke-width="3" fill="none" stroke-linecap="round"/><circle cx="5" cy="19" r="5" fill="#e2573f"/><circle cx="43" cy="19" r="5" fill="#e2573f"/><path d="M14 40l-4 5M20 41l-2 5M28 41l2 5M34 40l4 5" stroke="#c9432d" stroke-width="2.4" stroke-linecap="round"/><ellipse cx="24" cy="32" rx="16" ry="11" fill="#e2573f"/><path d="M19 22v-5M29 22v-5" stroke="#c9432d" stroke-width="2.4"/><circle cx="19" cy="15" r="3.2" fill="#fff"/><circle cx="29" cy="15" r="3.2" fill="#fff"/><circle cx="19" cy="15" r="1.4" fill="#1a2a44"/><circle cx="29" cy="15" r="1.4" fill="#1a2a44"/></svg>',
+'turtle': '<svg viewBox="0 0 48 48"><ellipse cx="12" cy="42" rx="5" ry="3.4" fill="#7fbf94"/><ellipse cx="32" cy="42" rx="5" ry="3.4" fill="#7fbf94"/><circle cx="41" cy="30" r="6" fill="#7fbf94"/><circle cx="43" cy="28.5" r="1.4" fill="#1a2a44"/><path d="M4 40a18 18 0 0 1 36 0Z" fill="#4f9d73"/><path d="M14 40q-1-10 6-14M26 40q1-10-5-14M32 40q4-6 2-11" stroke="#3b7d5a" stroke-width="2" fill="none"/></svg>',
+'puffin': '<svg viewBox="0 0 48 48"><path d="M19 38v6M29 38v6M16 44h6M26 44h6" stroke="#f08c3a" stroke-width="2.4" fill="none" stroke-linecap="round"/><ellipse cx="24" cy="27" rx="13" ry="14" fill="#1d2b46"/><ellipse cx="26" cy="30" rx="8" ry="10" fill="#fff"/><circle cx="26" cy="14" r="8" fill="#1d2b46"/><ellipse cx="28" cy="15" rx="4.6" ry="4" fill="#fff"/><path d="M33 12l10 3-10 5Z" fill="#f08c3a"/><path d="M33 17l7-.4-7 3Z" fill="#f5c042"/><circle cx="28" cy="13.4" r="1.4" fill="#1a2a44"/></svg>'}
+    return f'<button class="pet" data-pet style="--dl:{dl}s" aria-label="Pet the {kind}">{S[kind]}</button>'
+
+
+def pets(order=("gull", "crab", "turtle", "puffin")):
+    return '<div class="pets">' + ''.join(pet(k, i * .5) for i, k in enumerate(order)) + '</div>'
+
+
+FLAGS = [("Clipboard", "#9cc2ff"), ("Timers", "#f6c58a"), ("Alarms", "#f2a7b3"), ("Agents", "#9fd8b8"), ("Files from your phone", "#d3b8f0"), ("Shelf", "#f5e0a0"), ("Themes", "#9cc2ff"), ("Shortcuts", "#f6c58a"), ("Pins", "#f2a7b3"), ("Search", "#9fd8b8"), ("Stopwatch", "#d3b8f0"), ("Pairing", "#f5e0a0")]
+
+
+def rope(rev=False, offset=0):
+    items = FLAGS[offset:] + FLAGS[:offset]
+    one = ''.join(f'<span class="fl2" style="--fb:{c};--dl:{-(i * .7):.1f}s">{n}</span>' for i, (n, c) in enumerate(items))
+    return f'<div class="rope{" rev" if rev else ""}" style="--sp:{70 if rev else 60}s" aria-hidden="true">{one}{one}</div>'
+
+
+DAY = [("09:00", "Copied once, still there", "Everything you copy is kept, searchable and ready to paste. Pin what you reuse; password manager copies are never saved.", "clipboard", "day"),
+       ("11:30", "Set it, forget it", "Timers, a stopwatch and alarms. A running timer sits in the closed notch, and the island opens when it rings.", "timer", "dusk"),
+       ("14:00", "Agents work, you watch", "See which AI coding agent is running and which is waiting on you. Isle reads the process list, never their files.", "agents", "night"),
+       ("17:45", "Drop it, keep going", "Park a file on the island, or pair your phone and send files straight to your Mac. Big ones wait for your yes.", "drop", "dawn"),
+       ("21:00", "Make it yours", "Eight themes, then width, roundness, speed, typeface, and which pages show in what order.", "settings", "dusk")]
+
+HOME_JS = r'''
+  $("[data-pet]").forEach(function(p){p.addEventListener("click",function(){p.classList.remove("hop");void p.offsetWidth;p.classList.add("hop")});p.addEventListener("animationend",function(e){if(e.animationName==="hop")p.classList.remove("hop")})});
+  var tabs=$(".dt"),sl=$(".dstage .sl"),PG=["clipboard","timer","agents","drop","settings"],cur=0,prog=0,hold=false,vis=true,DUR=5200;
+  function sel(i){cur=i;prog=0;tabs.forEach(function(t,k){t.setAttribute("aria-selected",k===i?"true":"false");t.lastChild.style.width="0"});sl.forEach(function(s,k){s.classList.toggle("on",k===i)});send("show-f",{isle:"page",id:PG[i]});}
+  tabs.forEach(function(t,i){t.addEventListener("click",function(){sel(i)})});
+  var st=document.querySelector(".day");st.addEventListener("pointerenter",function(){hold=true});st.addEventListener("pointerleave",function(){hold=false});
+  if("IntersectionObserver" in window)new IntersectionObserver(function(e){vis=e[0].isIntersecting}).observe(st);
+  var rm=matchMedia("(prefers-reduced-motion: reduce)").matches;
+  setInterval(function(){if(hold||!vis||rm)return;prog+=100;tabs[cur].lastChild.style.width=Math.min(100,prog/DUR*100)+"%";if(prog>=DUR)sel((cur+1)%tabs.length)},100);
+  document.getElementById("show-f").addEventListener("load",function(){setTimeout(function(){send("show-f",{isle:"page",id:PG[cur]})},400)});
+  setTimeout(function(){send("hero-f",{isle:"page",id:"home"})},2200);
+'''
+
+
 def index():
-    h=head("Isle: the notch, finally doing something","Isle turns the notch into a quiet control surface for clipboard, timers, AI agents and files from your phone. Free and open source for Mac.","")
-    h+=nav("Features")
-    h+=f'''<main id="top">
+    h = head("Isle: the notch, finally doing something", "Isle turns the notch into a quiet control surface for clipboard, timers, AI agents and files from your phone. Free and open source for Mac.", "")
+    h += nav("Features")
+    tabs = ''.join(f'<button class="dt" role="tab" aria-selected="{"true" if i == 0 else "false"}" data-i="{i}"><time>{t}</time><h3>{ti}</h3><p>{d}</p><i></i></button>' for i, (t, ti, d, _, _) in enumerate(DAY))
+    slides = ''.join(f'<div class="sl s-{s[4]}{" on" if i == 0 else ""}"></div>' for i, s in enumerate(DAY))
+    faqs = faq([("What is Isle?", "A small app that turns the notch, or a floating pill on a Mac without one, into a quiet control surface for your clipboard, timers, AI agents and files."),
+                ("How do I open it?", "Hover the notch, or press Control Option Space. Click away or press Escape to close it."),
+                ("Does it work without a notch?", "Yes. Without a notch the island floats at the top as a small pill and opens the same way."),
+                ("Which Macs are supported?", "Apple silicon Macs. Windows and Linux are not built yet."),
+                ("What leaves my Mac?", "Nothing. There is no account and no analytics. Isle reads the process list to spot agents, and never their files."),
+                ("Why does macOS warn me?", "The app is not notarized yet. Right-click it, choose Open, and macOS remembers."),
+                ("Is it really free?", "Yes. It is open source, with no account and no locked features.")], "a")
+    bars = ''.join('<i></i>' for _ in range(16))
+    h += f"""<main id="top">
 <header class="hero2"><div class="wrap">
 <h1>The notch, finally doing something.</h1>
 <p class="lead">Clipboard history, timers, AI agents and files from your phone, in the space at the top of your screen. Free, local, no account.</p>
-<div class="cta"><div class="btns">{SPLIT}<a class="btn ghost" href="#how">See how it works</a></div><span class="small">Apple silicon. Windows and Linux are not built yet.</span></div>
-<div class="scene s-day" id="hero-scene">{clouds(4)}<iframe id="hero-f" title="Isle, running live" src="app/index.html?demo&embed&fill&intro&notch&theme=midnight"></iframe></div>
+<div class="cta"><div class="btns">{SPLIT}<a class="btn ghost" href="#day">See how it works</a></div><span class="small">Apple silicon. Windows and Linux are not built yet.</span></div>
+<div class="scene s-day" id="hero-scene">{clouds(4)}<iframe id="hero-f" title="Isle, running live" src="app/index.html?demo&embed&fill&intro&notch&theme=midnight"></iframe>{pets()}</div>
 <div class="dock"><p class="dock-label">Try a theme</p><div class="sw-row" id="themes" role="group" aria-label="Theme"></div><span class="dock-name" id="tname" aria-live="polite">Midnight</span></div>
 </div></header>
 
-<section><div class="wrap"><p class="statement rv">Isle puts your clipboard <span class="tok" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><rect x="6" y="5" width="12" height="15" rx="2.5"/><path d="M9 11h6M9 15h4"/></svg>Copied</span> your timers <span class="tok" aria-hidden="true"><i class="ring"></i>24:59</span> and your agents <span class="tok" aria-hidden="true"><span class="dots"><i></i><i></i><i></i></span></span> in the notch, where a glance is enough.</p></div></section>
+<div class="flags" id="features">{rope(False, 0)}{rope(True, 5)}</div>
 
-<section id="features"><div class="wrap">
-<div class="sec-head rv"><h2>One island, many jobs.</h2><p class="lead">Each page is small, fast and built for a glance. Open it with a hover, close it with a flick.</p></div>
-<div class="fgrid">
-<article class="fcard tint-sea rv"><div><h3>Copied once. <i>Still there.</i></h3><p>Everything you copy is kept, searchable and ready to paste. Filter by links, code or colours, and pin what you reuse. Password manager copies are never saved.</p></div>
-<div class="scene s-dusk">{clouds(0)}{emb("c1","clipboard")}</div></article>
-<article class="fcard tint-clay rv"><div><h3>Set it. <i>Forget it.</i></h3><p>Timers, a stopwatch and alarms. A running timer lives in the closed notch, and the island opens when it rings.</p></div>
-<div class="scene s-night">{emb("c2","timer")}</div></article>
-<article class="fcard tint-pine rv"><div><h3>Agents work. <i>You watch.</i></h3><p>See which AI coding agent is running and which is waiting on you. Isle reads the process list, never their files.</p></div>
-<div class="scene s-dawn">{emb("c3","agents")}</div></article>
-<article class="fcard tint-plum rv"><div><h3>Make it yours. <i>Properly.</i></h3><p>Eight themes, then change anything: width, roundness, speed, typeface, and which pages show in what order.</p></div>
-<div class="scene s-dunes">{emb("c4","settings")}</div></article>
-<article class="fcard wide tint-sea rv"><div><h3>Drop it. <i>Keep going.</i></h3><p>Park a file on the island and drag it out where you need it. Or pair your phone with a code and send files straight to your Mac. Large files wait for your yes.</p></div>
-<div class="scene s-day">{clouds(3)}{emb("c5","drop")}</div></article>
-</div>
-<div class="qlist">
-<div class="qitem rv"><span class="qi">{I["shelf"]}</span><h4>A shelf for files in transit</h4><p>Drag to the notch to park, drop anywhere when ready.</p></div>
-<div class="qitem rv"><span class="qi">{I["kbd"]}</span><h4>Your own shortcut</h4><p>Show or hide with Control Option Space, or pick another.</p></div>
-<div class="qitem rv"><span class="qi">{I["power"]}</span><h4>Out of the Dock</h4><p>No Dock icon, no window. Just the notch and the menu bar.</p></div>
-<div class="qitem rv"><span class="qi">{I["lock"]}</span><h4>Local by default</h4><p>No account, no analytics. Your data stays on your Mac.</p></div>
-</div></div></section>
-
-<section id="how"><div class="wrap">
-<div class="sec-head rv"><h2>Three steps to your island.</h2></div>
-<div class="steps3">
-<div class="s3 rv" style="--c:var(--sea)"><span class="sn">1</span><h3>Download</h3><p>Grab the zip. It is 2.6 MB, with no installer and no sign-in.</p></div>
-<div class="s3 rv" style="--c:var(--clay)"><span class="sn">2</span><h3>Open it</h3><p>Drag Isle to Applications and right-click Open the first time.</p></div>
-<div class="s3 rv" style="--c:var(--pine)"><span class="sn">3</span><h3>Hover the notch</h3><p>It opens on hover. Pick a theme and the pages you want.</p></div>
-</div><p class="small rv" style="text-align:center;margin-top:24px"><a href="setup.html">Read the full setup guide</a></p></div></section>
-
-<section id="pricing"><div class="wrap">
-<div class="sec-head rv"><h2>Free. Really.</h2><p class="lead">Open source on GitHub. No trial, no tiers.</p></div>
-<div class="price rv"><div class="pl"><span class="chipi" style="align-self:flex-start"><u></u>Open source</span><div class="big">$0</div><p>Every feature, on every update.</p>{SPLIT}<span class="small">macOS, Apple silicon</span></div>
-<div class="pr"><div><h4>On the island</h4><ul><li>Clipboard history</li><li>Timers and alarms</li><li>AI agent status</li><li>File shelf</li></ul></div><div><h4>Make it yours</h4><ul><li>Eight themes</li><li>Reorder pages</li><li>Your own shortcut</li><li>Width, speed, typeface</li></ul></div><div><h4>What you get</h4><ul><li>Every feature</li><li>No account</li><li>Source on GitHub</li><li>Free updates</li></ul></div></div></div></div></section>
-
-<section id="faq"><div class="wrap">
-<div class="sec-head rv"><h2>Questions.</h2><p class="lead">Still stuck? Open an issue on <a href="{GH}">GitHub</a>.</p></div>
-{faqgroup("01","Using it","var(--sea)",[("What is Isle?","A small app that turns the notch, or a floating pill on a Mac without one, into a quiet control surface for your clipboard, timers, AI agents and files."),("How do I open it?","Hover the notch, or press Control Option Space. Click away or press Escape to close it."),("Does it work without a notch?","Yes. Without a notch the island floats at the top as a small pill and opens the same way."),("Can I choose which pages show?","Yes. In Settings you can switch pages off and drag them into the order you like.")],"a")}
-{faqgroup("02","Your Mac","var(--clay)",[("Which Macs are supported?","Apple silicon Macs. Windows and Linux are not built yet."),("Will it slow my Mac down?","No. Isle idles at close to zero and only animates while it is open or something is happening."),("What leaves my Mac?","Nothing. There is no account and no analytics. Isle reads the process list to spot agents, and never their files.")],"b")}
-{faqgroup("03","Getting it","var(--pine)",[("Is it really free?","Yes. It is open source and free, with no account."),("Why does macOS warn me?","The app is not notarized yet. Right-click it and choose Open once, and macOS remembers."),("Can I support it?","If you want to, a coffee helps. It is never required.")],"c")}
+<section id="day"><div class="wrap">
+<div class="sec-head rv"><h2>A day on the island.</h2><p class="lead">From first copy to last timer. It plays on its own, or pick a time.</p></div>
+<div class="day rv"><div class="dtabs" role="tablist" aria-label="A day with Isle">{tabs}</div>
+<div class="dstage">{slides}{emb("show-f", "clipboard", lazy=False)}</div></div>
+<div class="small4"><div class="rv"><h4>A shelf for the in-between</h4><p>Drag to the notch to park a file. Drop it when you are ready.</p></div><div class="rv"><h4>One shortcut</h4><p>Control Option Space shows or hides it. Pick your own.</p></div><div class="rv"><h4>Out of the Dock</h4><p>No Dock icon, no window. The notch and the menu bar.</p></div><div class="rv"><h4>Local by default</h4><p>No account, no analytics. Your data stays on your Mac.</p></div></div>
 </div></section>
 
-<section><div class="wrap"><div class="orbit rv">{cta_orbit()}<div class="core"><h2>Put an island on your screen.</h2><p class="lead">Free for Mac. Open source.</p>{SPLIT}</div></div></div></section>
+<section id="pricing"><div class="wrap">
+<div class="ticket rv"><div class="tm"><span class="kick">Boarding pass · One way</span><h3>Dock to notch.<br>No fare.</h3>
+<div class="route"><div><span>From</span>Your Dock</div><div><span>To</span>Your notch</div><div><span>Class</span>Open source</div></div>{SPLIT}</div>
+<div class="stub"><div><span class="kick">Fare</span><div class="fare">$0</div></div><div class="bars" aria-hidden="true">{bars}</div></div></div>
+</div></section>
+
+<section id="faq"><div class="wrap"><div class="faqp rv"><h2>Good questions.</h2><div>{faqs}<p class="small" style="margin-top:20px">Something else? <a href="{GH}/issues">Open an issue on GitHub</a>.</p></div></div></div></section>
+
+<section><div class="wrap"><div class="close rv"><h2>Put an island on your screen.</h2><p class="lead">Free for Mac. Open source.</p>{SPLIT}<div class="sand">{pets(("turtle", "puffin", "crab", "gull"))}</div></div></div></section>
 </main>
-'''
-    h+=footer()+dialogs()
-    return h+script(["hero-f","c1","c2","c3","c4","c5"],'''
-  var hs=document.getElementById("hero-f");setTimeout(function(){send("hero-f",{isle:"page",id:"home"})},2200);''')
+"""
+    h += footer() + dialogs()
+    return h + script(["hero-f", "show-f"], HOME_JS)
+
 
 # ---------------------------------------------------------------- setup
 STEPS=[

@@ -443,3 +443,75 @@ footer.site.v2{grid-template-columns:1.5fr repeat(3,1fr)}
 .pc h3{font-size:36px}.pc p{color:var(--ink2);font-size:16px}
 .pc .state{font:400 13px "Geist Mono",ui-monospace,monospace;color:var(--ink3)}
 @media(max-width:900px){.plat3{grid-template-columns:1fr}}
+
+/* ===== v7: own identity — pennants, pets, day on the island, ticket ===== */
+.pets{position:absolute;left:0;right:0;bottom:2.2%;z-index:5;display:flex;justify-content:space-between;padding-inline:6%;pointer-events:none}
+.pet{pointer-events:auto;width:clamp(36px,5.2vw,64px);aspect-ratio:1;background:none;border:0;padding:0;cursor:pointer;transform-origin:50% 100%;animation:bob 3.2s var(--ease) infinite;animation-delay:var(--dl,0s)}
+.pet svg{width:100%;height:100%;display:block;overflow:visible}
+.pet.hop{animation:hop .55s cubic-bezier(.3,1.6,.5,1)}
+@keyframes bob{50%{transform:translateY(-3%) scaleY(1.03)}}
+@keyframes hop{0%{transform:none}35%{transform:translateY(-120%) rotate(-8deg)}70%{transform:translateY(0) scale(1.08,.9)}100%{transform:none}}
+@media(prefers-reduced-motion:reduce){.pet{animation:none}.pet.hop{animation:none}}
+.hero2 .scene .pets{bottom:1.5%}
+.sand{position:relative;margin-top:var(--s5);height:120px;border-radius:22px;overflow:hidden;background:#e8d9b4}
+.sand::before{content:"";position:absolute;left:0;right:0;top:0;height:34px;background:#5b95e8;border-radius:0 0 50% 50%/0 0 100% 100%}
+.sand::after{content:"";position:absolute;left:0;right:0;top:0;height:20px;background:#86b6f2;border-radius:0 0 50% 50%/0 0 100% 100%}
+.sand .pets{bottom:14px}
+/* pennants */
+.flags{overflow:hidden;padding:36px 0 40px;margin-top:var(--s6)}
+.rope{position:relative;display:flex;width:max-content;animation:march var(--sp,60s) linear infinite}
+.rope.rev{animation-direction:reverse}
+.rope::before{content:"";position:absolute;left:0;right:0;top:0;height:2px;background:rgba(245,245,243,.28)}
+.flags .rope+.rope{margin-top:26px}
+@keyframes march{to{transform:translateX(-50%)}}
+.fl2{flex:none;margin:0 14px;padding:22px 30px 12px 18px;font:400 30px/1 var(--serif);color:var(--fc,#13263a);background:var(--fb,#9cc2ff);clip-path:polygon(0 0,100% 0,88% 50%,100% 100%,0 100%);transform-origin:50% 0;animation:sway 4.6s ease-in-out infinite;animation-delay:var(--dl,0s)}
+@keyframes sway{50%{transform:rotate(3deg)}0%,100%{transform:rotate(-3deg)}}
+@media(prefers-reduced-motion:reduce){.rope,.fl2{animation:none}.flags{overflow-x:auto}}
+/* a day on the island */
+.day{display:grid;grid-template-columns:minmax(0,.8fr) minmax(0,1.5fr);gap:clamp(24px,4vw,64px);align-items:center;margin-top:var(--s5)}
+.dtabs{display:grid;gap:0}
+.dt{position:relative;text-align:left;background:none;border:0;border-top:1px solid rgba(245,245,243,.12);padding:20px 0 20px;color:var(--ink3);cursor:pointer;font:inherit;display:grid;grid-template-columns:64px 1fr;gap:4px 12px;transition:color .3s var(--ease)}
+.dt:last-child{border-bottom:1px solid rgba(245,245,243,.12)}
+.dt time{font:400 13px "Geist Mono",ui-monospace,monospace;padding-top:8px}
+.dt h3{font:400 clamp(28px,3vw,38px)/1.05 var(--serif);color:inherit}
+.dt p{grid-column:2;font-size:16px;line-height:1.5;color:var(--ink2);max-height:0;opacity:0;overflow:hidden;transition:max-height .5s var(--ease),opacity .4s var(--ease),margin .4s}
+.dt[aria-selected=true]{color:var(--ink)}
+.dt[aria-selected=true] p{max-height:120px;opacity:1;margin-top:6px}
+.dt i{position:absolute;left:0;bottom:-1px;height:2px;width:0;background:var(--ink)}
+.dstage{position:relative;aspect-ratio:16/11;border-radius:26px;overflow:hidden;background:#13263a;isolation:isolate}
+.dstage .sl{position:absolute;inset:0;opacity:0;transition:opacity .9s var(--ease);background:center/cover}
+.dstage .sl.on{opacity:1}
+.dstage iframe{position:absolute;inset:0;width:100%;height:100%;border:0;background:transparent;color-scheme:normal;z-index:3}
+@media(max-width:900px){.day{grid-template-columns:1fr}.dstage{order:-1}}
+/* small things */
+.small4{display:grid;grid-template-columns:repeat(4,1fr);margin-top:var(--s5);border-top:1px solid rgba(245,245,243,.12)}
+.small4>div{padding:24px 24px 8px 0}
+.small4 h4{font:400 26px/1.1 var(--serif)}.small4 p{color:var(--ink2);font-size:15px;margin-top:8px;max-width:20em}
+@media(max-width:860px){.small4{grid-template-columns:1fr 1fr}}
+@media(max-width:520px){.small4{grid-template-columns:1fr}}
+/* ticket */
+.ticket{position:relative;display:grid;grid-template-columns:1fr 200px;margin-top:var(--s5);background:#efe6d2;color:#1b1a16;border-radius:18px;overflow:hidden}
+.ticket .tm{padding:clamp(24px,4vw,44px);display:grid;gap:22px}
+.ticket .kick{font:500 12px "Geist Mono",ui-monospace,monospace;letter-spacing:.14em;text-transform:uppercase;color:#6d6652}
+.ticket h3{font:400 clamp(40px,5.4vw,72px)/.98 var(--serif);color:#1b1a16}
+.ticket .route{display:grid;grid-template-columns:repeat(3,auto);gap:10px 36px;justify-content:start;font-size:15px}
+.ticket .route span{display:block;font:500 11px "Geist Mono",ui-monospace,monospace;letter-spacing:.12em;text-transform:uppercase;color:#6d6652;margin-bottom:2px}
+.ticket .stub{position:relative;border-left:2px dashed rgba(27,26,22,.3);padding:28px 22px;display:flex;flex-direction:column;justify-content:space-between;gap:20px}
+.ticket .stub::before,.ticket .stub::after{content:"";position:absolute;left:-13px;width:24px;height:24px;border-radius:50%;background:var(--paper)}
+.ticket .stub::before{top:-12px}.ticket .stub::after{bottom:-12px}
+.ticket .fare{font:400 72px/1 var(--serif)}
+.ticket .bars{display:flex;gap:3px;height:46px;align-items:stretch}.ticket .bars i{flex:1;background:#1b1a16}.ticket .bars i:nth-child(3n){flex:2}.ticket .bars i:nth-child(4n){flex:.5}
+.ticket .btn{background:#1b1a16;color:#efe6d2}.ticket .btn.chev{background:#1b1a16}.ticket .split{align-self:start}
+@media(max-width:760px){.ticket{grid-template-columns:1fr}.ticket .stub{border-left:0;border-top:2px dashed rgba(27,26,22,.3)}.ticket .stub::before{left:-12px;top:-13px}.ticket .stub::after{left:auto;right:-12px;top:-13px;bottom:auto}.ticket .route{grid-template-columns:1fr 1fr}}
+/* plain faq */
+.faqp{display:grid;grid-template-columns:.7fr 1.6fr;gap:clamp(24px,5vw,80px);align-items:start;margin-top:var(--s4)}
+.faqp .qa{background:none;border-radius:0;border-top:1px solid rgba(245,245,243,.12);margin:0}
+.faqp .qa:last-child{border-bottom:1px solid rgba(245,245,243,.12)}
+.faqp .qa .q{padding:22px 0;font-size:20px}
+.faqp .qa .ans p{padding-inline:0}
+@media(max-width:860px){.faqp{grid-template-columns:1fr}}
+.faqp h2{font-size:clamp(40px,5vw,64px);max-width:8ch}
+/* closing */
+.close{text-align:center;display:grid;gap:20px;justify-items:center}
+.close h2{font-size:clamp(44px,6.4vw,92px);line-height:.98;max-width:12ch}
+.sand{width:100%;justify-self:stretch}
