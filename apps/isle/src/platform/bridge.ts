@@ -54,6 +54,8 @@ export interface Bridge {
   onNotch(cb: (n: Notch) => void): void;
   /** A new text item was copied anywhere on the system (never password-manager items). */
   onClipboard(cb: (text: string) => void): void;
+  /** An image was copied (macOS): a PNG as a data URL. */
+  onClipboardImage(cb: (dataUrl: string) => void): void;
   copy(text: string): void;
   /** Files are being dragged over the island / were dropped on it. */
   onDrag(cb: (over: boolean) => void): void;
@@ -134,6 +136,10 @@ function browserBridge(): Bridge {
       document.addEventListener("copy", () => { const t = String(getSelection() ?? "").trim(); if (t) cb(t); });
       if (demo) setTimeout(() => cb("https://example.com/launch-notes"), 800);
     },
+    onClipboardImage(cb) {
+      document.addEventListener("paste", (e) => { const f = [...(e.clipboardData?.files ?? [])].find((x) => x.type.startsWith("image/")); if (f) { const r = new FileReader(); r.onload = () => cb(String(r.result)); r.readAsDataURL(f); } });
+      if (demo) setTimeout(() => { const c = document.createElement("canvas"); c.width = 480; c.height = 300; const g = c.getContext("2d")!; const gr = g.createLinearGradient(0, 0, 480, 300); gr.addColorStop(0, "#f2994a"); gr.addColorStop(1, "#5b2aa6"); g.fillStyle = gr; g.fillRect(0, 0, 480, 300); g.fillStyle = "rgba(255,255,255,.85)"; g.beginPath(); g.arc(340, 90, 38, 0, 7); g.fill(); g.fillStyle = "rgba(0,0,0,.35)"; g.beginPath(); g.moveTo(0, 300); g.lineTo(150, 150); g.lineTo(300, 300); g.fill(); cb(c.toDataURL("image/png")); }, 1200);
+    },
     copy(text) { navigator.clipboard?.writeText(text).catch(() => {}); },
     onDrag(cb) { addEventListener("dragover", (e: DragEvent) => { e.preventDefault(); cb(true); }); addEventListener("dragleave", () => cb(false)); },
     onDrop(cb) { addEventListener("drop", (e: DragEvent) => { e.preventDefault(); cb([...(e.dataTransfer?.files ?? [])].map((f) => f.name)); }); },
@@ -190,6 +196,7 @@ function tauriBridge(): Bridge {
     haptic(kind) { call("haptic", { kind }).catch(() => {}); },
     notch: () => call<Notch>("notch").catch(() => ({ has: false, width: 0, height: 0 })),
     onNotch(cb) { import("@tauri-apps/api/event").then(({ listen }) => listen<Notch>("isle://notch", (e) => cb(e.payload))); },
+    onClipboardImage(cb) { import("@tauri-apps/api/event").then(({ listen }) => listen<{ png: string }>("isle://clipimage", (e) => cb(`data:image/png;base64,${e.payload.png}`))); },
     onClipboard(cb) { import("@tauri-apps/api/event").then(({ listen }) => listen<{ text: string }>("isle://clipboard", (e) => cb(e.payload.text))); },
     copy(text) { call("copy_text", { text }).catch(() => {}); },
     onDrag(cb) { import("@tauri-apps/api/event").then(({ listen }) => listen<boolean>("isle://drag", (e) => cb(e.payload))); },

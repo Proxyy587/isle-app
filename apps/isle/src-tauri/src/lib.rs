@@ -164,6 +164,26 @@ struct ClipEvent {
     text: String,
 }
 
+#[derive(Serialize, Clone)]
+struct ClipImage {
+    /// PNG, base64.
+    png: String,
+}
+
+/// Standard base64, written here so images need no new dependency.
+fn base64(data: &[u8]) -> String {
+    const T: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    let mut out = String::with_capacity(data.len() / 3 * 4 + 4);
+    for c in data.chunks(3) {
+        let n = (c[0] as u32) << 16 | (*c.get(1).unwrap_or(&0) as u32) << 8 | *c.get(2).unwrap_or(&0) as u32;
+        out.push(T[(n >> 18) as usize & 63] as char);
+        out.push(T[(n >> 12) as usize & 63] as char);
+        out.push(if c.len() > 1 { T[(n >> 6) as usize & 63] as char } else { '=' });
+        out.push(if c.len() > 2 { T[n as usize & 63] as char } else { '=' });
+    }
+    out
+}
+
 /// Watches the clipboard. On Mac a cheap change counter decides when to read; elsewhere the text is compared at 2 Hz.
 fn spawn_clipboard(app: AppHandle) {
     std::thread::spawn(move || {
@@ -181,7 +201,17 @@ fn spawn_clipboard(app: AppHandle) {
                 continue;
             }
             let Ok(mut cb) = arboard::Clipboard::new() else { continue };
-            let Ok(text) = cb.get_text() else { first = false; continue };
+            let text = cb.get_text().unwrap_or_default();
+            if text.trim().is_empty() {
+                // No text: maybe an image (a screenshot). Only when the change counter told us something was copied.
+                if !first && now.is_some() {
+                    if let Some(png) = platform::clipboard_png() {
+                        let _ = app.emit("isle://clipimage", ClipImage { png: base64(&png) });
+                    }
+                }
+                first = false;
+                continue;
+            }
             let mut l = last.0.lock().unwrap();
             if l.as_deref() == Some(text.as_str()) || text.trim().is_empty() {
                 first = false;

@@ -158,6 +158,15 @@ pub fn clipboard_is_private() -> bool {
     })
 }
 
+/// The PNG on the clipboard (a screenshot or a copied image), if there is one and it is under 12 MB.
+pub fn clipboard_png() -> Option<Vec<u8>> {
+    use objc2_app_kit::{NSPasteboard, NSPasteboardTypePNG};
+    let pb = NSPasteboard::generalPasteboard();
+    let data = unsafe { pb.dataForType(NSPasteboardTypePNG) }?;
+    let bytes = data.to_vec();
+    (!bytes.is_empty() && bytes.len() < 12 * 1024 * 1024).then_some(bytes)
+}
+
 pub fn reveal(path: &str) {
     let _ = run("open", &["-R", path]);
 }

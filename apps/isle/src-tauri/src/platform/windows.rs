@@ -29,6 +29,11 @@ pub fn clipboard_change_token() -> Option<i64> {
     None
 }
 
+/// Images on the clipboard are read on macOS only for now.
+pub fn clipboard_png() -> Option<Vec<u8>> {
+    None
+}
+
 pub fn clipboard_is_private() -> bool {
     false // Windows "ExcludeClipboardContentFromMonitorProcessing" format check not written yet
 }
