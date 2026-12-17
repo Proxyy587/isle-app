@@ -57,15 +57,17 @@ def nav(cur):
 '''
 SPLIT=f'<div class="split"><a class="btn" href="downloads/Isle-mac.zip" download data-mac>Download for Mac</a><button class="btn chev" data-open-dl aria-label="Other downloads" aria-haspopup="dialog">{I["chev"]}</button></div>'
 def footer():
-    return f'''<div class="wrap"><footer class="site v2">
+    return f'''<div class="wrap"><div class="fcoffee"><div><b>Isle is free.</b><span>If it earned a place in your notch, a coffee keeps it going.</span></div><a class="btn amber" href="#" data-coffee-link target="_blank" rel="noopener"><span class="bi">{I["coffee"]}</span>Buy me a coffee</a></div><footer class="site v2">
 <div><a class="logo" href="index.html"><img src="assets/icon.png" alt="">isle</a><p>A quiet control surface in the notch. Free, local, no account.</p></div>
 <div><h4>Product</h4><ul><li><a href="index.html#features">Features</a></li><li><a href="setup.html">Setup guide</a></li><li><a href="pricing.html">Pricing</a></li><li><a href="index.html#faq">FAQ</a></li></ul></div>
 <div><h4>Get it</h4><ul><li><a href="download.html">Download</a></li><li><a href="download.html#windows">Windows</a></li><li><a href="download.html#linux">Linux</a></li></ul></div>
-<div><h4>Project</h4><ul><li><a class="fl" href="{GH}"><span class="bi">{GHI}</span>GitHub</a></li><li data-coffee><a class="fl" href="#" data-coffee-link target="_blank" rel="noopener"><span class="bi">{I["coffee"]}</span>Buy me a coffee</a></li></ul></div>
+<div><h4>Project</h4><ul><li><a class="fl" href="{GH}"><span class="bi">{GHI}</span>GitHub</a></li><li><a class="fl" href="#" data-coffee-link target="_blank" rel="noopener"><span class="bi">{I["coffee"]}</span>Buy me a coffee</a></li></ul></div>
 </footer><p class="legal">The demos on this site use sample data. Isle is not affiliated with Apple.</p></div>
 '''
+BUDDY = '''<aside class="buddy" id="buddy" hidden aria-label="Support Isle"><a class="bub" href="#" data-coffee-link target="_blank" rel="noopener"><b>Psst.</b> Isle is free. A coffee?<span class="steam" aria-hidden="true"><i></i><i></i><i></i></span></a><button class="bx-close" id="buddy-x" aria-label="Dismiss">\u00d7</button><span class="bpet" id="bpet">PETSLOT</span></aside>\n'''
+
 def dialogs():
-    return f'''<dialog id="dl-dialog" class="dlg" aria-labelledby="dl-title"><div class="dlg-in">
+    return BUDDY.replace('PETSLOT', pet('puffin')) + f'''<dialog id="dl-dialog" class="dlg" aria-labelledby="dl-title"><div class="dlg-in">
 <div class="dlg-head"><h3 id="dl-title">Download Isle</h3><button class="x" data-close aria-label="Close">{I["x"]}</button></div>
 <ul class="plats">
 <li><span class="pi">{I["mac"]}</span><div><b>macOS</b><span>Apple silicon, 2.6 MB, version 0.1</span></div><a class="btn sm" href="downloads/Isle-mac.zip" download data-mac>Download</a></li>
@@ -246,61 +248,39 @@ BENTO_CSS = r'''
 
 BENTO_HTML = r'''
 <section id="features"><div class="wrap">
-<div class="sec-head rv"><h2>Small things, all moving.</h2><p class="lead">Everything below is running right now.</p></div>
+<div class="sec-head rv"><h2>Small things, all moving.</h2><p class="lead">This is the real app, running in each tile.</p></div>
 <div class="bx">
-<article class="bt b-clip rv"><span class="glint" style="--g:#4d9bff"></span><h3>Copied once. <i>Still there.</i></h3><p>Everything you copy lands here, searchable and ready to paste. Pin what you reuse. Password manager copies are never saved.</p><div class="art"><div class="cstack" id="cstack" aria-hidden="true"></div></div></article>
-<article class="bt b-time rv"><span class="glint" style="--g:#f5c26b"></span><h3>Set it. <i>Forget it.</i></h3><p>Timers, a stopwatch and alarms. It sits in the closed notch and opens when it rings.</p><div class="art"><div class="tring" id="tring" aria-hidden="true"><svg viewBox="0 0 120 120"><circle class="trk" cx="60" cy="60" r="50"/><circle class="arc" id="tarc" cx="60" cy="60" r="50" stroke-dasharray="314.16" stroke-dashoffset="0"/></svg><span class="dg" id="tdg">0:08</span></div></div></article>
-<article class="bt b-agent rv"><span class="glint" style="--g:#6fc29a"></span><h3>Agents work. <i>You watch.</i></h3><p>Which AI coding agent is running, and which is waiting on you.</p><div class="art"><div class="arows" id="arows" aria-hidden="true"></div></div></article>
-<article class="bt b-file rv"><span class="glint" style="--g:#c39be0"></span><h3>From your phone. <i>Straight to the island.</i></h3><p>Pair once with a code. Big files wait for your yes, then land on your shelf.</p><div class="art"><div class="xfer" id="xfer" data-s="send" aria-hidden="true"><svg viewBox="0 0 540 190" preserveAspectRatio="xMidYMid meet"><rect x="40" y="40" width="78" height="130" rx="16" fill="#262626" stroke="rgba(245,245,243,.25)" stroke-width="2"/><rect x="52" y="60" width="54" height="36" rx="6" fill="rgba(245,245,243,.12)"/><rect x="52" y="104" width="38" height="6" rx="3" fill="rgba(245,245,243,.2)"/><path d="M118 120 C 200 40, 320 40, 420 110" fill="none" stroke="rgba(245,245,243,.25)" stroke-width="2" stroke-dasharray="3 8" stroke-linecap="round"/><circle class="pk" r="9" fill="#c39be0"/><g class="pill"><rect x="380" y="86" width="130" height="34" rx="17" fill="#000" stroke="rgba(245,245,243,.18)"/></g><g class="ask"><text x="445" y="76" text-anchor="middle" font-size="11" fill="#f5f5f3" font-family="Schibsted Grotesk,sans-serif">IMG_4021.MOV, 460 MB</text><rect class="allow" x="418" y="106" width="54" height="20" rx="10" fill="#f5f5f3"/><text x="445" y="120" text-anchor="middle" font-size="11" fill="#111" font-family="Schibsted Grotesk,sans-serif" font-weight="600">Allow</text></g><g class="ok"><circle cx="445" cy="103" r="11" fill="#6fc29a"/><path d="m439 103 4 4 8-9" fill="none" stroke="#06121f" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></g></svg></div></div></article>
-<article class="bt b-key rv"><span class="glint" style="--g:#e09a6d"></span><h3>One <i>shortcut.</i></h3><p>Show or hide it from anywhere.</p><div class="art"><div class="kart" aria-hidden="true"><div class="keys"><kbd>Control</kbd><kbd>Option</kbd><kbd>Space</kbd></div><div class="mini"><i></i><i></i><i></i></div></div></div></article>
-<article class="bt b-theme rv"><span class="glint" style="--g:#c39be0"></span><h3>Make it <i>yours.</i></h3><p>Eight themes, then width, speed, typeface and page order.</p><div class="art"><div class="tpill" id="tpill" aria-hidden="true"><b>1:25</b><span></span></div><div class="tname" id="tn2">Midnight</div><div class="tdots" id="tdots" aria-hidden="true"></div></div></article>
-<article class="bt b-local rv"><span class="glint" style="--g:#6fa8ff"></span><h3>Stays <i>on your Mac.</i></h3><p>No account, no analytics. Nothing leaves, so there is nothing to send.</p><div class="art"><div class="lart" aria-hidden="true"><svg viewBox="0 0 300 140" preserveAspectRatio="xMidYMid meet"><rect x="14" y="20" width="132" height="100" rx="16" fill="#262626" stroke="rgba(245,245,243,.2)"/><text x="80" y="108" text-anchor="middle" font-size="11" fill="#9a9a96" font-family="Schibsted Grotesk,sans-serif">your Mac</text><line x1="196" y1="14" x2="196" y2="126" stroke="rgba(245,245,243,.3)" stroke-width="2" stroke-dasharray="4 6"/><g class="try" style="--dl:0s"><circle cx="70" cy="46" r="6" fill="#6fa8ff"/></g><g class="try" style="--dl:-1.1s"><circle cx="70" cy="64" r="6" fill="#f5c26b"/></g><g class="try" style="--dl:-2.2s"><circle cx="70" cy="82" r="6" fill="#6fc29a"/></g></svg><span class="lcount">0 requests sent</span></div></div></article>
+<article class="bt b-clip rv"><h3>Copied once. <i>Still there.</i></h3><p>Everything you copy lands here, searchable and ready to paste. Pin what you reuse. Password manager copies are never saved.</p><div class="art"><div class="scene s-dusk">BT_CLOUDS<iframe id="bt-clip" title="Isle clipboard" loading="lazy" src="app/index.html?demo&embed&fill&notch&theme=midnight&page=clipboard"></iframe></div></div></article>
+<article class="bt b-time rv"><h3>Set it. <i>Forget it.</i></h3><p>Timers, a stopwatch and alarms. It sits in the closed notch and opens when it rings.</p><div class="art"><div class="scene s-night"><iframe id="bt-time" title="Isle timer" loading="lazy" src="app/index.html?demo&embed&fill&notch&theme=midnight&page=timer"></iframe></div></div></article>
+<article class="bt b-agent rv"><h3>Agents work. <i>You watch.</i></h3><p>Which AI coding agent is running, and which is waiting on you.</p><div class="art"><div class="scene s-dawn"><iframe id="bt-agent" title="Isle agents" loading="lazy" src="app/index.html?demo&embed&fill&notch&theme=midnight&page=agents"></iframe></div></div></article>
+<article class="bt b-file rv"><h3>From your phone. <i>Straight to the island.</i></h3><p>Pair once with a code. Big files wait for your yes, then land on your shelf.</p><div class="art"><div class="scene s-day">BT_CLOUDS2<iframe id="bt-file" title="Isle files" loading="lazy" src="app/index.html?demo&embed&fill&notch&theme=midnight&page=drop"></iframe></div></div></article>
+<article class="bt b-key rv"><h3>One <i>shortcut.</i> Opens the real thing.</h3><p>Show or hide it from anywhere. Watch the island open and close.</p><div class="art"><div class="scene s-dunes"><iframe id="bt-key" title="Isle opening and closing" loading="lazy" src="app/index.html?demo&embed&fill&notch&theme=midnight&page=home"></iframe><div class="kbar" aria-hidden="true"><div class="keys"><kbd>Control</kbd><kbd>Option</kbd><kbd>Space</kbd></div></div></div></div></article>
+<article class="bt b-theme rv"><h3>Make it <i>yours.</i></h3><p>Eight themes, then width, speed, typeface and page order.</p><div class="art"><div class="scene s-ridge"><iframe id="bt-theme" title="Isle settings" loading="lazy" src="app/index.html?demo&embed&fill&notch&theme=midnight&page=settings"></iframe><div class="tname" id="tn2" aria-live="off">Midnight</div></div></div></article>
+<article class="bt b-local rv"><h3>Stays <i>on your Mac.</i></h3><p>No account, no analytics. Nothing leaves, so there is nothing to send.</p><div class="art"><div class="lart" aria-hidden="true"><svg viewBox="0 0 300 140" preserveAspectRatio="xMidYMid meet"><rect x="14" y="20" width="132" height="100" rx="16" fill="#262626" stroke="rgba(245,245,243,.2)"/><text x="80" y="108" text-anchor="middle" font-size="11" fill="#9a9a96" font-family="Schibsted Grotesk,sans-serif">your Mac</text><line x1="196" y1="14" x2="196" y2="126" stroke="rgba(245,245,243,.3)" stroke-width="2" stroke-dasharray="4 6"/><g class="try" style="--dl:0s"><circle cx="70" cy="46" r="6" fill="#6fa8ff"/></g><g class="try" style="--dl:-1.1s"><circle cx="70" cy="64" r="6" fill="#f5c26b"/></g><g class="try" style="--dl:-2.2s"><circle cx="70" cy="82" r="6" fill="#6fc29a"/></g></svg><span class="lcount">0 requests sent</span></div></div></article>
 </div></div></section>
 '''
 
 BENTO_JS = r'''
-  /* live bento */
+  /* live bento: it is the real app, driven from here (same origin) */
   (function(){
-    var svg=function(d){return '<svg viewBox="0 0 24 24">'+d+'</svg>'};
-    var IC={link:svg('<path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/>'),code:svg('<path d="m8 7-5 5 5 5M16 7l5 5-5 5"/>'),text:svg('<path d="M5 7h14M5 12h14M5 17h9"/>'),color:svg('<circle cx="12" cy="12" r="5" fill="#4d9bff" stroke="none"/>')};
-    var DATA=[["link","isle.app/launch-notes"],["code","bun run build && bun test"],["color","#4D9BFF"],["text","Lunch at 1? Same place"],["link","github.com/you/repo"],["code","git rebase -i HEAD~3"],["color","#F5C26B"],["text","Flight lands 18:40"]];
-    var stack=document.getElementById("cstack"),ci=0,reduce=matchMedia("(prefers-reduced-motion: reduce)").matches;
-    function addRow(){
-      var d=DATA[ci++%DATA.length],r=document.createElement("div");r.className="crow";
-      r.innerHTML='<span class="ck">'+IC[d[0]]+'</span><span class="ct'+(d[0]==="code"||d[0]==="color"?" mono":"")+'">'+d[1]+'</span><svg class="pin" viewBox="0 0 24 24"><path d="m14 4 6 6-3 1-3 3 .5 5-9-9 5 .5 3-3Z"/></svg><em>now</em>';
-      stack.insertBefore(r,stack.firstChild);void r.offsetWidth;r.classList.add("in");
-      var rows=stack.children;
-      for(var k=0;k<rows.length;k++){var em=rows[k].lastChild;if(em&&em.tagName==="EM")em.textContent=k===0?"now":(k*2)+"m"}
-      if(ci%3===0)setTimeout(function(){r.classList.add("pinned")},900);
-      while(rows.length>7)stack.removeChild(rows[rows.length-1]);
-    }
-    addRow();addRow();addRow();addRow();
-    if(!reduce)setInterval(addRow,1900);
-    /* timer */
-    var ring=document.getElementById("tring"),arc=document.getElementById("tarc"),dg=document.getElementById("tdg"),T=8000,t0=performance.now(),doneUntil=0;
-    function tick(now){
-      var el=now-t0;
-      if(el<T){ring.classList.remove("done");var left=Math.ceil((T-el)/1000);dg.textContent="0:0"+left;arc.style.strokeDashoffset=(314.16*(el/T)).toFixed(1)}
-      else if(el<T+1800){ring.classList.add("done");dg.textContent="Done";arc.style.strokeDashoffset=314.16*0}
-      else t0=now;
-      if(!reduce)requestAnimationFrame(tick)
-    }
-    if(reduce){dg.textContent="0:05";arc.style.strokeDashoffset=120}else requestAnimationFrame(tick);
-    /* agents */
-    var AG=[["Claude Code","C","#f5c26b",["working","needs","working","done"]],["Codex","X","#8db8ff",["needs","working","done","idle"]],["Gemini CLI","G","#c39be0",["idle","working","working","done"]]];
-    var LB={working:"Working",needs:"Needs you",done:"Done",idle:"Idle"},wrap=document.getElementById("arows"),els=[];
-    AG.forEach(function(a,i){var r=document.createElement("div");r.className="arow";r.innerHTML='<span class="av" style="background:'+a[2]+'">'+a[1]+'</span><div><b>'+a[0]+'</b><span class="bar"><i></i></span></div><span class="chip"></span>';wrap.appendChild(r);els.push(r)});
-    var st=0;function agents(){els.forEach(function(r,i){var s=AG[i][3][(st+i)%4];r.dataset.s=s;r.querySelector(".chip").textContent=LB[s];var b=r.querySelector(".bar i");b.style.animation="none";void b.offsetWidth;b.style.animation=""});st++}
-    agents();if(!reduce)setInterval(agents,3200);
-    /* phone to island */
-    var xf=document.getElementById("xfer"),seq=[["send",1700],["ask",2000],["ok",1700]],xi=0;
-    function xnext(){var s=seq[xi%3];xf.dataset.s=s[0];if(s[0]==="send"){var p=xf.querySelector(".pk");p.style.animation="none";void p.getBoundingClientRect();p.style.animation=""}xi++;if(!reduce)setTimeout(xnext,s[1])}
-    xnext();
-    /* themes */
-    var tp=document.getElementById("tpill"),td=document.getElementById("tdots"),tn=document.getElementById("tn2"),ids=Object.keys(TH),ti=0;
-    ids.forEach(function(id){var i=document.createElement("i");i.style.setProperty("--sw",TH[id][0]);td.appendChild(i)});
-    function theme(){var id=ids[ti%ids.length];tp.style.setProperty("--tb",TH[id][0]);tp.style.setProperty("--ta",TH[id][1]);tn.textContent=id[0].toUpperCase()+id.slice(1);Array.prototype.forEach.call(td.children,function(c,k){c.classList.toggle("on",k===ti%ids.length)});ti++}
-    theme();if(!reduce)setInterval(theme,1600);
+    var reduce=matchMedia("(prefers-reduced-motion: reduce)").matches;
+    function win(id){var f=document.getElementById(id);try{return f&&f.contentWindow&&f.contentWindow.isle?f.contentWindow:null}catch(e){return null}}
+    function doc(id){var w=win(id);return w?w.document:null}
+    function onLoad(id,fn){var f=document.getElementById(id);if(!f)return;f.addEventListener("load",function(){setTimeout(fn,700)})}
+    /* timer: start a minute, restart when it ends */
+    function timerLoop(){var d=doc("bt-time");if(!d)return;var go=d.querySelector("[data-go=timer]"),rs=d.querySelector("[data-reset=timer]"),s=d.querySelector('[data-s="60"]');if(!go)return;
+      function run(){try{rs&&rs.click();s&&s.click();go.click()}catch(e){}}run();setInterval(run,58000)}
+    onLoad("bt-time",timerLoop);
+    /* shortcut: the real island opens and closes with the keys */
+    function keyLoop(){var w=win("bt-key");if(!w)return;try{w.isle.ctx.update({pinned:false})}catch(e){}
+      var kb=document.querySelector(".kbar"),open=true;
+      function flip(){var ww=win("bt-key");if(!ww)return;kb.classList.add("press");setTimeout(function(){kb.classList.remove("press");try{ww.isle.toggle()}catch(e){}},350)}
+      setTimeout(function(){flip();setInterval(flip,3600)},1800)}
+    if(!reduce)onLoad("bt-key",keyLoop);
+    /* themes cycle in the real settings page */
+    var ids=Object.keys(TH),ti=0,tn=document.getElementById("tn2");
+    function theme(){var id=ids[ti%ids.length];send("bt-theme",{isle:"theme",id:id});tn.textContent=id[0].toUpperCase()+id.slice(1);ti++}
+    if(!reduce)setInterval(theme,1800);
   })();
 '''
 
@@ -327,9 +307,11 @@ def index():
 <div class="dock"><p class="dock-label">Try a theme</p><div class="sw-row" id="themes" role="group" aria-label="Theme"></div><span class="dock-name" id="tname" aria-live="polite">Midnight</span></div>
 </div></header>
 
+<section class="stmt"><div class="wrap"><p class="statement rv">Isle puts your clipboard <span class="tok" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="6" y="4.5" width="12" height="16" rx="2.5"/><path d="M9 11h6M9 15h4"/></svg>Copied</span> your timers <span class="tok" aria-hidden="true"><i class="ring"></i>Done</span> and your agents <span class="tok" aria-hidden="true">{pet('puffin').split('>',1)[1].rsplit('</button>',1)[0]}<span class="dots"><i></i></span></span> in the notch, where a glance is enough.</p></div></section>
+
 <div class="flags">{rope(False, 0)}{rope(True, 5)}</div>
 
-{BENTO_HTML}
+{BENTO_HTML.replace('BT_CLOUDS2', clouds(2)).replace('BT_CLOUDS', clouds(2))}
 
 <section id="pricing"><div class="wrap">
 <div class="ticket rv"><div class="tm"><span class="kick">Boarding pass · One way</span><h3>Dock to notch.<br>No fare.</h3>
@@ -452,8 +434,9 @@ def pricing():
 <header class="hero2"><h1 style="max-width:10ch">No fare.</h1><p class="lead">Isle is open source. No trial, no tiers, no account.</p></header>
 {ticket("Boarding pass · One way", "Dock to notch.<br>Free forever.", [("From", "Your Dock"), ("To", "Your notch"), ("Class", "Open source")], "$0")}
 {inc}
+<div class="coffee-big rv"><div><span class="kick">Optional, and appreciated</span><h2>Buy me a coffee.</h2><p>Isle is made by one person and costs nothing. If it earned a place in your notch, a coffee is the nicest way to say so. It never unlocks anything.</p><a class="btn big" href="#" data-coffee-link target="_blank" rel="noopener"><span class="bi">{I["coffee"]}</span>Buy me a coffee</a></div><svg class="cup" viewBox="0 0 160 160" aria-hidden="true"><g class="stm"><path d="M60 52c-8-10 8-14 0-26M82 52c-8-10 8-14 0-26M104 52c-8-10 8-14 0-26" fill="none" stroke="#2a1c00" stroke-width="4" stroke-linecap="round"/></g><path d="M34 66h92v34a34 34 0 0 1-34 34H68a34 34 0 0 1-34-34Z" fill="#2a1c00"/><path d="M126 76h10a16 16 0 0 1 0 32h-14" fill="none" stroke="#2a1c00" stroke-width="9" stroke-linecap="round"/><ellipse cx="80" cy="66" rx="46" ry="7" fill="#7a4b12"/></svg></div>
 <div class="ports">
-<div class="port rv" data-coffee><span class="pi2">{I["coffee"]}</span><div><h3>Want to help?</h3><p>If Isle earned its place in your notch, a coffee keeps it going. It never unlocks anything.</p></div><a class="btn sm" href="#" data-coffee-link target="_blank" rel="noopener">Buy me a coffee</a></div>
+
 <div class="port rv"><span class="pi2">{GHI.replace("<svg", "<svg width='22' height='22'")}</span><div><h3>Star or contribute</h3><p>Stars help others find it. Issues and pull requests are welcome.</p></div><a class="btn ghost sm" href="{GH}">Open GitHub</a></div></div>
 <div class="faqp rv" style="margin-top:var(--s6)"><h2>Small print.</h2><div>{faqs}</div></div>
 <div class="close rv" style="margin-top:var(--s6)">{shore()}</div>
