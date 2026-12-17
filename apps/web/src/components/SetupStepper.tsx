@@ -1,57 +1,99 @@
 "use client";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
+import Link from "next/link";
+import { icons } from "@/components/Icons";
 import { sendAll } from "@/lib/config";
-import { Pet } from "./Pets";
+import { detect } from "@/lib/release";
 
-const STEPS: { t: string; p: string; n: string; scene: string; page: string | null }[] = [
-  { t: "Download", p: "Grab Isle-mac.zip. It is 2.6 MB and needs no sign-in.", n: "Apple silicon Macs. Windows and Linux are not built yet.", scene: "day", page: null },
-  { t: "Open it", p: "Unzip and drag Isle to Applications. The first time, right-click it and choose Open.", n: "macOS asks once because the app is not notarized yet.", scene: "dusk", page: null },
-  { t: "Meet the island", p: "Isle has no Dock icon. Hover the notch to open it, or press the shortcut.", n: "On a Mac without a notch it floats at the top as a small pill.", scene: "night", page: "home" },
-  { t: "Make it yours", p: "Pick a theme, switch pages on or off and drag them into your order.", n: "Everything is in Settings, and changes apply live.", scene: "dunes", page: "settings" },
-  { t: "Send files from your phone", p: "Pair once with a code. After that, files land in your shelf, and big ones wait for your yes.", n: "Start pairing from the Drop page.", scene: "dawn", page: "drop" },
-  { t: "Watch your agents", p: "Start an AI coding agent. Isle shows which are working and which need you.", n: "It reads the process list, never their files.", scene: "night", page: "agents" },
-];
+type Os = "mac" | "win" | "linux";
+const OSES: [Os, string][] = [["mac", "macOS"], ["win", "Windows"], ["linux", "Linux"]];
 
-/** Scroll-driven setup: a turtle walks down the route while the stage on the right follows the step in view. */
+const OPEN: Record<Os, string> = {
+  mac: "Drag Isle to Applications, then right-click it and choose Open. macOS asks once because the app is not notarized yet.",
+  win: "Run the installer. If SmartScreen warns you, choose More info, then Run anyway. The app is not code-signed yet.",
+  linux: "Make the AppImage runnable with chmod +x, then start it. If it does not open, install libfuse2.",
+};
+const MEET: Record<Os, [string, string]> = {
+  mac: ["Hover the notch to open Isle, or press Control Option Space. Hover away and it tucks itself back.", "Isle has no Dock icon and no window. Quit it from the menu bar."],
+  win: ["Point at the top centre of your screen and the island drops down. Move away and it goes.", "There is no notch, so Isle uses the middle of the top edge."],
+  linux: ["Point at the top centre of your screen and the island drops down. Move away and it goes.", "There is no notch, so Isle uses the middle of the top edge."],
+};
+
+const FILE: Record<Os, [string, string]> = { mac: ["macOS", "Isle_0.1.0_aarch64.dmg"], win: ["Windows", "Isle_0.1.0_x64-setup.exe"], linux: ["Linux", "Isle_0.1.0_amd64.AppImage"] };
+const Glyph = ({ os }: { os: Os }) => os === "mac" ? icons.mac : os === "win" ? icons.win : icons.lin;
+
+/** Small pictorial scenes for steps 1 and 2, pure CSS and SVG. */
+function Scene({ step, os }: { step: number; os: Os }) {
+  const [name, file] = FILE[os];
+  if (step === 0) return (
+    <div className="sxa">
+      <div className="sxa-split"><span className="sxa-glyph"><Glyph os={os} /></span><b>Download for {name}</b><i className="sxa-caret" aria-hidden>v</i></div>
+      <div className="sxa-file"><div className="sxa-fi">{os === "mac" ? "DMG" : os === "win" ? "EXE" : "APP"}</div>
+        <div className="sxa-fm"><span>{file}</span><small>8 MB</small><div className="sxa-bar"><i /></div></div>
+        <svg className="sxa-ok" viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" strokeWidth="2.500" strokeLinecap="round" strokeLinejoin="round" aria-hidden><circle cx="12" cy="12" r="10" strokeWidth="1.800"/><path d="M7.500 12.500l3 3 6-6.500"/></svg>
+      </div>
+    </div>);
+  if (os === "mac") return (
+    <div className="sxa sxa-row">
+      <div className="sxa-win"><div className="sxa-tl"><i /><i /><i /></div>
+        <div className="sxa-drag"><div className="sxa-app"><span>I</span><small>Isle</small></div>
+          <svg viewBox="0 0 60 20" width="60" height="20" aria-hidden><path d="M2 10h52m-8-7l8 7-8 7" fill="none" stroke="#889" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"/></svg>
+          <div className="sxa-folder"><svg viewBox="0 0 48 40" width="48" height="40" aria-hidden><path d="M2 8a4 4 0 014-4h12l4 5h20a4 4 0 014 4v21a4 4 0 01-4 4H6a4 4 0 01-4-4z" fill="#5b9cf6"/></svg><small>Applications</small></div></div></div>
+      <div className="ctxmenu sxa-menu"><div>Get Info</div><div>Move to Trash</div><hr /><div className="sel">Open</div></div>
+    </div>);
+  if (os === "win") return (
+    <div className="sxa">
+      <div className="sxa-dlg"><div className="sxa-dh">Isle Setup</div><div className="sxa-db"><span>Installing Isle...</span><div className="sxa-bar"><i /></div></div></div>
+      <div className="sxa-ss"><b>Windows protected your PC</b><span>Microsoft Defender SmartScreen prevented an unrecognized app from starting.</span>
+        <div><u>More info</u><em>Run anyway</em></div></div>
+    </div>);
+  return (
+    <div className="sxa">
+      <div className="sxa-term"><div className="sxa-tl"><i /><i /><i /></div>
+        <pre><span>$ </span>chmod +x Isle*.AppImage{"\n"}<span>$ </span>./Isle*.AppImage<b className="sxa-cur" /></pre></div>
+    </div>);
+}
+
+/** One calm checklist next to a live copy of the app. Pick a stop and the app on the right jumps to the matching page. */
 export function SetupStepper() {
+  const [os, setOs] = useState<Os>("mac");
   const [cur, setCur] = useState(0);
-  const stepRefs = useRef<(HTMLDivElement | null)[]>([]);
-  const [pos, setPos] = useState({ pet: 0, fill: 0 });
+  useEffect(() => { const d = detect(); setOs(d === "win" ? "win" : d === "linux" ? "linux" : "mac"); }, []);
 
-  useEffect(() => {
-    if (!("IntersectionObserver" in window)) return;
-    const els = stepRefs.current.filter(Boolean) as HTMLDivElement[];
-    const io = new IntersectionObserver((es) => es.forEach((e) => { if (e.isIntersecting) setCur(Number((e.target as HTMLElement).dataset.i)); }), { rootMargin: "-45% 0px -45% 0px" });
-    els.forEach((e) => io.observe(e));
-    return () => io.disconnect();
-  }, []);
-
-  useEffect(() => {
-    const s = stepRefs.current[cur], first = stepRefs.current[0]; if (!s || !first) return;
-    const mid = s.offsetTop + s.offsetHeight / 2;
-    setPos({ pet: mid - 27, fill: Math.max(0, mid - first.offsetTop - first.offsetHeight / 2) });
-    const page = STEPS[cur].page; if (!page) return;
-    const t = setTimeout(() => sendAll({ isle: "page", id: page }, "st-f"), 120);
-    return () => clearTimeout(t);
-  }, [cur]);
+  const steps: { t: string; p: string; n: string; page: string | null; cta?: boolean }[] = [
+    { t: "Download", p: `Get Isle for ${OSES.find((o) => o[0] === os)![1]} from the download page. No sign-in, no account.`, n: "After this it updates itself, so this is the only time you download it.", page: null, cta: true },
+    { t: "Open it", p: OPEN[os], n: "You only do this once.", page: null },
+    { t: "Meet the island", p: MEET[os][0], n: MEET[os][1], page: "home" },
+    { t: "Make it yours", p: "Pick a theme, turn pages on or off and drag them into your order.", n: "It is all in Settings, and changes apply as you make them.", page: "settings" },
+    { t: "Watch your agents", p: "Start an AI coding agent. Isle shows which ones are working and which need you.", n: "It reads the process list, never their files.", page: "agents" },
+  ];
+  const go = (i: number) => { setCur(i); const page = steps[i]!.page; if (page) sendAll({ isle: "page", id: page }, "st-f"); };
+  const page = steps[cur]!.page;
 
   return (
-    <div className="setup">
-      <div className="timeline"><div className="fill" style={{ height: pos.fill }} />
-        <div className="tl-pet" style={{ top: pos.pet }}><Pet kind="turtle" /></div>
-        {STEPS.map((s, i) => (
-          <div key={s.t} ref={(el) => { stepRefs.current[i] = el; }} data-i={i} className={`stp${i === cur ? " on" : ""}${i < cur ? " done" : ""}`}>
-            <span className="dot" /><span className="kick">Stop {i + 1} of {STEPS.length}</span><h3>{s.t}</h3><p>{s.p}</p><p className="note">{s.n}</p>
-          </div>
-        ))}
+    <div className="sx">
+      <div className="sx-list">
+        <div className="sx-os" role="tablist" aria-label="Your system">
+          {OSES.map(([k, l]) => <button key={k} role="tab" aria-selected={os === k} className={os === k ? "on" : ""} onClick={() => setOs(k)}><span className="bi" style={{ display: "inline-flex", verticalAlign: "-3px", marginRight: 6 }}>{k === "mac" ? icons.mac : k === "win" ? icons.win : icons.lin}</span>{l}</button>)}
+        </div>
+        <ol>
+          {steps.map((s, i) => (
+            <li key={s.t} className={i === cur ? "on" : ""}>
+              <button className="sx-step" aria-expanded={i === cur} onClick={() => go(i)}>
+                <span className="sx-n">{i + 1}</span>
+                <span className="sx-b"><b>{s.t}</b>
+                  <span className="sx-more"><span><span className="sx-p">{s.p}</span><span className="sx-note">{s.n}</span>
+                    {s.cta && <Link className="btn sm" href="/download" onClick={(e) => e.stopPropagation()}>Go to downloads</Link>}</span></span>
+                </span>
+              </button>
+            </li>
+          ))}
+        </ol>
       </div>
-      <div className="stick"><div className="stage2">
-        {STEPS.map((s, i) => <div key={i} className={`scene s-${s.scene} slide${i === cur ? " on" : ""}`} />)}
-        <iframe id="st-f" data-isle title="Isle, running live" style={{ position: "absolute", inset: 0, width: "100%", height: "100%", border: 0, background: "transparent", colorScheme: "normal", zIndex: 3, opacity: STEPS[cur].page ? 1 : 0, transition: "opacity .5s" }} src="/app/index.html?demo&embed&fill&notch&theme=midnight&page=home" />
-        <div className="tray ov" style={{ opacity: cur === 0 ? 1 : 0, transition: "opacity .5s", pointerEvents: "none" }}><div className="filecard"><span className="fi">ZIP</span><div>Isle-mac.zip<small>2.6 MB</small></div></div></div>
-        <div className="tray ov" style={{ opacity: cur === 1 ? 1 : 0, transition: "opacity .5s", pointerEvents: "none" }}><div className="ctxmenu"><div>Get Info</div><hr /><div className="sel">Open</div><div>Open With</div><hr /><div>Move to Trash</div></div></div>
-        <div className="tray ov" style={{ top: "auto", bottom: "12%", transform: "translateX(-50%)", opacity: cur === 2 ? 1 : 0, transition: "opacity .5s", pointerEvents: "none" }}><div className="keys"><kbd>Control</kbd><kbd>Option</kbd><kbd>Space</kbd></div></div>
-      </div></div>
+      <div className="sx-stage" aria-hidden={!page}>
+                <div className="sx-art" style={{ opacity: page ? 0 : 1 }}>{!page && <Scene key={`${cur}${os}`} step={cur} os={os} />}</div>
+        <iframe id="st-f" key={os} data-isle title="Isle, running live" style={{ opacity: page ? 1 : 0 }} src={`/app/index.html?demo&embed&fill&${os === "mac" ? "notch" : "docked"}&theme=midnight&page=home`} />
+      </div>
     </div>
   );
 }

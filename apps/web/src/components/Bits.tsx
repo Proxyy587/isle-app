@@ -28,7 +28,7 @@ export function Faq({ items }: { items: [string, string][] }) {
 export function Ticket({ kick, title, route, fare, download }: { kick: string; title: ReactNode; route: [string, string][]; fare: string; download?: boolean }) {
   return (
     <div className="ticket rv"><div className="tm"><span className="kick">{kick}</span><h3>{title}</h3>
-      <div className="route">{route.map(([k, v]) => <div key={k}><span>{k}</span>{v}</div>)}</div>{download ? <SplitButton /> : <><div className="ticket-actions"><a className="btn" href={GH} target="_blank" rel="noopener"><svg viewBox="0 0 24 24" width="17" height="17" fill="currentColor" aria-hidden="true"><path d="M12 2.5l2.9 6.1 6.6.8-4.9 4.6 1.3 6.6L12 17.3 6.1 20.6l1.3-6.6L2.5 9.4l6.6-.8z" /></svg>Star on GitHub</a></div></>}</div>
+      <div className="route">{route.map(([k, v]) => <div key={k}><span>{k}</span>{v}</div>)}</div>{download ? <SplitButton /> : <><div className="ticket-actions"><a className="btn" href={GH} target="_blank" rel="noopener noreferrer"><svg viewBox="0 0 24 24" width="17" height="17" fill="currentColor" aria-hidden="true"><path d="M12 2.5l2.9 6.1 6.6.8-4.9 4.6 1.3 6.6L12 17.3 6.1 20.6l1.3-6.6L2.5 9.4l6.6-.8z" /></svg>Star on GitHub</a></div></>}</div>
       <div className="stub"><div><span className="kick">Fare</span><div className="fare">{fare}</div></div>
         <div className="bars" aria-hidden="true">{Array.from({ length: 16 }, (_, i) => <i key={i} />)}</div></div></div>
   );

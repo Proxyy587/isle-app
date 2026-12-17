@@ -1,0 +1,36 @@
+"use client";
+import { useEffect, useState, type ReactNode } from "react";
+import { RELEASES, detect, mb, useRelease, type Platform } from "@/lib/release";
+import { icons } from "./Icons";
+import { Button } from "./ui/button";
+import { GH } from "@/lib/config";
+
+export const Version = () => { const r = useRelease(); return <>{r ? `Version ${r.version}` : "Latest version"}</>; };
+
+const ROWS: [Platform, string, string, ReactNode, string][] = [
+  ["mac", "macOS, Apple silicon", "A .dmg. Open it and drag Isle to Applications.", icons.mac, "mac"],
+  ["mac-intel", "macOS, Intel", "The same app for Intel Macs.", icons.mac, "mac-intel"],
+  ["win", "Windows", "An .exe installer for Windows 10 and 11.", icons.win, "windows"],
+  ["linux", "Linux", "An AppImage that runs on most distributions.", icons.lin, "linux"],
+];
+
+/** One row per system; the visitor's own system comes first and is marked. */
+export function Platforms() {
+  const r = useRelease();
+  const [me, setMe] = useState<Platform>("mac");
+  useEffect(() => setMe(detect()), []);
+  const rows = [...ROWS].sort((a, b) => Number(b[0] === me) - Number(a[0] === me));
+  return (
+    <div className="ports">
+      {rows.map(([p, name, note, icon, id]) => {
+        const url = r ? r.url[p] : undefined;
+        return (
+          <div className="port rv in" id={id} key={p}><span className="pi2">{icon}</span>
+            <div><h3>{name}{p === me ? " · your system" : ""}</h3><p>{note}{r && r.url[p] ? ` ${mb(r.size[p])}, version ${r.version}.` : ""}</p></div>
+            <Button asChild size="sm" variant={p === me ? "default" : "ghost"}><a href={url ?? RELEASES} {...(url ? { download: true } : { target: "_blank", rel: "noopener noreferrer" })}>Download</a></Button></div>
+        );
+      })}
+      <div className="port rv in"><span className="pi2">{icons.code}</span><div><h3>Source</h3><p>Read it, build it, or open an issue.</p></div><Button asChild variant="ghost" size="sm"><a href={GH} target="_blank" rel="noopener noreferrer">GitHub</a></Button></div>
+    </div>
+  );
+}

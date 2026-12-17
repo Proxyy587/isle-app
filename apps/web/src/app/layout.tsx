@@ -1,16 +1,33 @@
 import type { Metadata, Viewport } from "next";
 import { SiteProvider } from "@/components/Site";
+import { SITE } from "@/lib/config";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  metadataBase: new URL("https://isle.example"),
-  title: "Isle: the notch, finally doing something",
-  description: "Isle turns the notch into a quiet control surface for clipboard, timers, AI agents and files from your phone. Free and open source for Mac.",
+  metadataBase: new URL(SITE),
+  title: { default: "Isle: the notch, finally doing something", template: "%s | Isle" },
+  applicationName: "Isle",
+  keywords: ["Isle", "notch app", "dynamic island for Mac", "Mac notch", "Windows dynamic island", "Linux", "clipboard history", "timer", "AI agent status", "open source", "Tauri"],
+  authors: [{ name: "Isle contributors", url: "https://github.com/Proxyy587/isle-app" }],
+  creator: "Isle contributors",
+  alternates: { canonical: "/" },
+  robots: { index: true, follow: true, googleBot: { index: true, follow: true, "max-image-preview": "large", "max-snippet": -1 } },
+  manifest: "/manifest.webmanifest",
+  formatDetection: { telephone: false, email: false, address: false },
+  description: "Isle turns the notch into a quiet control surface for music, timers, clipboard, dropped files and your coding agents. Free and open source for Mac, Windows and Linux.",
   icons: { icon: "/assets/icon.png", apple: "/assets/icon.png" },
-  openGraph: { type: "website", siteName: "Isle", title: "Isle: the notch, finally doing something", description: "Clipboard, timers, AI agents and files from your phone, in the space at the top of your screen. Free for Mac.", images: [{ url: "/assets/og.png", width: 1200, height: 630, alt: "Isle, a black island at the top of the screen." }] },
-  twitter: { card: "summary_large_image", images: ["/assets/og.png"] },
+  openGraph: { type: "website", siteName: "Isle", url: "/", locale: "en_US", title: "Isle: the notch, finally doing something", description: "Music, timers, clipboard, a file shelf and your coding agents, in the space at the top of your screen. Free for Mac, Windows and Linux.", images: [{ url: "/assets/og.png", width: 1200, height: 630, alt: "Isle, a black island at the top of the screen." }] },
+  twitter: { card: "summary_large_image", title: "Isle: the notch, finally doing something", description: "A quiet control surface in the notch. Free and open source for Mac, Windows and Linux.", images: ["/assets/og.png"] },
 };
 export const viewport: Viewport = { themeColor: "#121212", width: "device-width", initialScale: 1, viewportFit: "cover" };
+
+const JSON_LD = {
+  "@context": "https://schema.org",
+  "@graph": [
+    { "@type": "WebSite", "@id": `${SITE}/#site`, url: SITE, name: "Isle", description: "A quiet control surface in the notch. Free and open source for Mac, Windows and Linux.", inLanguage: "en" },
+    { "@type": "SoftwareApplication", "@id": `${SITE}/#app`, name: "Isle", url: SITE, image: `${SITE}/assets/og.png`, applicationCategory: "UtilitiesApplication", operatingSystem: "macOS, Windows, Linux", license: "https://opensource.org/license/mit", isAccessibleForFree: true, offers: { "@type": "Offer", price: "0", priceCurrency: "USD" }, downloadUrl: `${SITE}/download/`, codeRepository: "https://github.com/Proxyy587/isle-app" },
+  ],
+};
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
@@ -20,7 +37,9 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         <link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="" />
         <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist+Mono:wght@400;500&family=Instrument+Serif&family=Schibsted+Grotesk:wght@400;500;600&display=swap" />
       </head>
-      <body><SiteProvider>{children}</SiteProvider></body>
+      <body>
+        <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(JSON_LD) }} />
+        <SiteProvider>{children}</SiteProvider></body>
     </html>
   );
 }

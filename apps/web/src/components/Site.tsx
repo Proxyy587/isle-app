@@ -1,7 +1,8 @@
 "use client";
 import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from "react";
 import { usePathname } from "next/navigation";
-import { COFFEE_URL, GH, MAC_ZIP } from "@/lib/config";
+import { COFFEE_URL, GH } from "@/lib/config";
+import { LABEL, RELEASES, detect, mb, useRelease, type Platform } from "@/lib/release";
 import { icons } from "./Icons";
 import { Pet } from "./Pets";
 import { Button } from "./ui/button";
@@ -17,6 +18,7 @@ export function SiteProvider({ children }: { children: ReactNode }) {
   const [coffee, setCoffee] = useState(false);
   const [buddy, setBuddy] = useState<"hidden" | "show" | "gone">("hidden");
   const path = usePathname();
+  const release = useRelease();
 
   const ask = useCallback(() => {
     try { if (sessionStorage.getItem("coffee-asked")) return; sessionStorage.setItem("coffee-asked", "1"); } catch {}
@@ -50,7 +52,7 @@ export function SiteProvider({ children }: { children: ReactNode }) {
       {children}
       <aside className={`buddy${buddy === "show" ? " show" : ""}`} hidden={buddy === "hidden"} aria-label="Support Isle">
         <span className="bpet"><Pet kind="puffin" /></span>
-        <a className="bub" href={COFFEE_URL} target="_blank" rel="noopener"><b>Psst.</b><span>Isle is free. If it helps, a coffee keeps it going.</span><u>Buy me a coffee &rarr;</u></a>
+        <a className="bub" href={COFFEE_URL} target="_blank" rel="noopener noreferrer"><b>Psst.</b><span>Isle is free. If it helps, a coffee keeps it going.</span><u>Buy me a coffee &rarr;</u></a>
         <button className="bx-close" aria-label="Dismiss" onClick={() => { setBuddy("gone"); try { sessionStorage.setItem("buddy-x", "1"); } catch {} }}>×</button>
       </aside>
       <Dialog open={dl} onOpenChange={setDl}>
@@ -58,10 +60,11 @@ export function SiteProvider({ children }: { children: ReactNode }) {
           <div className="dlg-in">
             <div className="dlg-head"><DialogTitle asChild><h3>Download Isle</h3></DialogTitle><DialogClose className="x" aria-label="Close">{icons.x}</DialogClose></div>
             <ul className="plats">
-              <li><span className="pi">{icons.mac}</span><div><b>macOS</b><span>Apple silicon, 2.6 MB, version 0.1</span></div><Button asChild size="sm"><a href={MAC_ZIP} download onClick={macClicked}>Download</a></Button></li>
-              <li><span className="pi">{icons.win}</span><div><b>Windows</b><span>Not built yet</span></div><span className="btn sm" aria-disabled="true">Unavailable</span></li>
-              <li><span className="pi">{icons.lin}</span><div><b>Linux</b><span>Not built yet</span></div><span className="btn sm" aria-disabled="true">Unavailable</span></li>
-              <li><span className="pi">{icons.code}</span><div><b>Source code</b><span>Build it yourself</span></div><Button asChild size="sm" variant="ghost"><a href={GH}>GitHub</a></Button></li>
+              {([["mac", icons.mac, "macOS", "Apple silicon"], ["mac-intel", icons.mac, "macOS Intel", "Intel Macs"], ["win", icons.win, "Windows", "Windows 10 and 11, .exe installer"], ["linux", icons.lin, "Linux", "AppImage, runs on most distributions"]] as [Platform, ReactNode, string, string][]).map(([p, ic, name, note]) => (
+                <li key={p}><span className="pi">{ic}</span><div><b>{name}</b><span>{note}{release ? `, ${mb(release.size[p])}, version ${release.version}` : ""}</span></div>
+                  <Button asChild size="sm"><a href={release && release.url[p] ? release.url[p] : RELEASES} {...(release && release.url[p] ? { download: true, onClick: macClicked } : { target: "_blank", rel: "noopener noreferrer" })}>Download</a></Button></li>
+              ))}
+              <li><span className="pi">{icons.code}</span><div><b>Source code</b><span>Build it yourself</span></div><Button asChild size="sm" variant="ghost"><a href={GH} target="_blank" rel="noopener noreferrer">GitHub</a></Button></li>
             </ul>
             <a className="dlg-all" href="/download">All downloads, checksums and install steps</a>
           </div>
@@ -72,7 +75,7 @@ export function SiteProvider({ children }: { children: ReactNode }) {
           <div className="dlg-in">
             <div className="dlg-head"><DialogTitle asChild><h3>Enjoying Isle?</h3></DialogTitle><DialogClose className="x" aria-label="Close">{icons.x}</DialogClose></div>
             <DialogDescription>Isle is free and made by one person. If it earned a place in your notch, a coffee keeps it going.</DialogDescription>
-            <div className="dlg-actions"><Button asChild><a href={COFFEE_URL} target="_blank" rel="noopener"><span className="bi">{icons.coffee}</span>Buy me a coffee</a></Button><DialogClose asChild><Button variant="ghost">Maybe later</Button></DialogClose></div>
+            <div className="dlg-actions"><Button asChild><a href={COFFEE_URL} target="_blank" rel="noopener noreferrer"><span className="bi">{icons.coffee}</span>Buy me a coffee</a></Button><DialogClose asChild><Button variant="ghost">Maybe later</Button></DialogClose></div>
           </div>
         </DialogContent>
       </Dialog>
@@ -80,12 +83,16 @@ export function SiteProvider({ children }: { children: ReactNode }) {
   );
 }
 
-/** Download for Mac + chevron that opens the other-downloads dialog. */
+/** Download for this visitor's system + chevron that opens the other-downloads dialog. */
 export function SplitButton() {
   const { openDownload, macClicked } = useSite();
+  const release = useRelease();
+  const [p, setP] = useState<Platform>("mac");
+  useEffect(() => setP(detect()), []);
+  const url = release ? release.url[p] : undefined;
   return (
     <div className="split">
-      <a className="btn" href={MAC_ZIP} download onClick={macClicked}>Download for Mac</a>
+      <a className="btn" href={url ?? RELEASES} {...(url ? { download: true, onClick: macClicked } : { target: "_blank", rel: "noopener noreferrer" })}><span className="bi" style={{ display: "inline-flex", marginRight: 8, verticalAlign: "-3px" }}>{p === "win" ? icons.win : p === "linux" ? icons.lin : icons.mac}</span>Download for {LABEL[p].replace(" (Intel)", "")}</a>
       <button className="btn chev" aria-label="Other downloads" aria-haspopup="dialog" onClick={openDownload}>{icons.chev}</button>
     </div>
   );

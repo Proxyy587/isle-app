@@ -46,14 +46,14 @@ export function Bento() {
           <div className="art"><div className="scene s-night"><iframe ref={timeRef} id="bt-time" data-isle title="Isle timer" loading="lazy" src={embedSrc("timer")} /></div></div></article>
         <article className="bt b-agent rv"><h3>Agents work. <i>You watch.</i></h3><p>Which AI coding agent is running, and which is waiting on you.</p>
           <div className="art"><div className="scene s-dawn"><iframe id="bt-agent" data-isle title="Isle agents" loading="lazy" src={embedSrc("agents")} /></div></div></article>
-        <article className="bt b-file rv"><h3>From your phone. <i>Straight to the island.</i></h3><p>Pair once with a code. Big files wait for your yes, then land on your shelf.</p>
-          <div className="art"><div className="scene s-day"><Clouds n={2} /><iframe id="bt-file" data-isle title="Isle files" loading="lazy" src={embedSrc("drop")} /></div></div></article>
-        <article className="bt b-key rv"><h3>One <i>shortcut.</i> Opens the real thing.</h3><p>Show or hide it from anywhere. Watch the island open and close.</p>
+        <article className="bt b-file rv"><h3>Drop a file. <i>Pick it up later.</i></h3><p>Drag a file onto the island and it waits on your shelf until you need it somewhere else.</p>
+          <div className="art"><div className="scene s-day"><Clouds n={2} /><iframe id="bt-file" data-isle title="Isle shelf" loading="lazy" src={embedSrc("shelf")} /></div></div></article>
+        <article className="bt b-key rv"><h3>One <i>shortcut.</i> Opens the real thing.</h3><p>On a Mac, show or hide it from anywhere. Watch the island open and close.</p>
           <div className="art"><div className="scene s-dunes"><iframe ref={keyRef} id="bt-key" data-isle title="Isle opening and closing" loading="lazy" src={embedSrc("home")} />
             <div className="kbar" aria-hidden="true"><div className="keys" ref={keysRef}><kbd>Control</kbd><kbd>Option</kbd><kbd>Space</kbd></div></div></div></div></article>
         <article className="bt b-sm rv"><h3>Copied once. <i>Still there.</i></h3><p>Everything you copy lands here, searchable and ready to paste. Pin what you reuse. Password manager copies are never saved.</p>
           <div className="art"><div className="scene s-dusk"><Clouds n={2} /><iframe id="bt-clip" data-isle title="Isle clipboard" loading="lazy" src={embedSrc("clipboard")} /></div></div></article>
-        <article className="bt b-local rv"><div className="lt"><h3>Stays <i>on your Mac.</i></h3><p>No account, no analytics. Only lyrics, if you allow them, look a song up.</p></div>
+        <article className="bt b-local rv"><div className="lt"><h3>Stays <i>on your computer.</i></h3><p>No account, no analytics. Only lyrics, if you allow them, look a song up.</p></div>
           <div className="art"><div className="lart" aria-hidden="true"><svg viewBox="0 0 300 140" preserveAspectRatio="xMidYMid meet"><rect x="14" y="20" width="132" height="100" rx="16" fill="#262626" stroke="rgba(245,245,243,.2)" /><text x="80" y="108" textAnchor="middle" fontSize="11" fill="#9a9a96" fontFamily="Schibsted Grotesk,sans-serif">your Mac</text><line x1="196" y1="14" x2="196" y2="126" stroke="rgba(245,245,243,.3)" strokeWidth="2" strokeDasharray="4 6" />
             {[["0s", 46, "#6fa8ff"], ["-1.1s", 64, "#f5c26b"], ["-2.2s", 82, "#6fc29a"]].map(([dl, cy, f]) => <g key={dl as string} className="try" style={{ ["--dl" as string]: dl as string }}><circle cx="70" cy={cy as number} r="6" fill={f as string} /></g>)}</svg><span className="lcount">0 requests sent</span></div></div></article>
       </div>
