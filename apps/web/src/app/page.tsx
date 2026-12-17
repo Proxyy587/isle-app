@@ -10,7 +10,7 @@ const FAQ: [string, string][] = [
   ["How do I open it?", "Hover the notch, or press Control Option Space. Click away or press Escape to close it."],
   ["Does it work without a notch?", "Yes. Without a notch the island floats at the top as a small pill and opens the same way."],
   ["Which Macs are supported?", "Apple silicon Macs. Windows and Linux are not built yet."],
-  ["What leaves my Mac?", "Nothing. There is no account and no analytics. Isle reads the process list to spot agents, and never their files."],
+  ["What leaves my Mac?", "Nothing, unless you turn on lyrics: then the song title and artist go to lrclib.net, an open lyrics service, and Isle asks first. There is no account and no analytics, and Isle reads the process list to spot agents, never their files."],
   ["Why does macOS warn me?", "The app is not notarized yet. Right-click it, choose Open, and macOS remembers."],
   ["Is it really free?", "Yes. It is open source, with no account and no locked features."],
 ];

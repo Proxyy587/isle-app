@@ -20,7 +20,7 @@ export default function Setup() {
         <SetupStepper />
         <section><div className="wrap" style={{ padding: 0 }}>
           <div className="sec-head rv"><h2>Good to know.</h2></div>
-          <Ruled items={[["One shortcut", "Control Option Space shows or hides Isle. Change it in Settings."], ["Out of the Dock", "No Dock icon and no window. Quit it from the menu bar."], ["Stays local", "No account, no analytics. Everything stays on your Mac."], ["No notch? Fine.", "It floats at the top as a small pill and opens the same way."]]} />
+          <Ruled items={[["One shortcut", "Control Option Space shows or hides Isle. Change it in Settings."], ["Out of the Dock", "No Dock icon and no window. Quit it from the menu bar."], ["Stays local", "No account, no analytics. Everything stays on your Mac, except a lyrics lookup if you allow it."], ["No notch? Fine.", "It floats at the top as a small pill and opens the same way."]]} />
           <div className="faqp rv" style={{ marginTop: "var(--s6)" }}><h2>Learn each part.</h2>
             <div className="rlist">{LEARN.map(([k, b, d]) => <Link key={b} className="rl rv" href="/#features"><span className="li">{icons[k]}</span><div><b>{b}</b><span>{d}</span></div><em>&rarr;</em></Link>)}</div></div>
           <div className="faqp rv" style={{ marginTop: "var(--s6)" }}><h2>If something is off.</h2>
