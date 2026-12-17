@@ -2,6 +2,7 @@
 // The shape is a full-stage layer revealed through a spring-driven clip-path (compositor-friendly, no layout per frame);
 // content is laid out once at its natural size and the clip reveals it. The native window never resizes.
 
+import { notices } from "./notices";
 import { bridge, STAGE, type Battery, type Notch } from "../platform/bridge";
 import { icons } from "./icons";
 import { Machine, type IslandState } from "./machine";
@@ -10,11 +11,14 @@ import { Spring, type SpringSpec } from "./spring";
 import type { Page, PageCtx } from "../pages/types";
 import { introPage } from "../pages/intro";
 import { seg, type Seg } from "./ui";
+import { beat } from "./beat";
+import { visibleRows, subscribeAgents } from "../widgets/agents/store";
+import { hue, mark } from "../widgets/agents/view";
 
-const HEAD_H = 40;
+const HEAD_H = 34;
 const COMPACT = { w: 250, h: 34 };
 const SLIVER = { w: 96, h: 4 };
-const EAR = 14, WING = 64, SIDE = 232;
+const EAR = 22, WING = 54, SIDE = 224;
 const clamp01 = (v: number) => Math.min(1, Math.max(0, v));
 
 export class Island {
@@ -22,12 +26,24 @@ export class Island {
   private root = document.createElement("div");
   private expandBtn = document.createElement("button");
   private expandedOn = false;
+  /** The page says whether it has anything more to show when extended (a bare Home does not). */
+  private canExpand = true;
+  private syncExpandBtn() { const ok = !!this.cur?.page.xl && this.canExpand; this.expandBtn.hidden = !ok; if (!ok && this.expandedOn) this.setExpanded(false); }
   private expandSubs = new Set<(on: boolean) => void>();
   private tabSeg: Seg | null = null;
+  private tabItems: { id: string; icon: string; title: string }[] = [];
+  private tabKey = "";
+  private moreEl = document.createElement("div");
+  private glowEl = document.createElement("div");
+  /** An app is recording from the microphone (macOS): the closed island glows green while it does. */
+  private mic = false;
   private hasHaptics = false;
+  private hasBlur = false;
+  private lastGlass = "";
   private peek = false;
   private liveArt = "";
   private compactEl = document.createElement("div");
+  private shadowEl = document.createElement("div");
   private sheet = document.createElement("div");
   private pagesEl = document.createElement("div");
   private tabsEl = document.createElement("div");
@@ -59,11 +75,16 @@ export class Island {
       live: (src, on, text, art) => this.setLive(src, on, text, art),
       haptic: () => {}, // clicks inside the island never buzz; only opening and alerts do
       expanded: () => this.expandedOn,
+      goto: (id) => this.goto(id),
+      expandable: (on) => { this.canExpand = on; this.syncExpandBtn(); },
       onExpand: (cb) => { this.expandSubs.add(cb); return () => this.expandSubs.delete(cb); },
     };
     this.machine = new Machine(settings, (fn, ms) => { const t = setTimeout(fn, ms); return () => clearTimeout(t); }, (s, from) => this.onState(s, from));
     this.build();
-    bridge.capabilities().then((c) => { this.hasHaptics = c.haptics; }).catch(() => {});
+    const pollMic = () => bridge.micActive().then((v) => { if (v !== this.mic) { this.mic = v; this.kick(); } }).catch(() => {});
+    setInterval(pollMic, 2500); void pollMic();
+    subscribeAgents(() => { if (this.pill() === "agents") this.drawCompact(); });
+    bridge.capabilities().then((c) => { this.hasHaptics = c.haptics; this.hasBlur = c.blur; this.applyLook(); }).catch(() => {});
     this.applyLook();
     this.goto(this.settings.pages[0] ?? "home", false);
     // The native side measures the notch shortly after placing the window; ask again a few times so a late answer is never missed.
@@ -96,18 +117,57 @@ export class Island {
     this.pagesEl.className = "pages"; this.pagesEl.style.marginTop = "6px";
     this.sheet.append(head, this.pagesEl);
     this.root.append(this.compactEl, this.sheet);
-    this.wrap.className = "float"; this.wrap.append(this.root);
+    this.wrap.className = "float"; this.shadowEl.className = "ishadow"; this.glowEl.className = "glow"; this.wrap.append(this.shadowEl, this.glowEl, this.root);
     this.stage.append(this.wrap);
     this.root.addEventListener("click", () => this.machine.click());
+    this.installSwipe();
     this.root.addEventListener("contextmenu", (e) => { e.preventDefault(); this.machine.openNow(); this.goto("settings"); });
     this.ro.observe(this.sheet);
+    this.moreEl.className = "moremenu"; this.moreEl.hidden = true; this.sheet.append(this.moreEl);
+    this.sheet.addEventListener("click", () => { this.moreEl.hidden = true; });
+    new ResizeObserver(() => { this.fitTabs(); this.fitRight(); }).observe(this.leftCell);
+    new ResizeObserver(() => this.fitRight()).observe(this.rightCell);
     this.drawTabs();
   }
 
   private drawTabs() {
-    const items = this.settings.pages.filter((id) => this.all.has(id)).map((id) => { const p = this.all.get(id)!; return { id, icon: icons[p.icon], title: p.name }; });
-    this.tabSeg = seg(items, this.cur && this.settings.pages.includes(this.cur.page.id) ? this.cur.page.id : null, (id) => this.goto(id), "tabs");
+    this.tabItems = this.settings.pages.filter((id) => this.all.has(id)).map((id) => { const p = this.all.get(id)!; return { id, icon: icons[p.icon], title: p.name }; });
+    this.tabKey = ""; this.fitTabs();
+  }
+  /** Show as many page tabs as fit beside the camera. The rest go in a "more" menu, so nothing hides under the notch. */
+  private fitTabs() {
+    const items = this.tabItems, curId = this.cur?.page.id ?? null;
+    const avail = this.shape() === "notch" ? this.leftCell.clientWidth : 0, BTN = 34, GAP = 2;
+    let visible = items;
+    if (avail > 0) {
+      const k = Math.max(1, Math.floor((avail + GAP) / (BTN + GAP)));
+      if (items.length > k) {
+        visible = items.slice(0, Math.max(1, k - 1));
+        const at = curId ? items.findIndex((i) => i.id === curId) : -1;
+        if (at >= visible.length) visible = [...visible.slice(0, -1), items[at]!];
+      }
+    }
+    const hidden = items.filter((i) => !visible.includes(i));
+    const key = `${visible.map((v) => v.id).join()}|${hidden.length}|${curId}`;
+    if (key === this.tabKey) return;
+    this.tabKey = key;
+    const list = hidden.length ? [...visible, { id: "__more", icon: icons.more, title: "More pages" }] : visible;
+    this.tabSeg = seg(list, curId && visible.some((v) => v.id === curId) ? curId : null, (id) => { if (id === "__more") this.toggleMore(hidden); else { this.moreEl.hidden = true; this.goto(id); } }, "tabs");
     this.tabsEl.replaceChildren(this.tabSeg.el);
+  }
+  private toggleMore(hidden: { id: string; icon: string; title: string }[]) {
+    if (!this.moreEl.hidden) { this.moreEl.hidden = true; return; }
+    this.moreEl.replaceChildren(...hidden.map((h) => { const b = document.createElement("button"); b.type = "button"; b.innerHTML = `${h.icon}<span>${h.title}</span>`; b.addEventListener("click", (e) => { e.stopPropagation(); this.moreEl.hidden = true; this.goto(h.id); }); return b; }));
+    const hd = this.headEl.getBoundingClientRect(), sh = this.sheet.getBoundingClientRect(), k = sh.width / (this.sheet.offsetWidth || 1);
+    this.moreEl.style.top = `${(hd.bottom - sh.top) / k + 4}px`; this.moreEl.style.left = `${this.padX()}px`;
+    this.moreEl.hidden = false;
+  }
+  /** The status side must never push the settings button out of the island: drop the battery, then the clock, when short of room. */
+  private fitRight() {
+    this.battEl.style.display = ""; this.clockEl.style.display = "";
+    const over = () => this.rightCell.scrollWidth > this.rightCell.clientWidth + 1;
+    if (over()) this.battEl.style.display = "none";
+    if (over()) this.clockEl.style.display = "none";
   }
 
   /** Something is happening (a track, a timer, an agent): tell the pill. Text changes re-run "show briefly" for music. */
@@ -125,14 +185,34 @@ export class Island {
   private pill(): "music" | "timer" | "agents" | null {
     const m = this.settings.musicActivity;
     if (this.live.has("music") && m !== "off" && (m === "keep" || performance.now() - this.musicSince < 6000)) return "music";
-    if (this.live.has("timer")) return "timer";
+    if (this.live.has("timer") && this.settings.timerPill) return "timer";
     if (this.live.has("agents") && this.settings.agentsPill) return "agents";
     return null;
   }
   private refreshPill() {
     this.machine.setLive(this.pill() !== null);
     this.drawCompact();
+    this.syncBeat();
     if (this.machine.state !== "open") this.aim("rest", true);
+  }
+  /** Bars are on screen in the closed pill, or on Home while open: tell the beat sensor so it listens only then. */
+  private syncBeat() {
+    const open = this.machine.state === "open";
+    const on = this.settings.musicBars && this.live.has("music") && (open ? this.cur?.page.id === "home" : this.pill() === "music");
+    beat.visible(on);
+    if (on) beat.poke();
+  }
+
+  /** The logos of the agents that are working or waiting (up to three), in place of a plain dot. */
+  private agentMarks(): string {
+    const seen = new Set<string>(), out: string[] = [];
+    for (const r of visibleRows()) {
+      if ((r.state !== "running" && r.state !== "waiting") || seen.has(r.agent.id)) continue;
+      seen.add(r.agent.id);
+      out.push(`<span class="pmk${r.state === "waiting" ? " attn" : ""}" style="--h:${hue(r.agent.id)}" title="${r.agent.name}">${mark(r.agent.id, r.agent.name)}</span>`);
+      if (out.length === 2) break;
+    }
+    return out.length ? `<span class="pmks">${out.join("")}</span>` : `<i class="dot run"></i>`;
   }
 
   private drawCompact() {
@@ -142,7 +222,10 @@ export class Island {
     let left = "", right = "";
     if (kind === "music") { left = art; right = bars ? eq : `<span class="cpause"></span>`; }
     else if (kind === "timer") { left = `<span class="cglyph">${icons.timer}</span>`; right = `<span class="tnum clabel">${(this.live.get("timer") ?? "").replace(/</g, "&lt;")}</span>`; }
-    else if (kind === "agents") { left = `<i class="dot run"></i>`; right = `<span class="tnum clabel">${(this.live.get("agents") ?? "").replace(/</g, "&lt;")}</span>`; }
+    else if (kind === "agents") { 
+      const rows0 = visibleRows(), act = rows0.filter((r) => r.state === "running" || r.state === "waiting"), rows = act, need = rows.some((r) => r.state === "waiting");
+      left = this.agentMarks(); right = `<span class="tnum cnt${need ? " attn" : ""}" title="${(this.live.get("agents") ?? "").replace(/[<"]/g, "")}">${rows.length || ""}</span>`;
+    }
     this.compactEl.classList.toggle("wings", this.shape() === "notch");
     this.compactEl.innerHTML = left + right;
   }
@@ -170,16 +253,23 @@ export class Island {
       this.leftCell.replaceChildren(this.dateEl); this.midCell.replaceChildren(this.tabsEl); this.midCell.style.width = "";
       this.headEl.style.height = "";
     }
+    this.tabKey = ""; requestAnimationFrame(() => { this.fitTabs(); this.fitRight(); });
   }
-  private padX() { return this.shape() === "notch" ? 24 : 18; }
+  private padX() { return this.shape() !== "pill" ? 24 + Math.round(this.ear()) : 18; }
   private sheetWidth(): number {
-    const pg = this.cur?.page, pw = (this.expandedOn && pg?.xl ? pg.xl : pg?.width ?? 560) + 2 * this.padX();
-    return this.shape() === "notch" ? Math.max(pw, this.notch.width + 2 * (SIDE + EAR)) : pw;
+    const pg = this.cur?.page, base = (this.expandedOn && pg?.xl ? pg.xl : pg?.width ?? 560) * (this.settings.widthPct / 100);
+    const s = this.shape() === "notch" ? 1 : this.settings.scale, room = Math.floor((STAGE.w - 24) / s); // never wider than the window
+    // The header (date, tabs, battery, clock, buttons) needs room whatever the page: a wider font needs more.
+    const minW = this.settings.face === "pixel" ? 580 : this.settings.face === "mono" ? 548 : 520;
+    const pw = Math.min(room, Math.max(minW, Math.round(base) + 2 * this.padX()));
+    return this.shape() === "notch" ? Math.min(room, Math.max(pw, this.notch.width + 2 * (SIDE + EAR))) : pw;
   }
 
   /** Trackpad haptic on Macs; elsewhere nothing (the visual stand-ins in the pages cover it). */
   haptic(kind: "tick" | "snap" | "success") { if (this.hasHaptics && this.settings.haptics) bridge.haptic(kind); }
 
+  /** Tray menu or global shortcut: open if closed, close if open. */
+  toggle() { this.machine.toggle(); }
   toggleExpand() { this.setExpanded(!this.expandedOn); }
   setExpanded(on: boolean) {
     if (on === this.expandedOn) return;
@@ -196,6 +286,7 @@ export class Island {
   reveal(pageId?: string) { this.machine.openNow(); if (pageId) this.goto(pageId); }
   /** No haptics on most PCs, so attention is visual: the island opens, shakes twice (3 px) and toasts (docs/isle/common-and-motion.md). */
   alert(text: string) {
+    notices.add(text);
     this.machine.openNow(); this.toast(text);
     this.haptic("success"); setTimeout(() => this.haptic("success"), 160);
     if (this.motion() !== "none") this.root.animate([{ translate: "0 0" }, { translate: "-3px 0" }, { translate: "3px 0" }, { translate: "-3px 0" }, { translate: "3px 0" }, { translate: "0 0" }], { duration: 420, easing: "ease-in-out" });
@@ -224,24 +315,58 @@ export class Island {
   }
 
   // ---- pages ----
+  /** Step to the next or previous page in tab order. */
+  step(dir: 1 | -1) {
+    const order = this.settings.pages, i = this.cur ? order.indexOf(this.cur.page.id) : -1;
+    const n = i < 0 ? 0 : i + dir;
+    if (n < 0 || n >= order.length) return false;
+    this.goto(order[n]); this.haptic("tick"); return true;
+  }
+
+  /** Slide between pages: a horizontal two-finger trackpad swipe (wheel deltaX), a touch or pen drag, or the arrow keys. */
+  private installSwipe() {
+    let acc = 0, lock = 0, idle: ReturnType<typeof setTimeout> | undefined;
+    this.sheet.addEventListener("wheel", (e) => {
+      if (Math.abs(e.deltaX) <= Math.abs(e.deltaY) * 1.2) return; // vertical scrolling stays vertical
+      e.preventDefault();
+      clearTimeout(idle); idle = setTimeout(() => { acc = 0; }, 140);
+      const now = performance.now(); if (now < lock) return;
+      acc += e.deltaX;
+      if (Math.abs(acc) > 70) { this.step(acc > 0 ? 1 : -1); acc = 0; lock = now + 420; } // one page per gesture, momentum ignored
+    }, { passive: false });
+    let x0 = 0, y0 = 0, id = -1;
+    this.sheet.addEventListener("pointerdown", (e) => { if (e.pointerType === "mouse") return; id = e.pointerId; x0 = e.clientX; y0 = e.clientY; });
+    this.sheet.addEventListener("pointerup", (e) => {
+      if (e.pointerId !== id) return; id = -1;
+      const dx = e.clientX - x0, dy = e.clientY - y0;
+      if (Math.abs(dx) > 60 && Math.abs(dx) > Math.abs(dy) * 1.8) this.step(dx < 0 ? 1 : -1);
+    });
+    window.addEventListener("keydown", (e) => {
+      if (this.machine.state !== "open" || e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement || e.metaKey || e.ctrlKey) return;
+      if (e.key === "ArrowRight" && e.altKey) this.step(1); else if (e.key === "ArrowLeft" && e.altKey) this.step(-1);
+    });
+  }
+
   goto(id: string, animate = true) {
     const page = this.all.get(id); if (!page || this.cur?.page.id === id) return;
     const order = this.settings.pages, from = this.cur ? order.indexOf(this.cur.page.id) : -1, to = order.indexOf(id);
     const dir = to >= from ? 1 : -1;
     const el = document.createElement("div"); el.className = "page"; el.style.setProperty("--pw", `${page.width}px`);
     this.pagesEl.append(el);
+    this.canExpand = true;
     const dispose = page.mount(el, this.ctx);
     const old = this.cur; this.cur = { page, el, dispose };
     this.sheet.style.width = `${this.sheetWidth()}px`;
     if (old) {
       old.dispose(); old.el.classList.add("leaving");
-      const fast = !animate || this.motion() === "none";
-      const t = fast ? 1 : 260;
-      old.el.animate([{ opacity: 1, transform: "none", filter: "blur(0)" }, { opacity: 0, transform: `translateX(${-dir * 10}px)`, filter: "blur(6px)" }], { duration: t, easing: "cubic-bezier(.3,.7,.3,1)", fill: "forwards" }).finished.then(() => old.el.remove());
-      if (!fast) el.animate([{ opacity: 0, transform: `translateX(${dir * 10}px)`, filter: "blur(6px)" }, { opacity: 1, transform: "none", filter: "blur(0)" }], { duration: t, easing: "cubic-bezier(.3,.7,.3,1)" });
+      const fast = !animate || this.motion() === "none", t = fast ? 1 : 340, ease = "cubic-bezier(.22,1,.36,1)", d = 26 * this.settings.speed;
+      // transform and opacity only: no filter, so both pages stay on the compositor and the slide never drops a frame
+      old.el.animate([{ opacity: 1, transform: "translate3d(0,0,0)" }, { opacity: 0, transform: `translate3d(${-dir * d}px,0,0)` }], { duration: t * 0.7, easing: ease, fill: "forwards" }).finished.then(() => old.el.remove());
+      if (!fast) el.animate([{ opacity: 0, transform: `translate3d(${dir * d}px,0,0)` }, { opacity: 1, transform: "translate3d(0,0,0)" }], { duration: t, easing: ease, delay: 40, fill: "backwards" });
     }
     this.tabSeg?.set(this.settings.pages.includes(id) ? id : null);
-    this.expandBtn.hidden = !page.xl; if (!page.xl && this.expandedOn) this.setExpanded(false);
+    this.syncBeat();
+    this.syncExpandBtn();
     this.measure();
   }
 
@@ -260,7 +385,11 @@ export class Island {
     const r = this.settings.reduceMotion;
     return r === "on" || (r === "system" && this.reduce.matches) ? "none" : "full";
   }
-  private spec(k: "open" | "close" | "content"): SpringSpec { return this.motion() === "none" ? { response: 0.12, damping: 1 } : FEEL[this.settings.feel][k]; }
+  private spec(k: "open" | "close" | "content"): SpringSpec {
+    if (this.motion() === "none") return { response: 0.12, damping: 1 };
+    const f = FEEL[this.settings.feel][k];
+    return { response: f.response / this.settings.speed, damping: k === "open" ? Math.min(1, 1 - this.settings.bounce + 0.02) : f.damping };
+  }
 
   private restSize() {
     if (this.shape() === "notch") { const n = this.notch; return { w: n.width + (this.pill() ? 2 * WING : 0), h: n.height }; }
@@ -270,12 +399,17 @@ export class Island {
   }
 
   private radii(w: number, h: number, open: boolean) {
-    const rd = this.settings.roundness;
-    if (this.shape() === "notch") return open ? 12 + rd * 14 : 9; // closed: matches the hardware's own corners
-    return open ? 12 + rd * 20 : Math.min(h / 2, 8 + rd * 12);
+    const rd = this.settings.roundness; // Belay: open bottom 24, closed pill 14, scaled by roundness
+    if (this.shape() === "notch") return open ? 24 * rd : Math.min(9, 9 * Math.max(rd, 0));
+    return open ? 24 * rd : Math.min(h / 2, 14 * rd);
   }
+  /** Concave ear at the top corners. Not drawn over the native blur: the blur view is a plain rectangle, so an ear would show as a second, darker colour. */
+  /** Open: the full curl. Closed with the wings showing: a smaller one, so the wings flow into the menu bar like the notch does. */
+  private earFor(open: boolean) { return this.shape() === "pill" ? 0 : open ? this.ear() : this.pill() ? Math.min(10, this.ear()) : 0; }
+  private ear() { return this.settings.surface === "glass" && this.hasBlur ? 0 : Math.min(26, 20 * this.settings.roundness); }
 
   private onState(next: IslandState, from: IslandState) {
+    this.syncBeat();
     if (next === "open") { this.startClock(); this.root.setAttribute("data-open", ""); if (from !== "open") this.haptic("snap"); }
     else { this.stopClock(); this.root.removeAttribute("data-open"); if (this.expandedOn) { this.expandedOn = false; this.pagesEl.classList.remove("xl"); this.expandBtn.innerHTML = icons.expand; this.expandSubs.forEach((f) => f(false)); this.measure(); } }
     const style = this.motion() === "none" ? "none" : this.settings.openStyle;
@@ -284,10 +418,13 @@ export class Island {
     if (next === "open" && from !== "open" && this.w.value < 20) { this.w.set(Math.max(SLIVER.w, this.w.value)); this.h.set(Math.max(SLIVER.h, this.h.value)); }
     if (style === "grow" || next !== "open" && style !== "none") {
       this.aim(next === "open" ? "open" : "rest", true, spec);
-    } else if (style === "none") {
-      this.aim(next === "open" ? "open" : "rest", true, { response: 0.01, damping: 1 });
+    } else if (style === "none") { // no animation at all: land on the final shape this frame
+      this.w.set(t.w); this.h.set(t.h); this.r.set(this.radii(t.w, t.h, next === "open")); this.ea.set(this.earFor(next === "open"));
+      this.p.set(next === "open" ? 1 : 0); this.o.set(1); this.dy.set(0);
+      this.render(); this.flushNative(true);
+      return;
     } else { // fade, drop: shape jumps, opacity (and offset for drop) animate
-      this.w.set(t.w); this.h.set(t.h); this.r.set(this.radii(t.w, t.h, next === "open")); this.ea.set(next === "open" && this.shape() === "notch" ? EAR : 0);
+      this.w.set(t.w); this.h.set(t.h); this.r.set(this.radii(t.w, t.h, next === "open")); this.ea.set(this.earFor(next === "open"));
       if (next === "open") { this.o.set(0); this.dy.set(style === "drop" ? -14 : 0); }
       this.aim(next === "open" ? "open" : "rest", true, spec);
     }
@@ -299,13 +436,13 @@ export class Island {
   private aim(which: "open" | "rest", motion: boolean, spec?: SpringSpec) {
     const t = which === "open" ? this.openSize : this.restSize();
     const s = spec ?? this.spec("content");
-    this.w.to(t.w, s); this.h.to(t.h, s); this.r.to(this.radii(t.w, t.h, which === "open"), s); this.ea.to(which === "open" && this.shape() === "notch" ? EAR : 0, s);
+    this.w.to(t.w, s); this.h.to(t.h, s); this.r.to(this.radii(t.w, t.h, which === "open"), s); this.ea.to(this.earFor(which === "open"), s);
     if (motion) this.kick(); else this.kick();
   }
 
   private rest(initial = false) {
     const t = this.restSize();
-    this.w.set(t.w); this.h.set(t.h); this.r.set(this.radii(t.w, t.h, false)); this.ea.set(0); this.p.set(0); this.o.set(1);
+    this.w.set(t.w); this.h.set(t.h); this.r.set(this.radii(t.w, t.h, false)); this.ea.set(this.earFor(false)); this.p.set(0); this.o.set(1);
     if (initial) this.render();
   }
 
@@ -316,6 +453,7 @@ export class Island {
     let moving = false;
     for (const sp of [this.w, this.h, this.r, this.p, this.o, this.dy, this.ea]) moving = sp.step(dt) || moving;
     this.render();
+    if (!moving) this.flushNative(true);
     this.raf = moving ? requestAnimationFrame(this.frame) : 0;
   };
 
@@ -326,9 +464,12 @@ export class Island {
     const L = (STAGE.w - w) / 2, B = STAGE.h - h - top;
     const r = Math.max(0, this.r.value), rt = shape === "pill" ? r : 0;
     const hidden = w < 1.5 || h < 1.5;
-    this.wrap.classList.toggle("shadowed", shape !== "notch" && !hidden);
+    const sh = shape !== "notch" && !hidden && this.settings.shadow > 0.01;
+    this.shadowEl.style.display = sh ? "block" : "none";
+    if (sh) { const st = this.shadowEl.style; st.transform = `translate(${L}px,${top}px)`; st.width = `${w}px`; st.height = `${h}px`; st.borderRadius = `${rt}px ${rt}px ${r}px ${r}px`; st.opacity = String(clamp01(this.o.value)); }
     this.root.style.visibility = hidden ? "hidden" : "visible";
-    if (shape === "notch") {
+    this.drawGlow(L, top, w, h);
+    if (shape !== "pill") {
       // Concave "ears" flush with the top edge, as in Belay's NotchShape.
       const e = Math.min(this.ea.value, w / 4, h / 2), b = Math.min(r, (w - 2 * e) / 2, h - e), R = L + w, Bt = h;
       this.root.style.clipPath = `path("M${L} 0 Q${L + e} 0 ${L + e} ${e} L${L + e} ${Bt - b} Q${L + e} ${Bt} ${L + e + b} ${Bt} L${R - e - b} ${Bt} Q${R - e} ${Bt} ${R - e} ${Bt - b} L${R - e} ${e} Q${R - e} 0 ${R} 0 Z")`;
@@ -345,9 +486,32 @@ export class Island {
     this.compactEl.style.transform = `translateX(-50%) translateY(${top}px) scale(${s})`; this.compactEl.style.transformOrigin = "50% 0";
     this.compactEl.style.width = `${shape === "notch" ? this.notch.width + 2 * WING : COMPACT.w}px`;
     this.compactEl.style.height = `${shape === "notch" ? this.notch.height : COMPACT.h}px`;
-    // Tell the shell which part of the window is clickable; the rest passes clicks to the apps below.
-    const rect = hidden ? "" : `${Math.round(L)},${top},${Math.round(w)},${Math.round(h)}`;
-    if (rect !== this.lastRect) { this.lastRect = rect; bridge.setHitRect(hidden ? null : { x: L, y: top, w, h }); }
+    this.nat = { hidden, L, top, w, h, r, inset: shape !== "pill" ? Math.min(this.ea.value, w / 4, h / 2) : 0, pill: shape === "pill" };
+    this.flushNative(false);
+  }
+  /** A soft light under the closed island, only while something is going on (music, a timer, an agent). */
+  private drawGlow(L: number, top: number, w: number, h: number) {
+    const kind = this.pill(), on = this.settings.glow !== "off" && (kind !== null || this.mic) && this.machine.state !== "open" && w > 1.5 && this.p.value < 0.2;
+    const g = this.glowEl.style, cl = this.glowEl.classList;
+    cl.toggle("on", on); cl.toggle("beat", on && kind === "music" && this.settings.musicBars); cl.toggle("mic", on && this.mic && kind !== "music");
+    if (!on) return;
+    g.setProperty("--gk", this.settings.glow === "full" ? "0.6" : "0.28");
+    g.setProperty("--gc", this.mic || kind === "agents" ? "var(--live)" : "var(--accent)");
+    g.width = `${Math.max(40, w - 28)}px`; g.transform = `translate(${L + 14}px,${top + h - 12}px)`;
+  }
+  private nat = { hidden: true, L: 0, top: 0, w: 0, h: 0, r: 0, inset: 0, pill: false };
+  private lastNat = 0;
+  /** Tell the shell where the island is (click-through hit area and the glass blur). At most ~30 times a second while it
+   *  moves, and always once when it stops, so the animation is never waiting on IPC. */
+  private flushNative(force: boolean) {
+    const n = this.nat, now = performance.now();
+    if (!force && now - this.lastNat < 32) return;
+    const rect = n.hidden ? "" : `${Math.round(n.L)},${n.top},${Math.round(n.w)},${Math.round(n.h)}`;
+    if (rect !== this.lastRect) { this.lastRect = rect; this.lastNat = now; bridge.setHitRect(n.hidden ? null : { x: n.L, y: n.top, w: n.w, h: n.h }); }
+    if (this.settings.surface === "glass" && this.hasBlur) {
+      const g = n.hidden ? "" : `${rect},${Math.round(n.r)},${Math.round(n.inset)},${n.pill}`;
+      if (g !== this.lastGlass) { this.lastGlass = g; this.lastNat = now; bridge.glass(n.hidden ? null : { x: n.L + n.inset, y: n.top, w: n.w - 2 * n.inset, h: n.h }, n.r, n.pill); }
+    }
   }
 
   // ---- input ----
@@ -395,6 +559,17 @@ export class Island {
   }
   private pinRelease: (() => void) | null = null;
   private applyLook() {
-    document.documentElement.style.setProperty("--accent", this.settings.accent);
+    const st = this.settings, root = document.documentElement, d = root.style;
+    const rgb = (hex: string) => { const m = /^#?([0-9a-f]{6})$/i.exec(hex); const n = m ? parseInt(m[1]!, 16) : 0; return `${n >> 16 & 255}, ${n >> 8 & 255}, ${n & 255}`; };
+    const glass = st.surface === "glass";
+    const alpha = glass ? (this.hasBlur ? st.glassTint : Math.max(0.82, st.glassTint)) : 1;
+    d.setProperty("--accent", st.accent); d.setProperty("--live", st.live);
+    d.setProperty("--ink", st.ink); d.setProperty("--ink2", `rgba(${rgb(st.ink)}, .62)`); d.setProperty("--ink3", `rgba(${rgb(st.ink)}, .48)`);
+    d.setProperty("--bg", alpha < 1 ? `rgba(${rgb(st.bgColor)}, ${alpha})` : st.bgColor);
+    d.setProperty("--shadow", String(st.shadow));
+    d.setProperty("--d", st.density === "compact" ? "0.82" : st.density === "comfortable" ? "1.18" : "1");
+    root.dataset.theme = st.theme; root.dataset.glass = glass ? "1" : "0"; root.dataset.face = st.face; root.dataset.upper = st.statusUpper ? "1" : "0";
+    if (!glass && this.lastGlass) { this.lastGlass = ""; bridge.glass(null, 0, false); }
+    this.syncBeat();
   }
 }

@@ -50,6 +50,11 @@ pub fn clipboard_change_token() -> Option<i64> {
     None // no cheap change counter: the watcher compares text instead
 }
 
+/// Images on the clipboard are read on macOS only for now.
+pub fn clipboard_png() -> Option<Vec<u8>> {
+    None
+}
+
 pub fn clipboard_is_private() -> bool {
     false
 }
@@ -69,3 +74,26 @@ pub fn notch_main(_win: &WebviewWindow) -> Option<Notch> {
 
 /// No trackpad haptics here; the UI draws its visual stand-ins (pulse, squash) instead.
 pub fn haptic(_kind: &str) {}
+
+/// No audio tap here yet: the page animates the bars from the play state.
+/// Mic-in-use detection is macOS only for now.
+pub fn mic_active() -> bool {
+    false
+}
+
+pub fn beat_listen(_app: &AppHandle, _player: Option<&str>) -> bool {
+    false
+}
+
+/// No native blur here; the page draws a translucent surface instead.
+pub fn glass_main(_win: &WebviewWindow, _rect: Option<(f64, f64, f64, f64)>, _radius: f64, _round_top: bool, _stage_h: f64) {}
+
+/// No global shortcut yet on this OS (macOS only); the tray menu and the other open modes work.
+pub fn register_hotkey(_app: &AppHandle) {}
+
+/// System volume is macOS only for now; the Tools page hides the control when this is None.
+pub fn volume() -> Option<super::Volume> {
+    None
+}
+
+pub fn set_volume(_level: u8, _muted: bool) {}

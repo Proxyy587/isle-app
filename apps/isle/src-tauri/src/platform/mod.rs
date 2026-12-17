@@ -57,6 +57,12 @@ mod linux;
 #[cfg(all(unix, not(target_os = "macos")))]
 pub use linux::*;
 
+#[derive(serde::Serialize)]
+pub struct Volume {
+    pub level: u8,
+    pub muted: bool,
+}
+
 /// Run a program with an argv array (no shell), return trimmed stdout when it exits 0.
 pub(crate) fn run(program: &str, args: &[&str]) -> Option<String> {
     let out = std::process::Command::new(program).args(args).output().ok()?;
@@ -95,5 +101,46 @@ mod tests {
         assert_eq!(base64(b"fo"), "Zm8=");
         assert_eq!(base64(b"foo"), "Zm9v");
         assert_eq!(base64(b"hello!"), "aGVsbG8h");
+    }
+}
+
+/// Positional file I/O (read or write at an offset without moving a shared cursor), the one call that differs by OS.
+pub fn read_at(f: &std::fs::File, buf: &mut [u8], off: u64) -> std::io::Result<usize> {
+    #[cfg(unix)]
+    { std::os::unix::fs::FileExt::read_at(f, buf, off) }
+    #[cfg(windows)]
+    { std::os::windows::fs::FileExt::seek_read(f, buf, off) }
+}
+pub fn write_all_at(f: &std::fs::File, mut buf: &[u8], mut off: u64) -> std::io::Result<()> {
+    while !buf.is_empty() {
+        #[cfg(unix)]
+        let n = std::os::unix::fs::FileExt::write_at(f, buf, off)?;
+        #[cfg(windows)]
+        let n = std::os::windows::fs::FileExt::seek_write(f, buf, off)?;
+        if n == 0 { return Err(std::io::ErrorKind::WriteZero.into()); }
+        buf = &buf[n..];
+        off += n as u64;
+    }
+    Ok(())
+}
+pub fn read_exact_at(f: &std::fs::File, mut buf: &mut [u8], mut off: u64) -> std::io::Result<()> {
+    while !buf.is_empty() {
+        let n = read_at(f, buf, off)?;
+        if n == 0 { return Err(std::io::ErrorKind::UnexpectedEof.into()); }
+        let t = buf; buf = &mut t[n..]; off += n as u64;
+    }
+    Ok(())
+}
+
+/// Isle's own data folder (the hook's port and token live here). Per-OS paths stay in this file.
+pub fn app_data_dir() -> std::path::PathBuf {
+    use std::path::PathBuf;
+    let env = |k: &str| std::env::var(k).map(PathBuf::from).unwrap_or_default();
+    if cfg!(target_os = "windows") {
+        env("APPDATA").join("Isle")
+    } else if cfg!(target_os = "macos") {
+        env("HOME").join("Library/Application Support/Isle")
+    } else {
+        std::env::var("XDG_DATA_HOME").map(PathBuf::from).unwrap_or_else(|_| env("HOME").join(".local/share")).join("isle")
     }
 }

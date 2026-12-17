@@ -1,0 +1,118 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#000000"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<title>Isle Drop</title>
+<style>
+:root{--bg:#000;--card:#111114;--card2:#1a1a1f;--ink:#fff;--ink2:rgba(255,255,255,.62);--ink3:rgba(255,255,255,.42);--accent:#2f7bf2;--live:#5bd08a;--bad:#ff6b6b;--line:rgba(255,255,255,.09)}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}html,body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.35 -apple-system,BlinkMacSystemFont,"SF Pro Text",system-ui,sans-serif;-webkit-font-smoothing:antialiased}
+body{min-height:100dvh;padding:max(18px,env(safe-area-inset-top)) 16px max(24px,env(safe-area-inset-bottom));max-width:560px;margin:0 auto;display:grid;align-content:start;gap:14px}
+header{display:flex;align-items:center;gap:10px;padding:4px 2px}
+.mark{width:34px;height:20px;border-radius:0 0 10px 10px;background:#000;box-shadow:0 0 0 1.5px var(--line);position:relative}.mark::after{content:"";position:absolute;left:50%;top:5px;width:8px;height:8px;margin-left:-4px;border-radius:50%;background:var(--live);opacity:.0;transition:opacity .3s}.on .mark::after{opacity:1}
+h1{font-size:19px;margin:0;letter-spacing:-.01em;flex:1}
+.pill{font-size:12px;color:var(--ink2);background:var(--card);border-radius:99px;padding:5px 10px;display:flex;gap:6px;align-items:center}.pill i{width:7px;height:7px;border-radius:50%;background:var(--ink3)}.on .pill i{background:var(--live);box-shadow:0 0 8px var(--live)}
+.card{background:var(--card);border-radius:22px;padding:16px;box-shadow:inset 0 0 0 1px var(--line)}
+.big{display:grid;place-items:center;gap:8px;text-align:center;padding:30px 16px;border:0;width:100%;color:var(--ink);font:inherit;cursor:pointer;background:linear-gradient(180deg,rgba(47,123,242,.22),rgba(47,123,242,.07));border-radius:22px;box-shadow:inset 0 0 0 1px rgba(47,123,242,.45);transition:transform .15s}
+.big:active{transform:scale(.98)}.big svg{width:34px;height:34px;fill:none;stroke:var(--accent);stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}.big b{font-size:18px}.big span{color:var(--ink2);font-size:14px}
+h2{font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:var(--ink3);margin:6px 4px 0;font-weight:600}
+.row{display:grid;grid-template-columns:1fr auto;gap:2px 12px;align-items:center;padding:12px 14px;background:var(--card);border-radius:16px;position:relative;overflow:hidden}
+.row b{font-weight:600;font-size:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.row small{grid-column:1;color:var(--ink2);font-size:12.5px}
+.row .bar{position:absolute;left:0;bottom:0;height:3px;background:var(--accent);width:0;transition:width .2s linear}.row.done .bar{background:var(--live)}.row.fail .bar{background:var(--bad)}
+.row a,.row button{grid-row:1/3;grid-column:2;color:#fff;background:var(--accent);border:0;border-radius:99px;font:600 14px/1 inherit;font-family:inherit;padding:9px 16px;text-decoration:none}
+.empty{color:var(--ink3);text-align:center;padding:18px;font-size:14px}
+.hero{text-align:center;display:grid;gap:10px;padding:36px 8px}.hero h1{font-size:26px;flex:none}.hero p{color:var(--ink2);margin:0}
+.foot{display:flex;justify-content:space-between;color:var(--ink3);font-size:12.5px;padding:6px 4px}.foot button{background:none;border:0;color:var(--ink3);font:inherit;text-decoration:underline;padding:0}
+.hint{background:var(--card2);border-radius:14px;padding:12px 14px;font-size:13.5px;color:var(--ink2)}
+[hidden]{display:none!important}
+</style></head>
+<body id="b">
+<header><div class="mark"></div><h1>Isle Drop</h1><div class="pill"><i></i><span id="st">Connecting</span></div></header>
+<main id="app" style="display:contents"></main>
+<script>
+"use strict";
+const KEY="isle.drop.phone";
+let me=null;try{me=JSON.parse(localStorage.getItem(KEY)||"null")}catch{}
+const frag=new URLSearchParams(location.hash.slice(1));
+const SECRET=frag.get("s");
+if(location.hash)history.replaceState(null,"",location.pathname); // the secret never stays in history
+const $=(s)=>document.querySelector(s),app=$("#app"),st=$("#st");
+const fmt=(n)=>n>=1e9?(n/1e9).toFixed(1)+" GB":n>=1e6?(n/1e6).toFixed(n>=1e8?0:1)+" MB":Math.max(1,Math.round(n/1e3))+" KB";
+const spd=(b)=>b>=1e6?(b/1e6).toFixed(b>=1e8?0:1)+" MB/s":Math.round(b/1e3)+" KB/s";
+const esc=(s)=>String(s).replace(/[&<>"]/g,(c)=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const IC={up:'<svg viewBox="0 0 24 24"><path d="M12 15.5V4M7.6 8.2 12 3.8l4.4 4.4"/><path d="M4.2 14.5v3.3a2.2 2.2 0 0 0 2.2 2.2h11.2a2.2 2.2 0 0 0 2.2-2.2v-3.3"/></svg>'};
+const hdr=()=>({"x-isle-token":me.token});
+const enc=new TextEncoder(),hex=(u)=>[...u].map(b=>b.toString(16).padStart(2,"0")).join(""),unhex=(h)=>Uint8Array.from(h.match(/../g)||[],x=>parseInt(x,16));
+const rnd=(n)=>hex(crypto.getRandomValues(new Uint8Array(n)));
+async function hmac(keyBytes,msg){const k=await crypto.subtle.importKey("raw",keyBytes,{name:"HMAC",hash:"SHA-256"},false,["sign"]);return new Uint8Array(await crypto.subtle.sign("HMAC",k,enc.encode(msg)))}
+const same=(a,b)=>a.length===b.length&&a.every((v,i)=>v===b[i]);
+/* Pairing. The secret from the QR code never travels over the network. We prove we hold it, the computer proves it back,
+   and the device token comes back encrypted under a key derived from it. A stranger in the middle, even one whose
+   certificate warning you clicked through, can do none of that. */
+async function pair(){
+  st.textContent="Pairing";
+  if(!crypto||!crypto.subtle){throw new Error("This browser blocked secure pairing. Open the link in Safari or Chrome.")}
+  const S=unhex(SECRET),h=await (await fetch("/api/hello",{cache:"no-store"})).json(),nc=rnd(16);
+  const proof=hex(await hmac(S,`isle-pair-c|${h.sid}|${h.ns}|${nc}`));
+  const r=await fetch("/api/pair",{method:"POST",body:JSON.stringify({sid:h.sid,nc,proof})});
+  if(!r.ok)throw new Error("That code expired or was already used. Show a new one on your computer.");
+  const j=await r.json(),sp=await hmac(S,`isle-pair-s|${h.sid}|${h.ns}|${nc}`);
+  if(!same(sp,unhex(j.sp)))throw new Error("This is not your computer. Pairing stopped.");
+  const key=await crypto.subtle.importKey("raw",await hmac(S,"isle-enc"),"AES-GCM",false,["decrypt"]);
+  const token=new TextDecoder().decode(await crypto.subtle.decrypt({name:"AES-GCM",iv:unhex(j.iv),additionalData:enc.encode(h.sid)},key,unhex(j.ct)));
+  me={token,name:j.name,phone:j.phone};try{localStorage.setItem(KEY,JSON.stringify(me))}catch{}
+}
+if(!me&&SECRET){app.innerHTML='<div class="hero"><h1>Pairing…</h1><p>Checking this is your computer.</p></div>';pair().then(start,(e)=>{st.textContent="Not paired";app.innerHTML=`<div class="hero"><h1>Could not pair</h1><p>${esc(e.message)}</p></div>`})}
+else if(!me){st.textContent="Not paired";app.innerHTML='<div class="hero"><h1>Scan the code on your computer</h1><p>Open Isle on your computer, go to <b>Drop</b>, press <b>Pair a device</b>, then point this phone\'s camera at the code.</p></div>'}
+else start();
+function start(){
+  app.innerHTML=`<button class="big" id="pick">${IC.up}<b>Send photos &amp; files</b><span>to ${esc(me.name)}</span></button>
+  <input id="file" type="file" multiple hidden>
+  <div id="ups"></div>
+  <h2>From ${esc(me.name)}</h2><div id="downs"><div class="empty">Files you drop on this phone in Isle appear here.</div></div>
+    <div class="foot"><span>🔒 Encrypted · keep this page open</span><button id="forget">Forget this computer</button></div>`;
+  $("#pick").onclick=()=>$("#file").click();
+  $("#file").onchange=(e)=>{[...e.target.files].forEach(send);e.target.value=""};
+  $("#forget").onclick=()=>{if(confirm("Forget "+me.name+"? You will need to scan its code again.")){localStorage.removeItem(KEY);location.href="/"}};
+  connect();
+}
+function connect(){
+  const es=new EventSource("/api/events?t="+encodeURIComponent(me.token));
+  es.onopen=()=>{document.body.classList.add("on");st.textContent="Connected"};
+  es.onerror=()=>{document.body.classList.remove("on");st.textContent="Reconnecting";fetch("/api/me",{headers:hdr()}).then(r=>{if(r.status===401){localStorage.removeItem(KEY);location.href="/"}}).catch(()=>{})};
+  es.addEventListener("offer",(e)=>offer(JSON.parse(e.data)));
+}
+const android=/Android/i.test(navigator.userAgent);
+function offer(o){
+  const box=$("#downs");if(box.querySelector(".empty"))box.innerHTML="";
+  const url="/api/down/"+o.id+"?t="+encodeURIComponent(me.token);
+  const d=document.createElement("div");d.className="row";d.innerHTML=`<b>${esc(o.name)}</b><small>${fmt(o.size)}</small><a href="${url}" download="${esc(o.name)}">Save</a>`;
+  box.prepend(d);
+  if(android){const a=d.querySelector("a");setTimeout(()=>a.click(),150)}
+  if(navigator.vibrate)navigator.vibrate(12);
+}
+let wake=null,active=0;
+async function lock(on){try{if(on&&!wake&&navigator.wakeLock)wake=await navigator.wakeLock.request("screen");else if(!on&&wake){await wake.release();wake=null}}catch{}}
+async function send(f){
+  const row=document.createElement("div");row.className="row";row.innerHTML=`<b>${esc(f.name)}</b><small>Starting…</small><div class="bar"></div>`;$("#ups").prepend(row);
+  const small=row.querySelector("small"),bar=row.querySelector(".bar");
+  active++;lock(true);
+  const wait=setTimeout(()=>{small.textContent="Waiting for your computer to accept…"},1500);
+  try{
+    const r=await fetch("/api/up/start",{method:"POST",headers:hdr(),body:JSON.stringify({name:f.name,size:f.size,mtime:f.lastModified||0})});
+    clearTimeout(wait);
+    if(!r.ok){const er=new Error((await r.json()).error||"refused");er.refused=true;throw er}
+    const s=await r.json(),P=s.part,n=Math.ceil(f.size/P),have=new Set(s.have);
+    let done=have.size*P>f.size?f.size:[...have].reduce((a,i)=>a+Math.min(P,f.size-i*P),0);
+    const inflight=new Map();let last=[performance.now(),done],bps=0;
+    const tick=setInterval(()=>{let cur=done;inflight.forEach(v=>cur+=v);const t=performance.now(),inst=(cur-last[1])/Math.max(.001,(t-last[0])/1000);bps=bps?bps*.7+inst*.3:inst;last=[t,cur];
+      small.textContent=`${fmt(cur)} of ${fmt(f.size)} · ${spd(bps)}${bps>1?" · "+Math.max(1,Math.round((f.size-cur)/bps))+" s left":""}`;bar.style.width=(f.size?cur/f.size*100:100)+"%"},250);
+    const todo=[];for(let i=0;i<n;i++)if(!have.has(i))todo.push(i);
+    const put=(i)=>new Promise((res,rej)=>{const x=new XMLHttpRequest();x.open("PUT",`/api/up/${s.id}/${i}`);x.setRequestHeader("x-isle-token",me.token);
+      x.upload.onprogress=(e)=>inflight.set(i,e.loaded);x.onload=()=>{inflight.delete(i);x.status===200?res():rej(new Error("part "+i))};x.onerror=x.ontimeout=()=>{inflight.delete(i);rej(new Error("network"))};x.send(f.slice(i*P,Math.min(f.size,(i+1)*P)))});
+    const worker=async()=>{while(todo.length){const i=todo.shift();for(let a=0;;a++){try{await put(i);done+=Math.min(P,f.size-i*P);break}catch(e){if(a>=3){todo.length=0;throw e}await new Promise(r=>setTimeout(r,500*(a+1)))}}}};
+    try{await Promise.all(Array.from({length:Math.min(4,Math.max(1,todo.length))},worker))}finally{clearInterval(tick)}
+    row.classList.add("done");bar.style.width="100%";small.textContent=`${fmt(f.size)} · sent`;if(navigator.vibrate)navigator.vibrate(10);
+  }catch(e){clearTimeout(wait);row.classList.add("fail");small.textContent=e.refused?"Not sent: "+e.message:"Failed: "+e.message+". Choose the file again to resume."}
+  finally{active--;if(!active)lock(false)}
+}
+</script></body></html>

@@ -4,6 +4,16 @@
 use super::{run, Capabilities, Media, MediaCommand, Notch};
 use tauri::{AppHandle, WebviewWindow};
 
+#[path = "beat_macos.rs"]
+mod beat;
+
+pub use beat::mic_active;
+
+/// Live audio levels from the player's own output (Core Audio process tap). True when a tap is running.
+pub fn beat_listen(app: &AppHandle, player: Option<&str>) -> bool {
+    beat::listen(app, player)
+}
+
 pub fn prepare_app(app: &AppHandle) {
     let _ = app.set_activation_policy(tauri::ActivationPolicy::Accessory);
 }
@@ -22,7 +32,7 @@ pub fn configure_window(win: &WebviewWindow) {
 }
 
 pub fn capabilities() -> Capabilities {
-    Capabilities { hardware_notch: false, haptics: true, media: true, blur: false }
+    Capabilities { hardware_notch: false, haptics: true, media: true, blur: true }
 }
 
 const PLAYERS: [&str; 2] = ["Spotify", "Music"];
@@ -148,6 +158,15 @@ pub fn clipboard_is_private() -> bool {
     })
 }
 
+/// The PNG on the clipboard (a screenshot or a copied image), if there is one and it is under 12 MB.
+pub fn clipboard_png() -> Option<Vec<u8>> {
+    use objc2_app_kit::{NSPasteboard, NSPasteboardTypePNG};
+    let pb = NSPasteboard::generalPasteboard();
+    let data = unsafe { pb.dataForType(NSPasteboardTypePNG) }?;
+    let bytes = data.to_vec();
+    (!bytes.is_empty() && bytes.len() < 12 * 1024 * 1024).then_some(bytes)
+}
+
 pub fn reveal(path: &str) {
     let _ = run("open", &["-R", path]);
 }
@@ -181,4 +200,180 @@ pub fn haptic(kind: &str) {
     use objc2_app_kit::{NSHapticFeedbackManager, NSHapticFeedbackPattern as P, NSHapticFeedbackPerformanceTime as T, NSHapticFeedbackPerformer};
     let pattern = match kind { "snap" => P::Alignment, "success" => P::LevelChange, _ => P::Generic };
     NSHapticFeedbackManager::defaultPerformer().performFeedbackPattern_performanceTime(pattern, T::Now);
+}
+
+// ---- glass: a native blur behind the island (NSVisualEffectView), like Belay's Glass surface ----------------------
+use objc2::encode::{Encode, Encoding};
+use objc2::msg_send;
+use objc2::runtime::{AnyClass, AnyObject};
+
+#[repr(C)]
+#[derive(Clone, Copy)]
+struct CGPoint {
+    x: f64,
+    y: f64,
+}
+#[repr(C)]
+#[derive(Clone, Copy)]
+struct CGSize {
+    w: f64,
+    h: f64,
+}
+#[repr(C)]
+#[derive(Clone, Copy)]
+struct CGRect {
+    o: CGPoint,
+    s: CGSize,
+}
+unsafe impl Encode for CGPoint {
+    const ENCODING: Encoding = Encoding::Struct("CGPoint", &[Encoding::Double, Encoding::Double]);
+}
+unsafe impl Encode for CGSize {
+    const ENCODING: Encoding = Encoding::Struct("CGSize", &[Encoding::Double, Encoding::Double]);
+}
+unsafe impl Encode for CGRect {
+    const ENCODING: Encoding = Encoding::Struct("CGRect", &[CGPoint::ENCODING, CGSize::ENCODING]);
+}
+
+static GLASS: std::sync::Mutex<[usize; 2]> = std::sync::Mutex::new([0, 0]);
+
+#[link(name = "CoreGraphics", kind = "framework")]
+extern "C" {
+    fn CGColorCreateGenericGray(gray: f64, alpha: f64) -> *mut AnyObject;
+}
+
+/// A dark HUD-material blur view placed under the web view, inside the window frame.
+unsafe fn make_fx(parent: *mut AnyObject, cv: *mut AnyObject) -> *mut AnyObject {
+    let cls = AnyClass::get(c"NSVisualEffectView").unwrap();
+    let alloc: *mut AnyObject = msg_send![cls, alloc];
+    let fx: *mut AnyObject = msg_send![alloc, init];
+    let _: () = msg_send![fx, setMaterial: 13i64];
+    let _: () = msg_send![fx, setBlendingMode: 0i64];
+    let _: () = msg_send![fx, setState: 1i64];
+    let _: () = msg_send![fx, setWantsLayer: true];
+    let name: *mut AnyObject = msg_send![AnyClass::get(c"NSString").unwrap(), stringWithUTF8String: c"NSAppearanceNameDarkAqua".as_ptr()];
+    let dark: *mut AnyObject = msg_send![AnyClass::get(c"NSAppearance").unwrap(), appearanceNamed: name];
+    if !dark.is_null() {
+        let _: () = msg_send![fx, setAppearance: dark];
+    }
+    let _: () = msg_send![parent, addSubview: fx, positioned: -1i64, relativeTo: cv];
+    fx
+}
+
+/// `rect` is the island body (top-left origin, points). `round_top` is true for the floating pill (all corners round) and
+/// false for the notch / flush shapes (flat top). A second, soft-edged frosted strip under the body fades out downwards,
+/// so the island looks like it blurs what lies below it.
+pub fn glass_main(win: &WebviewWindow, rect: Option<(f64, f64, f64, f64)>, radius: f64, round_top: bool, stage_h: f64) {
+    const FADE: f64 = 34.0;
+    unsafe {
+        let mut slot = GLASS.lock().unwrap();
+        let Some((x, y, w, h)) = rect else {
+            for p in slot.iter() {
+                if *p != 0 {
+                    let _: () = msg_send![*p as *mut AnyObject, setHidden: true];
+                }
+            }
+            return;
+        };
+        if slot[0] == 0 {
+            let Ok(ptr) = win.ns_window() else { return };
+            let nswin = ptr as *mut AnyObject;
+            let cv: *mut AnyObject = msg_send![nswin, contentView];
+            let parent: *mut AnyObject = msg_send![cv, superview];
+            if cv.is_null() || parent.is_null() {
+                return;
+            }
+            slot[0] = make_fx(parent, cv) as usize;
+            let halo = make_fx(parent, cv);
+            // Fade the strip out downwards with a gradient layer mask (layer space: y = 0 is the bottom).
+            let gcls = AnyClass::get(c"CAGradientLayer").unwrap();
+            let g: *mut AnyObject = msg_send![gcls, layer];
+            let clear = CGColorCreateGenericGray(0.0, 0.0);
+            let solid = CGColorCreateGenericGray(0.0, 0.8);
+            let arr: *mut AnyObject = msg_send![AnyClass::get(c"NSArray").unwrap(), arrayWithObjects: [solid, clear].as_ptr(), count: 2usize];
+            let _: () = msg_send![g, setColors: arr];
+            // Radial from the top-centre: a half ellipse that feathers out on the sides and the bottom.
+            let kind: *mut AnyObject = msg_send![AnyClass::get(c"NSString").unwrap(), stringWithUTF8String: c"radial".as_ptr()];
+            let _: () = msg_send![g, setType: kind];
+            let _: () = msg_send![g, setStartPoint: CGPoint { x: 0.5, y: 1.0 }];
+            let _: () = msg_send![g, setEndPoint: CGPoint { x: 1.0, y: 0.0 }];
+            let layer: *mut AnyObject = msg_send![halo, layer];
+            if !layer.is_null() {
+                let _: () = msg_send![layer, setMask: g];
+            }
+            slot[1] = halo as usize;
+        }
+        let fx = slot[0] as *mut AnyObject;
+        let frame = CGRect { o: CGPoint { x, y: stage_h - y - h }, s: CGSize { w, h } };
+        let _: () = msg_send![fx, setFrame: frame];
+        let layer: *mut AnyObject = msg_send![fx, layer];
+        if !layer.is_null() {
+            let _: () = msg_send![layer, setCornerRadius: radius];
+            let _: () = msg_send![layer, setMasksToBounds: true];
+            // CALayer corners: 1 = min-x/min-y (bottom-left), 2 = bottom-right, 4 = top-left, 8 = top-right.
+            let corners: u64 = if round_top { 15 } else { 3 };
+            let _: () = msg_send![layer, setMaskedCorners: corners];
+        }
+        let _: () = msg_send![fx, setHidden: false];
+
+        let halo = slot[1] as *mut AnyObject;
+        let inset = 0.0_f64.max(radius * 0.25);
+        let hf = CGRect { o: CGPoint { x: x + inset, y: stage_h - y - h - FADE + 2.0 }, s: CGSize { w: (w - 2.0 * inset).max(0.0), h: FADE } };
+        let _: () = msg_send![halo, setFrame: hf];
+        let hl: *mut AnyObject = msg_send![halo, layer];
+        if !hl.is_null() {
+            let g: *mut AnyObject = msg_send![hl, mask];
+            if !g.is_null() {
+                let gf = CGRect { o: CGPoint { x: 0.0, y: 0.0 }, s: hf.s };
+                let _: () = msg_send![g, setFrame: gf];
+            }
+        }
+        let _: () = msg_send![halo, setHidden: false];
+    }
+}
+
+/// Global shortcut Control+Option+Space opens or closes the island from any app. Carbon's RegisterEventHotKey needs no
+/// permission prompt (unlike an event tap) and no extra crate; the handler runs on the main thread.
+pub fn register_hotkey(app: &AppHandle) {
+    use std::ffi::c_void;
+    use std::sync::OnceLock;
+    use tauri::Emitter;
+    #[repr(C)] struct EventTypeSpec { class: u32, kind: u32 }
+    #[repr(C)] struct EventHotKeyId { signature: u32, id: u32 }
+    #[link(name = "Carbon", kind = "framework")]
+    extern "C" {
+        fn GetApplicationEventTarget() -> *mut c_void;
+        fn InstallEventHandler(target: *mut c_void, handler: extern "C" fn(*mut c_void, *mut c_void, *mut c_void) -> i32, n: u32, types: *const EventTypeSpec, user: *mut c_void, out: *mut c_void) -> i32;
+        fn RegisterEventHotKey(code: u32, mods: u32, id: EventHotKeyId, target: *mut c_void, options: u32, out: *mut *mut c_void) -> i32;
+    }
+    static APP: OnceLock<AppHandle> = OnceLock::new();
+    extern "C" fn pressed(_: *mut c_void, _: *mut c_void, _: *mut c_void) -> i32 {
+        if let Some(a) = APP.get() { let _ = a.emit("isle://toggle", ()); }
+        0
+    }
+    if APP.set(app.clone()).is_err() { return; }
+    const KEYBOARD: u32 = 0x6b657962; // 'keyb'
+    const HOTKEY_PRESSED: u32 = 5;
+    const OPTION: u32 = 1 << 11;
+    const CONTROL: u32 = 1 << 12;
+    const SPACE: u32 = 49;
+    unsafe {
+        let spec = EventTypeSpec { class: KEYBOARD, kind: HOTKEY_PRESSED };
+        let target = GetApplicationEventTarget();
+        if InstallEventHandler(target, pressed, 1, &spec, std::ptr::null_mut(), std::ptr::null_mut()) != 0 { return; }
+        let mut out: *mut c_void = std::ptr::null_mut();
+        let _ = RegisterEventHotKey(SPACE, CONTROL | OPTION, EventHotKeyId { signature: 0x49534c45, id: 1 }, target, 0, &mut out);
+    }
+}
+
+/// System output volume (0..100) and mute, through AppleScript; no extra permission.
+pub fn volume() -> Option<super::Volume> {
+    let out = super::run("osascript", &["-e", "set v to get volume settings\nreturn (output volume of v as string) & \",\" & (output muted of v as string)"])?;
+    let (lvl, muted) = out.split_once(',')?;
+    Some(super::Volume { level: lvl.trim().parse().ok()?, muted: muted.trim() == "true" })
+}
+
+pub fn set_volume(level: u8, muted: bool) {
+    let script = format!("set volume output volume {}\nset volume output muted {}", level.min(100), muted);
+    let _ = super::run("osascript", &["-e", &script]);
 }

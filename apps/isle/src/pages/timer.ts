@@ -68,7 +68,7 @@ const untilRing = () => {
 };
 
 export const timer: Page = {
-  id: "timer", name: "Timer", icon: "timer", width: 500, xl: 740,
+  id: "timer", name: "Timer", icon: "timer", width: 520, xl: 680,
   mount(el, ctx) {
     let mode = "timer";
     const steps = [[60, "1m"], [300, "5m"], [600, "10m"], [1500, "25m"]].map(([s, l]) => `<button class="chip sm" data-s="${s}">${l}</button>`).join("") + `<button class="chip sm" data-add>+1m</button>`;

@@ -38,7 +38,7 @@ export class Spring {
   step(dt: number): boolean {
     if (this.settled) { this.value = this.target; this.velocity = 0; return false; }
     const { response, damping } = this.spec;
-    const omega = (2 * Math.PI) / Math.max(response, 0.01);
+    const omega = (2 * Math.PI) / Math.max(response, 0.08); // fixed 1/240 s sub-steps stay stable up to omega 480
     const k = omega * omega;
     const c = 2 * damping * omega;
     let left = Math.min(dt, 0.064);

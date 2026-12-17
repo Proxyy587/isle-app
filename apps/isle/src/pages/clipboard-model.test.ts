@@ -45,3 +45,12 @@ test("expire keeps pinned and fresh", () => {
   expect(expire(l, 500, 1000).map((i) => i.text).sort()).toEqual(["fresh", "pinned old"]);
   expect(expire(l, 0, 1e9)).toHaveLength(3);
 });
+
+import { addImage } from "./clipboard-model";
+test("images: same picture moves to the top, old ones are capped", () => {
+  let l = addImage([], "data:a", 50, 1);
+  l = addImage(l, "data:b", 50, 2); l = addImage(l, "data:a", 50, 3);
+  expect(l.map((i) => i.img)).toEqual(["data:a", "data:b"]);
+  let many = [] as ReturnType<typeof addImage>; for (let i = 0; i < 20; i++) many = addImage(many, `data:${i}`, 50, i, 5);
+  expect(many.filter((i) => i.kind === "image").length).toBe(5);
+});

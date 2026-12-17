@@ -1,7 +1,7 @@
 // Clipboard history rules, pure so they are tested without a clipboard: dedupe, pin, cap, classify, filter, search.
 
-export type Kind = "link" | "color" | "code" | "text";
-export interface Item { id: string; text: string; kind: Kind; at: number; pinned: boolean }
+export type Kind = "link" | "color" | "code" | "text" | "image";
+export interface Item { id: string; text: string; kind: Kind; at: number; pinned: boolean; /** Images: a downscaled data URL. */ img?: string }
 export type Filter = "all" | "pinned" | Kind;
 
 export function classify(text: string): Kind {
@@ -24,6 +24,15 @@ export function add(items: Item[], text: string, max: number, now = Date.now()):
   const out = [head, ...rest];
   let unpinned = 0;
   return out.filter((i) => i.pinned || ++unpinned <= max);
+}
+
+/** A copied image (already downscaled). The same picture moves to the top; at most `cap` images are kept. */
+export function addImage(items: Item[], img: string, max: number, now = Date.now(), cap = 12): Item[] {
+  const old = items.find((i) => i.img === img);
+  const head: Item = { id: old?.id ?? `${now}-${Math.random().toString(36).slice(2, 7)}`, text: "Image", kind: "image", at: now, pinned: old?.pinned ?? false, img };
+  const out = [head, ...items.filter((i) => i !== old)];
+  let imgs = 0;
+  return add(out.filter((i) => i.kind !== "image" || i.pinned || ++imgs <= cap), "", max);
 }
 
 export const togglePin = (items: Item[], id: string) => items.map((i) => (i.id === id ? { ...i, pinned: !i.pinned } : i));

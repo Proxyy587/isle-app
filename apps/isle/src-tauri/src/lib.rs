@@ -2,7 +2,9 @@
 //! cursor is on, tell the UI where the cursor is (the window is click-through outside the island, so the page cannot
 //! see it), and answer data requests. No product logic lives here; OS code lives in `platform/`.
 mod agents;
+mod approvals;
 mod belayd;
+mod drop;
 mod platform;
 
 use platform::{Capabilities, Media, MediaCommand};
@@ -81,6 +83,32 @@ fn media() -> Option<Media> {
     platform::media()
 }
 
+#[derive(serde::Serialize)]
+struct Lyrics {
+    synced: Option<String>,
+    plain: Option<String>,
+}
+
+/// Look a song up on LRCLIB (open lyrics service). Only called after the owner opts in; sends title, artist and length.
+/// Uses curl with an argv array (no shell), so there is no new crate and nothing to escape.
+#[tauri::command]
+async fn lyrics(title: String, artist: String, duration: f64) -> Option<Lyrics> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let dur = (duration.round() as i64).to_string();
+        let body = platform::run(
+            "curl",
+            &["-sf", "--max-time", "6", "-G", "https://lrclib.net/api/get", "--data-urlencode", &format!("track_name={title}"), "--data-urlencode", &format!("artist_name={artist}"), "--data-urlencode", &format!("duration={dur}"), "-H", "User-Agent: Isle (notch app)"],
+        )?;
+        let v: serde_json::Value = serde_json::from_str(&body).ok()?;
+        let pick = |k: &str| v.get(k).and_then(|x| x.as_str()).filter(|x| !x.trim().is_empty()).map(String::from);
+        let (synced, plain) = (pick("syncedLyrics"), pick("plainLyrics"));
+        if synced.is_none() && plain.is_none() { None } else { Some(Lyrics { synced, plain }) }
+    })
+    .await
+    .ok()
+    .flatten()
+}
+
 #[tauri::command]
 fn media_command(command: MediaCommand) {
     platform::media_command(command)
@@ -137,6 +165,26 @@ struct ClipEvent {
     text: String,
 }
 
+#[derive(Serialize, Clone)]
+struct ClipImage {
+    /// PNG, base64.
+    png: String,
+}
+
+/// Standard base64, written here so images need no new dependency.
+fn base64(data: &[u8]) -> String {
+    const T: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    let mut out = String::with_capacity(data.len() / 3 * 4 + 4);
+    for c in data.chunks(3) {
+        let n = (c[0] as u32) << 16 | (*c.get(1).unwrap_or(&0) as u32) << 8 | *c.get(2).unwrap_or(&0) as u32;
+        out.push(T[(n >> 18) as usize & 63] as char);
+        out.push(T[(n >> 12) as usize & 63] as char);
+        out.push(if c.len() > 1 { T[(n >> 6) as usize & 63] as char } else { '=' });
+        out.push(if c.len() > 2 { T[n as usize & 63] as char } else { '=' });
+    }
+    out
+}
+
 /// Watches the clipboard. On Mac a cheap change counter decides when to read; elsewhere the text is compared at 2 Hz.
 fn spawn_clipboard(app: AppHandle) {
     std::thread::spawn(move || {
@@ -154,7 +202,17 @@ fn spawn_clipboard(app: AppHandle) {
                 continue;
             }
             let Ok(mut cb) = arboard::Clipboard::new() else { continue };
-            let Ok(text) = cb.get_text() else { first = false; continue };
+            let text = cb.get_text().unwrap_or_default();
+            if text.trim().is_empty() {
+                // No text: maybe an image (a screenshot). Only when the change counter told us something was copied.
+                if !first && now.is_some() {
+                    if let Some(png) = platform::clipboard_png() {
+                        let _ = app.emit("isle://clipimage", ClipImage { png: base64(&png) });
+                    }
+                }
+                first = false;
+                continue;
+            }
             let mut l = last.0.lock().unwrap();
             if l.as_deref() == Some(text.as_str()) || text.trim().is_empty() {
                 first = false;
@@ -187,6 +245,85 @@ fn belayd_connected(link: State<Arc<belayd::Link>>) -> bool {
 #[tauri::command]
 fn haptic(kind: String) {
     platform::haptic(&kind);
+}
+
+/// Start or stop the beat sensor for a player ("Spotify", "Music"); returns whether it is running.
+#[tauri::command]
+fn beat_listen(app: AppHandle, player: Option<String>) -> bool {
+    platform::beat_listen(&app, player.as_deref())
+}
+
+#[tauri::command]
+fn volume() -> Option<platform::Volume> {
+    platform::volume()
+}
+
+#[tauri::command]
+fn set_volume(level: u8, muted: bool) {
+    platform::set_volume(level, muted)
+}
+
+/// Is any app recording from the microphone right now (drives the glow)?
+#[tauri::command]
+fn mic_active() -> bool {
+    platform::mic_active()
+}
+
+/// Show the native blur behind the island rectangle (page coordinates), or hide it with no rect.
+#[tauri::command]
+fn glass(app: AppHandle, rect: Option<Rect>, radius: f64, round_top: bool) {
+    let a = app.clone();
+    let _ = app.run_on_main_thread(move || {
+        if let Some(win) = a.get_webview_window("main") {
+            platform::glass_main(&win, rect.map(|r| (r.x, r.y, r.w, r.h)), radius, round_top, STAGE_H);
+        }
+    });
+}
+
+// ---- Isle Drop (src/drop) ----
+static DROP: tokio::sync::OnceCell<Arc<drop::Drop>> = tokio::sync::OnceCell::const_new();
+
+async fn drop_get(app: &AppHandle) -> Result<Arc<drop::Drop>, String> {
+    DROP.get_or_try_init(|| async {
+        let data = app.path().app_data_dir().map_err(|e| e.to_string())?.join("drop");
+        let recv = app.path().download_dir().map_err(|e| e.to_string())?.join("Isle");
+        let (a, b) = (app.clone(), app.clone());
+        let emit: drop::Emit = Arc::new(move |p| { let _ = a.emit("isle://xfer", p); });
+        let changed: Arc<dyn Fn() + Send + Sync> = Arc::new(move || { let _ = b.emit("isle://peers", ()); });
+        drop::Drop::start(data, recv, emit, changed).await
+    }).await.cloned()
+}
+
+#[tauri::command]
+async fn drop_state(app: AppHandle) -> Result<drop::Snapshot, String> { Ok(drop_get(&app).await?.snapshot()) }
+
+#[derive(Serialize)]
+struct PairQr { url: String, svg: String }
+#[tauri::command]
+async fn drop_pair_qr(app: AppHandle) -> Result<PairQr, String> { let (url, svg) = drop_get(&app).await?.pair_link()?; Ok(PairQr { url, svg }) }
+
+#[tauri::command]
+async fn drop_pair(app: AppHandle, url: String) -> Result<drop::DeviceView, String> { drop_get(&app).await?.pair_with(&url).await }
+
+#[tauri::command]
+async fn drop_answer(app: AppHandle, key: String, accept: bool) -> Result<bool, String> { Ok(drop_get(&app).await?.answer(&key, accept)) }
+#[tauri::command]
+async fn drop_set_policy(app: AppHandle, ask: bool, auto_mb: u64, max_mb: u64) -> Result<(), String> { drop_get(&app).await?.set_policy(drop::Policy { ask, auto_mb, max_mb }); Ok(()) }
+#[tauri::command]
+async fn drop_forget(app: AppHandle, fp: String) -> Result<(), String> { drop_get(&app).await?.forget(&fp); Ok(()) }
+
+#[tauri::command]
+async fn drop_send(app: AppHandle, fp: String, paths: Vec<String>) -> Result<usize, String> { drop_get(&app).await?.send(&fp, paths).await }
+
+#[tauri::command]
+fn ask_answer(id: String, allow: bool, asks: State<Arc<approvals::Asks>>) -> bool {
+    approvals::answer(&asks, &id, allow)
+}
+
+/// What the Agents page shows to set up Allow / Deny: whether the socket is up and the hook command to paste.
+#[tauri::command]
+fn hook_info(asks: State<Arc<approvals::Asks>>) -> serde_json::Value {
+    serde_json::json!({ "listening": approvals::listening(&asks), "command": approvals::hook_command() })
 }
 
 #[tauri::command]
@@ -267,11 +404,17 @@ fn spawn_tracker(app: AppHandle) {
 }
 
 pub fn run() {
+    // Started by Claude Code as its permission hook: answer and exit, no window.
+    if std::env::args().any(|a| a == "--isle-hook") {
+        approvals::run_hook();
+        return;
+    }
     tauri::Builder::default()
         .manage(Shared::default())
         .manage(Mutex::new(agents::Scanner::default()))
         .manage(ClipLast::default())
         .manage(Arc::new(belayd::Link::default()))
+        .manage(Arc::new(approvals::Asks::default()))
         .manage(Mutex::new(Sampler {
             sys: sysinfo::System::new(),
             nets: sysinfo::Networks::new_with_refreshed_list(),
@@ -279,26 +422,33 @@ pub fn run() {
             rx: 0,
             tx: 0,
         }))
-        .invoke_handler(tauri::generate_handler![capabilities, set_hit_rect, media, media_command, stats, battery, notch, belayd_send, belayd_connected, agent_scan, haptic, quit, copy_text, reveal, open_path])
+        .invoke_handler(tauri::generate_handler![capabilities, set_hit_rect, media, media_command, lyrics, stats, battery, notch, belayd_send, belayd_connected, ask_answer, hook_info, agent_scan, haptic, beat_listen, mic_active, volume, set_volume, glass, drop_state, drop_pair_qr, drop_pair, drop_forget, drop_answer, drop_set_policy, drop_send, quit, copy_text, reveal, open_path])
         .setup(|app| {
             platform::prepare_app(app.handle());
             if let Some(win) = app.get_webview_window("main") {
                 platform::configure_window(&win);
                 let _ = win.set_ignore_cursor_events(true);
             }
-            use tauri::menu::{Menu, MenuItem};
+            // Isle lives in the menu bar / system tray: no Dock or taskbar icon, so this menu is how you open or quit it.
+            use tauri::menu::{Menu, MenuItem, PredefinedMenuItem};
             use tauri::tray::TrayIconBuilder;
+            let show_item = MenuItem::with_id(app, "toggle", "Open or close Isle", true, None::<&str>)?;
             let quit_item = MenuItem::with_id(app, "quit", "Quit Isle", true, None::<&str>)?;
-            let menu = Menu::with_items(app, &[&quit_item])?;
-            let mut tray = TrayIconBuilder::new().menu(&menu).on_menu_event(|app, e| {
-                if e.id() == "quit" {
-                    app.exit(0);
-                }
-            });
-            if let Some(icon) = app.default_window_icon() {
-                tray = tray.icon(icon.clone());
-            }
+            let menu = Menu::with_items(app, &[&show_item, &PredefinedMenuItem::separator(app)?, &quit_item])?;
+            // One colourless glyph: macOS tints a template image to match the menu bar; Windows and Linux get the white one.
+            let glyph: &[u8] = if cfg!(target_os = "macos") { include_bytes!("../icons/tray/dark.rgba") } else { include_bytes!("../icons/tray/light.rgba") };
+            let tray = TrayIconBuilder::with_id("isle")
+                .icon_templated(tauri::image::Image::new_owned(glyph.to_vec(), 44, 44))
+                .tooltip("Isle")
+                .menu(&menu)
+                .show_menu_on_left_click(true)
+                .on_menu_event(|app, e| match e.id().as_ref() {
+                    "quit" => app.exit(0),
+                    "toggle" => { let _ = app.emit("isle://toggle", ()); }
+                    _ => {}
+                });
             tray.build(app)?;
+            platform::register_hotkey(app.handle());
             if let Some(win) = app.get_webview_window("main") {
                 let handle = app.handle().clone();
                 win.on_window_event(move |ev| {
@@ -322,6 +472,7 @@ pub fn run() {
                 });
             }
             belayd::spawn(app.handle().clone(), app.state::<Arc<belayd::Link>>().inner().clone());
+            approvals::spawn(app.handle().clone(), app.state::<Arc<approvals::Asks>>().inner().clone());
             spawn_clipboard(app.handle().clone());
             spawn_tracker(app.handle().clone());
             Ok(())

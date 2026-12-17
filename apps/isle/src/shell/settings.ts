@@ -7,8 +7,30 @@ export type IdleState = "hidden" | "sliver" | "activity";
 export type Shape = "auto" | "notch" | "pill" | "flush";
 export type Intro = "first-run" | "always" | "never";
 export type MusicActivity = "keep" | "brief" | "off";
-export type HomeSlot = "system" | "clock" | "agents" | "none";
+export type HomeSlot = string; // "none" or a widget id (system, clock, agents, focus, tasks, notes)
+export type LyricsMode = "off" | "ask" | "on";
+export type Glow = "off" | "subtle" | "full";
+/** The six pages Isle ships with. Anything else in a saved list is dropped. */
+export const PAGE_IDS = ["home", "clipboard", "shelf", "timer", "agents", "tools"];
 export type Feel = "snappy" | "balanced" | "soft";
+export type ThemeId = "midnight" | "graphite" | "dusk" | "moss" | "smoke" | "soft" | "terminal" | "pixel";
+export type Surface = "solid" | "glass";
+export type Density = "compact" | "regular" | "comfortable";
+export type Face = "system" | "mono" | "pixel";
+/** The look-and-feel fields a theme sets in one go (Belay's Theme.swift presets, same names and numbers). */
+export interface Look { bgColor: string; ink: string; accent: string; live: string; surface: Surface; glassTint: number; shadow: number; roundness: number; widthPct: number; density: Density; speed: number; blur: number; bounce: number; scale: number; statusUpper: boolean; face: Face }
+const MID: Look = { bgColor: "#000000", ink: "#F5F5F3", accent: "#2F7BF2", live: "#5BD08A", surface: "solid", glassTint: 0.55, shadow: 0.5, roundness: 1, widthPct: 100, density: "regular", speed: 1, blur: 6, bounce: 0.12, scale: 1, statusUpper: true, face: "system" };
+export const PRESETS: Record<ThemeId, Look> = {
+  midnight: MID,
+  graphite: { ...MID, bgColor: "#121315", ink: "#ECEDEF", accent: "#5B7BA8", live: "#6FCF97", shadow: 0.4 },
+  dusk: { ...MID, bgColor: "#17120F", ink: "#F3EDE6", accent: "#C2703A", live: "#E3B25B", roundness: 1.1 },
+  moss: { ...MID, bgColor: "#0E1411", ink: "#E8EEE9", accent: "#4F8F6C", live: "#86D6A3" },
+  smoke: { ...MID, surface: "glass", glassTint: 0.45, blur: 8, roundness: 1.2 },
+  soft: { ...MID, scale: 1.05, statusUpper: false, roundness: 1.5, density: "comfortable", widthPct: 109, blur: 10, bounce: 0.18, speed: 0.85 },
+  terminal: { ...MID, face: "mono", live: "#7CE38B", accent: "#2E9E4B", roundness: 0.6, density: "compact", blur: 0, bounce: 0, speed: 1.3 },
+  pixel: { ...MID, bgColor: "#0B1020", ink: "#FFFFFF", accent: "#4CC9F0", live: "#7BFF6B", roundness: 0, face: "pixel", blur: 0, bounce: 0, shadow: 0.7, statusUpper: false },
+};
+export const THEMES: { id: ThemeId; name: string }[] = (Object.keys(PRESETS) as ThemeId[]).map((id) => ({ id, name: id[0]!.toUpperCase() + id.slice(1) }));
 
 export interface Settings {
   version: 1;
@@ -24,15 +46,34 @@ export interface Settings {
   musicActivity: MusicActivity;
   musicBars: boolean;
   homeSlot: HomeSlot;
+  lyrics: LyricsMode;
+  glow: Glow;
   agentScan: boolean;
   agentsPill: boolean;
   scale: number;
-  roundness: number; // 0..1
+  widthPct: number;
+  theme: ThemeId;
+  shadow: number; // 0..1
+  speed: number;
+  bgColor: string;
+  ink: string;
+  live: string;
+  surface: Surface;
+  glassTint: number;
+  density: Density;
+  blur: number;
+  bounce: number;
+  statusUpper: boolean;
+  face: Face;
+  timerPill: boolean;
+  roundness: number; // 0..1.6, 1 = Belay
   accent: string;
   reduceMotion: "system" | "on" | "off";
   pinned: boolean;
   hour12: boolean;
   pages: string[];
+  /** Pages the user has already been offered, so a page added later appears once and can then be removed. */
+  pagesSeen: string[];
   clipboardMax: number;
   clipboardKeepHours: number;
 }
@@ -48,18 +89,21 @@ export const DEFAULTS: Settings = {
   feel: "balanced",
   intro: "first-run",
   haptics: true,
-  musicActivity: "keep",
+  musicActivity: "brief",
   musicBars: true,
   homeSlot: "system",
+  lyrics: "ask",
+  glow: "subtle",
   agentScan: true,
   agentsPill: true,
-  scale: 1,
-  roundness: 0.6,
-  accent: "#0A84FF",
+  theme: "midnight",
+  ...MID,
+  timerPill: true,
   reduceMotion: "system",
   pinned: false,
   hour12: true,
-  pages: ["home", "clipboard", "shelf", "timer", "agents", "widgets"],
+  pages: [...PAGE_IDS],
+  pagesSeen: [],
   clipboardMax: 50,
   clipboardKeepHours: 168,
 };
@@ -77,12 +121,25 @@ export function normalize(raw: unknown): Settings {
   n.hoverInMs = clamp(n.hoverInMs, 0, 1000);
   n.hoverOutMs = clamp(n.hoverOutMs, 0, 2000);
   n.scale = clamp(n.scale, 0.8, 1.3);
-  n.roundness = clamp(n.roundness, 0, 1);
+  n.widthPct = clamp(n.widthPct, 80, 140);
+  n.shadow = clamp(n.shadow, 0, 1);
+  n.speed = clamp(n.speed, 0.6, 1.6);
+  if (!THEMES.some((t) => t.id === n.theme)) n.theme = "midnight";
+  n.roundness = clamp(n.roundness, 0, 1.6);
+  n.glassTint = clamp(n.glassTint, 0, 0.9);
+  n.blur = clamp(n.blur, 0, 16);
+  n.bounce = clamp(n.bounce, 0, 0.3);
+  if (!["solid", "glass"].includes(n.surface)) n.surface = "solid";
+  if (!["compact", "regular", "comfortable"].includes(n.density)) n.density = "regular";
+  if (!["system", "mono", "pixel"].includes(n.face)) n.face = "system";
   n.clipboardMax = clamp(n.clipboardMax, 10, 500);
   n.clipboardKeepHours = clamp(n.clipboardKeepHours, 0, 24 * 90);
-  // Pages added in later versions appear for users who saved an older list.
-  for (const id of DEFAULTS.pages) if (!n.pages.includes(id) && !(o.pages as string[] | undefined)?.length) n.pages.push(id);
-  if (!n.pages.length) n.pages = [...DEFAULTS.pages];
+  if (!["off", "subtle", "full"].includes(n.glow)) n.glow = "subtle";
+  // Only the shipped pages, in the saved order; a page missing from an old list stays hidden on purpose.
+  n.pages = n.pages.filter((id) => PAGE_IDS.includes(id));
+  if (!n.pages.length) n.pages = [...PAGE_IDS];
+  if (!(o.pagesSeen as string[] | undefined)?.includes?.("v10") && !n.pages.includes("tools")) n.pages.push("tools");
+  n.pagesSeen = ["v10"];
   return n;
 }
 
@@ -94,8 +151,12 @@ export const FEEL = {
   soft: { open: { response: 0.56, damping: 0.86 }, close: { response: 0.42, damping: 0.94 }, content: { response: 0.4, damping: 0.92 } },
 } as const;
 
-const KEY = "isle.settings.3";
+export const SETTINGS_KEY = "isle.settings.5";
+const KEY = SETTINGS_KEY;
 export function loadSettings(): Settings {
   try { return normalize(JSON.parse(localStorage.getItem(KEY) ?? "null")); } catch { return { ...DEFAULTS }; }
 }
 export function saveSettings(s: Settings) { try { localStorage.setItem(KEY, JSON.stringify(s)); } catch { /* private mode */ } }
+
+/** Pick a theme: copies its whole look into the settings (everything stays editable afterwards). */
+export function presetPatch(id: ThemeId): Partial<Settings> { return { theme: id, ...PRESETS[id] }; }

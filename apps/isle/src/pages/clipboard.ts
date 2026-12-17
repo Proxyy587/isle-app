@@ -2,7 +2,7 @@ import { bridge } from "../platform/bridge";
 import { icons } from "../shell/icons";
 import { esc, seg } from "../shell/ui";
 import { load, save } from "../shell/store";
-import { add, ago, expire, remove, togglePin, view, type Filter, type Item } from "./clipboard-model";
+import { add, addImage, ago, expire, remove, togglePin, view, type Filter, type Item } from "./clipboard-model";
 import type { Page } from "./types";
 
 // History lives at module level and starts listening at boot (startClipboard), so items copied while the island is
@@ -17,15 +17,33 @@ export function startClipboard(opts: { max: number; keepMs: number }, toast: (t:
   max = opts.max; onCopied = toast;
   items = expire(items, opts.keepMs);
   bridge.onClipboard((text) => { items = add(items, text, max); persist(); subs.forEach((f) => f()); });
+  bridge.onClipboardImage((url) => { void shrink(url).then((img) => { items = addImage(items, img, max); persist(); subs.forEach((f) => f()); }); });
 }
 export function clearClipboard() { items = items.filter((i) => i.pinned); persist(); subs.forEach((f) => f()); }
 export const clipCount = () => items.length;
 export function configureClipboard(m: number) { max = m; items = add(items.slice(), "", m); }
 
-const FILTERS: [Filter, string][] = [["all", "All"], ["pinned", "Pinned"], ["link", "Links"], ["text", "Text"], ["code", "Code"], ["color", "Colors"]];
+/** Downscale a copied image to a 960 px JPEG, so history stays small. */
+function shrink(url: string): Promise<string> {
+  return new Promise((res) => {
+    const im = new Image();
+    im.onload = () => { const k = Math.min(1, 960 / Math.max(im.width, im.height)), c = document.createElement("canvas"); c.width = Math.max(1, Math.round(im.width * k)); c.height = Math.max(1, Math.round(im.height * k)); const g = c.getContext("2d")!; g.fillStyle = "#fff"; g.fillRect(0, 0, c.width, c.height); g.drawImage(im, 0, 0, c.width, c.height); res(c.toDataURL("image/jpeg", 0.82)); };
+    im.onerror = () => res(url); im.src = url;
+  });
+}
+async function copyImage(url: string): Promise<boolean> {
+  try {
+    const im = new Image(); im.src = url; await im.decode();
+    const c = document.createElement("canvas"); c.width = im.width; c.height = im.height; c.getContext("2d")!.drawImage(im, 0, 0);
+    const blob = await new Promise<Blob | null>((r) => c.toBlob(r, "image/png"));
+    if (!blob) return false; await navigator.clipboard.write([new ClipboardItem({ "image/png": blob })]); return true;
+  } catch { return false; }
+}
+
+const FILTERS: [Filter, string][] = [["all", "All"], ["pinned", "Pinned"], ["image", "Images"], ["link", "Links"], ["text", "Text"], ["code", "Code"], ["color", "Colors"]];
 
 export const clipboard: Page = {
-  id: "clipboard", name: "Clipboard", icon: "clipboard", width: 540, xl: 740,
+  id: "clipboard", name: "Clipboard", icon: "clipboard", width: 520, xl: 680,
   mount(el, ctx) {
     let filter: Filter = "all", q = "", sel: string | null = null;
     el.innerHTML = `<div class="clip"><div class="clip-top"><div data-f></div><div class="searchbox">${icons.search}<input class="search" placeholder="Search" aria-label="Search clipboard"></div></div>
@@ -41,20 +59,20 @@ export const clipboard: Page = {
     const drawPrev = (rows: Item[]) => {
       const it = rows.find((i) => i.id === sel) ?? rows[0];
       if (!it) { prev.innerHTML = `<div class="empty-state">${icons.clipboard}<span>Select an item to preview it</span></div>`; return; }
-      prev.innerHTML = `<span class="label">${it.kind.toUpperCase()} · ${ago(it.at)}</span>${it.kind === "color" ? `<div class="big-sw" style="background:${esc(it.text.trim())}"></div>` : ""}<pre>${esc(it.text.slice(0, 1200))}</pre>
+      prev.innerHTML = `<span class="label">${it.kind.toUpperCase()} · ${ago(it.at)}</span>${it.kind === "color" ? `<div class="big-sw" style="background:${esc(it.text.trim())}"></div>` : ""}${it.img ? `<img class="pimg" alt="Copied image" src="${it.img}">` : `<pre>${esc(it.text.slice(0, 1200))}</pre>`}
         <div class="chips"><button class="chip sm pri" data-copy="${it.id}">Copy</button><button class="chip sm" data-pinp="${it.id}">${it.pinned ? "Unpin" : "Pin"}</button><button class="chip sm warn" data-delp="${it.id}">Remove</button></div>`;
     };
     const draw = () => {
       const rows = view(items, filter, q);
       list.innerHTML = rows.length ? rows.map((i) => `<div class="crow${i.id === (sel ?? rows[0]?.id) && ctx.expanded() ? " sel" : ""}" data-id="${i.id}" role="button" tabindex="0" title="Click to copy again">
-        ${i.kind === "color" ? `<i class="sw-c" style="background:${esc(i.text.trim())}"></i>` : `<span class="k k-${i.kind}">${i.kind === "link" ? "↗" : i.kind === "code" ? "{}" : "Aa"}</span>`}
-        <span class="ct">${esc(i.text.split("\n")[0]!.slice(0, 120))}</span><span class="when tnum">${ago(i.at)}</span>
+        ${i.img ? `<img class="cthumb2" alt="" src="${i.img}">` : i.kind === "color" ? `<i class="sw-c" style="background:${esc(i.text.trim())}"></i>` : `<span class="k k-${i.kind}">${i.kind === "link" ? "↗" : i.kind === "code" ? "{}" : "Aa"}</span>`}
+        <span class="ct">${i.img ? "Image" : esc(i.text.split("\n")[0]!.slice(0, 120))}</span><span class="when tnum">${ago(i.at)}</span>
         <button class="ibtn pin" data-pin aria-label="${i.pinned ? "Unpin" : "Pin"}" aria-pressed="${i.pinned}">${icons.star}</button>
         <button class="ibtn" data-del aria-label="Remove">${icons.x}</button></div>`).join("")
         : `<div class="empty-state">${icons.clipboard}<b>${items.length ? "Nothing matches" : "Nothing copied yet"}</b><span>${items.length ? "Try another filter or search." : "Copy something and it lands here."}</span></div>`;
       drawPrev(rows);
     };
-    const copyIt = (it: Item) => { bridge.copy(it.text); items = add(items, it.text, max); persist(); onCopied?.("Copied"); draw(); };
+    const copyIt = (it: Item) => { if (it.img) { void copyImage(it.img).then((ok) => onCopied?.(ok ? "Copied" : "Could not copy the image")); items = addImage(items, it.img, max); persist(); draw(); return; } bridge.copy(it.text); items = add(items, it.text, max); persist(); onCopied?.("Copied"); draw(); };
     list.addEventListener("click", (e) => {
       const t = e.target as HTMLElement, row = t.closest<HTMLElement>("[data-id]"); if (!row) return;
       const id = row.dataset.id!;

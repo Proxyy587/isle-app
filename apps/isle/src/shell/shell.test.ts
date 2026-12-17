@@ -1,4 +1,4 @@
-import { expect, test } from "bun:test";
+import { describe, expect, test } from "bun:test";
 import { Spring, SPRINGS } from "./spring";
 import { Machine, type IslandState } from "./machine";
 import { normalize, DEFAULTS } from "./settings";
@@ -111,4 +111,30 @@ test("settings normalize: bad values fall back, ranges clamp, unknown keys survi
   expect(s.roundness).toBe(0);
   expect(s.pages.length).toBeGreaterThan(0);
   expect((s as unknown as Record<string, unknown>).extra).toBe(1);
+});
+
+import { activeIndex, parseLrc } from "./lrc";
+const lrc = parseLrc("[ar:Someone]\n[00:04.00]one\n[00:13.5]two\n\n[01:02.250]three");
+test("lyrics: parses timed lines and skips tags", () => { expect(lrc.map((l) => l.s)).toEqual(["one", "two", "three"]); expect(lrc[2]!.t).toBeCloseTo(62.25); });
+test("lyrics: finds the active line", () => { expect(activeIndex(lrc, 1)).toBe(-1); expect(activeIndex(lrc, 4)).toBe(0); expect(activeIndex(lrc, 40)).toBe(1); expect(activeIndex(lrc, 999)).toBe(2); });
+
+import { addRow, clear, firstEmpty, normalizeLayout, place, removeRow, trim } from "./boardmodel";
+describe("widget board", () => {
+  const known = (id: string) => ["a", "b", "c"].includes(id);
+  test("normalize drops unknown and duplicate widgets and fits the row sizes", () => {
+    expect(normalizeLayout([["a", "a", "x"], ["b", "zz"]], true, [], known)).toEqual([["a"], ["b", ""]]);
+    expect(normalizeLayout(null, false, [["a", "b"]], known)).toEqual([["a", "b"]]);
+  });
+  test("place moves a widget and swaps when the slot was taken", () => {
+    expect(place([["a", "b"]], "a", 0, 1)).toEqual([["b", "a"]]);
+    expect(place([["a", ""], ["", ""]], "a", 1, 0)).toEqual([["", ""], ["a", ""]]);
+  });
+  test("clear, firstEmpty, rows", () => {
+    expect(clear([["a", "b"]], 0, 0)).toEqual([["", "b"]]);
+    expect(firstEmpty([["a", "b"], ["c", ""]])).toEqual([1, 1]);
+    expect(firstEmpty([["a", "b"]])).toBeNull();
+    expect(addRow([["a", "b"]]).length).toBe(2);
+    expect(removeRow([["a", "b"]], 0).length).toBe(1);
+    expect(trim([["a", ""], ["", ""], ["", ""]])).toEqual([["a", ""]]);
+  });
 });

@@ -3,6 +3,8 @@
 
 export interface Pointer { x: number; y: number; inside: boolean; down?: boolean }
 export interface Media { title: string; artist: string; album?: string; playing: boolean; position: number; duration: number; art?: string; app?: string }
+export interface Lyrics { synced: string | null; plain: string | null }
+export interface Volume { level: number; muted: boolean }
 export interface Stats { cpu: number; ramUsed: number; ramTotal: number; netDown: number; netUp: number }
 export interface AgentProc { pid: number; harness: string; name: string; cwd: string | null; cpu: number; runSecs: number; background: boolean }
 export interface Battery { percent: number; charging: boolean }
@@ -10,9 +12,27 @@ export interface Notch { has: boolean; width: number; height: number }
 export interface Capabilities { hardwareNotch: boolean; haptics: boolean; media: boolean; blur: boolean }
 export type MediaCommand = "playpause" | "next" | "prev" | { seek: number };
 
+export interface BeatPacket { l: number[]; p: number; state: "on" | "unavailable" }
+
 export interface Belayd { send(type: string, data?: object): void; onMessage(cb: (m: { type: string; [k: string]: unknown }) => void): void; onStatus(cb: (connected: boolean) => void): void }
 
+export interface DropDevice { fp: string; name: string; online: boolean; addr: string | null }
+export interface DropPolicy { ask: boolean; autoMb: number; maxMb: number }
+export interface DropState { name: string; fp: string; port: number; recvDir: string; devices: DropDevice[]; policy: DropPolicy }
+export interface Xfer { id: string; dir: "send" | "recv"; peer: string; name: string; done: number; total: number; bps: number; state: "ask" | "active" | "done" | "failed"; path: string | null; why: string | null }
+
+/** A coding agent asking permission, relayed by the hook that Isle itself hosts (docs/isle/approvals.md). */
+export interface AgentAsk { id: string; session: string; cwd: string; tool: string; summary: string }
+export interface AskLink {
+  onAsk(cb: (a: AgentAsk) => void): void;
+  /** The question is over (answered, timed out, or answered in the terminal). */
+  onDone(cb: (id: string) => void): void;
+  answer(id: string, allow: boolean): void;
+  info(): Promise<{ listening: boolean; command: string }>;
+}
+
 export interface Bridge {
+  asks: AskLink;
   /** Line transport to belayd (Belay's engine), when this shell can reach it. */
   belayd: Belayd | null;
   native: boolean;
@@ -21,11 +41,23 @@ export interface Bridge {
   setHitRect(r: { x: number; y: number; w: number; h: number } | null): void;
   media(): Promise<Media | null>;
   mediaCommand(c: MediaCommand): void;
+  /** Look lyrics up (only after the owner opted in: it sends title, artist and length to lrclib.net). */
+  lyrics(m: { title: string; artist: string; duration: number }): Promise<Lyrics | null>;
   stats(): Promise<Stats | null>;
   battery(): Promise<Battery | null>;
   /** AI harnesses running on this computer (a process-list scan; never reads their files). */
   agentScan(): Promise<AgentProc[]>;
   quit(): void;
+  /** Native blur behind the island rectangle (macOS); null hides it. */
+  glass(rect: { x: number; y: number; w: number; h: number } | null, radius: number, roundTop: boolean): void;
+  /** Live band levels from the player's own audio (macOS). `beatListen(null)` stops it; resolves true when a tap runs. */
+  onBeat(cb: (b: BeatPacket) => void): void;
+  beatListen(player: string | null): Promise<boolean>;
+  /** System output volume, or null where the OS layer has none yet. */
+  volume(): Promise<Volume | null>;
+  setVolume(level: number, muted: boolean): void;
+  /** True while an app records from the microphone (macOS; reads a flag, never opens the mic). */
+  micActive(): Promise<boolean>;
   /** Trackpad haptics where the OS has them (macOS). A no-op elsewhere; the UI draws visual stand-ins. */
   haptic(kind: "tick" | "snap" | "success"): void;
   /** The hardware notch of the current screen (real measurements, not a guess). */
@@ -33,12 +65,26 @@ export interface Bridge {
   onNotch(cb: (n: Notch) => void): void;
   /** A new text item was copied anywhere on the system (never password-manager items). */
   onClipboard(cb: (text: string) => void): void;
+  /** An image was copied (macOS): a PNG as a data URL. */
+  onClipboardImage(cb: (dataUrl: string) => void): void;
   copy(text: string): void;
   /** Files are being dragged over the island / were dropped on it. */
   onDrag(cb: (over: boolean) => void): void;
   onDrop(cb: (paths: string[]) => void): void;
   reveal(path: string): void;
   open(path: string): void;
+  /** Isle Drop: pair once with a QR code, then send files between your devices. */
+  dropState(): Promise<DropState | null>;
+  dropPairQr(): Promise<{ url: string; svg: string } | null>;
+  dropPair(url: string): Promise<DropDevice>;
+  dropForget(fp: string): Promise<void>;
+  dropSend(fp: string, paths: string[]): Promise<number>;
+  dropAnswer(key: string, accept: boolean): Promise<boolean>;
+  dropSetPolicy(p: DropPolicy): Promise<void>;
+  /** The tray menu or the global shortcut asked to open or close the island. */
+  onToggle(cb: () => void): void;
+  onXfer(cb: (x: Xfer) => void): void;
+  onPeers(cb: () => void): void;
 }
 
 const demo = new URLSearchParams(location.search).has("demo");
@@ -48,9 +94,21 @@ export const STAGE = { w: 820, h: 470 } as const;
 
 const DEMO_ART = "data:image/svg+xml;utf8," + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><rect width="100" height="100" fill="#b4472f"/><circle cx="70" cy="34" r="20" fill="#f0b44c"/><path d="M0 100 L0 70 L30 48 L55 72 L80 56 L100 74 L100 100Z" fill="#3a1d1a"/></svg>');
 
+// Original sample lines for the browser demo (not a real song's text).
+const DEMO_LYRICS = ["[00:04.00]Streetlights hum a quiet tune", "[00:13.00]I count the windows, one by one", "[00:23.00]The night is long and I am awake", "[00:34.00]Chasing the last of the sun", "[00:46.00]Hold the line, keep it low", "[00:58.00]Nobody needs to know where we go", "[01:10.00]Midnight run, midnight run", "[01:22.00]We leave the city and the noise behind", "[01:36.00]Midnight run, midnight run", "[01:50.00]Everything we want is on the way"].join("\n");
+
+const demoVol = { level: 62, muted: false };
+
 function browserBridge(): Bridge {
   let pos = 23, playing = true, last = performance.now();
+  const askCbs: Array<(a: AgentAsk) => void> = [], doneCbs: Array<(id: string) => void> = [];
+  if (demo) setTimeout(() => askCbs.forEach((f) => f({ id: "h:demo:1", session: "demo", cwd: "~/Developer/isle", tool: "Bash", summary: "bun test src && git push origin main" })), 9000);
   return {
+    asks: {
+      onAsk: (f) => askCbs.push(f), onDone: (f) => doneCbs.push(f),
+      answer: (id) => doneCbs.forEach((f) => f(id)),
+      info: async () => ({ listening: true, command: '"/Applications/Isle.app/Contents/MacOS/isle" --isle-hook' }),
+    },
     belayd: null,
     native: false,
     capabilities: async () => ({ hardwareNotch: false, haptics: false, media: demo, blur: false }),
@@ -58,7 +116,8 @@ function browserBridge(): Bridge {
       const stage = document.getElementById("stage")!;
       const emit = (e: MouseEvent) => {
         const r = stage.getBoundingClientRect();
-        cb({ x: e.clientX - r.left, y: e.clientY - r.top, inside: e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom });
+        const k = r.width / STAGE.w || 1; // the stage may be scaled down in the embedded demo
+        cb({ x: (e.clientX - r.left) / k, y: (e.clientY - r.top) / k, inside: e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom });
       };
       document.addEventListener("mousemove", emit);
       document.documentElement.addEventListener("mouseleave", () => cb({ x: -1, y: -1, inside: false }));
@@ -72,6 +131,7 @@ function browserBridge(): Bridge {
       last = now;
       return { title: "Midnight Run", artist: "The Paper Kites", playing, position: pos, duration: 221, app: "Spotify", art: DEMO_ART };
     },
+    async lyrics() { return demo ? { synced: DEMO_LYRICS, plain: null } : null; },
     mediaCommand(c) {
       if (c === "playpause") playing = !playing;
       else if (typeof c === "object") pos = c.seek;
@@ -80,11 +140,23 @@ function browserBridge(): Bridge {
     battery: async () => (demo ? { percent: 100, charging: true } : null),
     agentScan: async () => (demo ? [{ pid: 4101, harness: "claude", name: "Claude Code", cwd: "/Users/you/Developer/isle", cpu: 14, runSecs: 1260, background: false }, { pid: 4188, harness: "codex", name: "Codex", cwd: "/Users/you/Developer/api", cpu: 0.4, runSecs: 5400, background: false }] : []),
     quit() {},
+    ...dropDemo(demo),
+    onToggle() { /* no tray in a browser */ },
+    glass() {},
+    onBeat() {},
+    beatListen: async () => false,
+    volume: async () => (demo ? { level: demoVol.level, muted: demoVol.muted } : null),
+    setVolume(level, muted) { demoVol.level = level; demoVol.muted = muted; },
+    micActive: async () => new URLSearchParams(location.search).has("mic"),
     notch: async () => ({ has: new URLSearchParams(location.search).has("notch"), width: 200, height: 37 }),
     onNotch() {},
     onClipboard(cb) {
       document.addEventListener("copy", () => { const t = String(getSelection() ?? "").trim(); if (t) cb(t); });
       if (demo) setTimeout(() => cb("https://example.com/launch-notes"), 800);
+    },
+    onClipboardImage(cb) {
+      document.addEventListener("paste", (e) => { const f = [...(e.clipboardData?.files ?? [])].find((x) => x.type.startsWith("image/")); if (f) { const r = new FileReader(); r.onload = () => cb(String(r.result)); r.readAsDataURL(f); } });
+      if (demo) setTimeout(() => { const c = document.createElement("canvas"); c.width = 480; c.height = 300; const g = c.getContext("2d")!; const gr = g.createLinearGradient(0, 0, 480, 300); gr.addColorStop(0, "#f2994a"); gr.addColorStop(1, "#5b2aa6"); g.fillStyle = gr; g.fillRect(0, 0, 480, 300); g.fillStyle = "rgba(255,255,255,.85)"; g.beginPath(); g.arc(340, 90, 38, 0, 7); g.fill(); g.fillStyle = "rgba(0,0,0,.35)"; g.beginPath(); g.moveTo(0, 300); g.lineTo(150, 150); g.lineTo(300, 300); g.fill(); cb(c.toDataURL("image/png")); }, 1200);
     },
     copy(text) { navigator.clipboard?.writeText(text).catch(() => {}); },
     onDrag(cb) { addEventListener("dragover", (e: DragEvent) => { e.preventDefault(); cb(true); }); addEventListener("dragleave", () => cb(false)); },
@@ -105,6 +177,12 @@ function tauriBridge(): Bridge {
     listen<boolean>("isle://belayd-status", (e) => sts.forEach((f) => f(e.payload)));
   });
   return {
+    asks: {
+      onAsk: (f) => { import("@tauri-apps/api/event").then(({ listen }) => listen<AgentAsk>("isle://ask", (e) => f(e.payload))); },
+      onDone: (f) => { import("@tauri-apps/api/event").then(({ listen }) => listen<string>("isle://ask-done", (e) => f(e.payload))); },
+      answer: (id, allow) => { call("ask_answer", { id, allow }).catch(() => {}); },
+      info: () => call("hook_info"),
+    },
     belayd: {
       send: (type, data = {}) => { call("belayd_send", { line: JSON.stringify({ v: 1, id: `i${++n}`, type, data }) }).catch(() => {}); },
       onMessage: (f) => msgs.push(f),
@@ -118,13 +196,31 @@ function tauriBridge(): Bridge {
     setHitRect(r) { call("set_hit_rect", { rect: r }).catch(() => {}); },
     media: () => call<Media | null>("media").catch(() => null),
     mediaCommand(c) { call("media_command", { command: c }).catch(() => {}); },
+    lyrics: (m) => call<Lyrics | null>("lyrics", m).catch(() => null),
     stats: () => call<Stats | null>("stats").catch(() => null),
     battery: () => call<Battery | null>("battery").catch(() => null),
     agentScan: () => call<AgentProc[]>("agent_scan").catch(() => []),
     quit() { call("quit").catch(() => {}); },
+    dropState: () => call<DropState>("drop_state").catch(() => null),
+    dropPairQr: () => call<{ url: string; svg: string }>("drop_pair_qr").catch(() => null),
+    dropPair: (url) => call<DropDevice>("drop_pair", { url }),
+    dropForget: (fp) => call<void>("drop_forget", { fp }).catch(() => {}),
+    dropSend: (fp, paths) => call<number>("drop_send", { fp, paths }),
+    dropAnswer: (key, accept) => call<boolean>("drop_answer", { key, accept }).catch(() => false),
+    dropSetPolicy: (p) => call<void>("drop_set_policy", { ask: p.ask, autoMb: p.autoMb, maxMb: p.maxMb }).catch(() => {}),
+    onToggle(cb) { import("@tauri-apps/api/event").then(({ listen }) => listen("isle://toggle", () => cb())); },
+    onXfer(cb) { import("@tauri-apps/api/event").then(({ listen }) => listen<Xfer>("isle://xfer", (e) => cb(e.payload))); },
+    onPeers(cb) { import("@tauri-apps/api/event").then(({ listen }) => listen("isle://peers", () => cb())); },
+    glass(rect, radius, roundTop) { call("glass", { rect, radius, roundTop }).catch(() => {}); },
+    onBeat(cb) { import("@tauri-apps/api/event").then(({ listen }) => listen<BeatPacket>("isle://beat", (e) => cb(e.payload))); },
+    beatListen: (player) => call<boolean>("beat_listen", { player }).catch(() => false),
+    micActive: () => call<boolean>("mic_active").catch(() => false),
+    volume: () => call<Volume | null>("volume").catch(() => null),
+    setVolume: (level, muted) => { call("set_volume", { level: Math.round(level), muted }).catch(() => {}); },
     haptic(kind) { call("haptic", { kind }).catch(() => {}); },
     notch: () => call<Notch>("notch").catch(() => ({ has: false, width: 0, height: 0 })),
     onNotch(cb) { import("@tauri-apps/api/event").then(({ listen }) => listen<Notch>("isle://notch", (e) => cb(e.payload))); },
+    onClipboardImage(cb) { import("@tauri-apps/api/event").then(({ listen }) => listen<{ png: string }>("isle://clipimage", (e) => cb(`data:image/png;base64,${e.payload.png}`))); },
     onClipboard(cb) { import("@tauri-apps/api/event").then(({ listen }) => listen<{ text: string }>("isle://clipboard", (e) => cb(e.payload.text))); },
     copy(text) { call("copy_text", { text }).catch(() => {}); },
     onDrag(cb) { import("@tauri-apps/api/event").then(({ listen }) => listen<boolean>("isle://drag", (e) => cb(e.payload))); },
@@ -135,3 +231,34 @@ function tauriBridge(): Bridge {
 }
 
 export const bridge: Bridge = isTauri ? tauriBridge() : browserBridge();
+
+/** Browser/dev stand-in so the Drop page can be designed and tested without the native shell. */
+function dropDemo(demo: boolean): Pick<Bridge, "dropState" | "dropPairQr" | "dropPair" | "dropForget" | "dropSend" | "dropAnswer" | "dropSetPolicy" | "onXfer" | "onPeers"> {
+  let policy: DropPolicy = { ask: true, autoMb: 25, maxMb: 0 }, asked = false;
+  const emitRecv = (state: Xfer["state"], done: number, why: string | null = null) => subs.forEach((f) => f({ id: "demo-in", dir: "recv", peer: "Abhijit's iPhone", name: "IMG_4021.MOV", done, total: 480e6, bps: state === "active" ? 96e6 : 0, state, path: null, why }));
+  let devices: DropDevice[] = demo ? [{ fp: "a".repeat(64), name: "Abhijit's iPhone", online: true, addr: "192.168.1.24:47821" }, { fp: "b".repeat(64), name: "Studio PC", online: false, addr: null }] : [];
+  const subs: ((x: Xfer) => void)[] = [], peers: (() => void)[] = [];
+  const qr = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 25 25" shape-rendering="crispEdges"><rect width="25" height="25" fill="#fff"/>' + Array.from({ length: 625 }, (_, i) => { const x = i % 25, y = (i / 25) | 0, f = (x < 7 && y < 7) || (x > 17 && y < 7) || (x < 7 && y > 17); const edge = (a: number, b: number) => a === 0 || b === 0 || a === 6 || b === 6 || (a > 1 && a < 5 && b > 1 && b < 5); const on = f ? edge(x % 18 === x ? x : x - 18, y % 18 === y ? y : y - 18) : ((x * 7 + y * 13 + x * y) % 5 < 2); return on ? `<rect x="${x}" y="${y}" width="1" height="1"/>` : ""; }).join("") + "</svg>";
+  return {
+    dropState: async () => {
+      // Demo only: a few seconds after Drop opens, the paired phone offers a large video so the Accept prompt can be tried.
+      if (demo && !asked) { asked = true; setTimeout(() => emitRecv("ask", 0), 4000); }
+      return { name: "This Mac", fp: "c".repeat(64), port: 47821, recvDir: "~/Downloads/Isle", devices, policy };
+    },
+    dropAnswer: async (_key, accept) => {
+      if (!accept) { emitRecv("failed", 0, "declined"); return true; }
+      let done = 0; const t = setInterval(() => { done = Math.min(480e6, done + 48e6); emitRecv(done >= 480e6 ? "done" : "active", done); if (done >= 480e6) clearInterval(t); }, 150); return true;
+    },
+    dropSetPolicy: async (p) => { policy = p; },
+    dropPairQr: async () => ({ url: "isledrop://pair?demo", svg: qr }),
+    dropPair: async () => { const d = { fp: "d".repeat(64), name: "New device", online: true, addr: null }; devices = [...devices, d]; peers.forEach((f) => f()); return d; },
+    dropForget: async (fp) => { devices = devices.filter((d) => d.fp !== fp); peers.forEach((f) => f()); },
+    dropSend: async (fp, paths) => {
+      const peer = devices.find((d) => d.fp === fp)?.name ?? "";
+      paths.forEach((p, k) => { const total = 640e6 * (k + 1), id = `demo-${Date.now()}-${k}`; let done = 0; const t = setInterval(() => { done = Math.min(total, done + 58e6); const state = done >= total ? "done" : "active"; subs.forEach((f) => f({ id, dir: "send", peer, name: p.split(/[\\/]/).pop() ?? p, done, total, bps: 58e6 / 0.12, state, path: null, why: null })); if (state === "done") clearInterval(t); }, 120); });
+      return paths.length;
+    },
+    onXfer(cb) { subs.push(cb); },
+    onPeers(cb) { peers.push(cb); },
+  };
+}
