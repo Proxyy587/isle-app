@@ -158,15 +158,150 @@ DAY = [("09:00", "Copied once, still there", "Everything you copy is kept, searc
 
 HOME_JS = r'''
   $("[data-pet]").forEach(function(p){p.addEventListener("click",function(){p.classList.remove("hop");void p.offsetWidth;p.classList.add("hop")});p.addEventListener("animationend",function(e){if(e.animationName==="hop")p.classList.remove("hop")})});
-  var tabs=$(".dt"),sl=$(".dstage .sl"),PG=["clipboard","timer","agents","drop","settings"],cur=0,prog=0,hold=false,vis=true,DUR=5200;
-  function sel(i){cur=i;prog=0;tabs.forEach(function(t,k){t.setAttribute("aria-selected",k===i?"true":"false");t.lastChild.style.width="0"});sl.forEach(function(s,k){s.classList.toggle("on",k===i)});send("show-f",{isle:"page",id:PG[i]});}
-  tabs.forEach(function(t,i){t.addEventListener("click",function(){sel(i)})});
-  var st=document.querySelector(".day");st.addEventListener("pointerenter",function(){hold=true});st.addEventListener("pointerleave",function(){hold=false});
-  if("IntersectionObserver" in window)new IntersectionObserver(function(e){vis=e[0].isIntersecting}).observe(st);
-  var rm=matchMedia("(prefers-reduced-motion: reduce)").matches;
-  setInterval(function(){if(hold||!vis||rm)return;prog+=100;tabs[cur].lastChild.style.width=Math.min(100,prog/DUR*100)+"%";if(prog>=DUR)sel((cur+1)%tabs.length)},100);
-  document.getElementById("show-f").addEventListener("load",function(){setTimeout(function(){send("show-f",{isle:"page",id:PG[cur]})},400)});
   setTimeout(function(){send("hero-f",{isle:"page",id:"home"})},2200);
+'''
+
+
+BENTO_CSS = r'''
+/* ===== v8: live bento ===== */
+.bx{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));grid-auto-rows:minmax(250px,auto);gap:12px;margin-top:var(--s5)}
+.bt{position:relative;background:#1a1a1a;border-radius:28px;padding:26px;display:flex;flex-direction:column;gap:6px;overflow:hidden;min-height:250px;isolation:isolate}
+.bt h3{font:400 clamp(26px,2.6vw,34px)/1.05 var(--serif)}
+.bt h3 i{font-style:normal;color:var(--ink3)}
+.bt p{color:var(--ink2);font-size:15px;max-width:30em}
+.bt .art{position:relative;flex:1;margin-top:14px;min-height:0}
+.bt .glint{position:absolute;z-index:-1;width:260px;height:260px;border-radius:50%;background:var(--g,#4d9bff);opacity:.16;filter:blur(60px);right:-60px;top:-80px}
+.b-clip{grid-column:span 3;grid-row:span 2}.b-time{grid-column:span 3}.b-agent{grid-column:span 3}
+.b-file{grid-column:span 4}.b-key{grid-column:span 2}.b-theme{grid-column:span 3}.b-local{grid-column:span 3}
+@media(max-width:900px){.bx{grid-template-columns:repeat(2,1fr)}.b-clip,.b-file{grid-column:span 2}.b-time,.b-agent,.b-key,.b-theme,.b-local{grid-column:span 1}.b-clip{grid-row:span 1;min-height:380px}}
+@media(max-width:620px){.bx{grid-template-columns:1fr}.bx .bt{grid-column:span 1}}
+/* clipboard stream */
+.cstack{position:absolute;inset:0;display:flex;flex-direction:column;gap:8px;overflow:hidden;mask-image:linear-gradient(#000 70%,transparent)}
+.crow{display:flex;align-items:center;gap:12px;background:#262626;border-radius:14px;padding:0 14px;height:48px;flex:none;font-size:15px;max-height:0;opacity:0;overflow:hidden;transition:max-height .5s var(--ease),opacity .5s var(--ease),margin .5s}
+.crow.in{max-height:48px;opacity:1}
+.crow.out{opacity:0}
+.crow .ck{flex:none;width:26px;height:26px;border-radius:8px;display:grid;place-items:center;background:rgba(245,245,243,.1)}
+.crow .ck svg{width:15px;height:15px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.crow .ct{flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.crow .ct.mono{font-family:"Geist Mono",ui-monospace,monospace;font-size:13px}
+.crow em{font-style:normal;color:var(--ink3);font-size:13px}
+.crow .pin{width:14px;height:14px;fill:none;stroke:#f5c26b;stroke-width:2;display:none}.crow.pinned .pin{display:block}
+/* timer */
+.tring{position:absolute;inset:0;display:grid;place-items:center}
+.tring svg{width:min(210px,80%);height:auto;overflow:visible}
+.tring .trk{fill:none;stroke:rgba(245,245,243,.1);stroke-width:8}
+.tring .arc{fill:none;stroke:#f5c26b;stroke-width:8;stroke-linecap:round;transform:rotate(-90deg);transform-origin:50% 50%;transition:stroke .4s}
+.tring .dg{position:absolute;font:400 52px var(--serif);letter-spacing:.01em}
+.tring.done .arc{stroke:var(--pine)}.tring.done .dg{color:var(--pine)}
+.tring.done svg{animation:ping .8s var(--ease)}
+@keyframes ping{40%{transform:scale(1.07)}}
+/* agents */
+.arows{position:absolute;inset:0;display:grid;gap:8px;align-content:center}
+.arow{display:grid;grid-template-columns:30px 1fr auto;gap:12px;align-items:center;background:#262626;border-radius:14px;padding:10px 14px}
+.arow .av{width:30px;height:30px;border-radius:50%;display:grid;place-items:center;font:600 13px var(--font);color:#111}
+.arow b{display:block;font-weight:500;font-size:15px}
+.arow .bar{display:block;height:4px;border-radius:4px;background:rgba(245,245,243,.1);margin-top:6px;overflow:hidden}
+.arow .bar i{display:block;height:100%;width:0;background:currentColor;border-radius:4px}
+.arow .chip{font:500 11px "Geist Mono",ui-monospace,monospace;letter-spacing:.06em;text-transform:uppercase;padding:4px 9px;border-radius:999px;background:rgba(245,245,243,.1);color:var(--ink2);transition:background .3s,color .3s}
+.arow[data-s=working]{color:#6fa8ff}.arow[data-s=working] .chip{background:rgba(111,168,255,.16);color:#8db8ff}.arow[data-s=working] .bar i{animation:fillbar 3.2s linear infinite}
+.arow[data-s=needs]{color:#f5c26b}.arow[data-s=needs] .chip{background:rgba(245,194,107,.2);color:#f5c26b;animation:blink 1s ease-in-out infinite}.arow[data-s=needs] .bar i{width:70%}
+.arow[data-s=done]{color:var(--pine)}.arow[data-s=done] .chip{background:rgba(111,194,154,.18);color:var(--pine)}.arow[data-s=done] .bar i{width:100%}
+.arow[data-s=idle]{color:var(--ink3)}
+@keyframes fillbar{to{width:100%}}@keyframes blink{50%{opacity:.5}}
+@media(prefers-reduced-motion:reduce){.arow .chip,.arow[data-s=working] .bar i{animation:none}}
+/* phone to island */
+.xfer{position:absolute;inset:0}
+.xfer svg{width:100%;height:100%;display:block;overflow:visible}
+.xfer .pk{offset-path:path("M118 120 C 200 40, 320 40, 420 110");offset-distance:0%;opacity:0}
+.xfer[data-s=send] .pk{opacity:1;animation:fly 1.6s var(--ease) forwards}
+@keyframes fly{to{offset-distance:100%}}
+.xfer .ask,.xfer .ok{opacity:0;transition:opacity .35s}
+.xfer[data-s=ask] .ask,.xfer[data-s=ok] .ok{opacity:1}
+.xfer[data-s=ask] .allow{animation:blink 1s ease-in-out infinite}
+.xfer .pill{transition:transform .5s var(--ease)}
+.xfer[data-s=ask] .pill,.xfer[data-s=ok] .pill{transform:scaleY(1.9) scaleX(1.12)}
+/* keys */
+.kart{position:absolute;inset:0;display:grid;place-items:center;align-content:center;gap:18px}
+.kart .keys kbd{animation-duration:3.6s}
+.kart .mini{height:34px;border-radius:999px;background:#000;display:flex;align-items:center;justify-content:center;gap:8px;overflow:hidden;width:34px;animation:openclose 3.6s var(--ease) infinite;box-shadow:0 0 0 1px rgba(245,245,243,.12)}
+.kart .mini i{flex:none;width:8px;height:8px;border-radius:50%;background:var(--ink)}
+.kart .mini i:nth-child(2){background:var(--sea)}.kart .mini i:nth-child(3){background:var(--clay)}
+@keyframes openclose{0%,22%{width:34px}32%,80%{width:190px}92%,100%{width:34px}}
+@media(prefers-reduced-motion:reduce){.kart .mini{animation:none;width:190px}}
+/* themes */
+.tpill{position:absolute;left:50%;top:38%;transform:translate(-50%,-50%);height:64px;width:min(86%,300px);border-radius:22px;background:var(--tb,#000);display:flex;align-items:center;justify-content:space-between;padding:0 20px;transition:background .6s var(--ease);box-shadow:0 0 0 1px rgba(245,245,243,.1)}
+.tpill b{font:400 26px var(--serif);color:#f5f5f3}.tpill span{width:58px;height:6px;border-radius:6px;background:var(--ta,#4d9bff);transition:background .6s var(--ease)}
+.tdots{position:absolute;left:0;right:0;bottom:6px;display:flex;justify-content:center;align-items:center;gap:10px;flex-wrap:wrap}
+.tdots i{width:22px;height:22px;border-radius:50%;background:var(--sw);box-shadow:inset 0 0 0 1px rgba(255,255,255,.28);transition:transform .35s var(--ease),box-shadow .35s}
+.tdots i.on{transform:scale(1.25);box-shadow:0 0 0 2px #1a1a1a,0 0 0 3.5px #f5f5f3}
+.tname{position:absolute;left:0;right:0;bottom:44px;text-align:center;font:400 13px "Geist Mono",ui-monospace,monospace;color:var(--ink3)}
+/* local */
+.lart{position:absolute;inset:0}
+.lart svg{width:100%;height:100%;overflow:visible}
+.lart .try{animation:tryout 3.4s var(--ease) infinite;animation-delay:var(--dl)}
+@keyframes tryout{0%{transform:translateX(0);opacity:0}10%{opacity:1}55%{transform:translateX(150px);opacity:1}65%{transform:translateX(138px)}100%{transform:translateX(0);opacity:0}}
+@media(prefers-reduced-motion:reduce){.lart .try{animation:none;opacity:1}}
+.lcount{position:absolute;right:0;bottom:0;font:400 13px "Geist Mono",ui-monospace,monospace;color:var(--ink3)}
+'''
+
+BENTO_HTML = r'''
+<section id="features"><div class="wrap">
+<div class="sec-head rv"><h2>Small things, all moving.</h2><p class="lead">Everything below is running right now.</p></div>
+<div class="bx">
+<article class="bt b-clip rv"><span class="glint" style="--g:#4d9bff"></span><h3>Copied once. <i>Still there.</i></h3><p>Everything you copy lands here, searchable and ready to paste. Pin what you reuse. Password manager copies are never saved.</p><div class="art"><div class="cstack" id="cstack" aria-hidden="true"></div></div></article>
+<article class="bt b-time rv"><span class="glint" style="--g:#f5c26b"></span><h3>Set it. <i>Forget it.</i></h3><p>Timers, a stopwatch and alarms. It sits in the closed notch and opens when it rings.</p><div class="art"><div class="tring" id="tring" aria-hidden="true"><svg viewBox="0 0 120 120"><circle class="trk" cx="60" cy="60" r="50"/><circle class="arc" id="tarc" cx="60" cy="60" r="50" stroke-dasharray="314.16" stroke-dashoffset="0"/></svg><span class="dg" id="tdg">0:08</span></div></div></article>
+<article class="bt b-agent rv"><span class="glint" style="--g:#6fc29a"></span><h3>Agents work. <i>You watch.</i></h3><p>Which AI coding agent is running, and which is waiting on you.</p><div class="art"><div class="arows" id="arows" aria-hidden="true"></div></div></article>
+<article class="bt b-file rv"><span class="glint" style="--g:#c39be0"></span><h3>From your phone. <i>Straight to the island.</i></h3><p>Pair once with a code. Big files wait for your yes, then land on your shelf.</p><div class="art"><div class="xfer" id="xfer" data-s="send" aria-hidden="true"><svg viewBox="0 0 540 190" preserveAspectRatio="xMidYMid meet"><rect x="40" y="40" width="78" height="130" rx="16" fill="#262626" stroke="rgba(245,245,243,.25)" stroke-width="2"/><rect x="52" y="60" width="54" height="36" rx="6" fill="rgba(245,245,243,.12)"/><rect x="52" y="104" width="38" height="6" rx="3" fill="rgba(245,245,243,.2)"/><path d="M118 120 C 200 40, 320 40, 420 110" fill="none" stroke="rgba(245,245,243,.25)" stroke-width="2" stroke-dasharray="3 8" stroke-linecap="round"/><circle class="pk" r="9" fill="#c39be0"/><g class="pill"><rect x="380" y="86" width="130" height="34" rx="17" fill="#000" stroke="rgba(245,245,243,.18)"/></g><g class="ask"><text x="445" y="76" text-anchor="middle" font-size="11" fill="#f5f5f3" font-family="Schibsted Grotesk,sans-serif">IMG_4021.MOV, 460 MB</text><rect class="allow" x="418" y="106" width="54" height="20" rx="10" fill="#f5f5f3"/><text x="445" y="120" text-anchor="middle" font-size="11" fill="#111" font-family="Schibsted Grotesk,sans-serif" font-weight="600">Allow</text></g><g class="ok"><circle cx="445" cy="103" r="11" fill="#6fc29a"/><path d="m439 103 4 4 8-9" fill="none" stroke="#06121f" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></g></svg></div></div></article>
+<article class="bt b-key rv"><span class="glint" style="--g:#e09a6d"></span><h3>One <i>shortcut.</i></h3><p>Show or hide it from anywhere.</p><div class="art"><div class="kart" aria-hidden="true"><div class="keys"><kbd>Control</kbd><kbd>Option</kbd><kbd>Space</kbd></div><div class="mini"><i></i><i></i><i></i></div></div></div></article>
+<article class="bt b-theme rv"><span class="glint" style="--g:#c39be0"></span><h3>Make it <i>yours.</i></h3><p>Eight themes, then width, speed, typeface and page order.</p><div class="art"><div class="tpill" id="tpill" aria-hidden="true"><b>1:25</b><span></span></div><div class="tname" id="tn2">Midnight</div><div class="tdots" id="tdots" aria-hidden="true"></div></div></article>
+<article class="bt b-local rv"><span class="glint" style="--g:#6fa8ff"></span><h3>Stays <i>on your Mac.</i></h3><p>No account, no analytics. Nothing leaves, so there is nothing to send.</p><div class="art"><div class="lart" aria-hidden="true"><svg viewBox="0 0 300 140" preserveAspectRatio="xMidYMid meet"><rect x="14" y="20" width="132" height="100" rx="16" fill="#262626" stroke="rgba(245,245,243,.2)"/><text x="80" y="108" text-anchor="middle" font-size="11" fill="#9a9a96" font-family="Schibsted Grotesk,sans-serif">your Mac</text><line x1="196" y1="14" x2="196" y2="126" stroke="rgba(245,245,243,.3)" stroke-width="2" stroke-dasharray="4 6"/><g class="try" style="--dl:0s"><circle cx="70" cy="46" r="6" fill="#6fa8ff"/></g><g class="try" style="--dl:-1.1s"><circle cx="70" cy="64" r="6" fill="#f5c26b"/></g><g class="try" style="--dl:-2.2s"><circle cx="70" cy="82" r="6" fill="#6fc29a"/></g></svg><span class="lcount">0 requests sent</span></div></div></article>
+</div></div></section>
+'''
+
+BENTO_JS = r'''
+  /* live bento */
+  (function(){
+    var svg=function(d){return '<svg viewBox="0 0 24 24">'+d+'</svg>'};
+    var IC={link:svg('<path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/>'),code:svg('<path d="m8 7-5 5 5 5M16 7l5 5-5 5"/>'),text:svg('<path d="M5 7h14M5 12h14M5 17h9"/>'),color:svg('<circle cx="12" cy="12" r="5" fill="#4d9bff" stroke="none"/>')};
+    var DATA=[["link","isle.app/launch-notes"],["code","bun run build && bun test"],["color","#4D9BFF"],["text","Lunch at 1? Same place"],["link","github.com/you/repo"],["code","git rebase -i HEAD~3"],["color","#F5C26B"],["text","Flight lands 18:40"]];
+    var stack=document.getElementById("cstack"),ci=0,reduce=matchMedia("(prefers-reduced-motion: reduce)").matches;
+    function addRow(){
+      var d=DATA[ci++%DATA.length],r=document.createElement("div");r.className="crow";
+      r.innerHTML='<span class="ck">'+IC[d[0]]+'</span><span class="ct'+(d[0]==="code"||d[0]==="color"?" mono":"")+'">'+d[1]+'</span><svg class="pin" viewBox="0 0 24 24"><path d="m14 4 6 6-3 1-3 3 .5 5-9-9 5 .5 3-3Z"/></svg><em>now</em>';
+      stack.insertBefore(r,stack.firstChild);void r.offsetWidth;r.classList.add("in");
+      var rows=stack.children;
+      for(var k=0;k<rows.length;k++){var em=rows[k].lastChild;if(em&&em.tagName==="EM")em.textContent=k===0?"now":(k*2)+"m"}
+      if(ci%3===0)setTimeout(function(){r.classList.add("pinned")},900);
+      while(rows.length>7)stack.removeChild(rows[rows.length-1]);
+    }
+    addRow();addRow();addRow();addRow();
+    if(!reduce)setInterval(addRow,1900);
+    /* timer */
+    var ring=document.getElementById("tring"),arc=document.getElementById("tarc"),dg=document.getElementById("tdg"),T=8000,t0=performance.now(),doneUntil=0;
+    function tick(now){
+      var el=now-t0;
+      if(el<T){ring.classList.remove("done");var left=Math.ceil((T-el)/1000);dg.textContent="0:0"+left;arc.style.strokeDashoffset=(314.16*(el/T)).toFixed(1)}
+      else if(el<T+1800){ring.classList.add("done");dg.textContent="Done";arc.style.strokeDashoffset=314.16*0}
+      else t0=now;
+      if(!reduce)requestAnimationFrame(tick)
+    }
+    if(reduce){dg.textContent="0:05";arc.style.strokeDashoffset=120}else requestAnimationFrame(tick);
+    /* agents */
+    var AG=[["Claude Code","C","#f5c26b",["working","needs","working","done"]],["Codex","X","#8db8ff",["needs","working","done","idle"]],["Gemini CLI","G","#c39be0",["idle","working","working","done"]]];
+    var LB={working:"Working",needs:"Needs you",done:"Done",idle:"Idle"},wrap=document.getElementById("arows"),els=[];
+    AG.forEach(function(a,i){var r=document.createElement("div");r.className="arow";r.innerHTML='<span class="av" style="background:'+a[2]+'">'+a[1]+'</span><div><b>'+a[0]+'</b><span class="bar"><i></i></span></div><span class="chip"></span>';wrap.appendChild(r);els.push(r)});
+    var st=0;function agents(){els.forEach(function(r,i){var s=AG[i][3][(st+i)%4];r.dataset.s=s;r.querySelector(".chip").textContent=LB[s];var b=r.querySelector(".bar i");b.style.animation="none";void b.offsetWidth;b.style.animation=""});st++}
+    agents();if(!reduce)setInterval(agents,3200);
+    /* phone to island */
+    var xf=document.getElementById("xfer"),seq=[["send",1700],["ask",2000],["ok",1700]],xi=0;
+    function xnext(){var s=seq[xi%3];xf.dataset.s=s[0];if(s[0]==="send"){var p=xf.querySelector(".pk");p.style.animation="none";void p.getBoundingClientRect();p.style.animation=""}xi++;if(!reduce)setTimeout(xnext,s[1])}
+    xnext();
+    /* themes */
+    var tp=document.getElementById("tpill"),td=document.getElementById("tdots"),tn=document.getElementById("tn2"),ids=Object.keys(TH),ti=0;
+    ids.forEach(function(id){var i=document.createElement("i");i.style.setProperty("--sw",TH[id][0]);td.appendChild(i)});
+    function theme(){var id=ids[ti%ids.length];tp.style.setProperty("--tb",TH[id][0]);tp.style.setProperty("--ta",TH[id][1]);tn.textContent=id[0].toUpperCase()+id.slice(1);Array.prototype.forEach.call(td.children,function(c,k){c.classList.toggle("on",k===ti%ids.length)});ti++}
+    theme();if(!reduce)setInterval(theme,1600);
+  })();
 '''
 
 
@@ -187,19 +322,14 @@ def index():
 <header class="hero2"><div class="wrap">
 <h1>The notch, finally doing something.</h1>
 <p class="lead">Clipboard history, timers, AI agents and files from your phone, in the space at the top of your screen. Free, local, no account.</p>
-<div class="cta"><div class="btns">{SPLIT}<a class="btn ghost" href="#day">See how it works</a></div><span class="small">Apple silicon. Windows and Linux are not built yet.</span></div>
+<div class="cta"><div class="btns">{SPLIT}<a class="btn ghost" href="#features">See how it works</a></div><span class="small">Apple silicon. Windows and Linux are not built yet.</span></div>
 <div class="scene s-day" id="hero-scene">{clouds(4)}<iframe id="hero-f" title="Isle, running live" src="app/index.html?demo&embed&fill&intro&notch&theme=midnight"></iframe>{pets()}</div>
 <div class="dock"><p class="dock-label">Try a theme</p><div class="sw-row" id="themes" role="group" aria-label="Theme"></div><span class="dock-name" id="tname" aria-live="polite">Midnight</span></div>
 </div></header>
 
-<div class="flags" id="features">{rope(False, 0)}{rope(True, 5)}</div>
+<div class="flags">{rope(False, 0)}{rope(True, 5)}</div>
 
-<section id="day"><div class="wrap">
-<div class="sec-head rv"><h2>A day on the island.</h2><p class="lead">From first copy to last timer. It plays on its own, or pick a time.</p></div>
-<div class="day rv"><div class="dtabs" role="tablist" aria-label="A day with Isle">{tabs}</div>
-<div class="dstage">{slides}{emb("show-f", "clipboard", lazy=False)}</div></div>
-<div class="small4"><div class="rv"><h4>A shelf for the in-between</h4><p>Drag to the notch to park a file. Drop it when you are ready.</p></div><div class="rv"><h4>One shortcut</h4><p>Control Option Space shows or hides it. Pick your own.</p></div><div class="rv"><h4>Out of the Dock</h4><p>No Dock icon, no window. The notch and the menu bar.</p></div><div class="rv"><h4>Local by default</h4><p>No account, no analytics. Your data stays on your Mac.</p></div></div>
-</div></section>
+{BENTO_HTML}
 
 <section id="pricing"><div class="wrap">
 <div class="ticket rv"><div class="tm"><span class="kick">Boarding pass · One way</span><h3>Dock to notch.<br>No fare.</h3>
@@ -213,26 +343,39 @@ def index():
 </main>
 """
     h += footer() + dialogs()
-    return h + script(["hero-f", "show-f"], HOME_JS)
+    return h + script(["hero-f"], HOME_JS + BENTO_JS)
 
 
 # ---------------------------------------------------------------- setup
-STEPS=[
- ("Download","Grab Isle-mac.zip. It is 2.6 MB and needs no sign-in.","Apple silicon Macs. Windows and Linux are not built yet.","day",None),
- ("Open it","Unzip and drag Isle to Applications. The first time, right-click it and choose Open.","macOS asks once because the app is not notarized yet.","dusk",None),
- ("Meet the island","Isle has no Dock icon. Hover the notch to open it, or press the shortcut.","On a Mac without a notch it floats at the top as a small pill.","night","home"),
- ("Make it yours","Pick a theme, switch pages on or off and drag them into your order.","Everything is in Settings, and changes apply live.","dunes","settings"),
- ("Send files from your phone","Pair once with a code. After that, files land in your shelf, and big ones wait for your yes.","Start pairing from the Drop page.","dawn","drop"),
- ("Watch your agents","Start an AI coding agent. Isle shows which are working and which need you.","It reads the process list, never their files.","night","agents"),
+STEPS = [
+    ("Download", "Grab Isle-mac.zip. It is 2.6 MB and needs no sign-in.", "Apple silicon Macs. Windows and Linux are not built yet.", "day", None),
+    ("Open it", "Unzip and drag Isle to Applications. The first time, right-click it and choose Open.", "macOS asks once because the app is not notarized yet.", "dusk", None),
+    ("Meet the island", "Isle has no Dock icon. Hover the notch to open it, or press the shortcut.", "On a Mac without a notch it floats at the top as a small pill.", "night", "home"),
+    ("Make it yours", "Pick a theme, switch pages on or off and drag them into your order.", "Everything is in Settings, and changes apply live.", "dunes", "settings"),
+    ("Send files from your phone", "Pair once with a code. After that, files land in your shelf, and big ones wait for your yes.", "Start pairing from the Drop page.", "dawn", "drop"),
+    ("Watch your agents", "Start an AI coding agent. Isle shows which are working and which need you.", "It reads the process list, never their files.", "night", "agents"),
 ]
+
+
+def ruled(items):
+    return '<div class="small4">' + ''.join(f'<div class="rv"><h4>{t}</h4><p>{d}</p></div>' for t, d in items) + '</div>'
+
+
+def shore(order=("turtle", "puffin", "crab", "gull")):
+    return f'<div class="sand">{pets(order)}</div>'
+
+
 def setup():
-    h=head("Setup: Isle in five minutes","How to install Isle on a Mac and set up themes, pages, phone drops and agents.","setup.html")
-    h+=nav("Setup")
-    steps=''.join(f'<div class="stp{" on" if i==0 else ""}" data-i="{i}"><span class="dot"><span>{i+1}</span>{I["check"]}</span><h3>{t}</h3><p>{p}</p><p class="note">{n}</p></div>' for i,(t,p,n,_,_) in enumerate(STEPS))
-    scenes=''.join(f'<div class="scene s-{s[3]} slide{" on" if i==0 else ""}" data-s="{i}"></div>' for i,s in enumerate(STEPS))
-    h+=f'''<main id="top"><div class="wrap">
-<header class="hero2" style="padding-bottom:0"><h1 style="max-width:12ch">Isle in five minutes.</h1><p class="lead">Download, open, hover. The rest is optional, and every step is below.</p></header>
-<div class="setup"><div class="timeline"><div class="fill" id="fill"></div>{steps}</div>
+    h = head("Setup: Isle in five minutes", "How to install Isle on a Mac and set up themes, pages, phone drops and agents.", "setup.html")
+    h += nav("Setup")
+    steps = ''.join(f'<div class="stp{" on" if i == 0 else ""}" data-i="{i}"><span class="dot"></span><span class="kick">Stop {i + 1} of {len(STEPS)}</span><h3>{t}</h3><p>{p}</p><p class="note">{n}</p></div>' for i, (t, p, n, _, _) in enumerate(STEPS))
+    scenes = ''.join(f'<div class="scene s-{s[3]} slide{" on" if i == 0 else ""}" data-s="{i}"></div>' for i, s in enumerate(STEPS))
+    know = ruled([("One shortcut", "Control Option Space shows or hides Isle. Change it in Settings."), ("Out of the Dock", "No Dock icon and no window. Quit it from the menu bar."), ("Stays local", "No account, no analytics. Everything stays on your Mac."), ("No notch? Fine.", "It floats at the top as a small pill and opens the same way.")])
+    learn = ''.join(f'<a class="rl rv" href="index.html#features"><span class="li">{I[k]}</span><div><b>{b}</b><span>{d}</span></div><em>&rarr;</em></a>' for k, b, d in [("clip", "Clipboard history", "Everything you copied, and what to pin."), ("timer", "Timers and alarms", "Start one and get back to work."), ("agent", "Agents in the island", "See who is working and who is waiting."), ("drop", "Files from your phone", "Pair once, then send.")])
+    trouble = faq([("I can't see the island", "Check the menu bar for Isle, then press Control Option Space. If you hid it, the same shortcut brings it back."), ("macOS says it can't verify the app", "The app is not notarized yet. Right-click Isle, choose Open, and confirm once."), ("My agent does not show up", "The agent has to be running. Isle looks for known agents in the process list, so start one and give it a moment."), ("Phone pairing fails", "Start pairing again from the Drop page to get a fresh code.")], "t")
+    h += f"""<main id="top"><div class="wrap">
+<header class="hero2" style="padding-bottom:0"><h1 style="max-width:12ch">Isle in five minutes.</h1><p class="lead">Six stops from download to your first agent. Only the first three are required.</p></header>
+<div class="setup"><div class="timeline"><div class="fill" id="fill"></div><div class="tl-pet" id="tlp">{pet("turtle")}</div>{steps}</div>
 <div class="stick"><div class="stage2">{scenes}
 <iframe id="st-f" title="Isle, running live" style="position:absolute;inset:0;width:100%;height:100%;border:0;background:transparent;color-scheme:normal;z-index:3;opacity:0;transition:opacity .5s" src="app/index.html?demo&embed&fill&notch&theme=midnight&page=home"></iframe>
 <div class="tray ov" data-ov="0"><div class="filecard"><span class="fi">ZIP</span><div>Isle-mac.zip<small>2.6 MB</small></div></div></div>
@@ -240,24 +383,16 @@ def setup():
 <div class="tray ov" data-ov="2b" style="top:auto;bottom:12%;transform:translateX(-50%)"><div class="keys"><kbd>Control</kbd><kbd>Option</kbd><kbd>Space</kbd></div></div>
 </div></div></div>
 
-<section><div class="wrap" style="padding:0"><div class="sec-head rv"><h2>Good to know.</h2></div>
-<div class="know"><div class="kc tint-sea rv"><span class="ki">{I["kbd"]}</span><h3>One shortcut</h3><p><kbd>Control</kbd> <kbd>Option</kbd> <kbd>Space</kbd> shows or hides Isle. Change it in Settings.</p></div>
-<div class="kc tint-clay rv"><span class="ki">{I["power"]}</span><h3>Out of the Dock</h3><p>No Dock icon and no window. Isle lives in the notch and the menu bar, and you can quit it from there.</p></div>
-<div class="kc tint-pine rv"><span class="ki">{I["lock"]}</span><h3>Stays local</h3><p>No account and no analytics. Clipboard history, timers and files stay on your Mac.</p></div></div>
-<h2 class="rv" style="margin-top:var(--s6);font-size:clamp(32px,4vw,48px)">Learn each part.</h2>
-<div class="links2">
-<a class="l2 rv" href="index.html#features"><span class="li">{I["clip"]}</span><div><b>Clipboard history</b><span>Everything you copied, and what to pin.</span></div><em>&rarr;</em></a>
-<a class="l2 rv" href="index.html#features"><span class="li">{I["timer"]}</span><div><b>Timers and alarms</b><span>Start one and get back to work.</span></div><em>&rarr;</em></a>
-<a class="l2 rv" href="index.html#features"><span class="li">{I["agent"]}</span><div><b>Agents in the island</b><span>See who is working and who is waiting.</span></div><em>&rarr;</em></a>
-<a class="l2 rv" href="index.html#features"><span class="li">{I["drop"]}</span><div><b>Files from your phone</b><span>Pair once, then send.</span></div><em>&rarr;</em></a></div>
-<div class="two"><div class="check rv"><h3>You are all set when</h3><label><input type="checkbox">The island opens when you hover the notch</label><label><input type="checkbox">Copying text adds it to Clipboard</label><label><input type="checkbox">A timer shows in the closed notch</label></div>
-<div class="rv"><h2 style="font-size:clamp(32px,4vw,48px);margin-bottom:18px">Troubleshooting</h2>{faq([("I can't see the island","Check the menu bar for Isle, then press Control Option Space. If you hid it, the same shortcut brings it back."),("macOS says it can't verify the app","The app is not notarized yet. Right-click Isle, choose Open, and confirm once."),("My agent does not show up","The agent has to be running. Isle looks for known agents in the process list, so start one and give it a moment."),("Phone pairing fails","Start pairing again from the Drop page to get a fresh code.")],"t")}<p class="small">Still stuck? <a href="{GH}/issues">Open an issue on GitHub</a>.</p></div></div>
-<div class="cta-card rv"><div><h2>Ready when you are.</h2><p>Free for Mac. Open source.</p></div><div class="btns"><a class="btn" href="downloads/Isle-mac.zip" download data-mac>Download for Mac</a><a class="btn ghost" href="download.html">All downloads</a></div></div>
+<section><div class="wrap" style="padding:0"><div class="sec-head rv"><h2>Good to know.</h2></div>{know}
+<div class="faqp rv" style="margin-top:var(--s6)"><h2>Learn each part.</h2><div class="rlist">{learn}</div></div>
+<div class="faqp rv" style="margin-top:var(--s6)"><h2>If something is off.</h2><div>{trouble}<p class="small" style="margin-top:20px">Still stuck? <a href="{GH}/issues">Open an issue on GitHub</a>.</p></div></div>
+<div class="close rv" style="margin-top:var(--s6)"><h2>Ready when you are.</h2><p class="lead">Free for Mac. Open source.</p>{SPLIT}{shore()}</div>
 </div></section></main>
-'''
-    h+=footer()+dialogs()
-    extra='''
-  var st=$(".stp"),sl=$(".slide"),ov=$(".ov"),fr=document.getElementById("st-f"),fill=document.getElementById("fill");
+"""
+    h += footer() + dialogs()
+    extra = '''
+  $("[data-pet]").forEach(function(p){p.addEventListener("click",function(){p.classList.remove("hop");void p.offsetWidth;p.classList.add("hop")});p.addEventListener("animationend",function(e){if(e.animationName==="hop")p.classList.remove("hop")})});
+  var st=$(".stp"),sl=$(".slide"),ov=$(".ov"),fr=document.getElementById("st-f"),fill=document.getElementById("fill"),tlp=document.getElementById("tlp");
   var PG=%PG%,cur=-1,tm=0;
   function go(i){
     if(i===cur)return;cur=i;
@@ -266,48 +401,69 @@ def setup():
     ov.forEach(function(o){var d=o.dataset.ov;o.style.opacity=(d==String(i)||(d==="2b"&&i===2))?1:0;o.style.transition="opacity .5s";o.style.pointerEvents="none"});
     fr.style.opacity=PG[i]?1:0;
     if(PG[i]){clearTimeout(tm);tm=setTimeout(function(){send("st-f",{isle:"page",id:PG[i]})},120)}
-    var a=st[0].offsetTop+22,b=st[i].offsetTop+st[i].offsetHeight/2;fill.style.height=Math.max(0,b-a-30)+"px";
+    var mid=st[i].offsetTop+st[i].offsetHeight/2;
+    tlp.style.top=(mid-27)+"px";fill.style.height=Math.max(0,mid-st[0].offsetTop-st[0].offsetHeight/2)+"px";
   }
   if("IntersectionObserver" in window){var so=new IntersectionObserver(function(es){es.forEach(function(e){if(e.isIntersecting)go(+e.target.dataset.i)})},{rootMargin:"-45%% 0px -45%% 0px"});st.forEach(function(s){so.observe(s)})}
-  go(0);''' .replace('%PG%',str([s[4] for s in STEPS]).replace("None","null").replace("'",'"')).replace('%%','%')
-    return h+script(["st-f"],extra)
+  go(0);'''.replace('%PG%', str([s[4] for s in STEPS]).replace("None", "null").replace("'", '"')).replace('%%', '%')
+    return h + script(["st-f"], extra)
+
 
 # ---------------------------------------------------------------- download
+def ticket(kick, title, route, fare, bars=True, btn=SPLIT):
+    b = ''.join('<i></i>' for _ in range(16))
+    r = ''.join(f'<div><span>{k}</span>{v}</div>' for k, v in route)
+    return f'<div class="ticket rv"><div class="tm"><span class="kick">{kick}</span><h3>{title}</h3><div class="route">{r}</div>{btn}</div><div class="stub"><div><span class="kick">Fare</span><div class="fare">{fare}</div></div><div class="bars" aria-hidden="true">{b}</div></div></div>'
+
+
 def download():
-    h=head("Download Isle for Mac","Download Isle for macOS, with install steps and a checksum. Windows and Linux are not built yet.","download.html")
-    h+=nav("Download")
-    h+=f'''<main id="top"><div class="wrap">
-<header class="hero2"><h1 style="max-width:11ch">Get Isle.</h1><p class="lead">Free and open source. Version 0.1, 2.6 MB.</p>
-<div class="cta"><div class="btns">{SPLIT}<a class="btn ghost" href="setup.html">Setup guide</a></div><span class="small">Apple silicon Macs.</span></div></header>
-<div class="plat3">
-<div class="pc tint-sea rv" id="mac"><span class="pi2">{I["mac"]}</span><h3>macOS</h3><p>Apple silicon, with notch and non-notch Macs.</p><span class="state">Available, v0.1</span><a class="btn" href="downloads/Isle-mac.zip" download data-mac>Download</a></div>
-<div class="pc tint-clay rv" id="windows"><span class="pi2">{I["win"]}</span><h3>Windows</h3><p>Planned. The app is built with Tauri, so it is possible, but nothing is built yet.</p><span class="state">Not built yet</span><span class="btn" aria-disabled="true">Unavailable</span></div>
-<div class="pc tint-pine rv" id="linux"><span class="pi2">{I["lin"]}</span><h3>Linux</h3><p>Planned. Nothing is built yet.</p><span class="state">Not built yet</span><span class="btn" aria-disabled="true">Unavailable</span></div></div>
-<div class="dp-grid"><div class="panel rv"><h3>Install on Mac</h3><ol><li>Unzip <b>Isle-mac.zip</b> and drag <b>Isle</b> to Applications.</li><li>The first time, right-click Isle and choose <b>Open</b>. macOS asks once because the app is not notarized yet.</li><li>Isle has no Dock icon. Hover the notch or look in the menu bar.</li><li>Show or hide it with <kbd>Control</kbd> <kbd>Option</kbd> <kbd>Space</kbd>.</li></ol>
-<h3 style="margin-top:28px">Check the download</h3><p>The SHA-256 checksum of Isle-mac.zip is:</p><code class="mono">b860a32cf11ddb59e85b0bcec29d00c6efa9dcf76ba4b5549429df3cf5c6b31a</code><code class="mono">shasum -a 256 Isle-mac.zip</code></div>
-<div style="display:grid;gap:12px;align-content:start"><div class="panel rv"><h3>What is new</h3><p><b>0.1</b>: the first release. Clipboard, timers, agents, files from your phone, eight themes.</p></div>
-<div class="panel rv"><h3>What it touches</h3><p>Your clipboard while it is running, the process list to spot agents, and files you drop on it. No account and no analytics.</p></div>
-<div class="panel rv"><h3>Source</h3><p>Read it, build it or open an issue on <a href="{GH}">GitHub</a>.</p></div></div></div>
+    h = head("Download Isle for Mac", "Download Isle for macOS, with install steps and a checksum. Windows and Linux are not built yet.", "download.html")
+    h += nav("Download")
+    steps = ''.join(f'<li class="rv"><b>{i + 1}</b><div>{t}</div></li>' for i, t in enumerate([
+        "Unzip <b>Isle-mac.zip</b> and drag <b>Isle</b> to Applications.",
+        "The first time, right-click Isle and choose <b>Open</b>. macOS asks once because the app is not notarized yet.",
+        "Isle has no Dock icon. Hover the notch or look in the menu bar.",
+        "Show or hide it with <kbd>Control</kbd> <kbd>Option</kbd> <kbd>Space</kbd>."]))
+    h += f"""<main id="top"><div class="wrap">
+<header class="hero2"><h1 style="max-width:11ch">Get Isle.</h1><p class="lead">Free and open source. Version 0.1, 2.6 MB.</p></header>
+<div id="mac">{ticket("Departure · macOS", "Apple silicon.<br>Version 0.1.", [("Size", "2.6 MB"), ("Type", "Zip"), ("Account", "None")], "$0")}</div>
+<div class="ports">
+<div class="port rv" id="windows"><span class="pi2">{I["win"]}</span><div><h3>Windows</h3><p>Planned. The app is built with Tauri, so it is possible, but nothing is built yet.</p></div><span class="state">Not built yet</span></div>
+<div class="port rv" id="linux"><span class="pi2">{I["lin"]}</span><div><h3>Linux</h3><p>Planned. Nothing is built yet.</p></div><span class="state">Not built yet</span></div>
+<div class="port rv"><span class="pi2">{I["code"]}</span><div><h3>Source</h3><p>Read it, build it, or open an issue.</p></div><a class="btn ghost sm" href="{GH}">GitHub</a></div></div>
+<div class="faqp rv" style="margin-top:var(--s6)"><h2>Install it.</h2><div><ol class="isteps">{steps}</ol></div></div>
+<div class="faqp rv"><h2>Check it.</h2><div><p style="color:var(--ink2)">The SHA-256 checksum of Isle-mac.zip is:</p><code class="mono">b860a32cf11ddb59e85b0bcec29d00c6efa9dcf76ba4b5549429df3cf5c6b31a</code><code class="mono">shasum -a 256 Isle-mac.zip</code></div></div>
+<div class="faqp rv"><h2>What it touches.</h2><div><p style="color:var(--ink2);max-width:34em">Your clipboard while it is running, the process list to spot agents, and files you drop on it. No account and no analytics. Version 0.1 is the first release: clipboard, timers, agents, files from your phone and eight themes.</p></div></div>
+<div class="close rv" style="margin-top:var(--s6)">{shore(("gull", "crab", "turtle", "puffin"))}</div>
 </div></main>
-'''
-    h+=footer()+dialogs()
-    return h+script([])
+"""
+    h += footer() + dialogs()
+    return h + script([], '''
+  $("[data-pet]").forEach(function(p){p.addEventListener("click",function(){p.classList.remove("hop");void p.offsetWidth;p.classList.add("hop")});p.addEventListener("animationend",function(e){if(e.animationName==="hop")p.classList.remove("hop")})});''')
+
 
 # ---------------------------------------------------------------- pricing
 def pricing():
-    h=head("Pricing: Isle is free","Isle is free and open source. Every feature, no account.","pricing.html")
-    h+=nav("Pricing")
-    h+=f'''<main id="top"><div class="wrap">
-<header class="hero2"><h1 style="max-width:10ch">Free. Really.</h1><p class="lead">Isle is open source. No trial, no tiers, no account.</p></header>
-<div class="price rv"><div class="pl"><span class="chipi" style="align-self:flex-start"><u></u>Open source</span><div class="big">$0</div><p>Every feature, every update.</p>{SPLIT}<span class="small">macOS, Apple silicon</span></div>
-<div class="pr"><div><h4>On the island</h4><ul><li>Clipboard history</li><li>Timers and alarms</li><li>AI agent status</li><li>File shelf</li><li>Files from your phone</li></ul></div><div><h4>Make it yours</h4><ul><li>Eight themes</li><li>Reorder pages</li><li>Your own shortcut</li><li>Width, speed, typeface</li></ul></div><div><h4>What you get</h4><ul><li>Every feature</li><li>No account</li><li>Source on GitHub</li><li>Free updates</li></ul></div></div></div>
-<div class="fgrid"><article class="fcard tint-clay rv" data-coffee><span class="pi2" style="width:52px;height:52px;border-radius:14px;background:rgba(245,245,243,.08);display:grid;place-items:center">{I["coffee"]}</span><div><h3>Want to help?</h3><p>If Isle earned its place in your notch, a coffee keeps it going. It never unlocks anything.</p></div><a class="btn" href="#" data-coffee-link target="_blank" rel="noopener">Buy me a coffee</a></article>
-<article class="fcard tint-sea rv"><span class="pi2" style="width:52px;height:52px;border-radius:14px;background:rgba(245,245,243,.08);display:grid;place-items:center">{GHI.replace("<svg","<svg width='22' height='22'")}</span><div><h3>Star or contribute</h3><p>Stars help others find it. Issues and pull requests are welcome.</p></div><a class="btn ghost" href="{GH}">Open GitHub</a></article></div>
-<div class="sec-head rv" style="margin-top:var(--s6)"><h2>Pricing questions.</h2></div><div class="rv" style="max-width:760px;margin:var(--s4) auto 0">{faq([("Is anything locked?","No. Every feature is in the free build."),("Will it stay free?","The source is open under its licence, so the version you have stays yours."),("Do I need an account?","No. There is nothing to sign in to.")],"p")}</div>
+    h = head("Pricing: Isle is free", "Isle is free and open source. Every feature, no account.", "pricing.html")
+    h += nav("Pricing")
+    inc = ruled([("On the island", "Clipboard history, timers and alarms, AI agent status, a file shelf, files from your phone."), ("Make it yours", "Eight themes, reorderable pages, your own shortcut, width, speed and typeface."), ("What you get", "Every feature, no account, source on GitHub and free updates."), ("What you don't", "No trial, no tiers, no analytics, no locked pages.")])
+    faqs = faq([("Is anything locked?", "No. Every feature is in the free build."), ("Will it stay free?", "The source is open under its licence, so the version you have stays yours."), ("Do I need an account?", "No. There is nothing to sign in to.")], "p")
+    h += f"""<main id="top"><div class="wrap">
+<header class="hero2"><h1 style="max-width:10ch">No fare.</h1><p class="lead">Isle is open source. No trial, no tiers, no account.</p></header>
+{ticket("Boarding pass · One way", "Dock to notch.<br>Free forever.", [("From", "Your Dock"), ("To", "Your notch"), ("Class", "Open source")], "$0")}
+{inc}
+<div class="ports">
+<div class="port rv" data-coffee><span class="pi2">{I["coffee"]}</span><div><h3>Want to help?</h3><p>If Isle earned its place in your notch, a coffee keeps it going. It never unlocks anything.</p></div><a class="btn sm" href="#" data-coffee-link target="_blank" rel="noopener">Buy me a coffee</a></div>
+<div class="port rv"><span class="pi2">{GHI.replace("<svg", "<svg width='22' height='22'")}</span><div><h3>Star or contribute</h3><p>Stars help others find it. Issues and pull requests are welcome.</p></div><a class="btn ghost sm" href="{GH}">Open GitHub</a></div></div>
+<div class="faqp rv" style="margin-top:var(--s6)"><h2>Small print.</h2><div>{faqs}</div></div>
+<div class="close rv" style="margin-top:var(--s6)">{shore()}</div>
 </div></main>
-'''
-    h+=footer()+dialogs()
-    return h+script([])
+"""
+    h += footer() + dialogs()
+    return h + script([], '''
+  $("[data-pet]").forEach(function(p){p.addEventListener("click",function(){p.classList.remove("hop");void p.offsetWidth;p.classList.add("hop")});p.addEventListener("animationend",function(e){if(e.animationName==="hop")p.classList.remove("hop")})});''')
+
+
 
 for name,fn in [("index.html",index),("setup.html",setup),("download.html",download),("pricing.html",pricing)]:
     open(name,"w").write(fn()); print("wrote",name)
