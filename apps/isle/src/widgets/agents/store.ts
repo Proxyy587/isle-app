@@ -34,7 +34,8 @@ function applyScan(list: AgentProc[]) {
   for (const a of list) {
     const key = `p:${a.pid}`; seen.add(key);
     if (a.cpu > 2.5) busyAt.set(a.pid, now);
-    const busy = now - (busyAt.get(a.pid) ?? 0) < 7000;
+    // A session waiting on the model uses almost no CPU, so "working" has to outlast the gaps between bursts.
+    const busy = now - (busyAt.get(a.pid) ?? 0) < 40_000;
     const prev = rows.get(key);
     next.set(key, {
       key, agent: { id: a.harness, name: a.name, caps: { list: false, resume: false, subagents: false } }, source: "proc",
@@ -61,6 +62,8 @@ export function startAgents(onWaiting: (waiting: number, running: number) => voi
 /** The "detect running agents" setting. Off clears scanned rows. */
 export function setScanning(on: boolean) { scanOn = on; if (!on) { rows = new Map([...rows].filter(([k]) => !k.startsWith("p:"))); scanOk = false; changed(); } }
 
+/** Agent processes found on this computer, working or not. */
+export const agentPresence = () => [...rows.values()].filter((r) => r.source === "proc").length;
 export const agentCounts = () => { const s = summary(visibleRows()); return { running: s.running, waiting: s.waiting }; };
 export const harnesses = () => [...new Set(visibleRows().filter((r) => r.state === "running" || r.state === "waiting").map((r) => r.agent.id))];
 export const agentStatus = () => ({ connected, scanning: scanOn && scanOk, demo: provider.demo, usage, hasBelayd: !!provider.onConnection });

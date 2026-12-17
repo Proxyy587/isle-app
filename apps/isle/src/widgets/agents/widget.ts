@@ -4,12 +4,12 @@ import { hue, mark } from "./view";
 import { esc } from "../../shell/ui";
 import { register } from "../registry";
 
-export { startAgents, agentCounts } from "./store";
+export { startAgents, agentCounts, agentPresence } from "./store";
 void _s;
 
 // The compact widget for the Widgets page: the same rows as the Agents page, in a card.
 register({
-  id: "agents", name: "AI agents", tint: "#a8325e", size: "small",
+  id: "agents", name: "Agents", tint: "#a8325e", size: "small",
   mount(el) {
     el.innerHTML = `<div class="w-head">Agents</div><div class="w-sub" data-sum></div><div class="w-body" data-list></div>`;
     const list = el.querySelector<HTMLElement>("[data-list]")!, sum = el.querySelector<HTMLElement>("[data-sum]")!;
