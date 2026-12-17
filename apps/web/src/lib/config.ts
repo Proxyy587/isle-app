@@ -10,7 +10,9 @@ export const THEMES: Record<string, [string, string]> = {
   smoke: ["#3b4350", "#4d9bff"], soft: ["#7d7090", "#b49bd8"], terminal: ["#0a1a0f", "#4fc46a"], pixel: ["#1c3a8a", "#4cc9f0"],
 };
 export const FLAGS: [string, string][] = [["Clipboard", "#9cc2ff"], ["Timers", "#f6c58a"], ["Alarms", "#f2a7b3"], ["Agents", "#9fd8b8"], ["Shelf", "#f5e0a0"], ["Themes", "#9cc2ff"], ["Shortcuts", "#f6c58a"], ["Pins", "#f2a7b3"], ["Search", "#9fd8b8"], ["Stopwatch", "#d3b8f0"]];
-export const embedSrc = (page: string, extra = "", theme = "midnight") => `/app/index.html?demo&embed&fill&notch&theme=${theme}&page=${page}${extra}`;
+/** The demo app. Hosts that drop ".html" (Vercel) only serve the folder URL; the dev server only serves the file. */
+export const APP = process.env.NODE_ENV === "production" ? "/app/" : "/app/index.html";
+export const embedSrc = (page: string, extra = "", theme = "midnight") => `${APP}?demo&embed&fill&notch&theme=${theme}&page=${page}${extra}`;
 /** Post a message to every embedded Isle on the page. */
 export function sendAll(m: { isle: string; id: string }, only?: string) {
   document.querySelectorAll<HTMLIFrameElement>("iframe[data-isle]").forEach((f) => { if (!only || f.id === only) try { f.contentWindow?.postMessage(m, "*"); } catch {} });

@@ -2,7 +2,7 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { icons } from "@/components/Icons";
-import { sendAll } from "@/lib/config";
+import { APP, sendAll } from "@/lib/config";
 import { detect } from "@/lib/release";
 
 type Os = "mac" | "win" | "linux";
@@ -92,7 +92,7 @@ export function SetupStepper() {
       </div>
       <div className="sx-stage" aria-hidden={!page}>
                 <div className="sx-art" style={{ opacity: page ? 0 : 1 }}>{!page && <Scene key={`${cur}${os}`} step={cur} os={os} />}</div>
-        <iframe id="st-f" key={os} data-isle title="Isle, running live" style={{ opacity: page ? 1 : 0 }} src={`/app/index.html?demo&embed&fill&${os === "mac" ? "notch" : "docked"}&theme=midnight&page=home`} />
+        <iframe id="st-f" key={os} data-isle title="Isle, running live" style={{ opacity: page ? 1 : 0 }} src={`${APP}?demo&embed&fill&${os === "mac" ? "notch" : "docked"}&theme=midnight&page=home`} />
       </div>
     </div>
   );
