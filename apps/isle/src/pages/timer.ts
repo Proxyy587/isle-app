@@ -68,15 +68,15 @@ const untilRing = () => {
 };
 
 export const timer: Page = {
-  id: "timer", name: "Timer", icon: "timer", width: 520, xl: 680,
+  id: "timer", name: "Timer", icon: "timer", width: 380, xl: 680,
   mount(el, ctx) {
     let mode = "timer";
     const steps = [[60, "1m"], [300, "5m"], [600, "10m"], [1500, "25m"]].map(([s, l]) => `<button class="chip sm" data-s="${s}">${l}</button>`).join("") + `<button class="chip sm" data-add>+1m</button>`;
+    const ring = (k: string) => `<div class="ring" data-ring="${k}"><svg viewBox="0 0 120 120" aria-hidden="true"><circle class="trk" cx="60" cy="60" r="54" /><circle class="arc" data-arc="${k}" cx="60" cy="60" r="54" pathLength="100" /></svg><div class="rin"><div class="big" data-big="${k}"></div><span class="rsub" data-sub="${k}"></span></div></div>`;
     el.innerHTML = `<div class="timer"><div data-seg style="justify-self:center"></div>
-      <div class="tcard" data-card="timer"><span class="label">Timer</span><div class="tmain"><div class="big" data-big="timer"></div><button class="play" data-go="timer" aria-label="Start or pause timer"></button></div><div class="steps">${steps}</div><button class="chip sm" data-reset="timer">Reset</button></div>
-      <div class="tcard" data-card="stopwatch"><span class="label">Stopwatch</span><div class="tmain"><div class="big" data-big="stopwatch"></div><button class="play" data-go="stopwatch" aria-label="Start or pause stopwatch"></button></div><button class="chip sm" data-reset="stopwatch">Reset</button></div>
-      <div class="tcard" data-card="alarm"><span class="label">Alarm</span><div class="tmain"><div class="big" data-big="alarm" style="font-size:40px"></div><button class="sw" role="switch" data-sw aria-label="Alarm on"></button></div>
-        <div class="steps"><button class="chip sm" data-a="-60">−1 h</button><button class="chip sm" data-a="60">+1 h</button><button class="chip sm" data-a="-5">−5 min</button><button class="chip sm" data-a="5">+5 min</button></div><span class="dim" data-anote></span></div></div>`;
+      <div class="tcard main" data-card="timer"><span class="label">Timer</span><div class="tbody">${ring("timer")}<div class="tside"><div class="steps">${steps}</div><div class="ctl"><button class="chip sm" data-reset="timer">Reset</button><button class="play" data-go="timer" aria-label="Start or pause timer"></button></div></div></div></div>
+      <div class="tcard" data-card="stopwatch"><span class="label">Stopwatch</span><div class="tbody">${ring("stopwatch")}<div class="tside"><div class="ctl"><button class="chip sm" data-reset="stopwatch">Reset</button><button class="play" data-go="stopwatch" aria-label="Start or pause stopwatch"></button></div></div></div></div>
+      <div class="tcard alarm" data-card="alarm"><span class="label">Alarm</span><div class="tbody"><div class="aface"><div class="big" data-big="alarm"></div><span class="rsub" data-anote></span></div><div class="tside"><div class="steps"><button class="chip sm" data-a="-60">−1 h</button><button class="chip sm" data-a="60">+1 h</button><button class="chip sm" data-a="-5">−5 m</button><button class="chip sm" data-a="5">+5 m</button></div><div class="ctl"><button class="sw" role="switch" data-sw aria-label="Alarm on"></button></div></div></div></div></div>`;
     const all = <T extends HTMLElement>(s: string) => [...el.querySelectorAll<T>(s)];
     const modeSeg = seg([{ id: "timer", label: "Timer" }, { id: "stopwatch", label: "Stopwatch" }, { id: "alarm", label: "Alarm" }], mode, (id) => { mode = id; ctx.haptic("tick"); modeSeg.set(id); draw(); });
     el.querySelector("[data-seg]")!.replaceWith(modeSeg.el);
@@ -85,8 +85,14 @@ export const timer: Page = {
       modeSeg.el.hidden = x;
       all("[data-card]").forEach((c) => { c.hidden = !x && c.dataset.card !== mode; });
       const tv = timerC.value(), sv = stopC.value();
-      el.querySelector("[data-big=timer]")!.textContent = fmt(tv); el.querySelector("[data-big=stopwatch]")!.textContent = fmt(sv, true);
-      el.querySelector("[data-big=alarm]")!.textContent = showTime(alarm.time, ctx.settings.hour12);
+      const txt = (k: string, v: string) => { const n = el.querySelector<HTMLElement>(`[data-big=${k}]`)!; if (n.textContent !== v) n.textContent = v; n.classList.toggle("long", v.length > 5); };
+      txt("timer", fmt(tv)); txt("stopwatch", fmt(sv, true)); txt("alarm", showTime(alarm.time, ctx.settings.hour12));
+      const arc = (k: string, frac: number) => el.querySelector<SVGElement>(`[data-arc=${k}]`)!.style.strokeDasharray = `${Math.max(0, Math.min(1, frac)) * 100} 100`;
+      arc("timer", timerC.len ? tv / timerC.len : 0); arc("stopwatch", stopC.running || sv > 0 ? ((sv % 60) / 60) || 0.0001 : 0);
+      el.querySelector<HTMLElement>("[data-ring=timer]")!.classList.toggle("live", timerC.running);
+      el.querySelector<HTMLElement>("[data-ring=stopwatch]")!.classList.toggle("live", stopC.running);
+      el.querySelector("[data-sub=timer]")!.textContent = timerC.running ? "left" : tv <= 0 ? "done" : tv === timerC.len ? `of ${fmt(timerC.len)}` : "paused";
+      el.querySelector("[data-sub=stopwatch]")!.textContent = stopC.running ? "running" : sv > 0 ? "paused" : "ready";
       el.querySelector("[data-big=timer]")!.classList.toggle("dimmed", !timerC.running && tv === timerC.len);
       el.querySelector("[data-go=timer]")!.innerHTML = timerC.running ? icons.pause : icons.play;
       el.querySelector("[data-go=stopwatch]")!.innerHTML = stopC.running ? icons.pause : icons.play;

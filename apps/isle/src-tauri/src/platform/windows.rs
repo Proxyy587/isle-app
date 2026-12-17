@@ -12,7 +12,7 @@ pub fn configure_window(win: &WebviewWindow) {
 }
 
 pub fn capabilities() -> Capabilities {
-    Capabilities { hardware_notch: false, haptics: false, media: false, blur: false }
+    Capabilities { hardware_notch: false, haptics: false, media: false, blur: false, docked: true }
 }
 
 pub fn media() -> Option<Media> {

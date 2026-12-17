@@ -46,9 +46,10 @@ export function mountBoard(host: HTMLElement, ctx: PageCtx, o: BoardOpts): Board
     if (o.lead) row0.append(o.lead);
     layout[0]!.forEach((id, c) => row0.append(cell(id, 0, c)));
     row0.classList.toggle("solo", lead && !layout[0]![0]);
+    row0.classList.toggle("cmp", lead && !ext); // the normal view is just the player; its side widget joins in the extended view
     if (ext) layout.slice(1).forEach((row, i) => { const rowEl = document.createElement("div"); rowEl.className = "brow"; row.forEach((id, c) => rowEl.append(cell(id, i + 1, c))); more.append(rowEl); });
     more.hidden = !ext || layout.length < 2;
-    ctx.expandable(layout.slice(1).some((r) => r.some(Boolean)));
+    ctx.expandable(true); // extended is always one tap away, even when no widget is placed yet
     subs.forEach((f) => f());
   };
 

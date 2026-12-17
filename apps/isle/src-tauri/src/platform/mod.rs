@@ -32,6 +32,8 @@ pub struct Capabilities {
     pub haptics: bool,
     pub media: bool,
     pub blur: bool,
+    /// No camera housing on this OS: the island hangs from the top edge and uses the middle itself.
+    pub docked: bool,
 }
 
 /// The hardware notch of the screen the window is on (logical points). `has: false` means draw a pill instead.

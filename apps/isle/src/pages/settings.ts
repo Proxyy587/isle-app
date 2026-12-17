@@ -8,17 +8,17 @@ import type { Page } from "./types";
 
 type Row =
   | { k: keyof Settings; label: string; hint?: string; kind: "choice"; opts: [string, string][] }
-  | { k: keyof Settings; label: string; hint?: string; kind: "range"; min: number; max: number; step: number; fmt?: (v: number) => string }
+  | { k: keyof Settings; label: string; hint?: string; kind: "range"; also?: (keyof Settings)[]; min: number; max: number; step: number; fmt?: (v: number) => string }
   | { k: keyof Settings; label: string; hint?: string; kind: "switch" }
   | { k: keyof Settings; label: string; hint?: string; kind: "swatch" }
+  | { k: keyof Settings; label: string; hint?: string; kind: "color" }
   | { k: keyof Settings; label: string; hint?: string; kind: "theme" };
 
 const ms = (v: number) => `${v} ms`;
 const GROUPS: { id: string; name: string; icon: string; rows: Row[] }[] = [
   { id: "open", name: "Opening", icon: icons.expand, rows: [
     { k: "openOn", label: "Open with", kind: "choice", opts: [["hover+click", "Hover"], ["click", "Click"], ["hotkey", "Hotkey"]], hint: "Hotkey is Control+Option+Space (Mac)" },
-    { k: "hoverInMs", label: "Open delay", kind: "range", min: 0, max: 800, step: 20, fmt: ms },
-    { k: "hoverOutMs", label: "Close delay", kind: "range", min: 0, max: 1500, step: 50, fmt: ms },
+    { k: "hoverInMs", also: ["hoverOutMs"], label: "Hover delay", kind: "range", min: 0, max: 800, step: 20, fmt: (v) => (v === 0 ? "None" : ms(v)), hint: "Wait before it opens and before it closes. None is instant" },
     { k: "pinned", label: "Keep open", kind: "switch", hint: "Stays open until you unpin or press Esc" },
     { k: "idleState", label: "When idle", kind: "choice", opts: [["sliver", "Line"], ["activity", "Live only"], ["hidden", "Hidden"]], hint: "What shows when nothing is happening" },
   ] },
@@ -49,8 +49,17 @@ const GROUPS: { id: string; name: string; icon: string; rows: Row[] }[] = [
   { id: "music", name: "Music", icon: icons.music, rows: [
     { k: "musicActivity", label: "While music plays", kind: "choice", opts: [["keep", "Keep showing"], ["brief", "Show briefly"], ["off", "Don't show"]], hint: "Cover and bars beside the camera when the island is closed" },
     { k: "musicBars", label: "Bars follow the beat", kind: "switch", hint: "On a Mac the bars react to the song itself (needs audio permission). Elsewhere they sway" },
-    { k: "glow", label: "Glow", kind: "choice", opts: [["off", "Off"], ["subtle", "Subtle"], ["full", "Full"]], hint: "The soft light under the closed island while music plays, an agent works or the mic is on" },
     { k: "lyrics", label: "Lyrics", kind: "choice", opts: [["off", "Off"], ["ask", "Ask"], ["on", "On"]], hint: "Looks the song up on lrclib.net (sends title and artist). Ask checks once" },
+  ] },
+  { id: "glow", name: "Glow", icon: icons.music, rows: [
+    { k: "glow", label: "Glow", kind: "choice", opts: [["off", "Off"], ["subtle", "On"], ["full", "Bright"]], hint: "The soft light under the closed island while something is going on" },
+    { k: "glowColor", label: "Colour", kind: "color", hint: "Auto follows your accent (green for agents and the mic)" },
+    { k: "glowStrength", label: "Strength", kind: "range", min: 0.1, max: 1, step: 0.05, fmt: (v) => `${Math.round(v * 100)}%` },
+    { k: "glowSize", label: "Size", kind: "range", min: 0.5, max: 2, step: 0.1, fmt: (v) => `${v.toFixed(1)}×` },
+    { k: "glowMusic", label: "While music plays", kind: "switch" },
+    { k: "glowTimer", label: "While a timer runs", kind: "switch" },
+    { k: "glowAgents", label: "While an agent works", kind: "switch" },
+    { k: "glowMic", label: "While the mic is on", kind: "switch", hint: "macOS" },
   ] },
   { id: "agents", name: "Agents", icon: icons.agents, rows: [
     { k: "agentScan", label: "Detect running agents", kind: "switch", hint: "Claude Code, Codex, Gemini CLI, opencode and more show up by themselves. Only the process list is read" },
@@ -79,6 +88,7 @@ const SIDE: { id: string; name: string; tint: string; icon: string }[] = [
   { id: "motion", name: "Motion", tint: "#FF9F0A", icon: gl('<path d="M3 12c2-5 4-5 6 0s4 5 6 0 4-5 6 0"/>') },
   { id: "music", name: "Music", tint: "#FF375F", icon: gl('<path d="M9 18V6l10-2v12"/><circle cx="6.5" cy="18" r="2.5"/><circle cx="16.5" cy="16" r="2.5"/>') },
   { id: "agents", name: "Agents", tint: "#5E5CE6", icon: gl('<rect x="4.4" y="8" width="15.2" height="11" rx="3.4"/><path d="M12 8V5"/><circle cx="9.4" cy="13.4" r=".9"/><circle cx="14.6" cy="13.4" r=".9"/>') },
+  { id: "glow", name: "Glow", tint: "#FFCC00", icon: gl('<circle cx="12" cy="12" r="4"/><path d="M12 3v2M12 19v2M3 12h2M19 12h2M5.6 5.6l1.4 1.4M17 17l1.4 1.4M18.4 5.6L17 7M7 17l-1.4 1.4"/>') },
   { id: "feel", name: "Feedback", tint: "#64D2FF", icon: gl('<path d="M12 3v3M12 18v3M3 12h3M18 12h3"/><circle cx="12" cy="12" r="3.2"/>') },
   { id: "clip", name: "Clipboard", tint: "#FFD60A", icon: gl('<rect x="5.2" y="4.8" width="13.6" height="16" rx="2.6"/><rect x="8.8" y="2.8" width="6.4" height="4" rx="1.4"/>') },
   { id: "tabs", name: "Tabs", tint: "#8E8E93", icon: gl('<rect x="3.5" y="6" width="17" height="12" rx="3"/><path d="M3.5 10h17M9 6v4"/>') },
@@ -88,7 +98,7 @@ const SIDE: { id: string; name: string; tint: string; icon: string }[] = [
 export const settingsPage: Page = {
   id: "settings", name: "Settings", icon: "gear", width: 600,
   mount(el, ctx) {
-    let group = lastGroup, hasHaptics = false;
+    let group = lastGroup, hasHaptics = false, version = "";
     const s = ctx.settings as unknown as Record<string, unknown>;
     el.innerHTML = `<div class="settings"><nav class="snav" data-nav></nav><div class="spanel" data-panel></div></div>`;
     const nav = el.querySelector<HTMLElement>("[data-nav]")!, panel = el.querySelector<HTMLElement>("[data-panel]")!;
@@ -100,6 +110,7 @@ export const settingsPage: Page = {
       if (r.kind === "range") return `<input type="range" data-range="${r.k}" min="${r.min}" max="${r.max}" step="${r.step}" value="${v}" style="--v:${((Number(v) - r.min) / (r.max - r.min)) * 100}%"><span class="tnum" data-out="${r.k}">${r.fmt ? r.fmt(Number(v)) : v}</span>`;
       if (r.kind === "switch") return `<button class="sw" role="switch" data-sw="${r.k}" aria-checked="${!!v}" aria-label="${esc(r.label)}"></button>`;
       if (r.kind === "theme") return `<div class="themes">${THEMES.map((t) => { const P = PRESETS[t.id]; return `<button class="theme${P.surface === "glass" ? " glassy" : ""}" data-theme="${t.id}" role="radio" aria-checked="${v === t.id}" style="--tb:${P.bgColor};--ti:${P.ink};--ta:${P.accent};--tl:${P.live};--tr:${Math.round(14 * P.roundness)}px;--tf:${P.face === "pixel" ? "Pixelify Sans" : P.face === "mono" ? "ui-monospace, Menlo, monospace" : "inherit"}" title="${t.name}"><em class="mini"><u></u><u></u><u></u><s></s><s></s><s></s><s></s><i></i></em><b>${t.name}</b><span>Aa ${P.surface === "glass" ? "glass" : P.face === "pixel" ? "pixel" : P.face === "mono" ? "mono" : "solid"}</span></button>`; }).join("")}</div>`;
+      if (r.kind === "color") { const cur = String(v ?? ""); return `<div class="swatches"><button class="chip sm" data-color="" aria-checked="${cur === ""}" style="${cur === "" ? "outline:1.5px solid var(--accent)" : ""}">Auto</button>${SWATCHES.map((c) => `<button class="swatch" data-color="${c}" style="--c:${c}" role="radio" aria-checked="${cur.toLowerCase() === c.toLowerCase()}" aria-label="${c}"></button>`).join("")}<input type="color" data-colorpick value="${/^#[0-9a-f]{6}$/i.test(cur) ? cur : "#0A84FF"}" aria-label="Custom colour" style="width:26px;height:26px;border:0;padding:0;background:none;border-radius:50%"></div>`; }
       return `<div class="swatches">${SWATCHES.map((c) => `<button class="swatch" data-accent="${c}" style="--c:${c}" role="radio" aria-checked="${String(v).toLowerCase() === c.toLowerCase()}" aria-label="${c}"></button>`).join("")}</div>`;
     };
     const rowHtml = (r: Row) => r.kind === "theme" ? `<div class="srow col"><div class="what"><b>${r.label}</b></div><div class="val">${ctl(r)}</div></div>` : `<div class="srow"><div class="what"><b>${r.label}</b>${r.hint ? `<span>${r.hint}</span>` : ""}</div><div class="val">${ctl(r)}</div></div>`;
@@ -113,17 +124,19 @@ export const settingsPage: Page = {
         const rows = g.rows.filter((r) => r.k !== "haptics" || hasHaptics);
         panel.innerHTML = rows.map(rowHtml).join("") + (g.id === "clip" ? `<div class="srow"><div class="what"><b>History</b></div><div class="val"><button class="chip sm warn" data-clear>Clear clipboard history</button></div></div>` : "");
       } else if (group === "tabs") {
-        const on = ctx.settings.pages;
-        panel.innerHTML = PAGES.map(([id, name]) => `<div class="srow"><div class="what"><b>${name}</b></div><div class="val pagerow">
-          <button class="ibtn" data-move="${id}:-1" aria-label="Move ${name} left" ${on.indexOf(id) <= 0 ? "disabled style=\"opacity:.25\"" : ""}>${icons.prev}</button>
-          <button class="ibtn" data-move="${id}:1" aria-label="Move ${name} right" ${on.indexOf(id) < 0 || on.indexOf(id) === on.length - 1 ? "disabled style=\"opacity:.25\"" : ""}>${icons.next}</button>
-          <button class="sw" role="switch" data-page="${id}" aria-checked="${on.includes(id)}" aria-label="Show ${name}"></button></div></div>`).join("");
+        const on = ctx.settings.pages, off = PAGES.filter(([id]) => !on.includes(id));
+        const row = (id: string, name: string, shown: boolean) => `<div class="srow prow" data-pid="${id}"><span class="grip${shown ? "" : " off"}" ${shown ? `data-grip role="button" tabindex="0" aria-label="Drag to move ${name}"` : ""}><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="6" r="1.4"/><circle cx="15" cy="6" r="1.4"/><circle cx="9" cy="12" r="1.4"/><circle cx="15" cy="12" r="1.4"/><circle cx="9" cy="18" r="1.4"/><circle cx="15" cy="18" r="1.4"/></svg></span><div class="what"><b>${name}</b></div><div class="val pagerow"><button class="sw" role="switch" data-page="${id}" aria-checked="${shown}" aria-label="Show ${name}"></button></div></div>`;
+        const nm = (id: string) => PAGES.find(([p]) => p === id)![1];
+        panel.innerHTML = `<div class="srow hintrow"><div class="what"><span>Drag the handle to put the tabs in the order you want. Use the switch to hide one.</span></div></div><div class="plist" data-plist>${on.filter((id) => PAGES.some(([p]) => p === id)).map((id) => row(id, nm(id), true)).join("")}</div>${off.map(([id, n]) => row(id, n, false)).join("")}`;
       } else {
-        panel.innerHTML = `<div class="about"><h2>Isle</h2><span class="dim">A notch for your desktop. Click the line at the top of the screen, or hover it.<br>Right-click the island for these settings. Esc closes it.</span>
+        panel.innerHTML = `<div class="srow"><div class="what"><b>Update automatically</b><span>New versions download in the background and the notch tells you when one is ready${version ? `. You have ${version}` : ""}</span></div><div class="val"><button class="sw" role="switch" data-sw="autoUpdate" aria-checked="${!!s.autoUpdate}" aria-label="Update automatically"></button></div></div>
+          <div class="srow"><div class="what"><b>Check now</b><span data-upnote></span></div><div class="val"><button class="chip sm" data-check>Check for updates</button></div></div>
+          <div class="about"><h2>Isle</h2><span class="dim">A notch for your desktop. Click the line at the top of the screen, or hover it.<br>Right-click the island for these settings. Esc closes it.</span>
           <div class="chips"><button class="chip" data-reset>Reset settings</button><button class="chip warn" data-quit>${icons.power}Quit Isle</button></div></div>`;
       }
     };
     bridge.capabilities().then((c) => { hasHaptics = c.haptics; draw(); }).catch(() => {});
+    bridge.version().then((v) => { version = v; if (group === "about") draw(); });
 
     nav.addEventListener("click", (e) => { const b = (e.target as HTMLElement).closest<HTMLElement>("[data-g]"); if (b && b.dataset.g !== group) { group = b.dataset.g!; ctx.haptic("tick"); draw(); panel.scrollTop = 0; panel.animate([{ opacity: 0, transform: "translateY(8px)" }, { opacity: 1, transform: "none" }], { duration: 260, easing: "cubic-bezier(.22,1,.36,1)" }); } });
     panel.addEventListener("input", (e) => {
@@ -131,16 +144,19 @@ export const settingsPage: Page = {
       const r = GROUPS.flatMap((g) => g.rows).find((x) => x.k === k) as Extract<Row, { kind: "range" }>;
       const val = Number(t.value); t.style.setProperty("--v", `${((val - r.min) / (r.max - r.min)) * 100}%`);
       panel.querySelector(`[data-out="${k}"]`)!.textContent = r.fmt ? r.fmt(val) : String(val);
-      ctx.update({ [k]: val } as Partial<Settings>);
+      ctx.update({ [k]: val, ...Object.fromEntries((r.also ?? []).map((a) => [a, val])) } as Partial<Settings>);
     });
+    panel.addEventListener("change", (e) => { const t = e.target as HTMLInputElement; if (t.dataset.colorpick !== undefined) { ctx.update({ glowColor: t.value }); draw(); } });
     panel.addEventListener("click", (e) => {
       const t = e.target as HTMLElement;
       const ch = t.closest<HTMLElement>("[data-v]");
       if (ch) { const k = (ch.parentElement as HTMLElement).dataset.choice!; ctx.update({ [k]: ch.dataset.v } as Partial<Settings>); ctx.haptic("tick"); draw(); return; }
       const sw = t.closest<HTMLElement>("[data-sw]");
-      if (sw) { const k = sw.dataset.sw!, on = sw.getAttribute("aria-checked") !== "true"; sw.setAttribute("aria-checked", String(on)); ctx.update({ [k]: on } as Partial<Settings>); if (k === "agentScan") setScanning(on); return; }
-      const th = t.closest<HTMLElement>("[data-theme]");
+      if (sw) { const k = sw.dataset.sw!, on = sw.getAttribute("aria-checked") !== "true"; sw.setAttribute("aria-checked", String(on)); ctx.update({ [k]: on } as Partial<Settings>); if (k === "agentScan") setScanning(on); if (k === "autoUpdate") bridge.setAutoUpdate(on); return; }
+      const th = t.closest<HTMLElement>("button[data-theme]"); // not the <html data-theme> ancestor: it made every other click reset the look
       if (th) { ctx.update(presetPatch(th.dataset.theme as Settings["theme"])); ctx.haptic("tick"); draw(); return; }
+      const co = t.closest<HTMLElement>("[data-color]");
+      if (co) { ctx.update({ glowColor: co.dataset.color! }); ctx.haptic("tick"); draw(); return; }
       const ac = t.closest<HTMLElement>("[data-accent]");
       if (ac) { ctx.update({ accent: ac.dataset.accent! }); ctx.haptic("tick"); draw(); return; }
       const pg = t.closest<HTMLElement>("[data-page]");
@@ -149,15 +165,37 @@ export const settingsPage: Page = {
         if (on && cur.length === 1) { ctx.toast("Keep at least one tab"); return; }
         ctx.update({ pages: on ? cur.filter((x) => x !== id) : PAGES.map(([p]) => p).filter((p) => p === id || cur.includes(p)) }); ctx.haptic("snap"); draw(); return;
       }
-      const mv = t.closest<HTMLElement>("[data-move]");
-      if (mv) {
-        const [id, d] = mv.dataset.move!.split(":") as [string, string], cur = [...ctx.settings.pages], i = cur.indexOf(id), j = i + Number(d);
-        if (i >= 0 && j >= 0 && j < cur.length) { [cur[i], cur[j]] = [cur[j]!, cur[i]!]; ctx.update({ pages: cur }); ctx.haptic("tick"); draw(); }
-        return;
-      }
       if (t.closest("[data-clear]")) { clearClipboard(); ctx.toast("Cleared"); }
       else if (t.closest("[data-reset]")) { try { localStorage.removeItem(SETTINGS_KEY); } catch { /* ignore */ } location.reload(); }
+      else if (t.closest("[data-check]")) {
+        const note = panel.querySelector("[data-upnote]"); if (note) note.textContent = "Checking…";
+        bridge.updateNow().then(() => { const n = panel.querySelector("[data-upnote]"); if (n) n.textContent = "Checked. If a new version exists, the notch will say so."; }).catch(() => { const n = panel.querySelector("[data-upnote]"); if (n) n.textContent = "Could not check. Are you online?"; });
+      }
       else if (t.closest("[data-quit]")) bridge.quit();
+    });
+    // Drag a tab handle to reorder: the row follows the pointer, the others make room, the order is saved on release.
+    panel.addEventListener("pointerdown", (e) => {
+      const grip = (e.target as HTMLElement).closest<HTMLElement>("[data-grip]"), list = panel.querySelector<HTMLElement>("[data-plist]");
+      if (!grip || !list || e.button !== 0) return;
+      e.preventDefault();
+      const row = grip.closest<HTMLElement>(".prow")!, y0 = e.clientY; let shift = 0;
+      grip.setPointerCapture(e.pointerId); row.classList.add("drag");
+      const move = (ev: PointerEvent) => {
+        const dy = ev.clientY - y0 - shift; row.style.transform = `translateY(${dy}px) scale(1.02)`;
+        const rows = [...list.children] as HTMLElement[], me = rows.indexOf(row), r = row.getBoundingClientRect(), mid = r.top + r.height / 2;
+        const up = rows[me - 1], dn = rows[me + 1];
+        if (up) { const u = up.getBoundingClientRect(); if (mid < u.top + u.height / 2) { const h = u.height; list.insertBefore(row, up); shift -= h; row.style.transform = `translateY(${ev.clientY - y0 - shift}px) scale(1.02)`; ctx.haptic("tick"); } }
+        else if (dn) { /* top row */ }
+        if (dn) { const d = dn.getBoundingClientRect(); if (mid > d.top + d.height / 2) { const h = d.height; list.insertBefore(dn, row); shift += h; row.style.transform = `translateY(${ev.clientY - y0 - shift}px) scale(1.02)`; ctx.haptic("tick"); } }
+      };
+      const up = () => {
+        grip.removeEventListener("pointermove", move); grip.removeEventListener("pointerup", up); grip.removeEventListener("pointercancel", up);
+        const next = ([...list.children] as HTMLElement[]).map((n) => n.dataset.pid!);
+        row.style.transform = ""; row.classList.remove("drag");
+        if (next.join() !== ctx.settings.pages.join()) { ctx.update({ pages: next }); ctx.haptic("snap"); }
+        draw();
+      };
+      grip.addEventListener("pointermove", move); grip.addEventListener("pointerup", up); grip.addEventListener("pointercancel", up);
     });
     draw();
     return () => {};

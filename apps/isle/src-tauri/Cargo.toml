@@ -1,6 +1,6 @@
 [package]
 name = "isle"
-version = "0.0.0"
+version = "0.1.0"
 description = "Isle: a notch for macOS, Windows and Linux"
 edition = "2021"
 
@@ -28,6 +28,7 @@ rcgen = { version = "0.13", default-features = false, features = ["ring", "pem"]
 blake3 = { version = "1", features = ["rayon"] }
 mdns-sd = { version = "0.13", default-features = false }
 qrcode = { version = "0.14", default-features = false, features = ["svg"] }
+tauri-plugin-updater = "2"
 
 [profile.release.package.blake3]
 opt-level = 3

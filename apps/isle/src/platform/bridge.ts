@@ -9,7 +9,7 @@ export interface Stats { cpu: number; ramUsed: number; ramTotal: number; netDown
 export interface AgentProc { pid: number; harness: string; name: string; cwd: string | null; cpu: number; runSecs: number; background: boolean }
 export interface Battery { percent: number; charging: boolean }
 export interface Notch { has: boolean; width: number; height: number }
-export interface Capabilities { hardwareNotch: boolean; haptics: boolean; media: boolean; blur: boolean }
+export interface Capabilities { hardwareNotch: boolean; haptics: boolean; media: boolean; blur: boolean; /** Windows and Linux: no notch, so the island hangs from the top edge and uses the middle. */ docked: boolean }
 export type MediaCommand = "playpause" | "next" | "prev" | { seek: number };
 
 export interface BeatPacket { l: number[]; p: number; state: "on" | "unavailable" }
@@ -48,6 +48,12 @@ export interface Bridge {
   /** AI harnesses running on this computer (a process-list scan; never reads their files). */
   agentScan(): Promise<AgentProc[]>;
   quit(): void;
+  /** Auto-update (Tauri shell only). `onUpdate`: a newer version was found ("available") or is ready to apply ("ready"). */
+  onUpdate(cb: (u: { stage: "available" | "ready"; version: string }) => void): void;
+  /** Apply the pending update now (relaunches), or check for one when none is pending. */
+  updateNow(): Promise<void>;
+  setAutoUpdate(on: boolean): void;
+  version(): Promise<string>;
   /** Native blur behind the island rectangle (macOS); null hides it. */
   glass(rect: { x: number; y: number; w: number; h: number } | null, radius: number, roundTop: boolean): void;
   /** Live band levels from the player's own audio (macOS). `beatListen(null)` stops it; resolves true when a tap runs. */
@@ -111,7 +117,7 @@ function browserBridge(): Bridge {
     },
     belayd: null,
     native: false,
-    capabilities: async () => ({ hardwareNotch: false, haptics: false, media: demo, blur: false }),
+    capabilities: async () => ({ hardwareNotch: false, haptics: false, media: demo, blur: false, docked: new URLSearchParams(location.search).has("docked") }),
     onPointer(cb) {
       const stage = document.getElementById("stage")!;
       const emit = (e: MouseEvent) => {
@@ -140,6 +146,10 @@ function browserBridge(): Bridge {
     battery: async () => (demo ? { percent: 100, charging: true } : null),
     agentScan: async () => (demo ? [{ pid: 4101, harness: "claude", name: "Claude Code", cwd: "/Users/you/Developer/isle", cpu: 14, runSecs: 1260, background: false }, { pid: 4188, harness: "codex", name: "Codex", cwd: "/Users/you/Developer/api", cpu: 0.4, runSecs: 5400, background: false }] : []),
     quit() {},
+    onUpdate(cb) { if (new URLSearchParams(location.search).has("update")) setTimeout(() => cb({ stage: "ready", version: "0.2.0" }), 2500); },
+    updateNow: async () => {},
+    setAutoUpdate() {},
+    version: async () => "0.1.0",
     ...dropDemo(demo),
     onToggle() { /* no tray in a browser */ },
     glass() {},
@@ -201,6 +211,10 @@ function tauriBridge(): Bridge {
     battery: () => call<Battery | null>("battery").catch(() => null),
     agentScan: () => call<AgentProc[]>("agent_scan").catch(() => []),
     quit() { call("quit").catch(() => {}); },
+    onUpdate(cb) { import("@tauri-apps/api/event").then(({ listen }) => listen<{ stage: "available" | "ready"; version: string }>("isle://update", (e) => cb(e.payload))); },
+    updateNow: () => call<void>("update_now"),
+    setAutoUpdate(on) { call("set_auto_update", { on }).catch(() => {}); },
+    version: () => call<string>("app_version").catch(() => ""),
     dropState: () => call<DropState>("drop_state").catch(() => null),
     dropPairQr: () => call<{ url: string; svg: string }>("drop_pair_qr").catch(() => null),
     dropPair: (url) => call<DropDevice>("drop_pair", { url }),

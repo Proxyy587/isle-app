@@ -48,8 +48,18 @@ export interface Settings {
   homeSlot: HomeSlot;
   lyrics: LyricsMode;
   glow: Glow;
+  /** Glow colour; empty follows the accent (live colour for agents and the mic). */
+  glowColor: string;
+  glowStrength: number; // 0.1..1
+  glowSize: number; // 0.5..2, how wide and tall the light spreads
+  glowMusic: boolean;
+  glowTimer: boolean;
+  glowAgents: boolean;
+  glowMic: boolean;
   agentScan: boolean;
   agentsPill: boolean;
+  /** Download new versions in the background and say so in the notch. Off: Isle only tells you one exists. */
+  autoUpdate: boolean;
   scale: number;
   widthPct: number;
   theme: ThemeId;
@@ -81,8 +91,8 @@ export interface Settings {
 export const DEFAULTS: Settings = {
   version: 1,
   openOn: "hover+click",
-  hoverInMs: 120,
-  hoverOutMs: 350,
+  hoverInMs: 0,
+  hoverOutMs: 0,
   openStyle: "grow",
   idleState: "sliver",
   shape: "auto",
@@ -94,8 +104,16 @@ export const DEFAULTS: Settings = {
   homeSlot: "system",
   lyrics: "ask",
   glow: "subtle",
+  glowColor: "",
+  glowStrength: 0.3,
+  glowSize: 1,
+  glowMusic: true,
+  glowTimer: true,
+  glowAgents: true,
+  glowMic: true,
   agentScan: true,
   agentsPill: true,
+  autoUpdate: true,
   theme: "midnight",
   ...MID,
   timerPill: true,
@@ -139,7 +157,13 @@ export function normalize(raw: unknown): Settings {
   n.pages = n.pages.filter((id) => PAGE_IDS.includes(id));
   if (!n.pages.length) n.pages = [...PAGE_IDS];
   if (!(o.pagesSeen as string[] | undefined)?.includes?.("v10") && !n.pages.includes("tools")) n.pages.push("tools");
-  n.pagesSeen = ["v10"];
+  // v13: one hover delay for opening and closing, default none. Older saved delays are reset once.
+  if (!(o.pagesSeen as string[] | undefined)?.includes?.("v13")) { n.hoverInMs = 0; n.hoverOutMs = 0; }
+  n.hoverOutMs = n.hoverInMs;
+  n.glowStrength = clamp(n.glowStrength, 0.1, 1);
+  n.glowSize = clamp(n.glowSize, 0.5, 2);
+  if (n.glowColor && !/^#[0-9a-f]{6}$/i.test(n.glowColor)) n.glowColor = "";
+  n.pagesSeen = ["v10", "v13"];
   return n;
 }
 

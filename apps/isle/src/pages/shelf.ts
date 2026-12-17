@@ -23,7 +23,7 @@ export function startShelf(onDropped: (n: number) => void) {
 const ext = (n: string) => (n.includes(".") ? n.split(".").pop()!.slice(0, 4).toUpperCase() : "FILE");
 
 export const shelf: Page = {
-  id: "shelf", name: "Shelf", icon: "shelf", width: 520, xl: 680,
+  id: "shelf", name: "Shelf", icon: "shelf", width: 380, xl: 680,
   mount(el) {
     const draw = () => {
       const body = entries.length

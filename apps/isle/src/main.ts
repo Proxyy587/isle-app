@@ -11,7 +11,7 @@ import { startAgents } from "./widgets/agents/widget";
 import { startMusic } from "./shell/music";
 import { agents } from "./pages/agents";
 import { tools } from "./pages/tools";
-import { setScanning, onAgentAsk } from "./widgets/agents/store";
+import { setScanning, onAgentAsk, onAgentAskDone } from "./widgets/agents/store";
 import { settingsPage } from "./pages/settings";
 
 const stage = document.getElementById("stage")!;
@@ -33,10 +33,13 @@ const island = new Island(stage, all, settings, settingsPage);
 
 startClipboard({ max: settings.clipboardMax, keepMs: settings.clipboardKeepHours * 3600_000 }, (t) => island.toast(t));
 bridge.onToggle(() => island.toggle());
+bridge.setAutoUpdate(settings.autoUpdate);
+bridge.onUpdate((u) => island.showUpdate(u.stage, u.version));
 startShelf((n) => island.toast(n === 1 ? "Added to shelf" : `${n} files added`));
 startAgents((waiting, running) => { const n = running + waiting; island.ctx.live("agents", n > 0, waiting ? `${waiting} waiting` : `${running} working`); }, () => island.ctx.isOpen());
 setScanning(settings.agentScan);
-onAgentAsk(() => island.reveal("agents"));
+onAgentAsk((a) => island.showAsk(a));
+onAgentAskDone((id) => island.askDone(id));
 startMusic(() => island.ctx.isOpen(), (on, text, art) => island.ctx.live("music", on, text, art));
 startAlarm((t) => island.ctx.alert(t));
 if (embed) {

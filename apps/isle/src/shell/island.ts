@@ -12,13 +12,13 @@ import type { Page, PageCtx } from "../pages/types";
 import { introPage } from "../pages/intro";
 import { seg, type Seg } from "./ui";
 import { beat } from "./beat";
-import { visibleRows, subscribeAgents } from "../widgets/agents/store";
+import { visibleRows, subscribeAgents, answerAsk } from "../widgets/agents/store";
 import { hue, mark } from "../widgets/agents/view";
 
 const HEAD_H = 34;
 const COMPACT = { w: 250, h: 34 };
 const SLIVER = { w: 96, h: 4 };
-const EAR = 22, WING = 54, SIDE = 224;
+const EAR = 22, WING = 54, SIDE = 150;
 const clamp01 = (v: number) => Math.min(1, Math.max(0, v));
 
 export class Island {
@@ -39,6 +39,8 @@ export class Island {
   private mic = false;
   private hasHaptics = false;
   private hasBlur = false;
+  /** Windows and Linux: no camera housing, so the island hangs from the top edge and uses the middle itself. */
+  private docked = false;
   private lastGlass = "";
   private peek = false;
   private liveArt = "";
@@ -84,7 +86,7 @@ export class Island {
     const pollMic = () => bridge.micActive().then((v) => { if (v !== this.mic) { this.mic = v; this.kick(); } }).catch(() => {});
     setInterval(pollMic, 2500); void pollMic();
     subscribeAgents(() => { if (this.pill() === "agents") this.drawCompact(); });
-    bridge.capabilities().then((c) => { this.hasHaptics = c.haptics; this.hasBlur = c.blur; this.applyLook(); }).catch(() => {});
+    bridge.capabilities().then((c) => { this.hasHaptics = c.haptics; this.hasBlur = c.blur; if (c.docked !== this.docked) { this.docked = c.docked; this.layoutHead(); this.drawCompact(); this.measure(); this.kick(); } this.applyLook(); }).catch(() => {});
     this.applyLook();
     this.goto(this.settings.pages[0] ?? "home", false);
     // The native side measures the notch shortly after placing the window; ask again a few times so a late answer is never missed.
@@ -174,6 +176,10 @@ export class Island {
   private setLive(src: string, on: boolean, text?: string, art?: string) {
     const was = this.live.get(src);
     on ? this.live.set(src, text ?? "") : this.live.delete(src);
+    if (src === "agents" && on && was !== text) { // a new or changed agent: show the badge briefly, then tuck it away (waiting stays)
+      this.agentsSince = performance.now(); clearTimeout(this.agentsTimer);
+      this.agentsTimer = setTimeout(() => this.refreshPill(), 5400) as unknown as number;
+    }
     if (src === "music") {
       this.liveArt = on ? art ?? "" : "";
       if (on && was !== text) { this.musicSince = performance.now(); clearTimeout(this.briefTimer); if (this.settings.musicActivity === "brief") this.briefTimer = setTimeout(() => this.refreshPill(), 6200) as unknown as number; }
@@ -181,17 +187,24 @@ export class Island {
     this.refreshPill();
   }
   private musicSince = 0; private briefTimer = 0;
+  private agentsSince = 0; private agentsTimer = 0;
   /** What the closed island shows, in priority order: music, a timer, a working agent. null shows nothing. */
   private pill(): "music" | "timer" | "agents" | null {
     const m = this.settings.musicActivity;
     if (this.live.has("music") && m !== "off" && (m === "keep" || performance.now() - this.musicSince < 6000)) return "music";
     if (this.live.has("timer") && this.settings.timerPill) return "timer";
-    if (this.live.has("agents") && this.settings.agentsPill) return "agents";
+    const ag = this.live.get("agents");
+    if (ag !== undefined && this.settings.agentsPill && (ag.includes("waiting") || performance.now() - this.agentsSince < 5000)) return "agents";
     return null;
   }
+  private lastKind: string | null = null;
   private refreshPill() {
-    this.machine.setLive(this.pill() !== null);
+    const kind = this.pill(), appeared = kind !== null && kind !== this.lastKind;
+    this.lastKind = kind;
+    this.machine.setLive(kind !== null);
     this.drawCompact();
+    // Exaggeration + secondary action: a new badge pops in (overshoots, then settles) so the eye catches it.
+    if (appeared && this.machine.state !== "open" && this.motion() !== "none") this.compactEl.animate([{ scale: "0.84" }, { scale: "1.09", offset: 0.55 }, { scale: "1" }], { duration: 420, easing: "cubic-bezier(.3,1,.4,1)" });
     this.syncBeat();
     if (this.machine.state !== "open") this.aim("rest", true);
   }
@@ -233,7 +246,7 @@ export class Island {
   // ---- notch layout (docs/isle/architecture.md; mirrors Belay's NotchBand) ----
   private shape(): "notch" | "pill" | "flush" {
     const s = this.settings.shape;
-    if (s === "auto") return this.notch.has ? "notch" : "pill";
+    if (s === "auto") return this.notch.has ? "notch" : this.docked ? "flush" : "pill";
     if (s === "notch" && !this.notch.has) return "pill";
     return s;
   }
@@ -260,7 +273,7 @@ export class Island {
     const pg = this.cur?.page, base = (this.expandedOn && pg?.xl ? pg.xl : pg?.width ?? 560) * (this.settings.widthPct / 100);
     const s = this.shape() === "notch" ? 1 : this.settings.scale, room = Math.floor((STAGE.w - 24) / s); // never wider than the window
     // The header (date, tabs, battery, clock, buttons) needs room whatever the page: a wider font needs more.
-    const minW = this.settings.face === "pixel" ? 580 : this.settings.face === "mono" ? 548 : 520;
+    const minW = this.settings.face === "pixel" ? 460 : this.settings.face === "mono" ? 430 : 400;
     const pw = Math.min(room, Math.max(minW, Math.round(base) + 2 * this.padX()));
     return this.shape() === "notch" ? Math.min(room, Math.max(pw, this.notch.width + 2 * (SIDE + EAR))) : pw;
   }
@@ -289,7 +302,7 @@ export class Island {
     notices.add(text);
     this.machine.openNow(); this.toast(text);
     this.haptic("success"); setTimeout(() => this.haptic("success"), 160);
-    if (this.motion() !== "none") this.root.animate([{ translate: "0 0" }, { translate: "-3px 0" }, { translate: "3px 0" }, { translate: "-3px 0" }, { translate: "3px 0" }, { translate: "0 0" }], { duration: 420, easing: "ease-in-out" });
+    if (this.motion() !== "none") this.root.animate([{ translate: "0 0" }, { translate: "-5px 0" }, { translate: "4px 0" }, { translate: "-3px 0" }, { translate: "1.5px 0" }, { translate: "0 0" }], { duration: 440, easing: "ease-out" });
   }
 
   /** Launch intro: the island opens small, the name reveals letter by letter (blur to sharp), then it settles to rest. */
@@ -305,6 +318,48 @@ export class Island {
     setTimeout(() => { release(); this.introOn = false; this.goto(this.settings.pages[0] ?? "home", false); this.machine.escape(); }, 2000);
   }
   private introOn = false;
+  private openingT = 0;
+  private upEl = document.createElement("div");
+  private upHold: (() => void) | null = null;
+  /** An update was found or is ready: one quiet line at the foot of the island with a single button. The island opens once so it is seen. */
+  showUpdate(stage: "available" | "ready", version: string) {
+    const ready = stage === "ready", u = this.upEl;
+    u.className = "upbar";
+    u.innerHTML = `<span class="updot"></span><span class="uptxt"><b>Isle ${version.replace(/[<&]/g, "")}</b> ${ready ? "is ready" : "is available"}</span><button class="chip sm" data-up>${ready ? "Restart" : "Update"}</button><button class="ibtn" data-x aria-label="Later">${icons.x}</button>`;
+    u.querySelector("[data-up]")!.addEventListener("click", (e) => {
+      e.stopPropagation(); const b = e.currentTarget as HTMLButtonElement; b.disabled = true; b.textContent = ready ? "Restarting…" : "Updating…";
+      bridge.updateNow().catch(() => { b.disabled = false; b.textContent = "Try again"; this.toast("Update failed"); });
+    });
+    u.querySelector("[data-x]")!.addEventListener("click", (e) => { e.stopPropagation(); u.remove(); this.measure(); });
+    if (!u.isConnected) this.sheet.append(u);
+    this.measure();
+    if (this.machine.state !== "open") { // show it once, then let the island rest again
+      this.upHold?.(); this.upHold = this.machine.hold(); this.machine.openNow();
+      setTimeout(() => { this.upHold?.(); this.upHold = null; }, 7000);
+    }
+  }
+  private askEl = document.createElement("div");
+  private asks: { id: string; tool: string; summary: string; who: string }[] = [];
+  private askHold: (() => void) | null = null;
+  /** A coding agent wants permission: a bar with Allow and Deny comes up in the island, whatever page is open. The island stays until it is answered. */
+  showAsk(a: { id: string; tool: string; summary: string; cwd?: string }) {
+    if (!this.asks.some((x) => x.id === a.id)) this.asks.push({ id: a.id, tool: a.tool, summary: a.summary, who: (a.cwd ?? "").replace(/[\\/]+$/, "").split(/[\\/]/).pop() || "Agent" });
+    this.drawAsk();
+    if (!this.askHold) this.askHold = this.machine.hold();
+    this.machine.openNow(); this.haptic("success");
+    if (this.motion() !== "none") this.askEl.animate([{ transform: "translateY(-8px) scale(.96)", opacity: 0 }, { transform: "translateY(0) scale(1.02)", opacity: 1, offset: 0.6 }, { transform: "none" }], { duration: 420, easing: "cubic-bezier(.3,1,.4,1)" });
+  }
+  askDone(id: string) { this.asks = this.asks.filter((x) => x.id !== id); this.drawAsk(); }
+  private drawAsk() {
+    const e = this.askEl, a = this.asks[0];
+    if (!a) { e.remove(); this.askHold?.(); this.askHold = null; this.measure(); return; }
+    const x = (v: string) => v.replace(/[<>&"]/g, "");
+    e.className = "upbar askbar";
+    e.innerHTML = `<span class="updot"></span><span class="uptxt"><b>${x(a.who)}</b> asks to use <b>${x(a.tool)}</b>${a.summary ? `<span class="asum"> ${x(a.summary)}</span>` : ""}${this.asks.length > 1 ? ` <span class="dim">+${this.asks.length - 1} more</span>` : ""}</span><button class="chip sm pri" data-a="allow">Allow</button><button class="chip sm" data-a="deny">Deny</button>`;
+    e.onclick = (ev) => { const b = (ev.target as HTMLElement).closest<HTMLElement>("[data-a]"); if (!b) return; ev.stopPropagation(); const id = a.id; answerAsk(id, b.dataset.a as "allow" | "deny"); this.askDone(id); };
+    if (!e.isConnected) this.sheet.append(e);
+    this.measure();
+  }
   private toastEl = document.createElement("div");
   private toastTimer = 0;
   toast(text: string) {
@@ -316,23 +371,62 @@ export class Island {
 
   // ---- pages ----
   /** Step to the next or previous page in tab order. */
-  step(dir: 1 | -1) {
+  step(dir: 1 | -1, fromX = 0) {
     const order = this.settings.pages, i = this.cur ? order.indexOf(this.cur.page.id) : -1;
     const n = i < 0 ? 0 : i + dir;
     if (n < 0 || n >= order.length) return false;
-    this.goto(order[n]); this.haptic("tick"); return true;
+    this.goto(order[n], true, fromX); this.haptic("tick"); return true;
   }
 
-  /** Slide between pages: a horizontal two-finger trackpad swipe (wheel deltaX), a touch or pen drag, or the arrow keys. */
+  /** Slide between pages like a phone: the page follows a two-finger trackpad swipe (wheel deltaX), lets go past a threshold and
+   *  slides the next one in. One gesture moves one page: the long momentum tail of a swipe is swallowed until the wheel goes quiet. */
   private installSwipe() {
-    let acc = 0, lock = 0, idle: ReturnType<typeof setTimeout> | undefined;
+    // The same state machine as Belay's SwipeTracker, rebuilt for a webview that has no gesture phases: the page follows the
+    // fingers one to one, a release is detected (the deltas shrink, i.e. momentum starts, or the wheel goes quiet) and only
+    // then does it commit: past a fifth of the page, or a flick. After a commit everything is swallowed until the momentum
+    // has died and a clearly new push arrives, so one gesture can only ever move one page.
+    type St = "idle" | "drag" | "tail";
+    let st: St = "idle", acc = 0, shownX = 0, lastT = 0, lastAbs = 0, dec = 0, lockUntil = 0, quiet: ReturnType<typeof setTimeout> | undefined;
+    const samples: [number, number][] = [];
+    const reach = () => (this.pagesEl.clientWidth || 400);
+    const neighbour = (dir: 1 | -1) => { const o = this.settings.pages, i = this.cur ? o.indexOf(this.cur.page.id) : -1; return i >= 0 && !!o[i + dir]; };
+    const rubber = (x: number, d: number) => d * (1 - 1 / ((x * 0.55) / d + 1)); // never reaches d
+    const follow = (x: number) => { const el = this.cur?.el; if (!el) return; shownX = x; el.style.transition = "none"; el.style.transform = x ? `translate3d(${x}px,0,0)` : ""; el.style.opacity = String(1 - Math.min(0.4, Math.abs(x) / reach() * 0.7)); };
+    const settle = () => { // not enough to turn the page: spring back with a small overshoot
+      const el = this.cur?.el, x = shownX; shownX = 0; if (!el || !x) return;
+      el.style.transition = ""; el.style.transform = ""; el.style.opacity = "";
+      if (this.motion() !== "none") el.animate([{ transform: `translate3d(${x}px,0,0)`, opacity: 1 - Math.min(0.4, Math.abs(x) / reach() * 0.7) }, { transform: "translate3d(0,0,0)", opacity: 1 }], { duration: 420, easing: "cubic-bezier(.2,1.2,.4,1)" });
+    };
+    const velocity = () => { const l = samples[samples.length - 1], f = samples.find((q) => l![0] - q[0] <= 100); return l && f && l[0] > f[0] ? ((l[1] - f[1]) / (l[0] - f[0])) * 1000 : 0; };
+    const release = () => {
+      if (st !== "drag") return;
+      const x = acc, v = velocity(), dir: 1 | -1 = x > 0 ? 1 : -1, from = shownX, now = performance.now();
+      st = "tail"; acc = 0; dec = 0; samples.length = 0;
+      const flick = Math.abs(v) > 450 && Math.abs(x) > 14 && Math.sign(v) === Math.sign(x);
+      if (neighbour(dir) && (Math.abs(x) > Math.min(reach() * 0.2, 90) || flick)) { lockUntil = now + 420; shownX = 0; this.step(dir, from); }
+      else { lockUntil = now + 120; settle(); }
+    };
     this.sheet.addEventListener("wheel", (e) => {
-      if (Math.abs(e.deltaX) <= Math.abs(e.deltaY) * 1.2) return; // vertical scrolling stays vertical
+      const line = e.deltaMode === 1 ? 16 : 1;
+      let dx = e.deltaX * line, dy = e.deltaY * line;
+      if (this.headEl.contains(e.target as Node) && Math.abs(dy) > Math.abs(dx)) { dx = dy; dy = 0; } // a plain mouse wheel over the tabs turns pages
+      if (st !== "tail" && Math.abs(dx) <= Math.abs(dy) * 1.2) return; // vertical scrolling stays vertical
+      if (Math.abs(dx) < 0.5 && st !== "tail") return;
       e.preventDefault();
-      clearTimeout(idle); idle = setTimeout(() => { acc = 0; }, 140);
-      const now = performance.now(); if (now < lock) return;
-      acc += e.deltaX;
-      if (Math.abs(acc) > 70) { this.step(acc > 0 ? 1 : -1); acc = 0; lock = now + 420; } // one page per gesture, momentum ignored
+      const now = performance.now(), gap = now - lastT, mag = Math.abs(dx); lastT = now;
+      clearTimeout(quiet); quiet = setTimeout(() => { if (st === "drag") release(); else st = "idle"; }, st === "tail" ? 140 : 90);
+      if (st === "tail") { // momentum of the last swipe, or a new push
+        const fresh = now > lockUntil && (gap > 140 || mag > lastAbs * 1.6 + 6);
+        lastAbs = mag; if (!fresh) return;
+        st = "idle";
+      }
+      if (st === "idle") { st = "drag"; acc = 0; dec = 0; lastAbs = 0; samples.length = 0; }
+      dec = mag < lastAbs ? dec + 1 : 0; lastAbs = mag;
+      acc += dx; samples.push([now, acc]); if (samples.length > 10) samples.shift();
+      const dir: 1 | -1 = acc > 0 ? 1 : -1, has = neighbour(dir);
+      follow((has ? Math.sign(acc) * Math.min(Math.abs(acc), reach() * 0.7) : Math.sign(acc) * rubber(Math.abs(acc), reach() * 0.4)) * -1);
+      if (samples.length === 1 && mag >= 50) release(); // one notch of a mouse wheel: one page, no waiting
+      else if (dec >= 3 || Math.abs(acc) > reach() * 0.3) release(); // fingers lifted (momentum began) or pulled far enough
     }, { passive: false });
     let x0 = 0, y0 = 0, id = -1;
     this.sheet.addEventListener("pointerdown", (e) => { if (e.pointerType === "mouse") return; id = e.pointerId; x0 = e.clientX; y0 = e.clientY; });
@@ -347,23 +441,34 @@ export class Island {
     });
   }
 
-  goto(id: string, animate = true) {
+  goto(id: string, animate = true, fromX = 0) {
     const page = this.all.get(id); if (!page || this.cur?.page.id === id) return;
     const order = this.settings.pages, from = this.cur ? order.indexOf(this.cur.page.id) : -1, to = order.indexOf(id);
     const dir = to >= from ? 1 : -1;
+    // Interruptible: if the current page is still mid-slide, start from exactly where it is on screen.
+    const live = this.cur ? getComputedStyle(this.cur.el) : null;
+    const liveX = live ? new DOMMatrix(live.transform === "none" ? undefined : live.transform).m41 : 0, liveO = live ? parseFloat(live.opacity) || 1 : 1;
     const el = document.createElement("div"); el.className = "page"; el.style.setProperty("--pw", `${page.width}px`);
+    const old = this.cur, fast = !animate || this.motion() === "none";
     this.pagesEl.append(el);
+    if (old) old.el.classList.add("leaving");
+    if (old && !fast) {
+      // Both pages travel together, as on a phone: the old one slides out with parallax and fades, the new one slides in from the side.
+      // The slide is started BEFORE the new page is built: transform and opacity animations run on the compositor, so the
+      // (heavy) mount of the page can no longer make the start of the slide stutter or wait.
+      const W = this.pagesEl.clientWidth || 480, dist = Math.max(1, Math.abs(to - from)), dur = (320 + 40 * Math.min(dist - 1, 3)) / this.settings.speed, ease = "cubic-bezier(.32,.72,0,1)", ox = fromX || liveX;
+      old.el.getAnimations().forEach((a) => a.cancel());
+      old.el.style.transition = ""; old.el.style.transform = ""; old.el.style.opacity = "";
+      // Arcs: both pages drift a few pixels vertically while they slide, so the path is a curve, not a straight rail.
+      const oa = old.el.animate([{ transform: `translate3d(${ox}px,0,0)`, opacity: liveO }, { transform: `translate3d(${-dir * W * 0.32}px,-6px,0)`, opacity: 0 }], { duration: dur, easing: ease, fill: "forwards" });
+      oa.finished.then(() => old.el.remove(), () => old.el.remove());
+      el.animate([{ transform: `translate3d(${dir * W * 0.6 + ox}px,9px,0)`, opacity: 0 }, { opacity: 1, offset: 0.35 }, { transform: "translate3d(0,0,0)", opacity: 1 }], { duration: dur, easing: ease, fill: "backwards" });
+    }
     this.canExpand = true;
     const dispose = page.mount(el, this.ctx);
-    const old = this.cur; this.cur = { page, el, dispose };
+    this.cur = { page, el, dispose };
     this.sheet.style.width = `${this.sheetWidth()}px`;
-    if (old) {
-      old.dispose(); old.el.classList.add("leaving");
-      const fast = !animate || this.motion() === "none", t = fast ? 1 : 340, ease = "cubic-bezier(.22,1,.36,1)", d = 26 * this.settings.speed;
-      // transform and opacity only: no filter, so both pages stay on the compositor and the slide never drops a frame
-      old.el.animate([{ opacity: 1, transform: "translate3d(0,0,0)" }, { opacity: 0, transform: `translate3d(${-dir * d}px,0,0)` }], { duration: t * 0.7, easing: ease, fill: "forwards" }).finished.then(() => old.el.remove());
-      if (!fast) el.animate([{ opacity: 0, transform: `translate3d(${dir * d}px,0,0)` }, { opacity: 1, transform: "translate3d(0,0,0)" }], { duration: t, easing: ease, delay: 40, fill: "backwards" });
-    }
+    if (old) { old.dispose(); if (fast) old.el.remove(); }
     this.tabSeg?.set(this.settings.pages.includes(id) ? id : null);
     this.syncBeat();
     this.syncExpandBtn();
@@ -391,7 +496,13 @@ export class Island {
     return { response: f.response / this.settings.speed, damping: k === "open" ? Math.min(1, 1 - this.settings.bounce + 0.02) : f.damping };
   }
 
+  private lean = false;
   private restSize() {
+    const b = this.restBase();
+    // Anticipation: the pointer is on its way in, so the closed island swells a touch before it opens.
+    return this.lean && b.w > 0 && this.motion() !== "none" ? { w: b.w + 10, h: b.h + (this.shape() === "notch" ? 2 : 3) } : b;
+  }
+  private restBase() {
     if (this.shape() === "notch") { const n = this.notch; return { w: n.width + (this.pill() ? 2 * WING : 0), h: n.height }; }
     if (this.pill()) return { w: COMPACT.w * this.settings.scale, h: COMPACT.h * this.settings.scale };
     if (this.settings.idleState === "sliver") return this.peek ? { w: SLIVER.w * 1.35, h: SLIVER.h + 2 } : SLIVER;
@@ -410,7 +521,13 @@ export class Island {
 
   private onState(next: IslandState, from: IslandState) {
     this.syncBeat();
-    if (next === "open") { this.startClock(); this.root.setAttribute("data-open", ""); if (from !== "open") this.haptic("snap"); }
+    if (next === "open") {
+      this.startClock(); this.root.setAttribute("data-open", ""); if (from !== "open") this.haptic("snap");
+      if (from !== "open") { // Staggering, but frequency of use wins: after the 40th open the rise-in is skipped, the island is simply there.
+        let n = 0; try { n = (parseInt(localStorage.getItem("isle.opens") ?? "0", 10) || 0) + 1; localStorage.setItem("isle.opens", String(n)); } catch { /* ignore */ }
+        if (n <= 40 && this.motion() !== "none") { this.root.classList.add("opening"); clearTimeout(this.openingT); this.openingT = setTimeout(() => this.root.classList.remove("opening"), 700) as unknown as number; }
+      }
+    }
     else { this.stopClock(); this.root.removeAttribute("data-open"); if (this.expandedOn) { this.expandedOn = false; this.pagesEl.classList.remove("xl"); this.expandBtn.innerHTML = icons.expand; this.expandSubs.forEach((f) => f(false)); this.measure(); } }
     const style = this.motion() === "none" ? "none" : this.settings.openStyle;
     const t = next === "open" ? this.openSize : this.restSize();
@@ -476,12 +593,17 @@ export class Island {
     } else {
       this.root.style.clipPath = `inset(${top}px ${L}px ${B}px ${L}px round ${rt}px ${rt}px ${r}px ${r}px)`;
     }
+    // Squash and stretch: while the island grows or shrinks it stretches along its motion and thins a hair across it (never at a real notch, which must stay aligned with the camera).
+    const sq = shape === "notch" || this.motion() === "none" ? 0 : Math.max(-0.035, Math.min(0.035, this.h.velocity / 26000));
+    this.wrap.style.transform = sq ? `scale(${(1 - sq * 0.6).toFixed(4)},${(1 + sq).toFixed(4)})` : ""; this.wrap.style.transformOrigin = "50% 0";
     this.root.style.opacity = String(clamp01(this.o.value));
     this.root.style.transform = this.dy.value ? `translateY(${this.dy.value}px)` : "";
     const s = shape === "notch" ? 1 : this.settings.scale;
     const open = clamp01((this.p.value - 0.4) / 0.6), comp = 1 - clamp01(this.p.value / 0.35);
     this.sheet.style.opacity = String(open); this.sheet.style.visibility = open < 0.01 ? "hidden" : "visible";
-    this.sheet.style.transform = `translateX(-50%) translateY(${top}px) scale(${s})`; this.sheet.style.transformOrigin = "50% 0";
+    // Follow through: the content trails the shape, starts a little high and drops into place as the shape settles (and overshoots with it).
+    const lag = this.machine.state === "open" && this.motion() !== "none" ? -(1 - this.p.value) * 10 : 0;
+    this.sheet.style.transform = `translateX(-50%) translateY(${top + lag}px) scale(${s})`; this.sheet.style.transformOrigin = "50% 0";
     this.compactEl.style.opacity = String(comp);
     this.compactEl.style.transform = `translateX(-50%) translateY(${top}px) scale(${s})`; this.compactEl.style.transformOrigin = "50% 0";
     this.compactEl.style.width = `${shape === "notch" ? this.notch.width + 2 * WING : COMPACT.w}px`;
@@ -491,13 +613,18 @@ export class Island {
   }
   /** A soft light under the closed island, only while something is going on (music, a timer, an agent). */
   private drawGlow(L: number, top: number, w: number, h: number) {
-    const kind = this.pill(), on = this.settings.glow !== "off" && (kind !== null || this.mic) && this.machine.state !== "open" && w > 1.5 && this.p.value < 0.2;
+    const st = this.settings, kind = this.pill();
+    const src = kind === "music" ? st.glowMusic : kind === "timer" ? st.glowTimer : kind === "agents" ? st.glowAgents : false;
+    const mic = this.mic && st.glowMic && kind !== "music";
+    const on = st.glow !== "off" && (src || mic) && this.machine.state !== "open" && w > 1.5 && this.p.value < 0.2;
     const g = this.glowEl.style, cl = this.glowEl.classList;
-    cl.toggle("on", on); cl.toggle("beat", on && kind === "music" && this.settings.musicBars); cl.toggle("mic", on && this.mic && kind !== "music");
+    cl.toggle("on", on); cl.toggle("beat", on && kind === "music" && st.musicBars); cl.toggle("mic", on && mic);
     if (!on) return;
-    g.setProperty("--gk", this.settings.glow === "full" ? "0.6" : "0.28");
-    g.setProperty("--gc", this.mic || kind === "agents" ? "var(--live)" : "var(--accent)");
-    g.width = `${Math.max(40, w - 28)}px`; g.transform = `translate(${L + 14}px,${top + h - 12}px)`;
+    const k = st.glowStrength * (st.glow === "full" ? 2 : 1);
+    g.setProperty("--gk", String(Math.min(1, k)));
+    g.setProperty("--gc", st.glowColor || (mic || kind === "agents" ? "var(--live)" : "var(--accent)"));
+    g.setProperty("--gb", `${Math.round(11 * st.glowSize)}px`); g.height = `${Math.round(12 * st.glowSize)}px`;
+    g.width = `${Math.max(40, w - 28 + 20 * (st.glowSize - 1))}px`; g.transform = `translate(${L + 14 - 10 * (st.glowSize - 1)}px,${top + h - 12 - 2 * (st.glowSize - 1)}px)`;
   }
   private nat = { hidden: true, L: 0, top: 0, w: 0, h: 0, r: 0, inset: 0, pill: false };
   private lastNat = 0;
@@ -518,12 +645,14 @@ export class Island {
   private onPointer(x: number, y: number, inside: boolean, down = false) {
     let hit = false;
     if (inside) {
-      const w = Math.max(this.w.value, this.machine.state === "open" ? 0 : 160), h = Math.max(this.h.value, 10);
+      const w = Math.max(this.w.value, this.machine.state === "open" ? 0 : this.docked ? 230 : 160), h = Math.max(this.h.value, 10);
       const pad = this.machine.state === "open" ? 10 : 0;
       hit = Math.abs(x - STAGE.w / 2) <= w / 2 + pad && y <= h + 6 + pad;
     }
     const near = !hit && this.machine.state !== "open" && !this.pill() && this.shape() !== "notch" && this.settings.idleState === "sliver" && Math.abs(x - STAGE.w / 2) < 150 && y >= 0 && y < 64;
     if (near !== this.peek) { this.peek = near; if (this.machine.state !== "open") this.aim("rest", true, { response: 0.28, damping: 0.8 }); }
+    const lean = hit && this.machine.state !== "open";
+    if (lean !== this.lean) { this.lean = lean; if (this.machine.state !== "open") this.aim("rest", true, { response: 0.22, damping: 0.78 }); }
     if (hit !== this.pointerInside) { this.pointerInside = hit; this.machine.pointer(hit); }
     if (hit && down && this.machine.state !== "open") this.machine.openNow(); // something is being carried to the island
   }

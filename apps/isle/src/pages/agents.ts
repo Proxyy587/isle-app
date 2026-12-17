@@ -10,7 +10,7 @@ type F = "all" | "working" | "waiting";
 // Agents: every AI harness running on this computer, found by itself. Rows come from the process scan and, when
 // belayd is running, from hooks and ACP (plans, sub-agents, questions you can answer). docs/isle/agents-widget.md.
 export const agents: Page = {
-  id: "agents", name: "Agents", icon: "agents", width: 520, xl: 680,
+  id: "agents", name: "Agents", icon: "agents", width: 380, xl: 680,
   mount(el, ctx) {
     let filter: F = "all", open: string | null = null;
     el.innerHTML = `<div class="agp"><div class="agp-top"><div><b class="agp-title">Agents</b><span class="dim" data-sum></span></div><div data-seg></div></div><div class="ag-list agp-list" data-list></div><div class="agp-hook" data-hook></div></div>`;

@@ -28,7 +28,7 @@ function tint(img: HTMLImageElement): string | null {
 const SRC_NAME: Record<string, string> = { Spotify: "Spotify", Music: "Apple Music" };
 
 export const home: Page = {
-  id: "home", name: "Home", icon: "home", width: 520, xl: 680,
+  id: "home", name: "Home", icon: "home", width: 380, xl: 680,
   mount(el, ctx) {
     const player0 = document.createElement("div"); player0.className = "player"; player0.dataset.player = "";
     player0.innerHTML = `<div class="prow">

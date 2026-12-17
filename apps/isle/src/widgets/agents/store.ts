@@ -25,6 +25,9 @@ export function visibleRows(): AgentRow[] {
 const askSubs = new Set<(a: AgentAsk) => void>();
 /** A coding agent just asked for permission (from the hook Isle hosts). */
 export const onAgentAsk = (f: (a: AgentAsk) => void) => { askSubs.add(f); };
+const doneSubs = new Set<(id: string) => void>();
+/** A permission question was answered or went away (in the terminal, or by timeout). */
+export const onAgentAskDone = (f: (id: string) => void) => { doneSubs.add(f); };
 export const hookSeen = () => { try { return localStorage.getItem("isle.hookSeen") === "1"; } catch { return false; } };
 
 function addAsk(a: AgentAsk) {
@@ -39,6 +42,7 @@ function addAsk(a: AgentAsk) {
   changed(); askSubs.forEach((f) => f(a));
 }
 function dropAsk(id: string) {
+  doneSubs.forEach((f) => f(id));
   if (!rows.has(`a:${id}`)) return;
   rows = new Map(rows); rows.delete(`a:${id}`); changed();
 }

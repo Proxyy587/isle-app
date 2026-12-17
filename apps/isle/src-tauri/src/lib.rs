@@ -6,6 +6,7 @@ mod approvals;
 mod belayd;
 mod drop;
 mod platform;
+mod updater;
 
 use platform::{Capabilities, Media, MediaCommand};
 use serde::{Deserialize, Serialize};
@@ -410,6 +411,8 @@ pub fn run() {
         return;
     }
     tauri::Builder::default()
+        .plugin(tauri_plugin_updater::Builder::new().build())
+        .manage(updater::State::default())
         .manage(Shared::default())
         .manage(Mutex::new(agents::Scanner::default()))
         .manage(ClipLast::default())
@@ -422,7 +425,7 @@ pub fn run() {
             rx: 0,
             tx: 0,
         }))
-        .invoke_handler(tauri::generate_handler![capabilities, set_hit_rect, media, media_command, lyrics, stats, battery, notch, belayd_send, belayd_connected, ask_answer, hook_info, agent_scan, haptic, beat_listen, mic_active, volume, set_volume, glass, drop_state, drop_pair_qr, drop_pair, drop_forget, drop_answer, drop_set_policy, drop_send, quit, copy_text, reveal, open_path])
+        .invoke_handler(tauri::generate_handler![capabilities, set_hit_rect, media, media_command, lyrics, stats, battery, notch, belayd_send, belayd_connected, ask_answer, hook_info, agent_scan, haptic, beat_listen, mic_active, volume, set_volume, glass, drop_state, drop_pair_qr, drop_pair, drop_forget, drop_answer, drop_set_policy, drop_send, quit, copy_text, reveal, open_path, updater::set_auto_update, updater::update_now, updater::restart, updater::app_version])
         .setup(|app| {
             platform::prepare_app(app.handle());
             if let Some(win) = app.get_webview_window("main") {
@@ -475,6 +478,7 @@ pub fn run() {
             approvals::spawn(app.handle().clone(), app.state::<Arc<approvals::Asks>>().inner().clone());
             spawn_clipboard(app.handle().clone());
             spawn_tracker(app.handle().clone());
+            updater::spawn(app.handle().clone());
             Ok(())
         })
         .run(tauri::generate_context!())
