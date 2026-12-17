@@ -384,6 +384,23 @@ unsafe fn default_output_uid() -> Option<String> {
     cfstring_prop(dev, fourcc(b"uid "))
 }
 
+/// True while any app is capturing from the default microphone. Reads one Core Audio flag (kAudioDevicePropertyDeviceIsRunningSomewhere);
+/// it never opens the microphone and needs no permission.
+pub fn mic_active() -> bool {
+    unsafe {
+        let a = addr(fourcc(b"dIn "));
+        let mut dev: Id = 0;
+        let mut size = 4u32;
+        if AudioObjectGetPropertyData(SYSTEM, &a, 0, std::ptr::null(), &mut size, &mut dev as *mut _ as *mut c_void) != 0 || dev == 0 {
+            return false;
+        }
+        let r = addr(fourcc(b"gone"));
+        let mut running = 0u32;
+        let mut size = 4u32;
+        AudioObjectGetPropertyData(dev, &r, 0, std::ptr::null(), &mut size, &mut running as *mut _ as *mut c_void) == 0 && running != 0
+    }
+}
+
 fn start_engine(bundle: &str) -> Result<Engine, String> {
     autoreleasepool(|_| unsafe {
         let procs = process_objects(bundle);

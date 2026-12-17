@@ -82,6 +82,32 @@ fn media() -> Option<Media> {
     platform::media()
 }
 
+#[derive(serde::Serialize)]
+struct Lyrics {
+    synced: Option<String>,
+    plain: Option<String>,
+}
+
+/// Look a song up on LRCLIB (open lyrics service). Only called after the owner opts in; sends title, artist and length.
+/// Uses curl with an argv array (no shell), so there is no new crate and nothing to escape.
+#[tauri::command]
+async fn lyrics(title: String, artist: String, duration: f64) -> Option<Lyrics> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let dur = (duration.round() as i64).to_string();
+        let body = platform::run(
+            "curl",
+            &["-sf", "--max-time", "6", "-G", "https://lrclib.net/api/get", "--data-urlencode", &format!("track_name={title}"), "--data-urlencode", &format!("artist_name={artist}"), "--data-urlencode", &format!("duration={dur}"), "-H", "User-Agent: Isle (notch app)"],
+        )?;
+        let v: serde_json::Value = serde_json::from_str(&body).ok()?;
+        let pick = |k: &str| v.get(k).and_then(|x| x.as_str()).filter(|x| !x.trim().is_empty()).map(String::from);
+        let (synced, plain) = (pick("syncedLyrics"), pick("plainLyrics"));
+        if synced.is_none() && plain.is_none() { None } else { Some(Lyrics { synced, plain }) }
+    })
+    .await
+    .ok()
+    .flatten()
+}
+
 #[tauri::command]
 fn media_command(command: MediaCommand) {
     platform::media_command(command)
@@ -194,6 +220,22 @@ fn haptic(kind: String) {
 #[tauri::command]
 fn beat_listen(app: AppHandle, player: Option<String>) -> bool {
     platform::beat_listen(&app, player.as_deref())
+}
+
+#[tauri::command]
+fn volume() -> Option<platform::Volume> {
+    platform::volume()
+}
+
+#[tauri::command]
+fn set_volume(level: u8, muted: bool) {
+    platform::set_volume(level, muted)
+}
+
+/// Is any app recording from the microphone right now (drives the glow)?
+#[tauri::command]
+fn mic_active() -> bool {
+    platform::mic_active()
 }
 
 /// Show the native blur behind the island rectangle (page coordinates), or hide it with no rect.
@@ -332,7 +374,7 @@ pub fn run() {
             rx: 0,
             tx: 0,
         }))
-        .invoke_handler(tauri::generate_handler![capabilities, set_hit_rect, media, media_command, stats, battery, notch, belayd_send, belayd_connected, agent_scan, haptic, beat_listen, glass, drop_state, drop_pair_qr, drop_pair, drop_forget, drop_answer, drop_set_policy, drop_send, quit, copy_text, reveal, open_path])
+        .invoke_handler(tauri::generate_handler![capabilities, set_hit_rect, media, media_command, lyrics, stats, battery, notch, belayd_send, belayd_connected, agent_scan, haptic, beat_listen, mic_active, volume, set_volume, glass, drop_state, drop_pair_qr, drop_pair, drop_forget, drop_answer, drop_set_policy, drop_send, quit, copy_text, reveal, open_path])
         .setup(|app| {
             platform::prepare_app(app.handle());
             if let Some(win) = app.get_webview_window("main") {

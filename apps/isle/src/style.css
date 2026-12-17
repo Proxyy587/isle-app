@@ -614,5 +614,64 @@ html[data-theme=pixel] body, html[data-face=pixel] body { font-variant-ligatures
 .moremenu button:hover { background: var(--t2); color: var(--ink); }
 .moremenu svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; }
 /* activity glow: under the closed island, only while something is happening */
+.glow.on { opacity: calc(.4 + .6 * var(--lvl, .45)); transition: opacity .1s linear; }
+.glow.on.beat { scale: 1 calc(.7 + .9 * var(--lvl, .4)); }
+.glow.mic { animation: breathe 2.2s ease-in-out infinite; }
+@keyframes breathe { 50% { opacity: .45; scale: 1.06 1.35; } }
 .glow { position: absolute; left: 0; top: 0; height: 18px; border-radius: 50%; background: var(--gc, var(--accent)); filter: blur(14px); opacity: 0; transition: opacity .45s var(--ease); pointer-events: none; z-index: -1; }
-@media (prefers-reduced-motion: reduce) { .glow { transition: none; } }
+@media (prefers-reduced-motion: reduce) { .glow { transition: none; } .glow.mic { animation: none; } }
+
+/* ---- lyrics (v9): button in the control row; panel right of the player (empty slot) or below it */
+.home { position: relative; }
+.ctl .lcell { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.ctl .lbtn { width: 28px; height: 28px; color: var(--ink2); flex: none; }
+.ctl .lbtn svg { width: 15px; height: 15px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+.ctl .lbtn[aria-pressed=true] { color: var(--ink); background: var(--t2); }
+.lyrics { position: relative; overflow: hidden; border-radius: 14px; background: var(--t1); min-width: 0; }
+.home.lyr-below .lyrics { grid-column: 1 / -1; height: 96px; }
+.home.lyr-side { grid-template-columns: 1fr 190px; }
+.home.lyr-side .slot { display: none; }
+.home.lyr-side .lyrics { grid-column: 2; grid-row: 1; height: auto; min-height: 0; }
+.xl .home.lyr-side { grid-template-columns: 1fr 240px; }
+.lyrics:has(.llines):not(.plain) { -webkit-mask-image: linear-gradient(transparent, #000 28%, #000 72%, transparent); mask-image: linear-gradient(transparent, #000 28%, #000 72%, transparent); }
+.lyrics:not(.plain) .llines { position: absolute; left: 0; right: 0; top: 0; }
+.home.lyr-side .lyrics { min-height: 128px; max-height: 150px; }
+.llines { padding: 0 14px; transition: transform .45s var(--ease); will-change: transform; }
+.llines p { margin: 0; padding: 4px 0; font-size: 15px; line-height: 1.25; font-weight: 600; color: var(--ink3); transition: color .3s, opacity .3s; text-wrap: balance; }
+.llines p.past { opacity: .55; }
+.llines p.cur { color: var(--ink); }
+.lyrics.plain { overflow-y: auto; } .lyrics.plain .llines { padding: 10px 14px; transform: none !important; } .lyrics.plain p { font-size: 12px; font-weight: 500; color: var(--ink2); }
+.lmsg { height: 100%; box-sizing: border-box; padding: 12px 14px; display: grid; gap: 6px; align-content: center; justify-items: start; font-size: 12px; }
+.lmsg b { font-size: 13px; font-weight: 600; } .lmsg .chips { display: flex; gap: 6px; margin-top: 2px; }
+/* customize rail */
+.hedit { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; align-items: stretch; }
+.hrail { display: grid; gap: 8px; align-content: start; } .hchips { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.wchip { display: flex; align-items: center; gap: 8px; padding: 10px 12px; border-radius: 12px; background: var(--t1); color: var(--ink); font: inherit; font-size: 12px; font-weight: 500; cursor: grab; touch-action: none; user-select: none; }
+.wchip i { width: 12px; height: 12px; border-radius: 4px; background: var(--tint); flex: none; }
+.wchip.used { background: var(--t2); } .wchip:hover { background: var(--t2); }
+.hdrop { display: grid; gap: 6px; place-content: center; justify-items: center; text-align: center; border-radius: 14px; border: 1.5px dashed var(--t3, rgba(255,255,255,.22)); font-size: 12px; padding: 14px; min-height: 104px; transition: border-color .2s, background .2s; }
+.hdrop.full { border-style: solid; background: var(--t1); } .hdrop.hot { border-color: var(--accent); background: var(--t2); }
+.hdrop b { font-size: 15px; font-weight: 600; }
+.hbtns { grid-column: 1 / -1; display: flex; justify-content: flex-end; gap: 8px; }
+.wchip.ghost { position: fixed; z-index: 99; pointer-events: none; transform: translate(-50%, -50%) scale(1.04); box-shadow: 0 10px 24px rgba(0,0,0,.5); background: var(--t2); }
+html[data-theme=pixel] .wchip, html[data-theme=pixel] .hdrop, html[data-theme=pixel] .lyrics { border-radius: 0; }
+@media (prefers-reduced-motion: reduce) { .llines { transition: none; } }
+
+/* ---- Tools page (v9) */
+.tgrid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.tl { display: grid; gap: 10px; align-content: start; padding: 12px; border-radius: 14px; background: var(--t1); min-width: 0; }
+.tl header { display: grid; grid-template-columns: 30px 1fr; gap: 10px; align-items: center; }
+.tl header b { display: block; font-size: 13px; font-weight: 600; } .tl header .dim { font-size: 11px; }
+.tl .ti { width: 30px; height: 30px; border-radius: 9px; background: var(--t2); display: grid; place-items: center; color: var(--ink); }
+.tl .ti svg, .tmute svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+.trow { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.tmute { width: 28px; height: 28px; flex: none; color: var(--ink); }
+.trow input[type=range] { flex: 1; width: auto; min-width: 0; }
+.cam { border-radius: 10px; overflow: hidden; background: #000; aspect-ratio: 16 / 9; } .cam video { width: 100%; height: 100%; object-fit: cover; transform: scaleX(-1); display: block; }
+.nlist { display: grid; gap: 4px; font-size: 11px; } .nrow { display: flex; justify-content: space-between; gap: 8px; }
+.nrow span:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+html[data-theme=pixel] .tl, html[data-theme=pixel] .tl .ti, html[data-theme=pixel] .cam { border-radius: 0; }
+
+/* settings tabs: only the open group shows its name, so all ten fit without scrolling */
+.snav button[aria-selected=false] span { display: none; }
+.snav { -webkit-mask-image: none; mask-image: none; }

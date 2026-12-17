@@ -7,6 +7,8 @@ use tauri::{AppHandle, WebviewWindow};
 #[path = "beat_macos.rs"]
 mod beat;
 
+pub use beat::mic_active;
+
 /// Live audio levels from the player's own output (Core Audio process tap). True when a tap is running.
 pub fn beat_listen(app: &AppHandle, player: Option<&str>) -> bool {
     beat::listen(app, player)
@@ -353,4 +355,16 @@ pub fn register_hotkey(app: &AppHandle) {
         let mut out: *mut c_void = std::ptr::null_mut();
         let _ = RegisterEventHotKey(SPACE, CONTROL | OPTION, EventHotKeyId { signature: 0x49534c45, id: 1 }, target, 0, &mut out);
     }
+}
+
+/// System output volume (0..100) and mute, through AppleScript; no extra permission.
+pub fn volume() -> Option<super::Volume> {
+    let out = super::run("osascript", &["-e", "set v to get volume settings\nreturn (output volume of v as string) & \",\" & (output muted of v as string)"])?;
+    let (lvl, muted) = out.split_once(',')?;
+    Some(super::Volume { level: lvl.trim().parse().ok()?, muted: muted.trim() == "true" })
+}
+
+pub fn set_volume(level: u8, muted: bool) {
+    let script = format!("set volume output volume {}\nset volume output muted {}", level.min(100), muted);
+    let _ = super::run("osascript", &["-e", &script]);
 }

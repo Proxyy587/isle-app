@@ -2,6 +2,7 @@
 // The shape is a full-stage layer revealed through a spring-driven clip-path (compositor-friendly, no layout per frame);
 // content is laid out once at its natural size and the clip reveals it. The native window never resizes.
 
+import { notices } from "./notices";
 import { bridge, STAGE, type Battery, type Notch } from "../platform/bridge";
 import { icons } from "./icons";
 import { Machine, type IslandState } from "./machine";
@@ -31,6 +32,8 @@ export class Island {
   private tabKey = "";
   private moreEl = document.createElement("div");
   private glowEl = document.createElement("div");
+  /** An app is recording from the microphone (macOS): the closed island glows green while it does. */
+  private mic = false;
   private hasHaptics = false;
   private hasBlur = false;
   private lastGlass = "";
@@ -69,10 +72,13 @@ export class Island {
       live: (src, on, text, art) => this.setLive(src, on, text, art),
       haptic: () => {}, // clicks inside the island never buzz; only opening and alerts do
       expanded: () => this.expandedOn,
+      goto: (id) => this.goto(id),
       onExpand: (cb) => { this.expandSubs.add(cb); return () => this.expandSubs.delete(cb); },
     };
     this.machine = new Machine(settings, (fn, ms) => { const t = setTimeout(fn, ms); return () => clearTimeout(t); }, (s, from) => this.onState(s, from));
     this.build();
+    const pollMic = () => bridge.micActive().then((v) => { if (v !== this.mic) { this.mic = v; this.kick(); } }).catch(() => {});
+    setInterval(pollMic, 2500); void pollMic();
     subscribeAgents(() => { if (this.pill() === "agents") this.drawCompact(); });
     bridge.capabilities().then((c) => { this.hasHaptics = c.haptics; this.hasBlur = c.blur; this.applyLook(); }).catch(() => {});
     this.applyLook();
@@ -273,6 +279,7 @@ export class Island {
   reveal(pageId?: string) { this.machine.openNow(); if (pageId) this.goto(pageId); }
   /** No haptics on most PCs, so attention is visual: the island opens, shakes twice (3 px) and toasts (docs/isle/common-and-motion.md). */
   alert(text: string) {
+    notices.add(text);
     this.machine.openNow(); this.toast(text);
     this.haptic("success"); setTimeout(() => this.haptic("success"), 160);
     if (this.motion() !== "none") this.root.animate([{ translate: "0 0" }, { translate: "-3px 0" }, { translate: "3px 0" }, { translate: "-3px 0" }, { translate: "3px 0" }, { translate: "0 0" }], { duration: 420, easing: "ease-in-out" });
@@ -474,11 +481,11 @@ export class Island {
   }
   /** A soft light under the closed island, only while something is going on (music, a timer, an agent). */
   private drawGlow(L: number, top: number, w: number, h: number) {
-    const kind = this.pill(), on = kind !== null && this.machine.state !== "open" && w > 1.5 && this.p.value < 0.2;
-    const g = this.glowEl.style;
-    g.opacity = on ? "1" : "0";
+    const kind = this.pill(), on = (kind !== null || this.mic) && this.machine.state !== "open" && w > 1.5 && this.p.value < 0.2;
+    const g = this.glowEl.style, cl = this.glowEl.classList;
+    cl.toggle("on", on); cl.toggle("beat", on && kind === "music" && this.settings.musicBars); cl.toggle("mic", on && this.mic && kind !== "music");
     if (!on) return;
-    g.setProperty("--gc", kind === "agents" ? "var(--live)" : "var(--accent)");
+    g.setProperty("--gc", this.mic || kind === "agents" ? "var(--live)" : "var(--accent)");
     g.width = `${Math.max(40, w - 28)}px`; g.transform = `translate(${L + 14}px,${top + h - 12}px)`;
   }
   private nat = { hidden: true, L: 0, top: 0, w: 0, h: 0, r: 0, inset: 0, pill: false };

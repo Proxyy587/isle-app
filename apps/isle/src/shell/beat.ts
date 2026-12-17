@@ -37,6 +37,9 @@ function frame(now: number) {
   const tl = real && playing ? pulse : 0; pulse *= 0.86;
   lift += (tl - lift) * Math.min(1, 24 * dt);
   const k = 1 + 0.14 * lift;
+  // the glow under the closed island breathes with the same levels: one number, written as a CSS variable
+  const lvl = Math.min(1, ((shown[0]! + shown[1]! + shown[2]! + shown[3]!) / 4) * k * (playing ? 1.15 : 0.6));
+  document.querySelectorAll<HTMLElement>(".glow.beat").forEach((g) => g.style.setProperty("--lvl", lvl.toFixed(3)));
   const els = document.querySelectorAll<HTMLElement>(".bars.on");
   els.forEach((el) => { const s = el.children; for (let i = 0; i < N && i < s.length; i++) (s[i] as HTMLElement).style.transform = `scaleY(${Math.min(1, shown[i]! * k).toFixed(3)})`; });
   raf = playing && wantBars || moving ? requestAnimationFrame(frame) : 0;

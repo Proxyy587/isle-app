@@ -4,6 +4,8 @@
 <dict>
   <key>NSAudioCaptureUsageDescription</key>
   <string>Isle listens to the music player's sound only to make the bars in the island move with the beat. Nothing is recorded or sent anywhere.</string>
+  <key>NSCameraUsageDescription</key>
+  <string>Isle shows a mirror and takes a snapshot only when you open the Camera card. Nothing is recorded or sent anywhere.</string>
   <key>NSAppleEventsUsageDescription</key>
   <string>Isle asks Spotify and Music what is playing so it can show the track and its controls.</string>
 	<key>NSLocalNetworkUsageDescription</key>

@@ -3,6 +3,8 @@
 
 export interface Pointer { x: number; y: number; inside: boolean; down?: boolean }
 export interface Media { title: string; artist: string; album?: string; playing: boolean; position: number; duration: number; art?: string; app?: string }
+export interface Lyrics { synced: string | null; plain: string | null }
+export interface Volume { level: number; muted: boolean }
 export interface Stats { cpu: number; ramUsed: number; ramTotal: number; netDown: number; netUp: number }
 export interface AgentProc { pid: number; harness: string; name: string; cwd: string | null; cpu: number; runSecs: number; background: boolean }
 export interface Battery { percent: number; charging: boolean }
@@ -28,6 +30,8 @@ export interface Bridge {
   setHitRect(r: { x: number; y: number; w: number; h: number } | null): void;
   media(): Promise<Media | null>;
   mediaCommand(c: MediaCommand): void;
+  /** Look lyrics up (only after the owner opted in: it sends title, artist and length to lrclib.net). */
+  lyrics(m: { title: string; artist: string; duration: number }): Promise<Lyrics | null>;
   stats(): Promise<Stats | null>;
   battery(): Promise<Battery | null>;
   /** AI harnesses running on this computer (a process-list scan; never reads their files). */
@@ -38,6 +42,11 @@ export interface Bridge {
   /** Live band levels from the player's own audio (macOS). `beatListen(null)` stops it; resolves true when a tap runs. */
   onBeat(cb: (b: BeatPacket) => void): void;
   beatListen(player: string | null): Promise<boolean>;
+  /** System output volume, or null where the OS layer has none yet. */
+  volume(): Promise<Volume | null>;
+  setVolume(level: number, muted: boolean): void;
+  /** True while an app records from the microphone (macOS; reads a flag, never opens the mic). */
+  micActive(): Promise<boolean>;
   /** Trackpad haptics where the OS has them (macOS). A no-op elsewhere; the UI draws visual stand-ins. */
   haptic(kind: "tick" | "snap" | "success"): void;
   /** The hardware notch of the current screen (real measurements, not a guess). */
@@ -72,6 +81,11 @@ export const STAGE = { w: 820, h: 470 } as const;
 
 const DEMO_ART = "data:image/svg+xml;utf8," + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><rect width="100" height="100" fill="#b4472f"/><circle cx="70" cy="34" r="20" fill="#f0b44c"/><path d="M0 100 L0 70 L30 48 L55 72 L80 56 L100 74 L100 100Z" fill="#3a1d1a"/></svg>');
 
+// Original sample lines for the browser demo (not a real song's text).
+const DEMO_LYRICS = ["[00:04.00]Streetlights hum a quiet tune", "[00:13.00]I count the windows, one by one", "[00:23.00]The night is long and I am awake", "[00:34.00]Chasing the last of the sun", "[00:46.00]Hold the line, keep it low", "[00:58.00]Nobody needs to know where we go", "[01:10.00]Midnight run, midnight run", "[01:22.00]We leave the city and the noise behind", "[01:36.00]Midnight run, midnight run", "[01:50.00]Everything we want is on the way"].join("\n");
+
+const demoVol = { level: 62, muted: false };
+
 function browserBridge(): Bridge {
   let pos = 23, playing = true, last = performance.now();
   return {
@@ -97,6 +111,7 @@ function browserBridge(): Bridge {
       last = now;
       return { title: "Midnight Run", artist: "The Paper Kites", playing, position: pos, duration: 221, app: "Spotify", art: DEMO_ART };
     },
+    async lyrics() { return demo ? { synced: DEMO_LYRICS, plain: null } : null; },
     mediaCommand(c) {
       if (c === "playpause") playing = !playing;
       else if (typeof c === "object") pos = c.seek;
@@ -110,6 +125,9 @@ function browserBridge(): Bridge {
     glass() {},
     onBeat() {},
     beatListen: async () => false,
+    volume: async () => (demo ? { level: demoVol.level, muted: demoVol.muted } : null),
+    setVolume(level, muted) { demoVol.level = level; demoVol.muted = muted; },
+    micActive: async () => new URLSearchParams(location.search).has("mic"),
     notch: async () => ({ has: new URLSearchParams(location.search).has("notch"), width: 200, height: 37 }),
     onNotch() {},
     onClipboard(cb) {
@@ -148,6 +166,7 @@ function tauriBridge(): Bridge {
     setHitRect(r) { call("set_hit_rect", { rect: r }).catch(() => {}); },
     media: () => call<Media | null>("media").catch(() => null),
     mediaCommand(c) { call("media_command", { command: c }).catch(() => {}); },
+    lyrics: (m) => call<Lyrics | null>("lyrics", m).catch(() => null),
     stats: () => call<Stats | null>("stats").catch(() => null),
     battery: () => call<Battery | null>("battery").catch(() => null),
     agentScan: () => call<AgentProc[]>("agent_scan").catch(() => []),
@@ -165,6 +184,9 @@ function tauriBridge(): Bridge {
     glass(rect, radius, roundTop) { call("glass", { rect, radius, roundTop }).catch(() => {}); },
     onBeat(cb) { import("@tauri-apps/api/event").then(({ listen }) => listen<BeatPacket>("isle://beat", (e) => cb(e.payload))); },
     beatListen: (player) => call<boolean>("beat_listen", { player }).catch(() => false),
+    micActive: () => call<boolean>("mic_active").catch(() => false),
+    volume: () => call<Volume | null>("volume").catch(() => null),
+    setVolume: (level, muted) => { call("set_volume", { level: Math.round(level), muted }).catch(() => {}); },
     haptic(kind) { call("haptic", { kind }).catch(() => {}); },
     notch: () => call<Notch>("notch").catch(() => ({ has: false, width: 0, height: 0 })),
     onNotch(cb) { import("@tauri-apps/api/event").then(({ listen }) => listen<Notch>("isle://notch", (e) => cb(e.payload))); },

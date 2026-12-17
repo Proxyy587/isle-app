@@ -112,3 +112,8 @@ test("settings normalize: bad values fall back, ranges clamp, unknown keys survi
   expect(s.pages.length).toBeGreaterThan(0);
   expect((s as unknown as Record<string, unknown>).extra).toBe(1);
 });
+
+import { activeIndex, parseLrc } from "./lrc";
+const lrc = parseLrc("[ar:Someone]\n[00:04.00]one\n[00:13.5]two\n\n[01:02.250]three");
+test("lyrics: parses timed lines and skips tags", () => { expect(lrc.map((l) => l.s)).toEqual(["one", "two", "three"]); expect(lrc[2]!.t).toBeCloseTo(62.25); });
+test("lyrics: finds the active line", () => { expect(activeIndex(lrc, 1)).toBe(-1); expect(activeIndex(lrc, 4)).toBe(0); expect(activeIndex(lrc, 40)).toBe(1); expect(activeIndex(lrc, 999)).toBe(2); });

@@ -71,6 +71,11 @@ pub fn notch_main(_win: &WebviewWindow) -> Option<Notch> {
 pub fn haptic(_kind: &str) {}
 
 /// No audio tap here yet: the page animates the bars from the play state.
+/// Mic-in-use detection is macOS only for now.
+pub fn mic_active() -> bool {
+    false
+}
+
 pub fn beat_listen(_app: &AppHandle, _player: Option<&str>) -> bool {
     false
 }
@@ -80,3 +85,10 @@ pub fn glass_main(_win: &WebviewWindow, _rect: Option<(f64, f64, f64, f64)>, _ra
 
 /// No global shortcut yet on this OS (macOS only); the tray menu and the other open modes work.
 pub fn register_hotkey(_app: &AppHandle) {}
+
+/// System volume is macOS only for now; the Tools page hides the control when this is None.
+pub fn volume() -> Option<super::Volume> {
+    None
+}
+
+pub fn set_volume(_level: u8, _muted: bool) {}

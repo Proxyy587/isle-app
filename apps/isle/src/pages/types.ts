@@ -14,6 +14,8 @@ export interface PageCtx {
   onExpand(cb: (on: boolean) => void): () => void;
   /** A short confirmation in the header ("Copied"). */
   toast(text: string): void;
+  /** Jump to another page. */
+  goto(id: string): void;
   /** Something needs you now (alarm, timer done): opens the island, toasts, and nudges it. */
   alert(text: string): void;
 }

@@ -49,7 +49,8 @@ const GROUPS: { id: string; name: string; icon: string; rows: Row[] }[] = [
   { id: "music", name: "Music", icon: icons.music, rows: [
     { k: "musicActivity", label: "While music plays", kind: "choice", opts: [["keep", "Keep showing"], ["brief", "Show briefly"], ["off", "Don't show"]], hint: "Cover and bars beside the camera when the island is closed" },
     { k: "musicBars", label: "Bars follow the beat", kind: "switch", hint: "On a Mac the bars react to the song itself (needs audio permission). Elsewhere they sway" },
-    { k: "homeSlot", label: "Home side panel", kind: "choice", opts: [["system", "System"], ["clock", "Clock"], ["agents", "Agents"], ["none", "None"]], hint: "What sits beside the player" },
+    { k: "homeSlot", label: "Home side panel", kind: "choice", opts: [["system", "System"], ["clock", "Clock"], ["agents", "Agents"], ["focus", "Focus"], ["tasks", "Tasks"], ["notes", "Notes"], ["none", "None"]], hint: "What sits beside the player. Right-click Home to drag one in. With None, lyrics use the space" },
+    { k: "lyrics", label: "Lyrics", kind: "choice", opts: [["off", "Off"], ["ask", "Ask"], ["on", "On"]], hint: "Looks the song up on lrclib.net (sends title and artist). Ask checks once" },
   ] },
   { id: "agents", name: "Agents", icon: icons.agents, rows: [
     { k: "agentScan", label: "Detect running agents", kind: "switch", hint: "Claude Code, Codex, Gemini CLI, opencode and more show up by themselves. Only the process list is read" },
@@ -91,7 +92,7 @@ export const settingsPage: Page = {
 
     const draw = () => {
       lastGroup = group;
-      nav.innerHTML = all.map((g) => `<button data-g="${g.id}" aria-selected="${g.id === group}">${g.icon}${g.name}</button>`).join("");
+      nav.innerHTML = all.map((g) => `<button data-g="${g.id}" title="${g.name}" aria-label="${g.name}" aria-selected="${g.id === group}">${g.icon}<span>${g.name}</span></button>`).join("");
       const g = GROUPS.find((x) => x.id === group);
       if (g) {
         const rows = g.rows.filter((r) => r.k !== "haptics" || hasHaptics);

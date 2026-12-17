@@ -57,6 +57,12 @@ mod linux;
 #[cfg(all(unix, not(target_os = "macos")))]
 pub use linux::*;
 
+#[derive(serde::Serialize)]
+pub struct Volume {
+    pub level: u8,
+    pub muted: bool,
+}
+
 /// Run a program with an argv array (no shell), return trimmed stdout when it exits 0.
 pub(crate) fn run(program: &str, args: &[&str]) -> Option<String> {
     let out = std::process::Command::new(program).args(args).output().ok()?;

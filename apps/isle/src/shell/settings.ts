@@ -7,7 +7,8 @@ export type IdleState = "hidden" | "sliver" | "activity";
 export type Shape = "auto" | "notch" | "pill" | "flush";
 export type Intro = "first-run" | "always" | "never";
 export type MusicActivity = "keep" | "brief" | "off";
-export type HomeSlot = "system" | "clock" | "agents" | "none";
+export type HomeSlot = string; // "none" or a widget id (system, clock, agents, focus, tasks, notes)
+export type LyricsMode = "off" | "ask" | "on";
 export type Feel = "snappy" | "balanced" | "soft";
 export type ThemeId = "midnight" | "graphite" | "dusk" | "moss" | "smoke" | "soft" | "terminal" | "pixel";
 export type Surface = "solid" | "glass";
@@ -42,6 +43,7 @@ export interface Settings {
   musicActivity: MusicActivity;
   musicBars: boolean;
   homeSlot: HomeSlot;
+  lyrics: LyricsMode;
   agentScan: boolean;
   agentsPill: boolean;
   scale: number;
@@ -86,6 +88,7 @@ export const DEFAULTS: Settings = {
   musicActivity: "brief",
   musicBars: true,
   homeSlot: "system",
+  lyrics: "ask",
   agentScan: true,
   agentsPill: true,
   theme: "midnight",
@@ -94,8 +97,8 @@ export const DEFAULTS: Settings = {
   reduceMotion: "system",
   pinned: false,
   hour12: true,
-  pages: ["home", "clipboard", "shelf", "drop", "timer", "agents", "widgets"],
-  pagesSeen: ["drop"],
+  pages: ["home", "clipboard", "shelf", "drop", "timer", "agents", "tools", "widgets"],
+  pagesSeen: ["drop", "tools"],
   clipboardMax: 50,
   clipboardKeepHours: 168,
 };
@@ -130,7 +133,8 @@ export function normalize(raw: unknown): Settings {
   for (const id of DEFAULTS.pages) if (!n.pages.includes(id) && !(o.pages as string[] | undefined)?.length) n.pages.push(id);
   if (!n.pages.length) n.pages = [...DEFAULTS.pages];
   if (!(o.pagesSeen as string[] | undefined)?.includes?.("drop") && !n.pages.includes("drop")) n.pages.splice(n.pages.includes("shelf") ? n.pages.indexOf("shelf") + 1 : n.pages.length, 0, "drop");
-  n.pagesSeen = ["drop"];
+  if (!(o.pagesSeen as string[] | undefined)?.includes?.("tools") && !n.pages.includes("tools")) n.pages.splice(n.pages.includes("agents") ? n.pages.indexOf("agents") + 1 : n.pages.length, 0, "tools");
+  n.pagesSeen = ["drop", "tools"];
   return n;
 }
 

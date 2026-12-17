@@ -14,6 +14,7 @@ import "./widgets/clock";
 import { startAgents } from "./widgets/agents/widget";
 import { startMusic } from "./shell/music";
 import { agents } from "./pages/agents";
+import { tools } from "./pages/tools";
 import { setScanning } from "./widgets/agents/store";
 import { settingsPage } from "./pages/settings";
 
@@ -30,7 +31,7 @@ if (embed) {
 stage.style.width = `${STAGE.w}px`; stage.style.height = `${STAGE.h}px`;
 
 const settings = loadSettings();
-const all = [home, clipboard, shelf, drop, timer, agents, widgets];
+const all = [home, clipboard, shelf, drop, timer, agents, tools, widgets];
 const island = new Island(stage, all, settings, settingsPage);
 (window as unknown as { isle: Island }).isle = island;
 
