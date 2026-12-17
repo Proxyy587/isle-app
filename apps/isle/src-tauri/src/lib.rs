@@ -2,6 +2,7 @@
 //! cursor is on, tell the UI where the cursor is (the window is click-through outside the island, so the page cannot
 //! see it), and answer data requests. No product logic lives here; OS code lives in `platform/`.
 mod agents;
+mod approvals;
 mod belayd;
 mod drop;
 mod platform;
@@ -315,6 +316,17 @@ async fn drop_forget(app: AppHandle, fp: String) -> Result<(), String> { drop_ge
 async fn drop_send(app: AppHandle, fp: String, paths: Vec<String>) -> Result<usize, String> { drop_get(&app).await?.send(&fp, paths).await }
 
 #[tauri::command]
+fn ask_answer(id: String, allow: bool, asks: State<Arc<approvals::Asks>>) -> bool {
+    approvals::answer(&asks, &id, allow)
+}
+
+/// What the Agents page shows to set up Allow / Deny: whether the socket is up and the hook command to paste.
+#[tauri::command]
+fn hook_info(asks: State<Arc<approvals::Asks>>) -> serde_json::Value {
+    serde_json::json!({ "listening": approvals::listening(&asks), "command": approvals::hook_command() })
+}
+
+#[tauri::command]
 fn quit(app: AppHandle) {
     app.exit(0);
 }
@@ -392,11 +404,17 @@ fn spawn_tracker(app: AppHandle) {
 }
 
 pub fn run() {
+    // Started by Claude Code as its permission hook: answer and exit, no window.
+    if std::env::args().any(|a| a == "--isle-hook") {
+        approvals::run_hook();
+        return;
+    }
     tauri::Builder::default()
         .manage(Shared::default())
         .manage(Mutex::new(agents::Scanner::default()))
         .manage(ClipLast::default())
         .manage(Arc::new(belayd::Link::default()))
+        .manage(Arc::new(approvals::Asks::default()))
         .manage(Mutex::new(Sampler {
             sys: sysinfo::System::new(),
             nets: sysinfo::Networks::new_with_refreshed_list(),
@@ -404,7 +422,7 @@ pub fn run() {
             rx: 0,
             tx: 0,
         }))
-        .invoke_handler(tauri::generate_handler![capabilities, set_hit_rect, media, media_command, lyrics, stats, battery, notch, belayd_send, belayd_connected, agent_scan, haptic, beat_listen, mic_active, volume, set_volume, glass, drop_state, drop_pair_qr, drop_pair, drop_forget, drop_answer, drop_set_policy, drop_send, quit, copy_text, reveal, open_path])
+        .invoke_handler(tauri::generate_handler![capabilities, set_hit_rect, media, media_command, lyrics, stats, battery, notch, belayd_send, belayd_connected, ask_answer, hook_info, agent_scan, haptic, beat_listen, mic_active, volume, set_volume, glass, drop_state, drop_pair_qr, drop_pair, drop_forget, drop_answer, drop_set_policy, drop_send, quit, copy_text, reveal, open_path])
         .setup(|app| {
             platform::prepare_app(app.handle());
             if let Some(win) = app.get_webview_window("main") {
@@ -454,6 +472,7 @@ pub fn run() {
                 });
             }
             belayd::spawn(app.handle().clone(), app.state::<Arc<belayd::Link>>().inner().clone());
+            approvals::spawn(app.handle().clone(), app.state::<Arc<approvals::Asks>>().inner().clone());
             spawn_clipboard(app.handle().clone());
             spawn_tracker(app.handle().clone());
             Ok(())

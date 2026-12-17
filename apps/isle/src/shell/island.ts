@@ -207,7 +207,7 @@ export class Island {
   private agentMarks(): string {
     const seen = new Set<string>(), out: string[] = [];
     for (const r of visibleRows()) {
-      if ((r.state !== "running" && r.state !== "waiting" && r.source !== "proc") || seen.has(r.agent.id)) continue;
+      if ((r.state !== "running" && r.state !== "waiting") || seen.has(r.agent.id)) continue;
       seen.add(r.agent.id);
       out.push(`<span class="pmk${r.state === "waiting" ? " attn" : ""}" style="--h:${hue(r.agent.id)}" title="${r.agent.name}">${mark(r.agent.id, r.agent.name)}</span>`);
       if (out.length === 2) break;
@@ -223,7 +223,7 @@ export class Island {
     if (kind === "music") { left = art; right = bars ? eq : `<span class="cpause"></span>`; }
     else if (kind === "timer") { left = `<span class="cglyph">${icons.timer}</span>`; right = `<span class="tnum clabel">${(this.live.get("timer") ?? "").replace(/</g, "&lt;")}</span>`; }
     else if (kind === "agents") { 
-      const rows0 = visibleRows(), act = rows0.filter((r) => r.state === "running" || r.state === "waiting"), rows = act.length ? act : rows0.filter((r) => r.source === "proc"), need = rows.some((r) => r.state === "waiting");
+      const rows0 = visibleRows(), act = rows0.filter((r) => r.state === "running" || r.state === "waiting"), rows = act, need = rows.some((r) => r.state === "waiting");
       left = this.agentMarks(); right = `<span class="tnum cnt${need ? " attn" : ""}" title="${(this.live.get("agents") ?? "").replace(/[<"]/g, "")}">${rows.length || ""}</span>`;
     }
     this.compactEl.classList.toggle("wings", this.shape() === "notch");

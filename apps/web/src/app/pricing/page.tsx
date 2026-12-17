@@ -10,7 +10,7 @@ export const metadata: Metadata = { title: "Pricing: Isle is free", description:
 export default function Pricing() {
   return (
     <>
-      <Nav current="Pricing" />
+      <Nav current="Free forever" />
       <main id="top"><div className="wrap">
         <header className="hero2"><h1 style={{ maxWidth: "10ch" }}>No fare.</h1><p className="lead">Isle is open source. No trial, no tiers, no account.</p></header>
         <Ticket kick="Boarding pass · One way" title={<>Dock to notch.<br />Free forever.</>} route={[["From", "Your Dock"], ["To", "Your notch"], ["Class", "Open source"]]} fare="$0" />

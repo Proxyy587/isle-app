@@ -21,7 +21,18 @@ export interface DropPolicy { ask: boolean; autoMb: number; maxMb: number }
 export interface DropState { name: string; fp: string; port: number; recvDir: string; devices: DropDevice[]; policy: DropPolicy }
 export interface Xfer { id: string; dir: "send" | "recv"; peer: string; name: string; done: number; total: number; bps: number; state: "ask" | "active" | "done" | "failed"; path: string | null; why: string | null }
 
+/** A coding agent asking permission, relayed by the hook that Isle itself hosts (docs/isle/approvals.md). */
+export interface AgentAsk { id: string; session: string; cwd: string; tool: string; summary: string }
+export interface AskLink {
+  onAsk(cb: (a: AgentAsk) => void): void;
+  /** The question is over (answered, timed out, or answered in the terminal). */
+  onDone(cb: (id: string) => void): void;
+  answer(id: string, allow: boolean): void;
+  info(): Promise<{ listening: boolean; command: string }>;
+}
+
 export interface Bridge {
+  asks: AskLink;
   /** Line transport to belayd (Belay's engine), when this shell can reach it. */
   belayd: Belayd | null;
   native: boolean;
@@ -90,7 +101,14 @@ const demoVol = { level: 62, muted: false };
 
 function browserBridge(): Bridge {
   let pos = 23, playing = true, last = performance.now();
+  const askCbs: Array<(a: AgentAsk) => void> = [], doneCbs: Array<(id: string) => void> = [];
+  if (demo) setTimeout(() => askCbs.forEach((f) => f({ id: "h:demo:1", session: "demo", cwd: "~/Developer/isle", tool: "Bash", summary: "bun test src && git push origin main" })), 9000);
   return {
+    asks: {
+      onAsk: (f) => askCbs.push(f), onDone: (f) => doneCbs.push(f),
+      answer: (id) => doneCbs.forEach((f) => f(id)),
+      info: async () => ({ listening: true, command: '"/Applications/Isle.app/Contents/MacOS/isle" --isle-hook' }),
+    },
     belayd: null,
     native: false,
     capabilities: async () => ({ hardwareNotch: false, haptics: false, media: demo, blur: false }),
@@ -159,6 +177,12 @@ function tauriBridge(): Bridge {
     listen<boolean>("isle://belayd-status", (e) => sts.forEach((f) => f(e.payload)));
   });
   return {
+    asks: {
+      onAsk: (f) => { import("@tauri-apps/api/event").then(({ listen }) => listen<AgentAsk>("isle://ask", (e) => f(e.payload))); },
+      onDone: (f) => { import("@tauri-apps/api/event").then(({ listen }) => listen<string>("isle://ask-done", (e) => f(e.payload))); },
+      answer: (id, allow) => { call("ask_answer", { id, allow }).catch(() => {}); },
+      info: () => call("hook_info"),
+    },
     belayd: {
       send: (type, data = {}) => { call("belayd_send", { line: JSON.stringify({ v: 1, id: `i${++n}`, type, data }) }).catch(() => {}); },
       onMessage: (f) => msgs.push(f),

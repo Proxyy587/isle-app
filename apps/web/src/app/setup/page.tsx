@@ -14,7 +14,7 @@ const LEARN: [IconName, string, string][] = [["clip", "Clipboard history", "Ever
 export default function Setup() {
   return (
     <>
-      <Nav current="Setup" />
+      <Nav current="Get started" />
       <main id="top"><div className="wrap">
         <header className="hero2" style={{ paddingBottom: 0 }}><h1 style={{ maxWidth: "12ch" }}>Isle in five minutes.</h1><p className="lead">Six stops from download to your first agent. Only the first three are required.</p></header>
         <SetupStepper />

@@ -783,3 +783,12 @@ html[data-theme=pixel] .bslot, html[data-theme=pixel] .eslot, html[data-theme=pi
 .brow.lyr-side > .lyrics { height: auto; min-height: 134px; max-height: none; align-self: stretch; }
 .settings { height: 344px; }
 .snav button { height: 32px; }
+
+/* Answer agents from the island: one quiet strip, only until the first question arrives. */
+.agp-hook { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 9px 12px; border-radius: 12px; background: var(--t1); }
+.agp-hook[hidden] { display: none; }
+.agp-hook b { display: block; font-size: 12px; font-weight: 600; }
+.agp-hook .dim { font-size: 11px; }
+.ask { background: rgba(255,159,10,.16); padding: 8px 10px; }
+.ask .chip { height: 26px; padding: 0 14px; font-size: 12px; }
+.ask .asum { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 11px; opacity: .9; }

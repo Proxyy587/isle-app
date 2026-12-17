@@ -3,7 +3,7 @@ import { COFFEE_URL, GH } from "@/lib/config";
 import { icons } from "./Icons";
 import { Pets } from "./Pets";
 
-const LINKS = [["Features", "/#features"], ["Setup", "/setup"], ["Pricing", "/pricing"]] as const;
+const LINKS = [["What it does", "/#features"], ["Get started", "/setup"], ["Free forever", "/pricing"]] as const;
 
 export function Nav({ current }: { current?: string }) {
   return (
@@ -29,7 +29,7 @@ export function Footer() {
       </div>
       <footer className="site v2">
         <div><Link className="logo" href="/"><img src="/assets/icon.png" alt="" />isle</Link><p>A quiet control surface in the notch. Free, local, no account.</p></div>
-        <div><h4>Product</h4><ul><li><Link href="/#features">Features</Link></li><li><Link href="/setup">Setup guide</Link></li><li><Link href="/pricing">Pricing</Link></li><li><Link href="/#faq">FAQ</Link></li></ul></div>
+        <div><h4>Product</h4><ul><li><Link href="/#features">What it does</Link></li><li><Link href="/setup">Get started</Link></li><li><Link href="/pricing">Free forever</Link></li><li><Link href="/#faq">FAQ</Link></li></ul></div>
         <div><h4>Get it</h4><ul><li><Link href="/download">Download</Link></li><li><Link href="/download#windows">Windows</Link></li><li><Link href="/download#linux">Linux</Link></li></ul></div>
         <div><h4>Project</h4><ul><li><a className="fl" href={GH}><span className="bi">{icons.github}</span>GitHub</a></li><li><a className="fl" href={COFFEE_URL} target="_blank" rel="noopener"><span className="bi">{icons.coffee}</span>Buy me a coffee</a></li></ul></div>
       </footer>

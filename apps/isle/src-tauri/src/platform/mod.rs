@@ -131,3 +131,16 @@ pub fn read_exact_at(f: &std::fs::File, mut buf: &mut [u8], mut off: u64) -> std
     }
     Ok(())
 }
+
+/// Isle's own data folder (the hook's port and token live here). Per-OS paths stay in this file.
+pub fn app_data_dir() -> std::path::PathBuf {
+    use std::path::PathBuf;
+    let env = |k: &str| std::env::var(k).map(PathBuf::from).unwrap_or_default();
+    if cfg!(target_os = "windows") {
+        env("APPDATA").join("Isle")
+    } else if cfg!(target_os = "macos") {
+        env("HOME").join("Library/Application Support/Isle")
+    } else {
+        std::env::var("XDG_DATA_HOME").map(PathBuf::from).unwrap_or_else(|_| env("HOME").join(".local/share")).join("isle")
+    }
+}
