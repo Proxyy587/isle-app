@@ -3,6 +3,7 @@ import { icons } from "../shell/icons";
 import { esc } from "../shell/ui";
 import { load, save } from "../shell/store";
 import type { Page } from "./types";
+import { dropActive } from "./drop";
 
 interface Entry { path: string; name: string; at: number }
 let entries: Entry[] = load<Entry[]>("shelf", []);
@@ -12,6 +13,7 @@ const nameOf = (p: string) => p.split(/[\\/]/).filter(Boolean).pop() ?? p;
 export const shelfCount = () => entries.length;
 export function startShelf(onDropped: (n: number) => void) {
   bridge.onDrop((paths) => {
+    if (dropActive) return; // the Drop page is open: those files are being sent, not shelved
     const fresh = paths.filter((p) => !entries.some((e) => e.path === p)).map((p) => ({ path: p, name: nameOf(p), at: Date.now() }));
     if (!fresh.length) return;
     entries = [...fresh, ...entries].slice(0, 60); save("shelf", entries); subs.forEach((f) => f()); onDropped(fresh.length);
@@ -21,7 +23,7 @@ export function startShelf(onDropped: (n: number) => void) {
 const ext = (n: string) => (n.includes(".") ? n.split(".").pop()!.slice(0, 4).toUpperCase() : "FILE");
 
 export const shelf: Page = {
-  id: "shelf", name: "Shelf", icon: "shelf", width: 540, xl: 740,
+  id: "shelf", name: "Shelf", icon: "shelf", width: 520, xl: 680,
   mount(el) {
     const draw = () => {
       el.innerHTML = entries.length ? `<div class="shelf">${entries.map((e, i) => `<div class="tile" data-i="${i}" role="button" tabindex="0" title="${esc(e.path)}">

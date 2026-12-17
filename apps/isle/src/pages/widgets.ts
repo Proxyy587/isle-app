@@ -9,7 +9,7 @@ import type { Page } from "./types";
 const X = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7l10 10M17 7L7 17"/></svg>';
 
 export const widgets: Page = {
-  id: "widgets", name: "Widgets", icon: "widgets", width: 660, xl: 760,
+  id: "widgets", name: "Widgets", icon: "widgets", width: 520, xl: 680,
   mount(el, ctx) {
     let saved = load<string[]>("widgets.layout", DEFAULT_LAYOUT).filter((id) => widget(id));
     let draft = saved.slice(), editing = false, disposers: (() => void)[] = [];

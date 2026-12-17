@@ -7,7 +7,7 @@ import { clipCount } from "./clipboard";
 import { shelfCount } from "./shelf";
 import { agentCounts } from "../widgets/agents/widget";
 import { subscribeAgents, visibleRows } from "../widgets/agents/store";
-import { hue } from "../widgets/agents/view";
+import { hue, mark } from "../widgets/agents/view";
 import type { Page } from "./types";
 
 const fmt = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}`;
@@ -39,7 +39,7 @@ function tint(img: HTMLImageElement): string | null {
 const SRC_NAME: Record<string, string> = { Spotify: "Spotify", Music: "Apple Music" };
 
 export const home: Page = {
-  id: "home", name: "Home", icon: "home", width: 620, xl: 760,
+  id: "home", name: "Home", icon: "home", width: 520, xl: 680,
   mount(el, ctx) {
     el.innerHTML = `<div class="home">
       <div class="player" data-player>
@@ -77,7 +77,13 @@ export const home: Page = {
       if (src) {
         if (artSrc !== src) {
           artSrc = src; a.innerHTML = `<img alt="" src="${esc(src)}">`;
-          const img = a.querySelector("img")!; img.onload = () => { const c = tint(img); if (c) player.style.setProperty("--art", c); };
+          const img = a.querySelector("img")!; img.onload = () => {
+            const c = tint(img); if (c) player.style.setProperty("--art", c);
+            if (document.documentElement.dataset.theme === "pixel") { // chunky 28 px mosaic of the cover
+              const cv = document.createElement("canvas"); cv.width = cv.height = 28; cv.getContext("2d")!.drawImage(img, 0, 0, 28, 28);
+              img.onload = null; img.src = cv.toDataURL();
+            }
+          };
         }
       } else { artSrc = ""; a.innerHTML = NOTE; player.style.removeProperty("--art"); }
       $("[data-bars]").classList.toggle("on", !!m?.playing && ctx.settings.musicBars);
@@ -127,7 +133,7 @@ export const home: Page = {
       if (mode === "clock") { statsEl.innerHTML = clockNow(); return; }
       if (mode === "agents") {
         const rows = visibleRows().slice(0, 4);
-        statsEl.innerHTML = `<span class="label">Agents</span>` + (rows.length ? rows.map((r) => `<div class="mini"><span class="mono sm" style="--h:${hue(r.agent.id)}">${esc(r.agent.name[0]!)}<i class="dot ${r.state}"></i></span><span class="mt">${esc(r.agent.name)}</span><span class="dim">${r.state === "running" ? "Working" : r.state === "waiting" ? "Needs you" : "Idle"}</span></div>`).join("") : `<span class="dim">None running</span>`);
+        statsEl.innerHTML = `<span class="label">Agents</span>` + (rows.length ? rows.map((r) => `<div class="mini"><span class="mono sm" style="--h:${hue(r.agent.id)}">${mark(r.agent.id, r.agent.name)}<i class="dot ${r.state}"></i></span><span class="mt">${esc(r.agent.name)}</span><span class="dim">${r.state === "running" ? "Working" : r.state === "waiting" ? "Needs you" : "Idle"}</span></div>`).join("") : `<span class="dim">None running</span>`);
         return;
       }
       const s = last; if (!s) { statsEl.innerHTML = clockNow(); return; }

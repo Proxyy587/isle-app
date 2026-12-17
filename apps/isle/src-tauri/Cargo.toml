@@ -18,6 +18,25 @@ serde_json = "1"
 sysinfo = "0.37"
 battery = "0.7"
 arboard = { version = "3", default-features = false }
+# Isle Drop (docs/isle/drop.md): QUIC transport, pinned-key TLS, discovery, hashing, QR.
+tokio = { version = "1", features = ["rt-multi-thread", "net", "fs", "io-util", "sync", "time", "macros"] }
+quinn = { version = "0.11", default-features = false, features = ["runtime-tokio", "rustls-ring"] }
+rustls = { version = "0.23", default-features = false, features = ["ring", "std"] }
+tokio-rustls = { version = "0.26", default-features = false, features = ["ring"] }
+ring = "0.17"
+rcgen = { version = "0.13", default-features = false, features = ["ring", "pem"] }
+blake3 = { version = "1", features = ["rayon"] }
+mdns-sd = { version = "0.13", default-features = false }
+qrcode = { version = "0.14", default-features = false, features = ["svg"] }
+
+[profile.release.package.blake3]
+opt-level = 3
+[profile.release.package.ring]
+opt-level = 3
+[profile.release.package.quinn-proto]
+opt-level = 3
+[profile.release.package.rustls]
+opt-level = 3
 
 [profile.release]
 opt-level = "s"

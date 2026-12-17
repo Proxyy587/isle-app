@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>NSAudioCaptureUsageDescription</key>
+  <string>Isle listens to the music player's sound only to make the bars in the island move with the beat. Nothing is recorded or sent anywhere.</string>
+  <key>NSAppleEventsUsageDescription</key>
+  <string>Isle asks Spotify and Music what is playing so it can show the track and its controls.</string>
+	<key>NSLocalNetworkUsageDescription</key>
+	<string>Isle Drop finds your paired phone and computers on this network to send files between them.</string>
+	<key>NSBonjourServices</key>
+	<array>
+		<string>_isledrop._udp</string>
+	</array>
+</dict>
+</plist>

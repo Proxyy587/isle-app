@@ -97,3 +97,31 @@ mod tests {
         assert_eq!(base64(b"hello!"), "aGVsbG8h");
     }
 }
+
+/// Positional file I/O (read or write at an offset without moving a shared cursor), the one call that differs by OS.
+pub fn read_at(f: &std::fs::File, buf: &mut [u8], off: u64) -> std::io::Result<usize> {
+    #[cfg(unix)]
+    { std::os::unix::fs::FileExt::read_at(f, buf, off) }
+    #[cfg(windows)]
+    { std::os::windows::fs::FileExt::seek_read(f, buf, off) }
+}
+pub fn write_all_at(f: &std::fs::File, mut buf: &[u8], mut off: u64) -> std::io::Result<()> {
+    while !buf.is_empty() {
+        #[cfg(unix)]
+        let n = std::os::unix::fs::FileExt::write_at(f, buf, off)?;
+        #[cfg(windows)]
+        let n = std::os::windows::fs::FileExt::seek_write(f, buf, off)?;
+        if n == 0 { return Err(std::io::ErrorKind::WriteZero.into()); }
+        buf = &buf[n..];
+        off += n as u64;
+    }
+    Ok(())
+}
+pub fn read_exact_at(f: &std::fs::File, mut buf: &mut [u8], mut off: u64) -> std::io::Result<()> {
+    while !buf.is_empty() {
+        let n = read_at(f, buf, off)?;
+        if n == 0 { return Err(std::io::ErrorKind::UnexpectedEof.into()); }
+        let t = buf; buf = &mut t[n..]; off += n as u64;
+    }
+    Ok(())
+}

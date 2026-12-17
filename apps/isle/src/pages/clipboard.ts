@@ -25,7 +25,7 @@ export function configureClipboard(m: number) { max = m; items = add(items.slice
 const FILTERS: [Filter, string][] = [["all", "All"], ["pinned", "Pinned"], ["link", "Links"], ["text", "Text"], ["code", "Code"], ["color", "Colors"]];
 
 export const clipboard: Page = {
-  id: "clipboard", name: "Clipboard", icon: "clipboard", width: 540, xl: 740,
+  id: "clipboard", name: "Clipboard", icon: "clipboard", width: 520, xl: 680,
   mount(el, ctx) {
     let filter: Filter = "all", q = "", sel: string | null = null;
     el.innerHTML = `<div class="clip"><div class="clip-top"><div data-f></div><div class="searchbox">${icons.search}<input class="search" placeholder="Search" aria-label="Search clipboard"></div></div>

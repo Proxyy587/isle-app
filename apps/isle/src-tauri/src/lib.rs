@@ -3,6 +3,7 @@
 //! see it), and answer data requests. No product logic lives here; OS code lives in `platform/`.
 mod agents;
 mod belayd;
+mod drop;
 mod platform;
 
 use platform::{Capabilities, Media, MediaCommand};
@@ -189,6 +190,58 @@ fn haptic(kind: String) {
     platform::haptic(&kind);
 }
 
+/// Start or stop the beat sensor for a player ("Spotify", "Music"); returns whether it is running.
+#[tauri::command]
+fn beat_listen(app: AppHandle, player: Option<String>) -> bool {
+    platform::beat_listen(&app, player.as_deref())
+}
+
+/// Show the native blur behind the island rectangle (page coordinates), or hide it with no rect.
+#[tauri::command]
+fn glass(app: AppHandle, rect: Option<Rect>, radius: f64, round_top: bool) {
+    let a = app.clone();
+    let _ = app.run_on_main_thread(move || {
+        if let Some(win) = a.get_webview_window("main") {
+            platform::glass_main(&win, rect.map(|r| (r.x, r.y, r.w, r.h)), radius, round_top, STAGE_H);
+        }
+    });
+}
+
+// ---- Isle Drop (src/drop) ----
+static DROP: tokio::sync::OnceCell<Arc<drop::Drop>> = tokio::sync::OnceCell::const_new();
+
+async fn drop_get(app: &AppHandle) -> Result<Arc<drop::Drop>, String> {
+    DROP.get_or_try_init(|| async {
+        let data = app.path().app_data_dir().map_err(|e| e.to_string())?.join("drop");
+        let recv = app.path().download_dir().map_err(|e| e.to_string())?.join("Isle");
+        let (a, b) = (app.clone(), app.clone());
+        let emit: drop::Emit = Arc::new(move |p| { let _ = a.emit("isle://xfer", p); });
+        let changed: Arc<dyn Fn() + Send + Sync> = Arc::new(move || { let _ = b.emit("isle://peers", ()); });
+        drop::Drop::start(data, recv, emit, changed).await
+    }).await.cloned()
+}
+
+#[tauri::command]
+async fn drop_state(app: AppHandle) -> Result<drop::Snapshot, String> { Ok(drop_get(&app).await?.snapshot()) }
+
+#[derive(Serialize)]
+struct PairQr { url: String, svg: String }
+#[tauri::command]
+async fn drop_pair_qr(app: AppHandle) -> Result<PairQr, String> { let (url, svg) = drop_get(&app).await?.pair_link()?; Ok(PairQr { url, svg }) }
+
+#[tauri::command]
+async fn drop_pair(app: AppHandle, url: String) -> Result<drop::DeviceView, String> { drop_get(&app).await?.pair_with(&url).await }
+
+#[tauri::command]
+async fn drop_answer(app: AppHandle, key: String, accept: bool) -> Result<bool, String> { Ok(drop_get(&app).await?.answer(&key, accept)) }
+#[tauri::command]
+async fn drop_set_policy(app: AppHandle, ask: bool, auto_mb: u64, max_mb: u64) -> Result<(), String> { drop_get(&app).await?.set_policy(drop::Policy { ask, auto_mb, max_mb }); Ok(()) }
+#[tauri::command]
+async fn drop_forget(app: AppHandle, fp: String) -> Result<(), String> { drop_get(&app).await?.forget(&fp); Ok(()) }
+
+#[tauri::command]
+async fn drop_send(app: AppHandle, fp: String, paths: Vec<String>) -> Result<usize, String> { drop_get(&app).await?.send(&fp, paths).await }
+
 #[tauri::command]
 fn quit(app: AppHandle) {
     app.exit(0);
@@ -279,26 +332,33 @@ pub fn run() {
             rx: 0,
             tx: 0,
         }))
-        .invoke_handler(tauri::generate_handler![capabilities, set_hit_rect, media, media_command, stats, battery, notch, belayd_send, belayd_connected, agent_scan, haptic, quit, copy_text, reveal, open_path])
+        .invoke_handler(tauri::generate_handler![capabilities, set_hit_rect, media, media_command, stats, battery, notch, belayd_send, belayd_connected, agent_scan, haptic, beat_listen, glass, drop_state, drop_pair_qr, drop_pair, drop_forget, drop_answer, drop_set_policy, drop_send, quit, copy_text, reveal, open_path])
         .setup(|app| {
             platform::prepare_app(app.handle());
             if let Some(win) = app.get_webview_window("main") {
                 platform::configure_window(&win);
                 let _ = win.set_ignore_cursor_events(true);
             }
-            use tauri::menu::{Menu, MenuItem};
+            // Isle lives in the menu bar / system tray: no Dock or taskbar icon, so this menu is how you open or quit it.
+            use tauri::menu::{Menu, MenuItem, PredefinedMenuItem};
             use tauri::tray::TrayIconBuilder;
+            let show_item = MenuItem::with_id(app, "toggle", "Open or close Isle", true, None::<&str>)?;
             let quit_item = MenuItem::with_id(app, "quit", "Quit Isle", true, None::<&str>)?;
-            let menu = Menu::with_items(app, &[&quit_item])?;
-            let mut tray = TrayIconBuilder::new().menu(&menu).on_menu_event(|app, e| {
-                if e.id() == "quit" {
-                    app.exit(0);
-                }
-            });
-            if let Some(icon) = app.default_window_icon() {
-                tray = tray.icon(icon.clone());
-            }
+            let menu = Menu::with_items(app, &[&show_item, &PredefinedMenuItem::separator(app)?, &quit_item])?;
+            // One colourless glyph: macOS tints a template image to match the menu bar; Windows and Linux get the white one.
+            let glyph: &[u8] = if cfg!(target_os = "macos") { include_bytes!("../icons/tray/dark.rgba") } else { include_bytes!("../icons/tray/light.rgba") };
+            let tray = TrayIconBuilder::with_id("isle")
+                .icon_templated(tauri::image::Image::new_owned(glyph.to_vec(), 44, 44))
+                .tooltip("Isle")
+                .menu(&menu)
+                .show_menu_on_left_click(true)
+                .on_menu_event(|app, e| match e.id().as_ref() {
+                    "quit" => app.exit(0),
+                    "toggle" => { let _ = app.emit("isle://toggle", ()); }
+                    _ => {}
+                });
             tray.build(app)?;
+            platform::register_hotkey(app.handle());
             if let Some(win) = app.get_webview_window("main") {
                 let handle = app.handle().clone();
                 win.on_window_event(move |ev| {

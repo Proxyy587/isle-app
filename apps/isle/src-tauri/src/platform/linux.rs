@@ -69,3 +69,14 @@ pub fn notch_main(_win: &WebviewWindow) -> Option<Notch> {
 
 /// No trackpad haptics here; the UI draws its visual stand-ins (pulse, squash) instead.
 pub fn haptic(_kind: &str) {}
+
+/// No audio tap here yet: the page animates the bars from the play state.
+pub fn beat_listen(_app: &AppHandle, _player: Option<&str>) -> bool {
+    false
+}
+
+/// No native blur here; the page draws a translucent surface instead.
+pub fn glass_main(_win: &WebviewWindow, _rect: Option<(f64, f64, f64, f64)>, _radius: f64, _round_top: bool, _stage_h: f64) {}
+
+/// No global shortcut yet on this OS (macOS only); the tray menu and the other open modes work.
+pub fn register_hotkey(_app: &AppHandle) {}

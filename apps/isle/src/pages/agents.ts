@@ -1,5 +1,5 @@
 import { agentStatus, answerAsk, canAnswer, subscribeAgents, visibleRows } from "../widgets/agents/store";
-import { agentRow, hue, KNOWN } from "../widgets/agents/view";
+import { agentRow, hue, KNOWN, mark } from "../widgets/agents/view";
 import { summary } from "../widgets/agents/model";
 import { esc, seg } from "../shell/ui";
 import type { Page } from "./types";
@@ -9,7 +9,7 @@ type F = "all" | "working" | "waiting";
 // Agents: every AI harness running on this computer, found by itself. Rows come from the process scan and, when
 // belayd is running, from hooks and ACP (plans, sub-agents, questions you can answer). docs/isle/agents-widget.md.
 export const agents: Page = {
-  id: "agents", name: "Agents", icon: "agents", width: 560, xl: 740,
+  id: "agents", name: "Agents", icon: "agents", width: 520, xl: 680,
   mount(el, ctx) {
     let filter: F = "all", open: string | null = null;
     el.innerHTML = `<div class="agp"><div class="agp-top"><div><b class="agp-title">Agents</b><span class="dim" data-sum></span></div><div data-seg></div></div><div class="ag-list agp-list" data-list></div></div>`;
@@ -22,7 +22,7 @@ export const agents: Page = {
       const shown = all.filter((r) => filter === "all" || (filter === "working" ? r.state === "running" : r.state === "waiting"));
       if (shown.length) list.innerHTML = shown.map((r) => agentRow(r, open === r.key, canAnswer())).join("");
       else if (all.length) list.innerHTML = `<div class="empty-state"><b>Nothing here</b><span>No agent matches this filter.</span></div>`;
-      else list.innerHTML = `<div class="agempty"><div class="monos">${KNOWN.slice(0, 5).map(([id, n]) => `<span class="mono lg" style="--h:${hue(id)}" title="${esc(n)}">${esc(n[0]!)}</span>`).join("")}</div>
+      else list.innerHTML = `<div class="agempty"><div class="monos">${KNOWN.slice(0, 5).map(([id, n]) => `<span class="mono lg" style="--h:${hue(id)}" title="${esc(n)}">${mark(id, n)}</span>`).join("")}</div>
         <b>Your coding agent reports here</b><span>Run Claude Code, Codex, Gemini CLI, opencode or another harness in a terminal. It appears by itself, no set-up.${st.hasBelayd && !st.connected ? "<br>Start Belay's engine for plans, sub-agents and questions you can answer here." : ""}</span></div>`;
     };
     list.addEventListener("click", (e) => {
