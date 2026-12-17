@@ -1,0 +1,92 @@
+"use client";
+import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from "react";
+import { usePathname } from "next/navigation";
+import { COFFEE_URL, GH, MAC_ZIP } from "@/lib/config";
+import { icons } from "./Icons";
+import { Pet } from "./Pets";
+import { Button } from "./ui/button";
+import { Dialog, DialogClose, DialogContent, DialogDescription, DialogTitle } from "./ui/dialog";
+
+type Ctx = { openDownload: () => void; macClicked: () => void };
+const SiteCtx = createContext<Ctx>({ openDownload() {}, macClicked() {} });
+export const useSite = () => useContext(SiteCtx);
+
+/** Provides the download and coffee dialogs, the coffee buddy and the scroll reveals to every page. */
+export function SiteProvider({ children }: { children: ReactNode }) {
+  const [dl, setDl] = useState(false);
+  const [coffee, setCoffee] = useState(false);
+  const [buddy, setBuddy] = useState<"hidden" | "show" | "gone">("hidden");
+  const path = usePathname();
+
+  const ask = useCallback(() => {
+    try { if (sessionStorage.getItem("coffee-asked")) return; sessionStorage.setItem("coffee-asked", "1"); } catch {}
+    setCoffee(true);
+  }, []);
+  const macClicked = useCallback(() => { setTimeout(() => { setDl(false); setTimeout(ask, 900); }, 400); }, [ask]);
+
+  useEffect(() => {
+    try { if (sessionStorage.getItem("buddy-x")) { setBuddy("gone"); return; } } catch {}
+    const show = () => setBuddy((b) => (b === "hidden" ? "show" : b));
+    const t = setTimeout(show, 9000);
+    const onScroll = () => { if (scrollY > innerHeight * 1.2) show(); };
+    addEventListener("scroll", onScroll, { passive: true });
+    return () => { clearTimeout(t); removeEventListener("scroll", onScroll); };
+  }, []);
+
+  useEffect(() => { const t = setTimeout(ask, 60000); return () => clearTimeout(t); }, [ask]);
+
+  // scroll reveals
+  useEffect(() => {
+    const els = Array.from(document.querySelectorAll<HTMLElement>(".rv:not(.in)"));
+    if (!("IntersectionObserver" in window)) { els.forEach((e) => e.classList.add("in")); return; }
+    const io = new IntersectionObserver((es) => es.forEach((e) => { if (e.isIntersecting) { e.target.classList.add("in"); io.unobserve(e.target); } }), { rootMargin: "0px 0px -8% 0px" });
+    els.forEach((e) => io.observe(e));
+    const t = setTimeout(() => els.forEach((e) => e.classList.add("in")), 6000);
+    return () => { io.disconnect(); clearTimeout(t); };
+  }, [path]);
+
+  return (
+    <SiteCtx.Provider value={{ openDownload: () => setDl(true), macClicked }}>
+      {children}
+      <aside className={`buddy${buddy === "show" ? " show" : ""}`} hidden={buddy === "hidden"} aria-label="Support Isle">
+        <span className="bpet"><Pet kind="puffin" /></span>
+        <a className="bub" href={COFFEE_URL} target="_blank" rel="noopener"><b>Psst.</b><span>Isle is free. If it helps, a coffee keeps it going.</span><u>Buy me a coffee &rarr;</u></a>
+        <button className="bx-close" aria-label="Dismiss" onClick={() => { setBuddy("gone"); try { sessionStorage.setItem("buddy-x", "1"); } catch {} }}>×</button>
+      </aside>
+      <Dialog open={dl} onOpenChange={setDl}>
+        <DialogContent aria-describedby={undefined}>
+          <div className="dlg-in">
+            <div className="dlg-head"><DialogTitle asChild><h3>Download Isle</h3></DialogTitle><DialogClose className="x" aria-label="Close">{icons.x}</DialogClose></div>
+            <ul className="plats">
+              <li><span className="pi">{icons.mac}</span><div><b>macOS</b><span>Apple silicon, 2.6 MB, version 0.1</span></div><Button asChild size="sm"><a href={MAC_ZIP} download onClick={macClicked}>Download</a></Button></li>
+              <li><span className="pi">{icons.win}</span><div><b>Windows</b><span>Not built yet</span></div><span className="btn sm" aria-disabled="true">Unavailable</span></li>
+              <li><span className="pi">{icons.lin}</span><div><b>Linux</b><span>Not built yet</span></div><span className="btn sm" aria-disabled="true">Unavailable</span></li>
+              <li><span className="pi">{icons.code}</span><div><b>Source code</b><span>Build it yourself</span></div><Button asChild size="sm" variant="ghost"><a href={GH}>GitHub</a></Button></li>
+            </ul>
+            <a className="dlg-all" href="/download">All downloads, checksums and install steps</a>
+          </div>
+        </DialogContent>
+      </Dialog>
+      <Dialog open={coffee} onOpenChange={setCoffee}>
+        <DialogContent className="small" aria-describedby={undefined}>
+          <div className="dlg-in">
+            <div className="dlg-head"><DialogTitle asChild><h3>Enjoying Isle?</h3></DialogTitle><DialogClose className="x" aria-label="Close">{icons.x}</DialogClose></div>
+            <DialogDescription>Isle is free and made by one person. If it earned a place in your notch, a coffee keeps it going.</DialogDescription>
+            <div className="dlg-actions"><Button asChild><a href={COFFEE_URL} target="_blank" rel="noopener"><span className="bi">{icons.coffee}</span>Buy me a coffee</a></Button><DialogClose asChild><Button variant="ghost">Maybe later</Button></DialogClose></div>
+          </div>
+        </DialogContent>
+      </Dialog>
+    </SiteCtx.Provider>
+  );
+}
+
+/** Download for Mac + chevron that opens the other-downloads dialog. */
+export function SplitButton() {
+  const { openDownload, macClicked } = useSite();
+  return (
+    <div className="split">
+      <a className="btn" href={MAC_ZIP} download onClick={macClicked}>Download for Mac</a>
+      <button className="btn chev" aria-label="Other downloads" aria-haspopup="dialog" onClick={openDownload}>{icons.chev}</button>
+    </div>
+  );
+}
