@@ -36,7 +36,7 @@ jobs:
         run: |
           if [[ "$GITHUB_REF" == refs/tags/v* ]]; then V="${GITHUB_REF_NAME#v}"; else V="0.1.${GITHUB_RUN_NUMBER}"; fi
           echo "V=$V" >> "$GITHUB_ENV"
-          bun -e "const fs=require('fs'),f='apps/isle/src-tauri/tauri.conf.json',j=JSON.parse(fs.readFileSync(f,'utf8'));j.version=process.env.V;fs.writeFileSync(f,JSON.stringify(j,null,2)+'\n')"
+          V="$V" bun -e "const fs=require('fs'),f='apps/isle/src-tauri/tauri.conf.json',j=JSON.parse(fs.readFileSync(f,'utf8'));j.version=process.env.V;fs.writeFileSync(f,JSON.stringify(j,null,2)+'\n')"
           grep -m1 '"version"' apps/isle/src-tauri/tauri.conf.json
       - uses: dtolnay/rust-toolchain@stable
         with: { targets: "${{ matrix.targets }}" }
