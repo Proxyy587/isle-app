@@ -714,3 +714,8 @@ footer.site.v2{grid-template-columns:1.5fr repeat(3,1fr)}
 .shorefoot .pets{left:auto;right:clamp(10px,3vw,40px);bottom:18px;padding:0;gap:clamp(10px,2vw,28px);justify-content:flex-end}
 @media(max-width:640px){.shorefoot{padding-bottom:96px}.shorefoot .pets{left:16px;right:16px;justify-content:space-between}}
 .hero-st{font-size:clamp(24px,3vw,40px);max-width:21em;margin:26px auto 0;color:var(--ink)}
+.statement.hero-st{font:400 clamp(17px,1.5vw,20px)/1.7 var(--font);letter-spacing:0;color:var(--ink2);max-width:34em;margin:26px auto 0}
+.hero-st .tok{height:1.6em;padding:0 .7em;gap:.45em;font:500 .85em var(--font);color:var(--ink);transform:none;vertical-align:middle}
+.hero-st .tok svg{height:1.15em;width:1.15em}
+.hero-st .tok .ring{width:.95em;height:.95em;border-width:2px}
+.hero-st .tok .dots i{width:.5em;height:.5em}
