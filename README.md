@@ -3,7 +3,7 @@
 A smooth, customizable notch / dynamic island for **macOS, Windows and Linux**. Music, clipboard, file shelf, timer,
 tasks, widgets and tools in one black surface at the top of your screen. Local-only, no account.
 
-Status: **Phases 0 to 3 built for macOS (app in `apps/isle`, hand-test list in `docs/isle/hand-test.md`). Windows and Linux compile-untested.** This tree is a copy of the Belay repo (the Swift notch stays in
+Status: **macOS app built and in daily testing (`apps/isle`); Windows and Linux compile-untested. Start with `docs/isle/STATE.md`.** This tree is a copy of the Belay repo (the Swift notch stays in
 `apps/mac/` as the feel reference); the original Belay README is `docs/isle/belay-README.original.md`.
 
 | Read | File |
@@ -18,4 +18,4 @@ Status: **Phases 0 to 3 built for macOS (app in `apps/isle`, hand-test list in `
 | Clean-room and licence rules | `docs/isle/originality.md` |
 | Video frame contact sheets | `docs/isle/reference/frames/` |
 
-Belay's agent supervision is out of scope until after Isle ships; `AGENTS.md` and `CLAUDE.md` still describe Belay.
+Belay is a separate project; `AGENTS.md` and `CLAUDE.md` describe Isle.
