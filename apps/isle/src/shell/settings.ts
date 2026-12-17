@@ -9,6 +9,9 @@ export type Intro = "first-run" | "always" | "never";
 export type MusicActivity = "keep" | "brief" | "off";
 export type HomeSlot = string; // "none" or a widget id (system, clock, agents, focus, tasks, notes)
 export type LyricsMode = "off" | "ask" | "on";
+export type Glow = "off" | "subtle" | "full";
+/** The six pages Isle ships with. Anything else in a saved list is dropped. */
+export const PAGE_IDS = ["home", "clipboard", "shelf", "timer", "agents", "tools"];
 export type Feel = "snappy" | "balanced" | "soft";
 export type ThemeId = "midnight" | "graphite" | "dusk" | "moss" | "smoke" | "soft" | "terminal" | "pixel";
 export type Surface = "solid" | "glass";
@@ -44,6 +47,7 @@ export interface Settings {
   musicBars: boolean;
   homeSlot: HomeSlot;
   lyrics: LyricsMode;
+  glow: Glow;
   agentScan: boolean;
   agentsPill: boolean;
   scale: number;
@@ -89,6 +93,7 @@ export const DEFAULTS: Settings = {
   musicBars: true,
   homeSlot: "system",
   lyrics: "ask",
+  glow: "subtle",
   agentScan: true,
   agentsPill: true,
   theme: "midnight",
@@ -97,8 +102,8 @@ export const DEFAULTS: Settings = {
   reduceMotion: "system",
   pinned: false,
   hour12: true,
-  pages: ["home", "clipboard", "shelf", "drop", "timer", "agents", "tools", "widgets"],
-  pagesSeen: ["drop", "tools"],
+  pages: [...PAGE_IDS],
+  pagesSeen: [],
   clipboardMax: 50,
   clipboardKeepHours: 168,
 };
@@ -129,12 +134,12 @@ export function normalize(raw: unknown): Settings {
   if (!["system", "mono", "pixel"].includes(n.face)) n.face = "system";
   n.clipboardMax = clamp(n.clipboardMax, 10, 500);
   n.clipboardKeepHours = clamp(n.clipboardKeepHours, 0, 24 * 90);
-  // Pages added in later versions appear for users who saved an older list.
-  for (const id of DEFAULTS.pages) if (!n.pages.includes(id) && !(o.pages as string[] | undefined)?.length) n.pages.push(id);
-  if (!n.pages.length) n.pages = [...DEFAULTS.pages];
-  if (!(o.pagesSeen as string[] | undefined)?.includes?.("drop") && !n.pages.includes("drop")) n.pages.splice(n.pages.includes("shelf") ? n.pages.indexOf("shelf") + 1 : n.pages.length, 0, "drop");
-  if (!(o.pagesSeen as string[] | undefined)?.includes?.("tools") && !n.pages.includes("tools")) n.pages.splice(n.pages.includes("agents") ? n.pages.indexOf("agents") + 1 : n.pages.length, 0, "tools");
-  n.pagesSeen = ["drop", "tools"];
+  if (!["off", "subtle", "full"].includes(n.glow)) n.glow = "subtle";
+  // Only the shipped pages, in the saved order; a page missing from an old list stays hidden on purpose.
+  n.pages = n.pages.filter((id) => PAGE_IDS.includes(id));
+  if (!n.pages.length) n.pages = [...PAGE_IDS];
+  if (!(o.pagesSeen as string[] | undefined)?.includes?.("v10") && !n.pages.includes("tools")) n.pages.push("tools");
+  n.pagesSeen = ["v10"];
   return n;
 }
 

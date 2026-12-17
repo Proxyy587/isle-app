@@ -40,7 +40,7 @@ const GROUPS: { id: string; name: string; icon: string; rows: Row[] }[] = [
     { k: "hour12", label: "12-hour clock", kind: "switch" },
   ] },
   { id: "motion", name: "Motion", icon: icons.motion, rows: [
-    { k: "openStyle", label: "Opening animation", kind: "choice", opts: [["grow", "Grow"], ["drop", "Drop"], ["fade", "Fade"], ["none", "None"]] },
+    { k: "openStyle", label: "Opening animation", kind: "choice", opts: [["grow", "Grow"], ["fade", "Fade"], ["none", "None"]] },
     { k: "feel", label: "Spring feel", kind: "choice", opts: [["snappy", "Snappy"], ["balanced", "Balanced"], ["soft", "Soft"]] },
     { k: "speed", label: "Speed", kind: "range", min: 0.6, max: 1.6, step: 0.1, fmt: (v) => `${v.toFixed(1)}×` },
     { k: "bounce", label: "Bounce", kind: "range", min: 0, max: 0.3, step: 0.02, fmt: (v) => `${Math.round(v * 100)}%` },
@@ -49,7 +49,7 @@ const GROUPS: { id: string; name: string; icon: string; rows: Row[] }[] = [
   { id: "music", name: "Music", icon: icons.music, rows: [
     { k: "musicActivity", label: "While music plays", kind: "choice", opts: [["keep", "Keep showing"], ["brief", "Show briefly"], ["off", "Don't show"]], hint: "Cover and bars beside the camera when the island is closed" },
     { k: "musicBars", label: "Bars follow the beat", kind: "switch", hint: "On a Mac the bars react to the song itself (needs audio permission). Elsewhere they sway" },
-    { k: "homeSlot", label: "Home side panel", kind: "choice", opts: [["system", "System"], ["clock", "Clock"], ["agents", "Agents"], ["focus", "Focus"], ["tasks", "Tasks"], ["notes", "Notes"], ["none", "None"]], hint: "What sits beside the player. Right-click Home to drag one in. With None, lyrics use the space" },
+    { k: "glow", label: "Glow", kind: "choice", opts: [["off", "Off"], ["subtle", "Subtle"], ["full", "Full"]], hint: "The soft light under the closed island while music plays, an agent works or the mic is on" },
     { k: "lyrics", label: "Lyrics", kind: "choice", opts: [["off", "Off"], ["ask", "Ask"], ["on", "On"]], hint: "Looks the song up on lrclib.net (sends title and artist). Ask checks once" },
   ] },
   { id: "agents", name: "Agents", icon: icons.agents, rows: [
@@ -68,17 +68,31 @@ const GROUPS: { id: string; name: string; icon: string; rows: Row[] }[] = [
   ] },
 ];
 const SWATCHES = ["#0A84FF", "#30D158", "#FF9F0A", "#FF453A", "#BF5AF2", "#F5F5F7"];
-const PAGES: [string, string][] = [["home", "Home"], ["clipboard", "Clipboard"], ["shelf", "Shelf"], ["drop", "Drop"], ["timer", "Timer"], ["agents", "Agents"], ["widgets", "Widgets"]];
+const PAGES: [string, string][] = [["home", "Home"], ["clipboard", "Clipboard"], ["shelf", "Shelf"], ["timer", "Timer"], ["agents", "Agents"], ["tools", "Tools"]];
 let lastGroup = "open";
+const gl = (d: string) => `<svg viewBox="0 0 24 24" aria-hidden="true">${d}</svg>`;
+/** Sidebar entries: a coloured tile with a glyph that says what the group is, like a system settings app. */
+const SIDE: { id: string; name: string; tint: string; icon: string }[] = [
+  { id: "open", name: "Opening", tint: "#0A84FF", icon: gl('<path d="M6 4.5l11.5 5.6-5 1.6-1.6 5z"/>') },
+  { id: "look", name: "Theme", tint: "#BF5AF2", icon: gl('<path d="M12 4a8 8 0 1 0 0 16c1.3 0 1.7-.9 1.2-1.8-.5-1.1.2-2.2 1.5-2.2H17a3 3 0 0 0 3-3c0-4-3.6-7-8-7z"/><circle cx="8" cy="11" r="1"/><circle cx="12" cy="8" r="1"/><circle cx="16" cy="10.5" r="1"/>') },
+  { id: "layout", name: "Layout", tint: "#30D158", icon: gl('<rect x="4" y="5" width="16" height="14" rx="3"/><path d="M4 10h16M10 10v9"/>') },
+  { id: "motion", name: "Motion", tint: "#FF9F0A", icon: gl('<path d="M3 12c2-5 4-5 6 0s4 5 6 0 4-5 6 0"/>') },
+  { id: "music", name: "Music", tint: "#FF375F", icon: gl('<path d="M9 18V6l10-2v12"/><circle cx="6.5" cy="18" r="2.5"/><circle cx="16.5" cy="16" r="2.5"/>') },
+  { id: "agents", name: "Agents", tint: "#5E5CE6", icon: gl('<rect x="4.4" y="8" width="15.2" height="11" rx="3.4"/><path d="M12 8V5"/><circle cx="9.4" cy="13.4" r=".9"/><circle cx="14.6" cy="13.4" r=".9"/>') },
+  { id: "feel", name: "Feedback", tint: "#64D2FF", icon: gl('<path d="M12 3v3M12 18v3M3 12h3M18 12h3"/><circle cx="12" cy="12" r="3.2"/>') },
+  { id: "clip", name: "Clipboard", tint: "#FFD60A", icon: gl('<rect x="5.2" y="4.8" width="13.6" height="16" rx="2.6"/><rect x="8.8" y="2.8" width="6.4" height="4" rx="1.4"/>') },
+  { id: "tabs", name: "Tabs", tint: "#8E8E93", icon: gl('<rect x="3.5" y="6" width="17" height="12" rx="3"/><path d="M3.5 10h17M9 6v4"/>') },
+  { id: "about", name: "About", tint: "#98989D", icon: gl('<circle cx="12" cy="12" r="8"/><path d="M12 11v5M12 8v.1"/>') },
+];
 
 export const settingsPage: Page = {
-  id: "settings", name: "Settings", icon: "gear", width: 520,
+  id: "settings", name: "Settings", icon: "gear", width: 600,
   mount(el, ctx) {
     let group = lastGroup, hasHaptics = false;
     const s = ctx.settings as unknown as Record<string, unknown>;
     el.innerHTML = `<div class="settings"><nav class="snav" data-nav></nav><div class="spanel" data-panel></div></div>`;
     const nav = el.querySelector<HTMLElement>("[data-nav]")!, panel = el.querySelector<HTMLElement>("[data-panel]")!;
-    const all = [...GROUPS.map((g) => ({ id: g.id, name: g.name, icon: g.icon })), { id: "tabs", name: "Tabs", icon: icons.home }, { id: "about", name: "About", icon: icons.gear }];
+    const all = SIDE.map((x) => ({ ...x, name: GROUPS.find((g) => g.id === x.id)?.name ?? x.name }));
 
     const ctl = (r: Row) => {
       const v = s[r.k as string];
@@ -92,7 +106,8 @@ export const settingsPage: Page = {
 
     const draw = () => {
       lastGroup = group;
-      nav.innerHTML = all.map((g) => `<button data-g="${g.id}" title="${g.name}" aria-label="${g.name}" aria-selected="${g.id === group}">${g.icon}<span>${g.name}</span></button>`).join("");
+      if (!nav.firstChild) nav.innerHTML = all.map((g) => `<button data-g="${g.id}" aria-label="${g.name}" style="--tint:${g.tint}"><i class="sni">${g.icon}</i><span>${g.name}</span></button>`).join("");
+      nav.querySelectorAll<HTMLElement>("[data-g]").forEach((b) => b.setAttribute("aria-selected", String(b.dataset.g === group)));
       const g = GROUPS.find((x) => x.id === group);
       if (g) {
         const rows = g.rows.filter((r) => r.k !== "haptics" || hasHaptics);
@@ -110,7 +125,7 @@ export const settingsPage: Page = {
     };
     bridge.capabilities().then((c) => { hasHaptics = c.haptics; draw(); }).catch(() => {});
 
-    nav.addEventListener("click", (e) => { const b = (e.target as HTMLElement).closest<HTMLElement>("[data-g]"); if (b) { group = b.dataset.g!; ctx.haptic("tick"); draw(); } });
+    nav.addEventListener("click", (e) => { const b = (e.target as HTMLElement).closest<HTMLElement>("[data-g]"); if (b && b.dataset.g !== group) { group = b.dataset.g!; ctx.haptic("tick"); draw(); panel.scrollTop = 0; panel.animate([{ opacity: 0, transform: "translateY(8px)" }, { opacity: 1, transform: "none" }], { duration: 260, easing: "cubic-bezier(.22,1,.36,1)" }); } });
     panel.addEventListener("input", (e) => {
       const t = e.target as HTMLInputElement; const k = t.dataset.range; if (!k) return;
       const r = GROUPS.flatMap((g) => g.rows).find((x) => x.k === k) as Extract<Row, { kind: "range" }>;

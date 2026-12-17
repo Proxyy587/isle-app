@@ -14,6 +14,8 @@ export interface PageCtx {
   onExpand(cb: (on: boolean) => void): () => void;
   /** A short confirmation in the header ("Copied"). */
   toast(text: string): void;
+  /** Say whether the page has more to show when extended; with nothing more, the expand button hides. */
+  expandable(on: boolean): void;
   /** Jump to another page. */
   goto(id: string): void;
   /** Something needs you now (alarm, timer done): opens the island, toasts, and nudges it. */

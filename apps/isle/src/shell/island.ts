@@ -18,7 +18,7 @@ import { hue, mark } from "../widgets/agents/view";
 const HEAD_H = 34;
 const COMPACT = { w: 250, h: 34 };
 const SLIVER = { w: 96, h: 4 };
-const EAR = 14, WING = 64, SIDE = 224;
+const EAR = 22, WING = 54, SIDE = 224;
 const clamp01 = (v: number) => Math.min(1, Math.max(0, v));
 
 export class Island {
@@ -26,6 +26,9 @@ export class Island {
   private root = document.createElement("div");
   private expandBtn = document.createElement("button");
   private expandedOn = false;
+  /** The page says whether it has anything more to show when extended (a bare Home does not). */
+  private canExpand = true;
+  private syncExpandBtn() { const ok = !!this.cur?.page.xl && this.canExpand; this.expandBtn.hidden = !ok; if (!ok && this.expandedOn) this.setExpanded(false); }
   private expandSubs = new Set<(on: boolean) => void>();
   private tabSeg: Seg | null = null;
   private tabItems: { id: string; icon: string; title: string }[] = [];
@@ -73,6 +76,7 @@ export class Island {
       haptic: () => {}, // clicks inside the island never buzz; only opening and alerts do
       expanded: () => this.expandedOn,
       goto: (id) => this.goto(id),
+      expandable: (on) => { this.canExpand = on; this.syncExpandBtn(); },
       onExpand: (cb) => { this.expandSubs.add(cb); return () => this.expandSubs.delete(cb); },
     };
     this.machine = new Machine(settings, (fn, ms) => { const t = setTimeout(fn, ms); return () => clearTimeout(t); }, (s, from) => this.onState(s, from));
@@ -203,10 +207,10 @@ export class Island {
   private agentMarks(): string {
     const seen = new Set<string>(), out: string[] = [];
     for (const r of visibleRows()) {
-      if ((r.state !== "running" && r.state !== "waiting") || seen.has(r.agent.id)) continue;
+      if ((r.state !== "running" && r.state !== "waiting" && r.source !== "proc") || seen.has(r.agent.id)) continue;
       seen.add(r.agent.id);
       out.push(`<span class="pmk${r.state === "waiting" ? " attn" : ""}" style="--h:${hue(r.agent.id)}" title="${r.agent.name}">${mark(r.agent.id, r.agent.name)}</span>`);
-      if (out.length === 3) break;
+      if (out.length === 2) break;
     }
     return out.length ? `<span class="pmks">${out.join("")}</span>` : `<i class="dot run"></i>`;
   }
@@ -218,7 +222,10 @@ export class Island {
     let left = "", right = "";
     if (kind === "music") { left = art; right = bars ? eq : `<span class="cpause"></span>`; }
     else if (kind === "timer") { left = `<span class="cglyph">${icons.timer}</span>`; right = `<span class="tnum clabel">${(this.live.get("timer") ?? "").replace(/</g, "&lt;")}</span>`; }
-    else if (kind === "agents") { left = this.agentMarks(); right = `<span class="tnum clabel">${(this.live.get("agents") ?? "").replace(/</g, "&lt;")}</span>`; }
+    else if (kind === "agents") { 
+      const rows0 = visibleRows(), act = rows0.filter((r) => r.state === "running" || r.state === "waiting"), rows = act.length ? act : rows0.filter((r) => r.source === "proc"), need = rows.some((r) => r.state === "waiting");
+      left = this.agentMarks(); right = `<span class="tnum cnt${need ? " attn" : ""}" title="${(this.live.get("agents") ?? "").replace(/[<"]/g, "")}">${rows.length || ""}</span>`;
+    }
     this.compactEl.classList.toggle("wings", this.shape() === "notch");
     this.compactEl.innerHTML = left + right;
   }
@@ -248,7 +255,7 @@ export class Island {
     }
     this.tabKey = ""; requestAnimationFrame(() => { this.fitTabs(); this.fitRight(); });
   }
-  private padX() { return this.shape() === "notch" ? 24 + Math.round(this.ear()) : 18; }
+  private padX() { return this.shape() !== "pill" ? 24 + Math.round(this.ear()) : 18; }
   private sheetWidth(): number {
     const pg = this.cur?.page, base = (this.expandedOn && pg?.xl ? pg.xl : pg?.width ?? 560) * (this.settings.widthPct / 100);
     const s = this.shape() === "notch" ? 1 : this.settings.scale, room = Math.floor((STAGE.w - 24) / s); // never wider than the window
@@ -346,19 +353,20 @@ export class Island {
     const dir = to >= from ? 1 : -1;
     const el = document.createElement("div"); el.className = "page"; el.style.setProperty("--pw", `${page.width}px`);
     this.pagesEl.append(el);
+    this.canExpand = true;
     const dispose = page.mount(el, this.ctx);
     const old = this.cur; this.cur = { page, el, dispose };
     this.sheet.style.width = `${this.sheetWidth()}px`;
     if (old) {
       old.dispose(); old.el.classList.add("leaving");
-      const fast = !animate || this.motion() === "none";
-      const t = fast ? 1 : 220;
-      old.el.animate([{ opacity: 1, transform: "none", filter: "blur(0)" }, { opacity: 0, transform: `translateX(${-dir * 12}px)`, filter: `blur(${this.settings.blur * 0.6}px)` }], { duration: t, easing: "cubic-bezier(.3,.7,.3,1)", fill: "forwards" }).finished.then(() => old.el.remove());
-      if (!fast) el.animate([{ opacity: 0, transform: `translateX(${dir * 12}px)`, filter: `blur(${this.settings.blur * 0.6}px)` }, { opacity: 1, transform: "none", filter: "blur(0)" }], { duration: t, easing: "cubic-bezier(.3,.7,.3,1)" });
+      const fast = !animate || this.motion() === "none", t = fast ? 1 : 340, ease = "cubic-bezier(.22,1,.36,1)", d = 26 * this.settings.speed;
+      // transform and opacity only: no filter, so both pages stay on the compositor and the slide never drops a frame
+      old.el.animate([{ opacity: 1, transform: "translate3d(0,0,0)" }, { opacity: 0, transform: `translate3d(${-dir * d}px,0,0)` }], { duration: t * 0.7, easing: ease, fill: "forwards" }).finished.then(() => old.el.remove());
+      if (!fast) el.animate([{ opacity: 0, transform: `translate3d(${dir * d}px,0,0)` }, { opacity: 1, transform: "translate3d(0,0,0)" }], { duration: t, easing: ease, delay: 40, fill: "backwards" });
     }
     this.tabSeg?.set(this.settings.pages.includes(id) ? id : null);
     this.syncBeat();
-    this.expandBtn.hidden = !page.xl; if (!page.xl && this.expandedOn) this.setExpanded(false);
+    this.syncExpandBtn();
     this.measure();
   }
 
@@ -396,7 +404,9 @@ export class Island {
     return open ? 24 * rd : Math.min(h / 2, 14 * rd);
   }
   /** Concave ear at the top corners. Not drawn over the native blur: the blur view is a plain rectangle, so an ear would show as a second, darker colour. */
-  private ear() { return this.settings.surface === "glass" && this.hasBlur ? 0 : Math.min(18, 12 * this.settings.roundness); }
+  /** Open: the full curl. Closed with the wings showing: a smaller one, so the wings flow into the menu bar like the notch does. */
+  private earFor(open: boolean) { return this.shape() === "pill" ? 0 : open ? this.ear() : this.pill() ? Math.min(10, this.ear()) : 0; }
+  private ear() { return this.settings.surface === "glass" && this.hasBlur ? 0 : Math.min(26, 20 * this.settings.roundness); }
 
   private onState(next: IslandState, from: IslandState) {
     this.syncBeat();
@@ -409,12 +419,12 @@ export class Island {
     if (style === "grow" || next !== "open" && style !== "none") {
       this.aim(next === "open" ? "open" : "rest", true, spec);
     } else if (style === "none") { // no animation at all: land on the final shape this frame
-      this.w.set(t.w); this.h.set(t.h); this.r.set(this.radii(t.w, t.h, next === "open")); this.ea.set(next === "open" && this.shape() === "notch" ? this.ear() : 0);
+      this.w.set(t.w); this.h.set(t.h); this.r.set(this.radii(t.w, t.h, next === "open")); this.ea.set(this.earFor(next === "open"));
       this.p.set(next === "open" ? 1 : 0); this.o.set(1); this.dy.set(0);
       this.render(); this.flushNative(true);
       return;
     } else { // fade, drop: shape jumps, opacity (and offset for drop) animate
-      this.w.set(t.w); this.h.set(t.h); this.r.set(this.radii(t.w, t.h, next === "open")); this.ea.set(next === "open" && this.shape() === "notch" ? this.ear() : 0);
+      this.w.set(t.w); this.h.set(t.h); this.r.set(this.radii(t.w, t.h, next === "open")); this.ea.set(this.earFor(next === "open"));
       if (next === "open") { this.o.set(0); this.dy.set(style === "drop" ? -14 : 0); }
       this.aim(next === "open" ? "open" : "rest", true, spec);
     }
@@ -426,13 +436,13 @@ export class Island {
   private aim(which: "open" | "rest", motion: boolean, spec?: SpringSpec) {
     const t = which === "open" ? this.openSize : this.restSize();
     const s = spec ?? this.spec("content");
-    this.w.to(t.w, s); this.h.to(t.h, s); this.r.to(this.radii(t.w, t.h, which === "open"), s); this.ea.to(which === "open" && this.shape() === "notch" ? this.ear() : 0, s);
+    this.w.to(t.w, s); this.h.to(t.h, s); this.r.to(this.radii(t.w, t.h, which === "open"), s); this.ea.to(this.earFor(which === "open"), s);
     if (motion) this.kick(); else this.kick();
   }
 
   private rest(initial = false) {
     const t = this.restSize();
-    this.w.set(t.w); this.h.set(t.h); this.r.set(this.radii(t.w, t.h, false)); this.ea.set(0); this.p.set(0); this.o.set(1);
+    this.w.set(t.w); this.h.set(t.h); this.r.set(this.radii(t.w, t.h, false)); this.ea.set(this.earFor(false)); this.p.set(0); this.o.set(1);
     if (initial) this.render();
   }
 
@@ -459,7 +469,7 @@ export class Island {
     if (sh) { const st = this.shadowEl.style; st.transform = `translate(${L}px,${top}px)`; st.width = `${w}px`; st.height = `${h}px`; st.borderRadius = `${rt}px ${rt}px ${r}px ${r}px`; st.opacity = String(clamp01(this.o.value)); }
     this.root.style.visibility = hidden ? "hidden" : "visible";
     this.drawGlow(L, top, w, h);
-    if (shape === "notch") {
+    if (shape !== "pill") {
       // Concave "ears" flush with the top edge, as in Belay's NotchShape.
       const e = Math.min(this.ea.value, w / 4, h / 2), b = Math.min(r, (w - 2 * e) / 2, h - e), R = L + w, Bt = h;
       this.root.style.clipPath = `path("M${L} 0 Q${L + e} 0 ${L + e} ${e} L${L + e} ${Bt - b} Q${L + e} ${Bt} ${L + e + b} ${Bt} L${R - e - b} ${Bt} Q${R - e} ${Bt} ${R - e} ${Bt - b} L${R - e} ${e} Q${R - e} 0 ${R} 0 Z")`;
@@ -476,15 +486,16 @@ export class Island {
     this.compactEl.style.transform = `translateX(-50%) translateY(${top}px) scale(${s})`; this.compactEl.style.transformOrigin = "50% 0";
     this.compactEl.style.width = `${shape === "notch" ? this.notch.width + 2 * WING : COMPACT.w}px`;
     this.compactEl.style.height = `${shape === "notch" ? this.notch.height : COMPACT.h}px`;
-    this.nat = { hidden, L, top, w, h, r, inset: shape === "notch" ? Math.min(this.ea.value, w / 4, h / 2) : 0, pill: shape === "pill" };
+    this.nat = { hidden, L, top, w, h, r, inset: shape !== "pill" ? Math.min(this.ea.value, w / 4, h / 2) : 0, pill: shape === "pill" };
     this.flushNative(false);
   }
   /** A soft light under the closed island, only while something is going on (music, a timer, an agent). */
   private drawGlow(L: number, top: number, w: number, h: number) {
-    const kind = this.pill(), on = (kind !== null || this.mic) && this.machine.state !== "open" && w > 1.5 && this.p.value < 0.2;
+    const kind = this.pill(), on = this.settings.glow !== "off" && (kind !== null || this.mic) && this.machine.state !== "open" && w > 1.5 && this.p.value < 0.2;
     const g = this.glowEl.style, cl = this.glowEl.classList;
     cl.toggle("on", on); cl.toggle("beat", on && kind === "music" && this.settings.musicBars); cl.toggle("mic", on && this.mic && kind !== "music");
     if (!on) return;
+    g.setProperty("--gk", this.settings.glow === "full" ? "0.6" : "0.28");
     g.setProperty("--gc", this.mic || kind === "agents" ? "var(--live)" : "var(--accent)");
     g.width = `${Math.max(40, w - 28)}px`; g.transform = `translate(${L + 14}px,${top + h - 12}px)`;
   }

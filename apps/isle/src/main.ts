@@ -4,14 +4,10 @@ import { loadSettings, presetPatch, type ThemeId } from "./shell/settings";
 import { STAGE, bridge } from "./platform/bridge";
 import { home } from "./pages/home";
 import { timer, startAlarm } from "./pages/timer";
-import { widgets } from "./pages/widgets";
 import { clipboard, startClipboard } from "./pages/clipboard";
-import { shelf, startShelf } from "./pages/shelf";
-import { drop, startDrop, hasPairedDevice } from "./pages/drop";
-import "./widgets/tasks";
-import "./widgets/notes";
-import "./widgets/clock";
-import { startAgents } from "./widgets/agents/widget";
+import { shelf, startShelf, setShelfDrag } from "./pages/shelf";
+import "./widgets/core";
+import { startAgents, agentPresence } from "./widgets/agents/widget";
 import { startMusic } from "./shell/music";
 import { agents } from "./pages/agents";
 import { tools } from "./pages/tools";
@@ -31,15 +27,14 @@ if (embed) {
 stage.style.width = `${STAGE.w}px`; stage.style.height = `${STAGE.h}px`;
 
 const settings = loadSettings();
-const all = [home, clipboard, shelf, drop, timer, agents, tools, widgets];
+const all = [home, clipboard, shelf, timer, agents, tools];
 const island = new Island(stage, all, settings, settingsPage);
 (window as unknown as { isle: Island }).isle = island;
 
 startClipboard({ max: settings.clipboardMax, keepMs: settings.clipboardKeepHours * 3600_000 }, (t) => island.toast(t));
-startDrop((name) => { island.toast(`Received ${name}`); island.ctx.haptic("success"); }, (name, why) => island.toast(name ? `${name}: ${why}` : why), () => { if (!embed) island.reveal("drop"); island.ctx.haptic("tick"); });
 bridge.onToggle(() => island.toggle());
 startShelf((n) => island.toast(n === 1 ? "Added to shelf" : `${n} files added`));
-startAgents((waiting, running) => island.ctx.live("agents", running + waiting > 0, waiting ? `${waiting} waiting` : `${running} working`), () => island.ctx.isOpen());
+startAgents((waiting, running) => { const n = running + waiting || agentPresence(); island.ctx.live("agents", n > 0, waiting ? `${waiting} waiting` : running ? `${running} working` : `${n} open`); }, () => island.ctx.isOpen());
 setScanning(settings.agentScan);
 startMusic(() => island.ctx.isOpen(), (on, text, art) => island.ctx.live("music", on, text, art));
 startAlarm((t) => island.ctx.alert(t));
@@ -54,4 +49,4 @@ if (embed) {
     else if (d?.isle === "page" && d.id) island.reveal(d.id);
   });
 } else island.intro();
-bridge.onDrag((over) => { if (over) island.reveal(hasPairedDevice() && settings.pages.includes("drop") ? "drop" : "shelf"); });
+bridge.onDrag((over) => { if (over) island.reveal("shelf"); setShelfDrag(over); });
