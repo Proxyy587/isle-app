@@ -676,3 +676,19 @@ footer.site.v2{grid-template-columns:1.5fr repeat(3,1fr)}
 .statement .tok svg{height:1.5em;width:1.5em}
 .statement .tok .ring{width:1.2em;height:1.2em}
 .statement .tok .dots i{width:.55em;height:.55em}
+/* ===== v10: varied bento, 12 columns ===== */
+@media(min-width:901px){
+  .bx{grid-template-columns:repeat(12,minmax(0,1fr));grid-auto-rows:minmax(330px,auto)}
+  .b-clip{grid-column:span 7;grid-row:span 2}
+  .b-time{grid-column:span 5;grid-row:span 1}
+  .b-agent{grid-column:span 5;grid-row:span 1}
+  .b-file{grid-column:span 4}.b-key{grid-column:span 4}.b-theme{grid-column:span 4}
+  .b-local{grid-column:span 12;flex-direction:row;align-items:center;gap:40px;min-height:230px}
+  .b-local>h3,.b-local>p{flex:none}
+  .b-local .art{flex:1;margin:0;min-height:180px}
+  .b-local .lart{position:absolute;inset:0;margin:0}
+  .bt .art .scene iframe{width:max(100%,640px);left:50%;transform:translateX(-50%);right:auto}
+  .b-clip .art .scene iframe{width:100%;left:0;transform:none}
+}
+.b-local .lt{flex:none;max-width:360px}
+@media(min-width:901px){.bt .art .scene iframe{width:max(100%,520px)}.b-clip .art .scene iframe{width:100%}}
