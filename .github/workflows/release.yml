@@ -1,0 +1,62 @@
+# Every push to main that touches apps/isle publishes a new release automatically: the version becomes 0.1.<run number>,
+# the apps are built for every system and `latest.json` is signed and uploaded, so installed copies find it within 6 hours
+# (or at next launch) and download it by themselves. A `v*` tag still works for a hand-picked version.
+# Publishes Isle for macOS (Apple silicon and Intel), Windows and Linux, and the signed `latest.json` that installed copies
+# read to update themselves. For a hand-picked version push a tag: git tag v0.2.0 && git push origin v0.2.0
+# One-time setup: add the repository secrets TAURI_SIGNING_PRIVATE_KEY (the contents of the updater private key) and,
+# if the key has a password, TAURI_SIGNING_PRIVATE_KEY_PASSWORD. The matching public key is in tauri.conf.json.
+# UNVERIFIED until it has run once.
+name: release
+on:
+  push:
+    branches: [main]
+    paths: ["apps/isle/**", ".github/workflows/release.yml"]
+    tags: ["v*"]
+  workflow_dispatch:
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+permissions: { contents: write }
+jobs:
+  release:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: macos-latest, args: "--target aarch64-apple-darwin", targets: "aarch64-apple-darwin" }
+          - { os: macos-latest, args: "--target x86_64-apple-darwin", targets: "x86_64-apple-darwin" }
+          - { os: windows-latest, args: "", targets: "" }
+          - { os: ubuntu-22.04, args: "", targets: "" }
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+      - name: Version for this release
+        shell: bash
+        run: |
+          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then V="${GITHUB_REF_NAME#v}"; else V="0.1.${GITHUB_RUN_NUMBER}"; fi
+          echo "V=$V" >> "$GITHUB_ENV"
+          bun -e "const fs=require('fs'),f='apps/isle/src-tauri/tauri.conf.json',j=JSON.parse(fs.readFileSync(f,'utf8'));j.version=process.env.V;fs.writeFileSync(f,JSON.stringify(j,null,2)+'\n')"
+          grep -m1 '"version"' apps/isle/src-tauri/tauri.conf.json
+      - uses: dtolnay/rust-toolchain@stable
+        with: { targets: "${{ matrix.targets }}" }
+      - name: Linux packages for the webview
+        if: matrix.os == 'ubuntu-22.04'
+        run: sudo apt-get update && sudo apt-get install -y libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf libxdo-dev libssl-dev
+      - run: bun install
+        working-directory: apps/isle
+      - uses: tauri-apps/tauri-action@v0
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        with:
+          projectPath: apps/isle
+          tauriScript: bunx tauri
+          tagName: v${{ env.V }}
+          releaseName: "Isle v${{ env.V }}"
+          releaseBody: "Install from the assets below, or from the download page. Installed copies update themselves."
+          releaseDraft: false
+          prerelease: false
+          uploadUpdaterJson: true
+          args: ${{ matrix.args }} --config src-tauri/tauri.release.conf.json
