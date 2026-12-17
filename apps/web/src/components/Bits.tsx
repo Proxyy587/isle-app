@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 import { FLAGS } from "@/lib/config";
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "./ui/accordion";
 import { SplitButton } from "./Site";
+import { GH } from "@/lib/config";
 
 /** Drifting clouds for scene backgrounds. */
 const SPECS = [["210px", "8%", "95s", "0s", ".95"], ["150px", "30%", "120s", "-40s", ".7"], ["260px", "16%", "150s", "-90s", ".85"], ["120px", "44%", "110s", "-20s", ".6"]];
@@ -24,10 +25,10 @@ export function Faq({ items }: { items: [string, string][] }) {
 }
 
 /** The boarding-pass ticket used for pricing and downloads. */
-export function Ticket({ kick, title, route, fare }: { kick: string; title: ReactNode; route: [string, string][]; fare: string }) {
+export function Ticket({ kick, title, route, fare, download }: { kick: string; title: ReactNode; route: [string, string][]; fare: string; download?: boolean }) {
   return (
     <div className="ticket rv"><div className="tm"><span className="kick">{kick}</span><h3>{title}</h3>
-      <div className="route">{route.map(([k, v]) => <div key={k}><span>{k}</span>{v}</div>)}</div><SplitButton /></div>
+      <div className="route">{route.map(([k, v]) => <div key={k}><span>{k}</span>{v}</div>)}</div>{download ? <SplitButton /> : <><div className="ticket-actions"><a className="btn" href={GH} target="_blank" rel="noopener"><svg viewBox="0 0 24 24" width="17" height="17" fill="currentColor" aria-hidden="true"><path d="M12 2.5l2.9 6.1 6.6.8-4.9 4.6 1.3 6.6L12 17.3 6.1 20.6l1.3-6.6L2.5 9.4l6.6-.8z" /></svg>Star on GitHub</a></div></>}</div>
       <div className="stub"><div><span className="kick">Fare</span><div className="fare">{fare}</div></div>
         <div className="bars" aria-hidden="true">{Array.from({ length: 16 }, (_, i) => <i key={i} />)}</div></div></div>
   );

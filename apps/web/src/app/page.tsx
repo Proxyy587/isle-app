@@ -18,7 +18,7 @@ const FAQ: [string, string][] = [
 export default function Home() {
   return (
     <>
-      <Nav current="What it does" />
+      <Nav current="Features" />
       <main id="top">
         <Hero />
         <Flags />

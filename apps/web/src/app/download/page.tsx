@@ -20,7 +20,7 @@ export default function Download() {
       <Nav current="Download" />
       <main id="top"><div className="wrap">
         <header className="hero2"><h1 style={{ maxWidth: "11ch" }}>Get Isle.</h1><p className="lead">Free and open source. Version 0.1, 2.6 MB.</p></header>
-        <div id="mac"><Ticket kick="Departure · macOS" title={<>Apple silicon.<br />Version 0.1.</>} route={[["Size", "2.6 MB"], ["Type", "Zip"], ["Account", "None"]]} fare="$0" /></div>
+        <div id="mac"><Ticket download kick="Departure · macOS" title={<>Apple silicon.<br />Version 0.1.</>} route={[["Size", "2.6 MB"], ["Type", "Zip"], ["Account", "None"]]} fare="$0" /></div>
         <div className="ports">
           <div className="port rv" id="windows"><span className="pi2">{icons.win}</span><div><h3>Windows</h3><p>Planned. The app is built with Tauri, so it is possible, but nothing is built yet.</p></div><span className="state">Not built yet</span></div>
           <div className="port rv" id="linux"><span className="pi2">{icons.lin}</span><div><h3>Linux</h3><p>Planned. Nothing is built yet.</p></div><span className="state">Not built yet</span></div>

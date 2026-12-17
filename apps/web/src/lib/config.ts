@@ -1,6 +1,6 @@
-export const GH = "https://github.com/Proxyy587/belay";
-/** TODO: set to your own Buy Me a Coffee page, e.g. https://buymeacoffee.com/yourname */
-export const COFFEE_URL = "https://buymeacoffee.com/";
+export const GH = "https://github.com/Proxyy587/isle";
+
+export const COFFEE_URL = "https://buymeacoffee.com/proxyy";
 export const MAC_ZIP = "/downloads/Isle-mac.zip";
 export const THEMES: Record<string, [string, string]> = {
   midnight: ["#000000", "#4d9bff"], graphite: ["#121315", "#7a9bc8"], dusk: ["#17120f", "#e0905a"], moss: ["#0e1411", "#6fb58f"],

@@ -733,3 +733,7 @@ footer.site.v2{grid-template-columns:1.5fr repeat(3,1fr)}
 .dlg.dlg-radix{position:fixed;left:50%;top:50%;translate:-50% -50%;margin:0;z-index:60}
 .dlg.dlg-radix[data-state=open]{animation:dlg .24s var(--ease)}
 .btn:disabled{cursor:default}
+.ticket-actions{display:flex;flex-wrap:wrap;gap:10px;margin-top:14px}
+.ticket-actions .btn .bi svg{width:18px;height:18px}
+.ticket .tm{min-height:340px;align-content:space-between}
+.ticket-actions .btn svg{flex:none}
