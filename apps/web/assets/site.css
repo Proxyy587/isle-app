@@ -713,3 +713,4 @@ footer.site.v2{grid-template-columns:1.5fr repeat(3,1fr)}
 .shorefoot .sf-text .btn{margin-top:12px;background:#2a1c00;color:#f5c26b}
 .shorefoot .pets{left:auto;right:clamp(10px,3vw,40px);bottom:18px;padding:0;gap:clamp(10px,2vw,28px);justify-content:flex-end}
 @media(max-width:640px){.shorefoot{padding-bottom:96px}.shorefoot .pets{left:16px;right:16px;justify-content:space-between}}
+.hero-st{font-size:clamp(24px,3vw,40px);max-width:21em;margin:26px auto 0;color:var(--ink)}

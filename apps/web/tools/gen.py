@@ -302,13 +302,11 @@ def index():
     h += f"""<main id="top">
 <header class="hero2"><div class="wrap">
 <h1>The notch, finally doing something.</h1>
-<p class="lead">Clipboard history, timers, AI agents and files from your phone, in the space at the top of your screen. Free, local, no account.</p>
-<div class="cta"><div class="btns">{SPLIT}<a class="btn ghost" href="#features">See how it works</a></div><span class="small">Apple silicon. Windows and Linux are not built yet.</span></div>
+<p class="statement hero-st">Isle puts your clipboard <span class="tok" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="6" y="4.5" width="12" height="16" rx="2.5"/><path d="M9 11h6M9 15h4"/></svg>Copied</span> your timers <span class="tok" aria-hidden="true"><i class="ring"></i>Done</span> and your agents <span class="tok" aria-hidden="true">{pet('puffin').split('>',1)[1].rsplit('</button>',1)[0]}<span class="dots"><i></i></span></span> in the notch, where a glance is enough.</p>
+<div class="cta"><div class="btns">{SPLIT}<a class="btn ghost" href="#features">See how it works</a></div><span class="small">Free, local, no account. Apple silicon; Windows and Linux are not built yet.</span></div>
 <div class="scene s-day" id="hero-scene">{clouds(4)}<iframe id="hero-f" title="Isle, running live" src="app/index.html?demo&embed&fill&intro&notch&theme=midnight"></iframe>{pets()}</div>
 <div class="dock"><p class="dock-label">Try a theme</p><div class="sw-row" id="themes" role="group" aria-label="Theme"></div><span class="dock-name" id="tname" aria-live="polite">Midnight</span></div>
 </div></header>
-
-<section class="stmt"><div class="wrap"><p class="statement rv">Isle puts your clipboard <span class="tok" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="6" y="4.5" width="12" height="16" rx="2.5"/><path d="M9 11h6M9 15h4"/></svg>Copied</span> your timers <span class="tok" aria-hidden="true"><i class="ring"></i>Done</span> and your agents <span class="tok" aria-hidden="true">{pet('puffin').split('>',1)[1].rsplit('</button>',1)[0]}<span class="dots"><i></i></span></span> in the notch, where a glance is enough.</p></div></section>
 
 <div class="flags">{rope(False, 0)}{rope(True, 5)}</div>
 
