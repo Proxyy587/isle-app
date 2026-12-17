@@ -1,21 +1,10 @@
-# Isle (working name)
+# Isle
 
-A smooth, customizable notch / dynamic island for **macOS, Windows and Linux**. Music, clipboard, file shelf, timer,
-tasks, widgets and tools in one black surface at the top of your screen. Local-only, no account.
+A smooth, customizable notch / dynamic island for macOS, with Windows and Linux builds in progress. Music, clipboard, file shelf, timer,
+tasks, widgets and tools in one surface at the top of your screen, plus a view of your coding agents with one-press Allow / Deny for Claude Code.
+Local-only, no account.
 
-Status: **macOS app built and in daily testing (`apps/isle`); Windows and Linux compile-untested. Start with `docs/isle/STATE.md`.** This tree is a copy of the Belay repo (the Swift notch stays in
-`apps/mac/` as the feel reference); the original Belay README is `docs/isle/belay-README.original.md`.
+- `apps/isle`: the app (Tauri 2, TypeScript UI, small Rust layer).
+- `apps/web`: the marketing site (Next.js static export).
 
-| Read | File |
-|---|---|
-| Every feature, from the three videos, with priority | `docs/isle/features.md` |
-| What all videos share, opening animations, no-haptics stand-ins, the "pixelated" decision | `docs/isle/common-and-motion.md` |
-| Every option the user can change | `docs/isle/customization.md` |
-| AI harness and agents widget (ACP): what ACP can and cannot see | `docs/isle/agents-widget.md` |
-| Stack, layers, per-OS platform table | `docs/isle/architecture.md` |
-| Look, sizes, colors, motion numbers | `docs/isle/design.md` |
-| 3-day plan and open questions | `docs/isle/phases.md` |
-| Clean-room and licence rules | `docs/isle/originality.md` |
-| Video frame contact sheets | `docs/isle/reference/frames/` |
-
-Belay is a separate project; `AGENTS.md` and `CLAUDE.md` describe Isle.
+Status: the macOS app is in daily testing; Windows and Linux compile in CI but have not been run by hand. Design notes and project docs are kept privately and are not part of this repository.

@@ -31,3 +31,6 @@ xcuserdata/
 # Rust
 target/
 src-tauri/gen/
+
+# Private project docs (never commit)
+/docs/
