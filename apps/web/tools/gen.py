@@ -64,7 +64,8 @@ def footer():
 <div><h4>Project</h4><ul><li><a class="fl" href="{GH}"><span class="bi">{GHI}</span>GitHub</a></li><li><a class="fl" href="#" data-coffee-link target="_blank" rel="noopener"><span class="bi">{I["coffee"]}</span>Buy me a coffee</a></li></ul></div>
 </footer><p class="legal">The demos on this site use sample data. Isle is not affiliated with Apple.</p></div>
 '''
-BUDDY = '''<aside class="buddy" id="buddy" hidden aria-label="Support Isle"><a class="bub" href="#" data-coffee-link target="_blank" rel="noopener"><b>Psst.</b> Isle is free. A coffee?<span class="steam" aria-hidden="true"><i></i><i></i><i></i></span></a><button class="bx-close" id="buddy-x" aria-label="Dismiss">\u00d7</button><span class="bpet" id="bpet">PETSLOT</span></aside>\n'''
+BUDDY = '''<aside class="buddy" id="buddy" hidden aria-label="Support Isle"><span class="bpet">PETSLOT</span><a class="bub" href="#" data-coffee-link target="_blank" rel="noopener"><b>Psst.</b><span>Isle is free. If it helps, a coffee keeps it going.</span><u>Buy me a coffee &rarr;</u></a><button class="bx-close" id="buddy-x" aria-label="Dismiss">\u00d7</button></aside>
+'''
 
 def dialogs():
     return BUDDY.replace('PETSLOT', pet('puffin')) + f'''<dialog id="dl-dialog" class="dlg" aria-labelledby="dl-title"><div class="dlg-in">
