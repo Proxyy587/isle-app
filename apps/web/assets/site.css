@@ -703,3 +703,13 @@ footer.site.v2{grid-template-columns:1.5fr repeat(3,1fr)}
 .buddy .bub span{font-size:14px;line-height:1.35;color:rgba(42,28,0,.8)}
 .buddy .bub u{margin-top:6px;text-decoration:none;font:600 13px var(--font);background:#2a1c00;color:#f5c26b;border-radius:999px;padding:6px 12px;justify-self:start}
 .buddy .bx-close{left:auto;right:8px;top:8px;width:22px;height:22px;background:rgba(42,28,0,.12);color:#2a1c00}
+/* ===== v12: coffee and shore are one scene ===== */
+.shorefoot{position:relative;margin-top:var(--s6);border-radius:24px;overflow:hidden;background:#e8d9b4;color:#2a1c00;min-height:240px;padding:96px clamp(22px,4vw,44px) 30px}
+.shorefoot::before{content:"";position:absolute;left:0;right:0;top:0;height:64px;background:#5b95e8;border-radius:0 0 50% 50%/0 0 100% 100%}
+.shorefoot::after{content:"";position:absolute;left:0;right:0;top:0;height:40px;background:#86b6f2;border-radius:0 0 50% 50%/0 0 100% 100%}
+.shorefoot .sf-text{position:relative;z-index:2;display:grid;gap:6px;max-width:30em;justify-items:start}
+.shorefoot .sf-text b{font:400 clamp(30px,3.4vw,44px)/1 var(--serif)}
+.shorefoot .sf-text span{color:rgba(42,28,0,.78);font-size:16px}
+.shorefoot .sf-text .btn{margin-top:12px;background:#2a1c00;color:#f5c26b}
+.shorefoot .pets{left:auto;right:clamp(10px,3vw,40px);bottom:18px;padding:0;gap:clamp(10px,2vw,28px);justify-content:flex-end}
+@media(max-width:640px){.shorefoot{padding-bottom:96px}.shorefoot .pets{left:16px;right:16px;justify-content:space-between}}

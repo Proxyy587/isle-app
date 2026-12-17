@@ -57,7 +57,7 @@ def nav(cur):
 '''
 SPLIT=f'<div class="split"><a class="btn" href="downloads/Isle-mac.zip" download data-mac>Download for Mac</a><button class="btn chev" data-open-dl aria-label="Other downloads" aria-haspopup="dialog">{I["chev"]}</button></div>'
 def footer():
-    return f'''<div class="wrap"><div class="fcoffee"><div><b>Isle is free.</b><span>If it earned a place in your notch, a coffee keeps it going.</span></div><a class="btn amber" href="#" data-coffee-link target="_blank" rel="noopener"><span class="bi">{I["coffee"]}</span>Buy me a coffee</a></div><footer class="site v2">
+    return f'''<div class="wrap"><div class="shorefoot"><div class="sf-text"><b>Isle is free.</b><span>If it earned a place in your notch, a coffee keeps it going.</span><a class="btn" href="#" data-coffee-link target="_blank" rel="noopener"><span class="bi">{I["coffee"]}</span>Buy me a coffee</a></div>{pets(("turtle","puffin","crab","gull"))}</div><footer class="site v2">
 <div><a class="logo" href="index.html"><img src="assets/icon.png" alt="">isle</a><p>A quiet control surface in the notch. Free, local, no account.</p></div>
 <div><h4>Product</h4><ul><li><a href="index.html#features">Features</a></li><li><a href="setup.html">Setup guide</a></li><li><a href="pricing.html">Pricing</a></li><li><a href="index.html#faq">FAQ</a></li></ul></div>
 <div><h4>Get it</h4><ul><li><a href="download.html">Download</a></li><li><a href="download.html#windows">Windows</a></li><li><a href="download.html#linux">Linux</a></li></ul></div>
@@ -322,7 +322,7 @@ def index():
 
 <section id="faq"><div class="wrap"><div class="faqp rv"><h2>Good questions.</h2><div>{faqs}<p class="small" style="margin-top:20px">Something else? <a href="{GH}/issues">Open an issue on GitHub</a>.</p></div></div></div></section>
 
-<section><div class="wrap"><div class="close rv"><h2>Put an island on your screen.</h2><p class="lead">Free for Mac. Open source.</p>{SPLIT}<div class="sand">{pets(("turtle", "puffin", "crab", "gull"))}</div></div></div></section>
+<section><div class="wrap"><div class="close rv"><h2>Put an island on your screen.</h2><p class="lead">Free for Mac. Open source.</p>{SPLIT}</div></div></section>
 </main>
 """
     h += footer() + dialogs()
@@ -345,7 +345,7 @@ def ruled(items):
 
 
 def shore(order=("turtle", "puffin", "crab", "gull")):
-    return f'<div class="sand">{pets(order)}</div>'
+    return ''
 
 
 def setup():
