@@ -14,6 +14,9 @@ export interface MachineConfig {
   hoverOutMs: number;
 }
 
+/** How long the island stays when it opened itself and the pointer never came. */
+export const UNATTENDED_MS = 8000;
+
 export class Machine {
   state: IslandState = "hidden";
   private inZone = false;
@@ -84,8 +87,14 @@ export class Machine {
     };
   }
 
-  /** Opening because of a file drag: no delay. */
-  openNow() { this.clear(); this.go("open"); }
+  /**
+   * Isle opened itself (a file drag, an alarm, the tray menu): no delay. Nobody may be pointing at it, and then no
+   * "pointer left" will ever come to close it, so it closes by itself after a while.
+   */
+  openNow() {
+    this.clear(); this.go("open");
+    if (!this.inZone && this.holds === 0) this.pending = this.schedule(() => this.closeNow(), UNATTENDED_MS);
+  }
 
   private closeNow(force = false) {
     if (this.holds > 0 && !force) return;

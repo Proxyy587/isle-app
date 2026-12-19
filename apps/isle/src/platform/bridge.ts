@@ -9,7 +9,9 @@ export interface Stats { cpu: number; ramUsed: number; ramTotal: number; netDown
 export interface AgentProc { pid: number; harness: string; name: string; cwd: string | null; cpu: number; runSecs: number; background: boolean }
 export interface Battery { percent: number; charging: boolean }
 export interface Notch { has: boolean; width: number; height: number }
-export interface Capabilities { hardwareNotch: boolean; haptics: boolean; media: boolean; blur: boolean; /** Windows and Linux: no notch, so the island hangs from the top edge and uses the middle. */ docked: boolean }
+export interface Capabilities { hardwareNotch: boolean; haptics: boolean; media: boolean; blur: boolean; /** Windows and Linux: no notch, so the island hangs from the top edge and uses the middle. */ docked: boolean; /** Can show lyrics in the taskbar (Windows). */ taskbar: boolean; /** Can read other apps' notifications and name the app using the mic or camera (Windows). */ notifications: boolean }
+export interface SysNotice { id: number; app: string; title: string; text: string; at: number }
+export interface InUse { mic: string | null; camera: string | null }
 export type MediaCommand = "playpause" | "next" | "prev" | { seek: number };
 
 export interface BeatPacket { l: number[]; p: number; state: "on" | "unavailable" }
@@ -41,8 +43,11 @@ export interface Bridge {
   setHitRect(r: { x: number; y: number; w: number; h: number } | null): void;
   media(): Promise<Media | null>;
   mediaCommand(c: MediaCommand): void;
-  /** Look lyrics up (only after the owner opted in: it sends title, artist and length to lrclib.net). */
+  /** Look lyrics up (only after the owner opted in: it sends title, artist and length to lrclib.net). Null: none exist.
+   *  Rejects when the service could not be reached, so the caller can try again. */
   lyrics(m: { title: string; artist: string; duration: number }): Promise<Lyrics | null>;
+  /** Show or hide the current lyric line in the empty left part of the taskbar. Resolves to whether it is showing. */
+  taskbarLyrics(on: boolean): Promise<boolean>;
   stats(): Promise<Stats | null>;
   battery(): Promise<Battery | null>;
   /** AI harnesses running on this computer (a process-list scan; never reads their files). */
@@ -64,6 +69,10 @@ export interface Bridge {
   setVolume(level: number, muted: boolean): void;
   /** True while an app records from the microphone (macOS; reads a flag, never opens the mic). */
   micActive(): Promise<boolean>;
+  /** Names of the apps using the microphone / camera now (Windows); nulls elsewhere. */
+  inUse(): Promise<InUse>;
+  /** Other apps' notifications, newest first. `ask` may show the system's permission prompt. Null: not allowed or not available. */
+  notifications(ask: boolean): Promise<SysNotice[] | null>;
   /** Trackpad haptics where the OS has them (macOS). A no-op elsewhere; the UI draws visual stand-ins. */
   haptic(kind: "tick" | "snap" | "success"): void;
   /** The hardware notch of the current screen (real measurements, not a guess). */
@@ -117,7 +126,8 @@ function browserBridge(): Bridge {
     },
     belayd: null,
     native: false,
-    capabilities: async () => ({ hardwareNotch: false, haptics: false, media: demo, blur: false, docked: new URLSearchParams(location.search).has("docked") }),
+    capabilities: async () => ({ hardwareNotch: false, haptics: false, media: demo, blur: false, docked: new URLSearchParams(location.search).has("docked"), taskbar: false, notifications: demo }),
+    taskbarLyrics: async () => false,
     onPointer(cb) {
       const stage = document.getElementById("stage")!;
       const emit = (e: MouseEvent) => {
@@ -155,6 +165,8 @@ function browserBridge(): Bridge {
     glass() {},
     onBeat() {},
     beatListen: async () => false,
+    inUse: async () => (demo ? { mic: "Discord", camera: null } : { mic: null, camera: null }),
+    notifications: async () => (demo ? [{ id: 1, app: "Discord", title: "Maya", text: "Are we still on for six? I can bring the long cable if you need it", at: Date.now() - 2e5 }, { id: 2, app: "Outlook", title: "Invoice 204", text: "Thanks, received.", at: Date.now() - 4e6 }] : null),
     volume: async () => (demo ? { level: demoVol.level, muted: demoVol.muted } : null),
     setVolume(level, muted) { demoVol.level = level; demoVol.muted = muted; },
     micActive: async () => new URLSearchParams(location.search).has("mic"),
@@ -206,7 +218,8 @@ function tauriBridge(): Bridge {
     setHitRect(r) { call("set_hit_rect", { rect: r }).catch(() => {}); },
     media: () => call<Media | null>("media").catch(() => null),
     mediaCommand(c) { call("media_command", { command: c }).catch(() => {}); },
-    lyrics: (m) => call<Lyrics | null>("lyrics", m).catch(() => null),
+    lyrics: (m) => call<Lyrics | null>("lyrics", m),
+    taskbarLyrics: (on) => call<boolean>("taskbar_lyrics", { on }).catch(() => false),
     stats: () => call<Stats | null>("stats").catch(() => null),
     battery: () => call<Battery | null>("battery").catch(() => null),
     agentScan: () => call<AgentProc[]>("agent_scan").catch(() => []),
@@ -229,6 +242,8 @@ function tauriBridge(): Bridge {
     onBeat(cb) { import("@tauri-apps/api/event").then(({ listen }) => listen<BeatPacket>("isle://beat", (e) => cb(e.payload))); },
     beatListen: (player) => call<boolean>("beat_listen", { player }).catch(() => false),
     micActive: () => call<boolean>("mic_active").catch(() => false),
+    inUse: () => call<InUse>("in_use").catch(() => ({ mic: null, camera: null })),
+    notifications: (ask) => call<SysNotice[] | null>("notifications", { ask }).catch(() => null),
     volume: () => call<Volume | null>("volume").catch(() => null),
     setVolume: (level, muted) => { call("set_volume", { level: Math.round(level), muted }).catch(() => {}); },
     haptic(kind) { call("haptic", { kind }).catch(() => {}); },

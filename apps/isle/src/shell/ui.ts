@@ -30,4 +30,17 @@ export function seg(items: SegItem[], value: string | null, onChange: (id: strin
   return { el, place, set(id) { cur = id; place(); } };
 }
 
+/**
+ * Keep the island open while someone types in a field. Focus alone is not enough: a field stays focused after the pointer
+ * has moved on, and the island would never close. After a pause it lets go; the next key holds it again.
+ */
+export function holdWhileTyping(field: HTMLElement, hold: () => () => void, idleMs = 5000): () => void {
+  let release: (() => void) | null = null, t: ReturnType<typeof setTimeout> | undefined;
+  const drop = () => { clearTimeout(t); release?.(); release = null; };
+  const keep = () => { release ??= hold(); clearTimeout(t); t = setTimeout(drop, idleMs); };
+  for (const ev of ["focus", "input", "keydown"]) field.addEventListener(ev, keep);
+  field.addEventListener("blur", drop);
+  return drop;
+}
+
 export const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]!);
