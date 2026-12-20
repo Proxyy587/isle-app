@@ -12,6 +12,7 @@ import { startMusic } from "./shell/music";
 import { agents } from "./pages/agents";
 import { tools } from "./pages/tools";
 import { setScanning, onAgentAsk, onAgentAskDone } from "./widgets/agents/store";
+import { PACK_ASKED_KEY } from "./pages/packs";
 import { settingsPage } from "./pages/settings";
 import { VoiceSession } from "./voice/session";
 import { VOICE } from "./voice/flag";
@@ -64,5 +65,9 @@ if (embed) {
     if (d?.isle === "theme" && d.id) island.ctx.update(presetPatch(d.id as ThemeId));
     else if (d?.isle === "page" && d.id) island.reveal(d.id);
   });
-} else island.intro();
+} else {
+  island.intro();
+  // First run: once the intro has played, offer a pack (never again; Settings keeps it).
+  if (!localStorage.getItem(`isle.${PACK_ASKED_KEY}`) && (bridge.native || query.has("packs"))) setTimeout(() => island.reveal("pack"), 2600);
+}
 bridge.onDrag((over) => { if (over) island.reveal("shelf"); setShelfDrag(over); });

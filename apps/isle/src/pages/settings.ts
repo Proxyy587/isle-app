@@ -3,6 +3,8 @@ import { icons } from "../shell/icons";
 import { PRESETS, presetPatch, SETTINGS_KEY, THEMES, type Settings } from "../shell/settings";
 import { esc, holdWhileTyping } from "../shell/ui";
 import { VOICE } from "../voice/flag";
+import { PACKS, packById } from "../shell/packs";
+import { applyPack, canUndoPack, packCards, undoPack } from "./packs";
 import { clearClipboard } from "./clipboard";
 import { setScanning } from "../widgets/agents/store";
 import type { Page } from "./types";
@@ -15,10 +17,12 @@ type Row =
   | { k: keyof Settings; label: string; hint?: string; kind: "color" }
   | { k: keyof Settings; label: string; hint?: string; kind: "theme" }
   | { k: keyof Settings; label: string; hint?: string; kind: "text"; ph: string }
-  | { k: keyof Settings; label: string; hint?: string; kind: "key" };
+  | { k: keyof Settings; label: string; hint?: string; kind: "key" }
+  | { k: keyof Settings; label: string; hint?: string; kind: "packs" };
 
 const ms = (v: number) => `${v} ms`;
 const GROUPS: { id: string; name: string; icon: string; rows: Row[] }[] = [
+  { id: "packs", name: "Packs", icon: icons.widgets, rows: [{ k: "pack", label: "Pack", kind: "packs", hint: "Sets your tabs, widgets and colour in one go" }] },
   { id: "open", name: "Opening", icon: icons.expand, rows: [
     { k: "openOn", label: "Open with", kind: "choice", opts: [["hover+click", "Hover"], ["click", "Click"], ["hotkey", "Hotkey"]], hint: "Hotkey is Control+Option+Space (Mac)" },
     { k: "hoverInMs", also: ["hoverOutMs"], label: "Hover delay", kind: "range", min: 0, max: 800, step: 20, fmt: (v) => (v === 0 ? "None" : ms(v)), hint: "Wait before it opens and closes. 200 to 250 ms feels instant without opening by accident" },
@@ -90,10 +94,11 @@ const GROUPS: { id: string; name: string; icon: string; rows: Row[] }[] = [
 ];
 const SWATCHES = ["#0A84FF", "#30D158", "#FF9F0A", "#FF453A", "#BF5AF2", "#F5F5F7"];
 const PAGES: [string, string][] = [["home", "Home"], ["clipboard", "Clipboard"], ["shelf", "Shelf"], ["timer", "Timer"], ["agents", "Agents"], ["tools", "Tools"]];
-let lastGroup = "open";
+let lastGroup = "packs";
 const gl = (d: string) => `<svg viewBox="0 0 24 24" aria-hidden="true">${d}</svg>`;
 /** Sidebar entries: a coloured tile with a glyph that says what the group is, like a system settings app. */
 const SIDE: { id: string; name: string; tint: string; icon: string }[] = [
+  { id: "packs", name: "Packs", tint: "#FF9F0A", icon: gl('<rect x="4" y="4" width="7" height="7" rx="2"/><rect x="13" y="4" width="7" height="7" rx="2"/><rect x="4" y="13" width="7" height="7" rx="2"/><path d="M16.5 14v6M13.5 17h6"/>') },
   { id: "open", name: "Opening", tint: "#0A84FF", icon: gl('<path d="M6 4.5l11.5 5.6-5 1.6-1.6 5z"/>') },
   { id: "look", name: "Theme", tint: "#BF5AF2", icon: gl('<path d="M12 4a8 8 0 1 0 0 16c1.3 0 1.7-.9 1.2-1.8-.5-1.1.2-2.2 1.5-2.2H17a3 3 0 0 0 3-3c0-4-3.6-7-8-7z"/><circle cx="8" cy="11" r="1"/><circle cx="12" cy="8" r="1"/><circle cx="16" cy="10.5" r="1"/>') },
   { id: "layout", name: "Layout", tint: "#30D158", icon: gl('<rect x="4" y="5" width="16" height="14" rx="3"/><path d="M4 10h16M10 10v9"/>') },
@@ -126,9 +131,10 @@ export const settingsPage: Page = {
       if (r.kind === "color") { const cur = String(v ?? ""); return `<div class="swatches"><button class="chip sm" data-color="" aria-checked="${cur === ""}" style="${cur === "" ? "outline:1.5px solid var(--accent)" : ""}">Auto</button>${SWATCHES.map((c) => `<button class="swatch" data-color="${c}" style="--c:${c}" role="radio" aria-checked="${cur.toLowerCase() === c.toLowerCase()}" aria-label="${c}"></button>`).join("")}<input type="color" data-colorpick value="${/^#[0-9a-f]{6}$/i.test(cur) ? cur : "#0A84FF"}" aria-label="Custom colour" style="width:26px;height:26px;border:0;padding:0;background:none;border-radius:50%"></div>`; }
       if (r.kind === "text") return `<input class="stext" data-text="${r.k}" value="${esc(String(v ?? ""))}" placeholder="${esc(r.ph)}" maxlength="400" spellcheck="false" autocomplete="off">`;
       if (r.kind === "key") return `<div class="keyrow"><input class="stext" type="password" data-key placeholder="${hasKey ? "Saved. Paste a new key to replace" : "sk-…"}" autocomplete="off" spellcheck="false"><button class="chip sm" data-savekey>Save</button>${hasKey ? `<button class="chip sm warn" data-forgetkey>Remove</button>` : ""}</div>`;
+      if (r.kind === "packs") return "";
       return `<div class="swatches">${SWATCHES.map((c) => `<button class="swatch" data-accent="${c}" style="--c:${c}" role="radio" aria-checked="${String(v).toLowerCase() === c.toLowerCase()}" aria-label="${c}"></button>`).join("")}</div>`;
     };
-    const rowHtml = (r: Row) => r.kind === "theme" ? `<div class="srow col"><div class="what"><b>${r.label}</b></div><div class="val">${ctl(r)}</div></div>` : `<div class="srow"><div class="what"><b>${r.label}</b>${r.hint ? `<span>${r.hint}</span>` : ""}</div><div class="val">${ctl(r)}</div></div>`;
+    const rowHtml = (r: Row) => r.kind === "packs" ? `<div class="srow col"><div class="what"><b>${esc(packById(ctx.settings.pack)?.name ?? "No pack chosen")}</b><span>${esc(r.hint ?? "")}. Replaces your tabs, Home and Tools widgets and colours${canUndoPack() ? "" : ""}</span></div><div class="val">${packCards(ctx.settings.pack)}</div>${canUndoPack() ? `<div class="val"><button class="chip sm" data-undopack>Undo last pack</button></div>` : ""}</div>` : r.kind === "theme" ? `<div class="srow col"><div class="what"><b>${r.label}</b></div><div class="val">${ctl(r)}</div></div>` : `<div class="srow"><div class="what"><b>${r.label}</b>${r.hint ? `<span>${r.hint}</span>` : ""}</div><div class="val">${ctl(r)}</div></div>`;
 
     const draw = () => {
       lastGroup = group;
@@ -169,6 +175,9 @@ export const settingsPage: Page = {
       if (ch) { const k = (ch.parentElement as HTMLElement).dataset.choice!; ctx.update({ [k]: ch.dataset.v } as Partial<Settings>); ctx.haptic("tick"); draw(); return; }
       const sw = t.closest<HTMLElement>("[data-sw]");
       if (sw) { const k = sw.dataset.sw!, on = sw.getAttribute("aria-checked") !== "true"; sw.setAttribute("aria-checked", String(on)); ctx.update({ [k]: on } as Partial<Settings>); if (k === "agentScan") setScanning(on); if (k === "autoUpdate") bridge.setAutoUpdate(on); return; }
+      const pk = t.closest<HTMLElement>("[data-pack]");
+      if (pk) { const p = packById(pk.dataset.pack!); if (p) { applyPack(ctx, p); ctx.haptic("snap"); ctx.toast(`${p.name} pack`); draw(); } return; }
+      if (t.closest("[data-undopack]")) { if (undoPack(ctx)) { ctx.toast("Pack undone"); draw(); } return; }
       const th = t.closest<HTMLElement>("button[data-theme]"); // not the <html data-theme> ancestor: it made every other click reset the look
       if (th) { ctx.update(presetPatch(th.dataset.theme as Settings["theme"])); ctx.haptic("tick"); draw(); return; }
       const co = t.closest<HTMLElement>("[data-color]");

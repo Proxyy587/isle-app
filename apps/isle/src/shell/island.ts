@@ -10,6 +10,7 @@ import { FEEL, saveSettings, type Settings } from "./settings";
 import { Spring, type SpringSpec } from "./spring";
 import type { Page, PageCtx } from "../pages/types";
 import { introPage } from "../pages/intro";
+import { packPage } from "../pages/packs";
 import { seg, type Seg } from "./ui";
 import { BOARD_PAGES, CUSTOMISE_EVENT, REMEASURE_EVENT } from "./board";
 import { beat } from "./beat";
@@ -71,7 +72,7 @@ export class Island {
   readonly ctx: PageCtx;
 
   constructor(private stage: HTMLElement, pages: Page[], private settings: Settings, private settingsPage: Page) {
-    for (const p of [...pages, settingsPage, introPage]) this.all.set(p.id, p);
+    for (const p of [...pages, settingsPage, introPage, packPage]) this.all.set(p.id, p);
     this.ctx = {
       settings, update: (patch) => this.update(patch),
       toast: (t) => this.toast(t), alert: (t) => this.alert(t), hold: () => this.pageHold(), isOpen: () => this.machine.state === "open",
