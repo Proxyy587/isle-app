@@ -199,7 +199,8 @@ export class Island {
   private musicSince = 0; private briefTimer = 0;
   private agentsSince = 0; private agentsTimer = 0;
   /** What the closed island shows, in priority order: music, a timer, a working agent. null shows nothing. */
-  private pill(): "music" | "timer" | "agents" | null {
+  private pill(): "voice" | "music" | "timer" | "agents" | null {
+    if (this.live.has("voice")) return "voice";
     const m = this.settings.musicActivity;
     if (this.live.has("music") && m !== "off" && (m === "keep" || performance.now() - this.musicSince < 6000)) return "music";
     if (this.live.has("timer") && this.settings.timerPill) return "timer";
@@ -244,6 +245,11 @@ export class Island {
     const eq = `<span class="bars${bars ? " on" : ""}"><s></s><s></s><s></s><s></s></span>`;
     let left = "", right = "";
     if (kind === "music") { left = art; right = bars ? eq : `<span class="cpause"></span>`; }
+    else if (kind === "voice") {
+      const v = this.voice;
+      left = `<span class="cglyph${v.k === "listening" ? " rec" : ""}">${icons.mic}</span>`;
+      right = v.k === "listening" ? `<span class="vbars"><s></s><s></s><s></s><s></s></span>` : `<span class="tnum clabel${v.ok ? "" : " bad"}">${v.k === "thinking" ? "…" : v.text.replace(/[&<>"]/g, "")}</span>`;
+    }
     else if (kind === "timer") { left = `<span class="cglyph">${icons.timer}</span>`; right = `<span class="tnum clabel">${(this.live.get("timer") ?? "").replace(/</g, "&lt;")}</span>`; }
     else if (kind === "agents") { 
       const rows0 = visibleRows(), act = rows0.filter((r) => r.state === "running" || r.state === "waiting"), rows = act, need = rows.some((r) => r.state === "waiting");
@@ -415,6 +421,32 @@ export class Island {
     if (!e.isConnected) this.sheet.append(e);
     this.measure();
   }
+  // ---- voice: the pill while closed, a bar while open (docs: voice) ----
+  private voice: { k: "idle" | "listening" | "thinking" | "done"; text: string; ok: boolean } = { k: "idle", text: "", ok: true };
+  private voiceEl = document.createElement("div");
+  private voiceHold: (() => void) | null = null;
+  /** What the voice session is doing. Answers (`say`) open the island so they can be read; everything else stays in the pill. */
+  setVoice(p: { k: "idle" } | { k: "listening" } | { k: "thinking"; text: string } | { k: "done"; text: string; say: boolean; ok: boolean }) {
+    this.voice = { k: p.k, text: "text" in p ? p.text : "", ok: "ok" in p ? p.ok : true };
+    this.setLive("voice", p.k !== "idle", p.k);
+    if (p.k === "done" && p.say) { this.machine.openNow(); this.haptic("tick"); }
+    this.drawVoice();
+  }
+  /** Mic level 0..1 while listening; bars in the pill and the bar follow it. */
+  setVoiceLevel(l: number) { this.wrap.style.setProperty("--lv", l.toFixed(2)); }
+  private drawVoice() {
+    const v = this.voice, e = this.voiceEl;
+    if (v.k === "idle") { e.remove(); if (this.voiceHold) { this.voiceHold(); this.voiceHold = null; } this.measure(); return; }
+    // While listening the island stays where it is: the pill is the signal. When open, this bar shows the same thing in words.
+    e.className = "upbar voicebar";
+    const label = v.k === "listening" ? "Listening…" : v.k === "thinking" ? "One moment…" : v.text.replace(/[&<>"]/g, "");
+    e.innerHTML = `<span class="cglyph${v.k === "listening" ? " rec" : ""}">${icons.mic}</span><span class="uptxt${v.ok ? "" : " bad"}">${label}</span>${v.k === "listening" ? '<span class="vbars"><s></s><s></s><s></s><s></s></span>' : ""}`;
+    if (!e.isConnected) this.sheet.append(e);
+    if (v.k === "done" && !this.voiceHold && this.machine.state === "open") this.voiceHold = this.machine.hold();
+    this.measure();
+  }
+  /** Escape or a voice command closes the island. */
+  close() { this.machine.escape(); }
   private toastEl = document.createElement("div");
   private toastTimer = 0;
   toast(text: string) {
@@ -682,7 +714,7 @@ export class Island {
   /** A soft light under the closed island, only while something is going on (music, a timer, an agent). */
   private drawGlow(L: number, top: number, w: number, h: number) {
     const st = this.settings, kind = this.pill();
-    const src = kind === "music" ? st.glowMusic : kind === "timer" ? st.glowTimer : kind === "agents" ? st.glowAgents : false;
+    const src = kind === "voice" ? true : kind === "music" ? st.glowMusic : kind === "timer" ? st.glowTimer : kind === "agents" ? st.glowAgents : false;
     const mic = this.mic && st.glowMic && kind !== "music";
     const on = st.glow !== "off" && (src || mic) && this.machine.state !== "open" && w > 1.5 && this.p.value < 0.2;
     const g = this.glowEl.style, cl = this.glowEl.classList;
@@ -690,7 +722,7 @@ export class Island {
     if (!on) return;
     const k = st.glowStrength * (st.glow === "full" ? 2 : 1);
     g.setProperty("--gk", String(Math.min(1, k)));
-    g.setProperty("--gc", st.glowColor || (mic || kind === "agents" ? "var(--live)" : "var(--accent)"));
+    g.setProperty("--gc", st.glowColor || (mic || kind === "agents" || kind === "voice" ? "var(--live)" : "var(--accent)"));
     g.setProperty("--gb", `${Math.round(11 * st.glowSize)}px`); g.height = `${Math.round(12 * st.glowSize)}px`;
     g.width = `${Math.max(40, w - 28 + 20 * (st.glowSize - 1))}px`; g.transform = `translate(${L + 14 - 10 * (st.glowSize - 1)}px,${top + h - 12 - 2 * (st.glowSize - 1)}px)`;
   }

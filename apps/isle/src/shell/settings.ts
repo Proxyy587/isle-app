@@ -16,6 +16,7 @@ export type Feel = "snappy" | "balanced" | "soft";
 export type ThemeId = "midnight" | "graphite" | "dusk" | "moss" | "smoke" | "soft" | "terminal" | "pixel";
 export type Surface = "solid" | "glass";
 export type Density = "compact" | "regular" | "comfortable";
+export type VoiceModeSetting = "commands" | "dictate";
 export type Face = "system" | "mono" | "pixel";
 /** The look-and-feel fields a theme sets in one go (Belay's Theme.swift presets, same names and numbers). */
 export interface Look { bgColor: string; ink: string; accent: string; live: string; surface: Surface; glassTint: number; shadow: number; roundness: number; widthPct: number; density: Density; speed: number; blur: number; bounce: number; scale: number; statusUpper: boolean; face: Face }
@@ -90,6 +91,16 @@ export interface Settings {
   pagesSeen: string[];
   clipboardMax: number;
   clipboardKeepHours: number;
+  /** Voice is off until the owner turns it on: the recording goes to OpenAI with their own key (docs: voice). */
+  voice: boolean;
+  /** commands: talk to the island, never types anywhere. dictate: also types what you say into the app in front. */
+  voiceMode: VoiceModeSetting;
+  /** Let "Isle, ..." questions and unclear requests go to an OpenAI chat model. Sends the words, not audio. */
+  voiceAssist: boolean;
+  /** Names and jargon, comma separated: the speech model is told to spell them like this. */
+  voiceVocab: string;
+  voiceModel: string;
+  voiceAssistModel: string;
 }
 
 /** Default hover delay: long enough that brushing past the edge never opens it, short enough to feel instant. */
@@ -135,6 +146,12 @@ export const DEFAULTS: Settings = {
   pagesSeen: [],
   clipboardMax: 50,
   clipboardKeepHours: 168,
+  voice: false,
+  voiceMode: "commands",
+  voiceAssist: false,
+  voiceVocab: "",
+  voiceModel: "gpt-4o-mini-transcribe",
+  voiceAssistModel: "gpt-4o-mini",
 };
 
 export function normalize(raw: unknown): Settings {
@@ -177,6 +194,10 @@ export function normalize(raw: unknown): Settings {
   n.glowStrength = clamp(n.glowStrength, 0.1, 1);
   n.glowSize = clamp(n.glowSize, 0.5, 2);
   if (n.glowColor && !/^#[0-9a-f]{6}$/i.test(n.glowColor)) n.glowColor = "";
+  if (!["commands", "dictate"].includes(n.voiceMode)) n.voiceMode = "commands";
+  n.voiceVocab = n.voiceVocab.slice(0, 400);
+  if (!/^[A-Za-z0-9._:-]{1,64}$/.test(n.voiceModel)) n.voiceModel = DEFAULTS.voiceModel;
+  if (!/^[A-Za-z0-9._:-]{1,64}$/.test(n.voiceAssistModel)) n.voiceAssistModel = DEFAULTS.voiceAssistModel;
   n.pagesSeen = ["v10", "v13", "v14"];
   return n;
 }

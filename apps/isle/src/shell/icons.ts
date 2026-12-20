@@ -35,6 +35,7 @@ export const icons = {
   drop: p('<path d="M12 15.5V4M7.6 8.2 12 3.8l4.4 4.4"/><path d="M4.2 14.5v3.3a2.2 2.2 0 0 0 2.2 2.2h11.2a2.2 2.2 0 0 0 2.2-2.2v-3.3"/>'),
   phone: p('<rect x="7" y="2.8" width="10" height="18.4" rx="2.6"/><path d="M10.6 18.2h2.8"/>'),
   tools: p('<path d="M14.6 5.4a4.4 4.4 0 0 0-5.7 5.5L3.8 16a1.8 1.8 0 0 0 2.5 2.5l5.2-5.1a4.4 4.4 0 0 0 5.4-5.8l-2.5 2.5-2.3-.5-.5-2.3z"/>'),
+  mic: p('<rect x="9" y="3.5" width="6" height="11" rx="3"/><path d="M5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v3"/>'),
   qr: p('<rect x="3.8" y="3.8" width="6.4" height="6.4" rx="1.4"/><rect x="13.8" y="3.8" width="6.4" height="6.4" rx="1.4"/><rect x="3.8" y="13.8" width="6.4" height="6.4" rx="1.4"/><path d="M14 14h2.4v2.4H14zM18 18h2.2M14 20.2h.01M18 14h2.2"/>'),
 };
 export type IconName = keyof typeof icons;
