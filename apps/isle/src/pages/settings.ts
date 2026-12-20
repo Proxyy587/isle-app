@@ -171,7 +171,8 @@ export const settingsPage: Page = {
       else if (t.closest("[data-reset]")) { try { localStorage.removeItem(SETTINGS_KEY); } catch { /* ignore */ } location.reload(); }
       else if (t.closest("[data-check]")) {
         const note = panel.querySelector("[data-upnote]"); if (note) note.textContent = "Checking…";
-        bridge.updateNow().then(() => { const n = panel.querySelector("[data-upnote]"); if (n) n.textContent = "Checked. If a new version exists, the notch will say so."; }).catch(() => { const n = panel.querySelector("[data-upnote]"); if (n) n.textContent = "Could not check. Are you online?"; });
+        const say = (t: string) => { const n = panel.querySelector("[data-upnote]"); if (n) n.textContent = t; };
+        bridge.checkUpdate().then((found) => { say(found ? "A new version is available." : "You are on the latest version."); if (found) window.dispatchEvent(new Event("isle:update-reshow")); }).catch(() => say("Could not check. Are you online?"));
       }
       else if (t.closest("[data-quit]")) bridge.quit();
     });

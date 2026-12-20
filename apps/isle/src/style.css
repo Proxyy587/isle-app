@@ -843,6 +843,18 @@ html[data-theme=pixel] .bslot, html[data-theme=pixel] .eslot, html[data-theme=pi
 .upbar .chip { background: var(--accent); color: #000; }
 .upbar .ibtn { width: 22px; height: 22px; flex: none; }
 .upbar .ibtn svg { width: 12px; height: 12px; }
+.upcard { margin: 8px 18px 14px; padding: 14px 16px 12px; border-radius: 16px; background: color-mix(in srgb, var(--accent) 12%, #0b0b0d); border: 1px solid color-mix(in srgb, var(--accent) 35%, transparent); box-shadow: 0 10px 30px rgba(0,0,0,.45); font-size: 12.5px; animation: rise .4s var(--ease) both; }
+.upcard .uphead { display: flex; align-items: center; gap: 10px; }
+.upcard .updot { width: 8px; height: 8px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 10px var(--accent); flex: none; }
+.upcard .uptitle { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
+.upcard .uptitle b { font-size: 15px; font-weight: 650; color: var(--ink); }
+.upcard .upnotes { margin: 10px 0 2px; padding: 0 0 0 18px; max-height: 110px; overflow-y: auto; color: var(--ink2); line-height: 1.45; }
+.upcard .upnotes li { margin: 2px 0; }
+.upcard .upbarwrap { height: 4px; border-radius: 4px; background: rgba(255,255,255,.1); margin-top: 10px; overflow: hidden; }
+.upcard .upbarwrap i { display: block; height: 100%; width: 0; background: var(--accent); transition: width .25s var(--ease); }
+.upcard .upacts { display: flex; justify-content: flex-end; gap: 8px; margin-top: 12px; }
+.upcard .chip.primary { background: var(--accent); color: #000; font-weight: 600; }
+.upcard .chip:disabled { opacity: .7; }
 
 
 /* ---- Motion principles (docs/isle/principles.md) ---- */
