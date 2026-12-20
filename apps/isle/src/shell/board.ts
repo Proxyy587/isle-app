@@ -63,6 +63,9 @@ export function mountBoard(host: HTMLElement, ctx: PageCtx, o: BoardOpts): Board
   // ---- right-click: wherever it lands on the island, it opens the customise panel (the island raises "isle:customise")
   const onCustomise = () => openEdit();
   addEventListener(CUSTOMISE_EVENT, onCustomise);
+  // A pack rewrote the saved layout: read it again and redraw.
+  const onLayout = () => { layout = normalizeLayout(load<unknown>(key, null), lead, o.defaults, (id) => !!widget(id)); draw(); };
+  addEventListener("isle:layout", onLayout);
   host.addEventListener("click", (e) => { if ((e.target as HTMLElement).closest("[data-addw]")) openEdit(); });
 
   // ---- the editor
@@ -128,6 +131,6 @@ export function mountBoard(host: HTMLElement, ctx: PageCtx, o: BoardOpts): Board
   draw();
   return {
     row0, rightEmpty: () => lead && !layout[0]![0], onChange: (cb) => { subs.push(cb); }, editing: () => editing,
-    dispose() { offX(); removeEventListener(CUSTOMISE_EVENT, onCustomise); disposers.forEach((d) => d()); },
+    dispose() { offX(); removeEventListener(CUSTOMISE_EVENT, onCustomise); removeEventListener("isle:layout", onLayout); disposers.forEach((d) => d()); },
   };
 }

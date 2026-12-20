@@ -92,6 +92,8 @@ export interface Settings {
   clipboardMax: number;
   clipboardKeepHours: number;
   /** Voice is off until the owner turns it on: the recording goes to OpenAI with their own key (docs: voice). */
+  /** The pack last chosen (shell/packs.ts); empty when none. Only a label: every setting it touched stays editable. */
+  pack: string;
   voice: boolean;
   /** commands: talk to the island, never types anywhere. dictate: also types what you say into the app in front. */
   voiceMode: VoiceModeSetting;
@@ -146,6 +148,7 @@ export const DEFAULTS: Settings = {
   pagesSeen: [],
   clipboardMax: 50,
   clipboardKeepHours: 168,
+  pack: "",
   voice: false,
   voiceMode: "commands",
   voiceAssist: false,
@@ -195,6 +198,7 @@ export function normalize(raw: unknown): Settings {
   n.glowSize = clamp(n.glowSize, 0.5, 2);
   if (n.glowColor && !/^#[0-9a-f]{6}$/i.test(n.glowColor)) n.glowColor = "";
   if (!["commands", "dictate"].includes(n.voiceMode)) n.voiceMode = "commands";
+  n.pack = n.pack.slice(0, 24);
   n.voiceVocab = n.voiceVocab.slice(0, 400);
   if (!/^[A-Za-z0-9._:-]{1,64}$/.test(n.voiceModel)) n.voiceModel = DEFAULTS.voiceModel;
   if (!/^[A-Za-z0-9._:-]{1,64}$/.test(n.voiceAssistModel)) n.voiceAssistModel = DEFAULTS.voiceAssistModel;
