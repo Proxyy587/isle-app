@@ -63,6 +63,8 @@ export interface Settings {
   glowMic: boolean;
   agentScan: boolean;
   agentsPill: boolean;
+  /** Notched Mac: music and agents sit beside the notch while a timer (or the mic) uses it. */
+  sidePills: boolean;
   /** Download new versions in the background and say so in the notch. Off: Isle only tells you one exists. */
   autoUpdate: boolean;
   scale: number;
@@ -137,6 +139,7 @@ export const DEFAULTS: Settings = {
   glowMic: true,
   agentScan: true,
   agentsPill: true,
+  sidePills: true,
   autoUpdate: true,
   theme: "midnight",
   ...MID,
