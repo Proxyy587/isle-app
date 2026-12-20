@@ -456,7 +456,7 @@ pub fn run() {
             rx: 0,
             tx: 0,
         }))
-        .invoke_handler(tauri::generate_handler![capabilities, set_hit_rect, media, media_command, taskbar_lyrics, lyrics, stats, battery, notch, belayd_send, belayd_connected, ask_answer, hook_info, agent_scan, haptic, beat_listen, mic_active, in_use, notifications, volume, set_volume, glass, drop_state, drop_pair_qr, drop_pair, drop_forget, drop_answer, drop_set_policy, drop_send, quit, copy_text, reveal, open_path, updater::set_auto_update, updater::update_now, updater::restart, updater::app_version])
+        .invoke_handler(tauri::generate_handler![capabilities, set_hit_rect, media, media_command, taskbar_lyrics, lyrics, stats, battery, notch, belayd_send, belayd_connected, ask_answer, hook_info, agent_scan, haptic, beat_listen, mic_active, in_use, notifications, volume, set_volume, glass, drop_state, drop_pair_qr, drop_pair, drop_forget, drop_answer, drop_set_policy, drop_send, quit, copy_text, reveal, open_path, updater::set_auto_update, updater::update_now, updater::check_update, updater::restart, updater::app_version])
         .setup(|app| {
             platform::prepare_app(app.handle());
             if let Some(win) = app.get_webview_window("main") {

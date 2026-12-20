@@ -33,6 +33,9 @@ export interface AskLink {
   info(): Promise<{ listening: boolean; command: string }>;
 }
 
+/** An update event. `kind`: "major" gets a pop-up with the notes, "minor" a quiet alert. */
+export interface UpdateInfo { stage: "available" | "downloading" | "ready"; version: string; current: string; kind: "major" | "minor"; notes: string; percent?: number | null }
+
 export interface Bridge {
   asks: AskLink;
   /** Line transport to belayd (Belay's engine), when this shell can reach it. */
@@ -54,7 +57,9 @@ export interface Bridge {
   agentScan(): Promise<AgentProc[]>;
   quit(): void;
   /** Auto-update (Tauri shell only). `onUpdate`: a newer version was found ("available") or is ready to apply ("ready"). */
-  onUpdate(cb: (u: { stage: "available" | "ready"; version: string }) => void): void;
+  onUpdate(cb: (u: UpdateInfo) => void): void;
+  /** Look for an update now: true when a newer version exists (it is then announced through `onUpdate`). */
+  checkUpdate(): Promise<boolean>;
   /** Apply the pending update now (relaunches), or check for one when none is pending. */
   updateNow(): Promise<void>;
   setAutoUpdate(on: boolean): void;
@@ -156,7 +161,13 @@ function browserBridge(): Bridge {
     battery: async () => (demo ? { percent: 100, charging: true } : null),
     agentScan: async () => (demo ? [{ pid: 4101, harness: "claude", name: "Claude Code", cwd: "/Users/you/Developer/isle", cpu: 14, runSecs: 1260, background: false }, { pid: 4188, harness: "codex", name: "Codex", cwd: "/Users/you/Developer/api", cpu: 0.4, runSecs: 5400, background: false }] : []),
     quit() {},
-    onUpdate(cb) { if (new URLSearchParams(location.search).has("update")) setTimeout(() => cb({ stage: "ready", version: "0.2.0" }), 2500); },
+    onUpdate(cb) {
+      const q = new URLSearchParams(location.search).get("update"); // ?update=major or ?update=minor shows the demo
+      if (q === null) return;
+      const major = q !== "minor"; const base = { version: major ? "0.2.0" : "0.1.6", current: "0.1.5", kind: major ? "major" as const : "minor" as const, notes: "- Windows support: media, clipboard images, volume and taskbar lyrics\n- Right-click anywhere to open Customise\n- Pin clipboard items from every tab\n- Fixed the island staying open in some cases" };
+      setTimeout(() => cb({ ...base, stage: "available" }), 2500);
+    },
+    checkUpdate: async () => false,
     updateNow: async () => {},
     setAutoUpdate() {},
     version: async () => "0.1.0",
@@ -224,7 +235,8 @@ function tauriBridge(): Bridge {
     battery: () => call<Battery | null>("battery").catch(() => null),
     agentScan: () => call<AgentProc[]>("agent_scan").catch(() => []),
     quit() { call("quit").catch(() => {}); },
-    onUpdate(cb) { import("@tauri-apps/api/event").then(({ listen }) => listen<{ stage: "available" | "ready"; version: string }>("isle://update", (e) => cb(e.payload))); },
+    onUpdate(cb) { import("@tauri-apps/api/event").then(({ listen }) => listen<UpdateInfo>("isle://update", (e) => cb(e.payload))); },
+    checkUpdate: () => call<boolean>("check_update"),
     updateNow: () => call<void>("update_now"),
     setAutoUpdate(on) { call("set_auto_update", { on }).catch(() => {}); },
     version: () => call<string>("app_version").catch(() => ""),

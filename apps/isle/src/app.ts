@@ -35,7 +35,7 @@ startClipboard({ max: settings.clipboardMax, keepMs: settings.clipboardKeepHours
 bridge.onToggle(() => island.toggle());
 bridge.setAutoUpdate(settings.autoUpdate);
 if (settings.taskbarLyrics && settings.lyrics === "on") void bridge.taskbarLyrics(true); // bring the taskbar strip back after a restart
-bridge.onUpdate((u) => island.showUpdate(u.stage, u.version));
+bridge.onUpdate((u) => island.showUpdate(u));
 startShelf((n) => island.toast(n === 1 ? "Added to shelf" : `${n} files added`));
 startAgents((waiting, running) => { const n = running + waiting; island.ctx.live("agents", n > 0, waiting ? `${waiting} waiting` : `${running} working`); }, () => island.ctx.isOpen());
 setScanning(settings.agentScan);
