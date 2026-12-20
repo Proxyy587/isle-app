@@ -79,9 +79,12 @@ fn notch(state: State<Shared>) -> platform::Notch {
     *state.notch.lock().unwrap()
 }
 
+// Off the main thread: the Windows reader waits on system calls, and a slow player must never stall the island.
 #[tauri::command]
-fn media() -> Option<Media> {
-    platform::media()
+async fn media(window: tauri::WebviewWindow) -> Option<Media> {
+    // Cover art is handed out once per track: only the island may take it, the taskbar strip never shows it.
+    let want_art = window.label() == "main";
+    tauri::async_runtime::spawn_blocking(move || platform::media(want_art)).await.ok().flatten()
 }
 
 #[derive(serde::Serialize)]
@@ -92,27 +95,38 @@ struct Lyrics {
 
 /// Look a song up on LRCLIB (open lyrics service). Only called after the owner opts in; sends title, artist and length.
 /// Uses curl with an argv array (no shell), so there is no new crate and nothing to escape.
+/// `Ok(None)`: the service has none for this song. `Err`: it could not be asked (offline, timeout), so try again later.
 #[tauri::command]
-async fn lyrics(title: String, artist: String, duration: f64) -> Option<Lyrics> {
+async fn lyrics(title: String, artist: String, duration: f64) -> Result<Option<Lyrics>, String> {
     tauri::async_runtime::spawn_blocking(move || {
         let dur = (duration.round() as i64).to_string();
         let body = platform::run(
             "curl",
-            &["-sf", "--max-time", "6", "-G", "https://lrclib.net/api/get", "--data-urlencode", &format!("track_name={title}"), "--data-urlencode", &format!("artist_name={artist}"), "--data-urlencode", &format!("duration={dur}"), "-H", "User-Agent: Isle (notch app)"],
-        )?;
-        let v: serde_json::Value = serde_json::from_str(&body).ok()?;
+            &["-s", "--max-time", "6", "-G", "https://lrclib.net/api/get", "--data-urlencode", &format!("track_name={title}"), "--data-urlencode", &format!("artist_name={artist}"), "--data-urlencode", &format!("duration={dur}"), "-H", "User-Agent: Isle (notch app)"],
+        )
+        .ok_or("lyrics lookup failed")?;
+        let v: serde_json::Value = serde_json::from_str(&body).map_err(|e| e.to_string())?;
+        // Errors come back as {"statusCode": 404, ...}; only 404 means "no such song".
+        if let Some(code) = v.get("statusCode").or_else(|| v.get("code")).and_then(|c| c.as_i64()) {
+            return if code == 404 { Ok(None) } else { Err(format!("lyrics service answered {code}")) };
+        }
         let pick = |k: &str| v.get(k).and_then(|x| x.as_str()).filter(|x| !x.trim().is_empty()).map(String::from);
         let (synced, plain) = (pick("syncedLyrics"), pick("plainLyrics"));
-        if synced.is_none() && plain.is_none() { None } else { Some(Lyrics { synced, plain }) }
+        Ok(if synced.is_none() && plain.is_none() { None } else { Some(Lyrics { synced, plain }) })
     })
     .await
-    .ok()
-    .flatten()
+    .map_err(|e| e.to_string())?
+}
+
+/// Show or hide the current lyric line beside the taskbar widgets (Windows). Async: the window is built off the main thread.
+#[tauri::command]
+async fn taskbar_lyrics(app: AppHandle, on: bool) -> bool {
+    platform::taskbar_lyrics(&app, on)
 }
 
 #[tauri::command]
-fn media_command(command: MediaCommand) {
-    platform::media_command(command)
+async fn media_command(command: MediaCommand) {
+    let _ = tauri::async_runtime::spawn_blocking(move || platform::media_command(command)).await;
 }
 
 #[tauri::command]
@@ -255,19 +269,31 @@ fn beat_listen(app: AppHandle, player: Option<String>) -> bool {
 }
 
 #[tauri::command]
-fn volume() -> Option<platform::Volume> {
-    platform::volume()
+async fn volume() -> Option<platform::Volume> {
+    tauri::async_runtime::spawn_blocking(platform::volume).await.ok().flatten()
 }
 
 #[tauri::command]
-fn set_volume(level: u8, muted: bool) {
-    platform::set_volume(level, muted)
+async fn set_volume(level: u8, muted: bool) {
+    let _ = tauri::async_runtime::spawn_blocking(move || platform::set_volume(level, muted)).await;
+}
+
+/// Which app uses the microphone / camera now (names only; neither device is opened).
+#[tauri::command]
+async fn in_use() -> platform::InUse {
+    tauri::async_runtime::spawn_blocking(platform::in_use).await.unwrap_or_default()
+}
+
+/// The system's notifications. Only called after the owner turned them on in the widget; nothing is stored or sent.
+#[tauri::command]
+async fn notifications(ask: bool) -> Option<Vec<platform::SysNotice>> {
+    tauri::async_runtime::spawn_blocking(move || platform::notifications(ask)).await.ok().flatten()
 }
 
 /// Is any app recording from the microphone right now (drives the glow)?
 #[tauri::command]
-fn mic_active() -> bool {
-    platform::mic_active()
+async fn mic_active() -> bool {
+    tauri::async_runtime::spawn_blocking(platform::mic_active).await.unwrap_or(false)
 }
 
 /// Show the native blur behind the island rectangle (page coordinates), or hide it with no rect.
@@ -413,6 +439,11 @@ pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_updater::Builder::new().build())
         .manage(updater::State::default())
+        // The camera mirror is the owner pressing Open in Isle's own page: no browser-style prompt on top of the system's setting.
+        .on_permission_request(|webview, kind| match kind {
+            tauri::webview::PermissionKind::Camera if webview.label() == "main" => tauri::webview::PermissionResponse::Allow,
+            _ => tauri::webview::PermissionResponse::Default,
+        })
         .manage(Shared::default())
         .manage(Mutex::new(agents::Scanner::default()))
         .manage(ClipLast::default())
@@ -425,7 +456,7 @@ pub fn run() {
             rx: 0,
             tx: 0,
         }))
-        .invoke_handler(tauri::generate_handler![capabilities, set_hit_rect, media, media_command, lyrics, stats, battery, notch, belayd_send, belayd_connected, ask_answer, hook_info, agent_scan, haptic, beat_listen, mic_active, volume, set_volume, glass, drop_state, drop_pair_qr, drop_pair, drop_forget, drop_answer, drop_set_policy, drop_send, quit, copy_text, reveal, open_path, updater::set_auto_update, updater::update_now, updater::restart, updater::app_version])
+        .invoke_handler(tauri::generate_handler![capabilities, set_hit_rect, media, media_command, taskbar_lyrics, lyrics, stats, battery, notch, belayd_send, belayd_connected, ask_answer, hook_info, agent_scan, haptic, beat_listen, mic_active, in_use, notifications, volume, set_volume, glass, drop_state, drop_pair_qr, drop_pair, drop_forget, drop_answer, drop_set_policy, drop_send, quit, copy_text, reveal, open_path, updater::set_auto_update, updater::update_now, updater::restart, updater::app_version])
         .setup(|app| {
             platform::prepare_app(app.handle());
             if let Some(win) = app.get_webview_window("main") {

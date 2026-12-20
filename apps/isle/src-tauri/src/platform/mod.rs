@@ -34,6 +34,10 @@ pub struct Capabilities {
     pub blur: bool,
     /// No camera housing on this OS: the island hangs from the top edge and uses the middle itself.
     pub docked: bool,
+    /// Can show the current lyric line in the empty left part of the taskbar (Windows).
+    pub taskbar: bool,
+    /// Can read other apps' notifications and say which app uses the microphone or camera (Windows).
+    pub notifications: bool,
 }
 
 /// The hardware notch of the screen the window is on (logical points). `has: false` means draw a pill instead.
@@ -65,9 +69,35 @@ pub struct Volume {
     pub muted: bool,
 }
 
+/// Which app is using the microphone or the camera right now (a readable name), read from the system's own usage record.
+/// Never opens either device.
+#[derive(serde::Serialize, Default, Debug)]
+pub struct InUse {
+    pub mic: Option<String>,
+    pub camera: Option<String>,
+}
+
+/// One system notification, for the Notifications widget. `at`: Unix milliseconds.
+#[derive(serde::Serialize, Debug)]
+pub struct SysNotice {
+    pub id: u32,
+    pub app: String,
+    pub title: String,
+    pub text: String,
+    pub at: i64,
+}
+
 /// Run a program with an argv array (no shell), return trimmed stdout when it exits 0.
 pub(crate) fn run(program: &str, args: &[&str]) -> Option<String> {
-    let out = std::process::Command::new(program).args(args).output().ok()?;
+    let mut cmd = std::process::Command::new(program);
+    cmd.args(args);
+    // A console program started by a windowed app opens a terminal on Windows unless told not to.
+    #[cfg(windows)]
+    {
+        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+        std::os::windows::process::CommandExt::creation_flags(&mut cmd, CREATE_NO_WINDOW);
+    }
+    let out = cmd.output().ok()?;
     if !out.status.success() {
         return None;
     }

@@ -3,7 +3,9 @@
 //! when it is not running the widget says so and this thread keeps retrying quietly (once every 3 s).
 //! Windows needs belayd's loopback TCP + token (belayd ticket T-10); until then it reports "not connected".
 use std::sync::{Arc, Mutex};
-use tauri::{AppHandle, Emitter};
+use tauri::AppHandle;
+#[cfg(unix)]
+use tauri::Emitter;
 
 #[derive(Default)]
 pub struct Link {

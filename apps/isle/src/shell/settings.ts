@@ -47,6 +47,10 @@ export interface Settings {
   musicBars: boolean;
   homeSlot: HomeSlot;
   lyrics: LyricsMode;
+  /** Windows: the line being sung, in the empty left part of the taskbar. Needs lyrics on (the lookup sends title and artist). */
+  taskbarLyrics: boolean;
+  /** Windows: list other apps' notifications in the Notifications widget. Off until the owner asks for it; never stored. */
+  sysNotices: boolean;
   glow: Glow;
   /** Glow colour; empty follows the accent (live colour for agents and the mic). */
   glowColor: string;
@@ -88,11 +92,16 @@ export interface Settings {
   clipboardKeepHours: number;
 }
 
+/** Default hover delay: long enough that brushing past the edge never opens it, short enough to feel instant. */
+export const HOVER_MS = 220;
+/** The system's own clock style, so a 24-hour PC does not start with a 12-hour island. */
+const SYSTEM_HOUR12 = (() => { try { return new Intl.DateTimeFormat(undefined, { hour: "numeric" }).resolvedOptions().hour12 ?? true; } catch { return true; } })();
+
 export const DEFAULTS: Settings = {
   version: 1,
   openOn: "hover+click",
-  hoverInMs: 0,
-  hoverOutMs: 0,
+  hoverInMs: HOVER_MS,
+  hoverOutMs: HOVER_MS,
   openStyle: "grow",
   idleState: "sliver",
   shape: "auto",
@@ -103,6 +112,8 @@ export const DEFAULTS: Settings = {
   musicBars: true,
   homeSlot: "system",
   lyrics: "ask",
+  taskbarLyrics: false,
+  sysNotices: false,
   glow: "subtle",
   glowColor: "",
   glowStrength: 0.3,
@@ -119,7 +130,7 @@ export const DEFAULTS: Settings = {
   timerPill: true,
   reduceMotion: "system",
   pinned: false,
-  hour12: true,
+  hour12: SYSTEM_HOUR12,
   pages: [...PAGE_IDS],
   pagesSeen: [],
   clipboardMax: 50,
@@ -159,11 +170,14 @@ export function normalize(raw: unknown): Settings {
   if (!(o.pagesSeen as string[] | undefined)?.includes?.("v10") && !n.pages.includes("tools")) n.pages.push("tools");
   // v13: one hover delay for opening and closing, default none. Older saved delays are reset once.
   if (!(o.pagesSeen as string[] | undefined)?.includes?.("v13")) { n.hoverInMs = 0; n.hoverOutMs = 0; }
+  // v14: the default is now a short delay (220 ms). Anyone still on the old "None" gets it once; later choices are kept.
+  if (!(o.pagesSeen as string[] | undefined)?.includes?.("v14")) n.hoverInMs = HOVER_MS;
   n.hoverOutMs = n.hoverInMs;
+  if (n.lyrics !== "on") n.taskbarLyrics = false; // the strip is a lyrics view: it cannot outlive the opt-in
   n.glowStrength = clamp(n.glowStrength, 0.1, 1);
   n.glowSize = clamp(n.glowSize, 0.5, 2);
   if (n.glowColor && !/^#[0-9a-f]{6}$/i.test(n.glowColor)) n.glowColor = "";
-  n.pagesSeen = ["v10", "v13"];
+  n.pagesSeen = ["v10", "v13", "v14"];
   return n;
 }
 

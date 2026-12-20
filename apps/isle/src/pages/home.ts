@@ -33,7 +33,7 @@ export const home: Page = {
     const player0 = document.createElement("div"); player0.className = "player"; player0.dataset.player = "";
     player0.innerHTML = `<div class="prow">
           <div class="art" data-art>${NOTE}</div>
-          <div class="meta"><b data-title>Nothing playing</b><span data-artist>Play something in Music or Spotify</span></div>
+          <div class="meta"><b data-title>Nothing playing</b><span data-artist>Play something in any media app</span></div>
           <span class="bars" data-bars><s></s><s></s><s></s><s></s></span>
         </div>
         <div class="seek" data-seek hidden><span class="tnum" data-pos>0:00</span><div class="track" data-track><i></i></div><span class="tnum" data-dur>0:00</span></div>
@@ -60,7 +60,7 @@ export const home: Page = {
     const render = () => {
       const m = music.get();
       $("[data-title]").textContent = m?.title ?? "Nothing playing";
-      $("[data-artist]").textContent = m ? m.artist : "Play something in Music or Spotify";
+      $("[data-artist]").textContent = m ? m.artist : "Play something in any media app";
       const a = $("[data-art]"), src = music.art();
       if (src) {
         if (artSrc !== src) {
@@ -94,6 +94,7 @@ export const home: Page = {
       const t = seekTo(e); if (t !== undefined) { music.command({ seek: t }); music.seekedTo(t); }
       release?.(); release = null;
     });
+    track.addEventListener("lostpointercapture", () => { dragging = false; track.classList.remove("drag"); player.classList.remove("dragging"); release?.(); release = null; }); // the system can take the pointer away mid-drag
     el.querySelectorAll<HTMLButtonElement>("[data-c]").forEach((b) => b.addEventListener("click", () => music.command(b.dataset.c as "playpause" | "next" | "prev")));
     const offMusic = music.subscribe(render);
     const tick = () => { const m = music.get(); if (m && !dragging) setP(music.position(), m.duration); syncLyrics(); };
@@ -125,6 +126,10 @@ export const home: Page = {
     };
     const paintLyrics = () => {
       const d = lyrData; if (!d) return;
+      if (d.status === "error") { // offline or the service is down: say so and try again on its own
+        lyrEl.innerHTML = `<div class="lmsg"><b>Couldn't reach the lyrics service</b><span class="dim">Trying again in a moment.</span></div>`;
+        const key = lyrFor; setTimeout(() => { if (alive && lyrFor === key && lyrData === d) placeLyrics(true); }, 15_000); return;
+      }
       if (d.status === "none") { lyrEl.innerHTML = `<div class="lmsg"><b>No lyrics for this song</b><span class="dim">LRCLIB has none for it yet.</span></div>`; return; }
       lyrEl.classList.toggle("plain", !d.synced);
       lyrEl.innerHTML = `<div class="llines">${d.lines.map((l, i) => `<p data-i="${i}">${esc(l.s) || "&nbsp;"}</p>`).join("")}</div>`;

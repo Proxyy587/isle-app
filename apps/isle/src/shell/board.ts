@@ -11,6 +11,13 @@ import { music } from "./music";
 import { load, save } from "./store";
 import { esc } from "./ui";
 
+/** Raised by the island on any right-click; the board on the open page answers by opening its customise panel. */
+export const CUSTOMISE_EVENT = "isle:customise";
+/** Raised by a board when its editor opens or closes, so the island can resize to fit it. */
+export const REMEASURE_EVENT = "isle:remeasure";
+/** Pages that host a board, so a right-click anywhere can always land on one. */
+export const BOARD_PAGES = ["home", "tools"];
+
 export interface BoardOpts { id: string; defaults: Layout; /** A fixed element in the left of row 1 (the music player). */ lead?: HTMLElement; leadName?: string }
 export interface Board {
   /** The first row, so a page can put something beside the lead when its slot is empty. */
@@ -25,7 +32,7 @@ export interface Board {
 export function mountBoard(host: HTMLElement, ctx: PageCtx, o: BoardOpts): Board {
   const lead = !!o.lead, key = `board.${o.id}`;
   let layout = normalizeLayout(load<unknown>(key, null), lead, o.defaults, (id) => !!widget(id));
-  let disposers: (() => void)[] = [], editing = false, menu: HTMLElement | null = null, ext = ctx.expanded();
+  let disposers: (() => void)[] = [], editing = false, ext = ctx.expanded();
   const subs: (() => void)[] = [];
   host.classList.add("bhost");
   host.innerHTML = `<div class="board"><div class="brow" data-r0></div><div class="bmore" data-more></div></div><div class="bedit" data-edit hidden></div>`;
@@ -53,33 +60,16 @@ export function mountBoard(host: HTMLElement, ctx: PageCtx, o: BoardOpts): Board
     subs.forEach((f) => f());
   };
 
-  // ---- right-click menu
-  const closeMenu = () => { menu?.remove(); menu = null; removeEventListener("pointerdown", away, true); removeEventListener("keydown", onKey, true); };
-  const away = (e: Event) => { if (menu && !menu.contains(e.target as Node)) closeMenu(); };
-  const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") { e.stopPropagation(); closeMenu(); } };
-  host.addEventListener("contextmenu", (e) => {
-    const t = e.target as HTMLElement;
-    if (!ctx.isOpen() || editing || t.closest("input, textarea")) return;
-    e.preventDefault(); e.stopPropagation(); closeMenu();
-    menu = document.createElement("div"); menu.className = "cmenu";
-    menu.innerHTML = `<button data-m="edit">${icons.widgets}<span>Customise</span></button><button data-m="settings">${icons.gear}<span>Open settings</span></button><i></i><button class="danger" data-m="quit">${icons.power}<span>Quit Isle</span></button>`;
-    host.append(menu);
-    const hr = host.getBoundingClientRect(), k = hr.width / host.offsetWidth || 1;
-    menu.style.left = `${Math.max(4, Math.min(host.offsetWidth - menu.offsetWidth - 4, (e.clientX - hr.left) / k))}px`;
-    menu.style.top = `${Math.max(4, Math.min(host.offsetHeight - menu.offsetHeight - 4, (e.clientY - hr.top) / k))}px`;
-    addEventListener("pointerdown", away, true); addEventListener("keydown", onKey, true);
-    menu.addEventListener("click", (ev) => {
-      const m = (ev.target as HTMLElement).closest<HTMLElement>("[data-m]")?.dataset.m; closeMenu();
-      if (m === "edit") openEdit(); else if (m === "settings") ctx.goto("settings"); else if (m === "quit") bridge.quit();
-    });
-  });
+  // ---- right-click: wherever it lands on the island, it opens the customise panel (the island raises "isle:customise")
+  const onCustomise = () => openEdit();
+  addEventListener(CUSTOMISE_EVENT, onCustomise);
   host.addEventListener("click", (e) => { if ((e.target as HTMLElement).closest("[data-addw]")) openEdit(); });
 
   // ---- the editor
   const openEdit = () => {
-    if (editing) return; editing = true; closeMenu();
+    if (editing) return; editing = true;
     const rel = ctx.hold(); let draft: Layout = layout.map((r) => [...r]), dragged = false;
-    root.hidden = true; editEl.hidden = false; host.classList.add("editing"); subs.forEach((f) => f());
+    root.hidden = true; editEl.hidden = false; host.classList.add("editing"); subs.forEach((f) => f()); dispatchEvent(new Event(REMEASURE_EVENT));
     const paint = () => {
       const used = new Set(draft.flat());
       const m = music.get(), art = music.art();
@@ -95,7 +85,7 @@ export function mountBoard(host: HTMLElement, ctx: PageCtx, o: BoardOpts): Board
     const close = (apply: boolean) => {
       editing = false; rel(); editEl.hidden = true; root.hidden = false; host.classList.remove("editing"); editEl.onclick = null; editEl.onpointerdown = null;
       if (apply) { layout = normalizeLayout(trim(draft), lead, o.defaults, (id) => !!widget(id)); save(key, layout); ctx.toast("Saved"); }
-      draw();
+      draw(); dispatchEvent(new Event(REMEASURE_EVENT));
     };
     const put = (id: string, r: number, c: number) => { draft = place(draft, id, r, c); paint(); };
     paint();
@@ -138,6 +128,6 @@ export function mountBoard(host: HTMLElement, ctx: PageCtx, o: BoardOpts): Board
   draw();
   return {
     row0, rightEmpty: () => lead && !layout[0]![0], onChange: (cb) => { subs.push(cb); }, editing: () => editing,
-    dispose() { offX(); closeMenu(); disposers.forEach((d) => d()); },
+    dispose() { offX(); removeEventListener(CUSTOMISE_EVENT, onCustomise); disposers.forEach((d) => d()); },
   };
 }

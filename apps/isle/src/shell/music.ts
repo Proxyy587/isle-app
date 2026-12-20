@@ -23,7 +23,7 @@ async function poll() {
 
 export function startMusic(isOpen: () => boolean, live: typeof onLive) {
   if (started) return; started = true; getOpen = isOpen; onLive = live;
-  const loop = async () => { await poll(); setTimeout(loop, getOpen() ? 1500 : cur?.playing ? 3000 : 6000); };
+  const loop = async () => { try { await poll(); } catch { /* one bad poll must not end the loop */ } setTimeout(loop, getOpen() ? 1500 : cur?.playing ? 3000 : 6000); };
   void loop();
 }
 export const music = {

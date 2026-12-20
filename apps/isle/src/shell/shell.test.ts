@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { Spring, SPRINGS } from "./spring";
-import { Machine, type IslandState } from "./machine";
+import { Machine, UNATTENDED_MS, type IslandState } from "./machine";
 import { normalize, DEFAULTS } from "./settings";
 
 function rig(openOn: "hover" | "click" | "hover+click" | "hotkey" = "hover+click") {
@@ -113,6 +113,15 @@ test("settings normalize: bad values fall back, ranges clamp, unknown keys survi
   expect((s as unknown as Record<string, unknown>).extra).toBe(1);
 });
 
+test("hover delay: new installs get 220 ms, an old 'None' is upgraded once, a later choice is kept", () => {
+  expect(normalize(null).hoverInMs).toBe(220);
+  expect(normalize({ hoverInMs: 0, hoverOutMs: 0, pagesSeen: ["v10", "v13"] }).hoverInMs).toBe(220);
+  const kept = normalize({ hoverInMs: 0, pagesSeen: ["v10", "v13", "v14"] });
+  expect(kept.hoverInMs).toBe(0);
+  expect(kept.hoverOutMs).toBe(0);
+  expect(normalize({ hoverInMs: 500, pagesSeen: ["v10", "v13", "v14"] }).hoverOutMs).toBe(500);
+});
+
 import { activeIndex, parseLrc } from "./lrc";
 const lrc = parseLrc("[ar:Someone]\n[00:04.00]one\n[00:13.5]two\n\n[01:02.250]three");
 test("lyrics: parses timed lines and skips tags", () => { expect(lrc.map((l) => l.s)).toEqual(["one", "two", "three"]); expect(lrc[2]!.t).toBeCloseTo(62.25); });
@@ -136,5 +145,22 @@ describe("widget board", () => {
     expect(addRow([["a", "b"]]).length).toBe(2);
     expect(removeRow([["a", "b"]], 0).length).toBe(1);
     expect(trim([["a", ""], ["", ""], ["", ""]])).toEqual([["a", ""]]);
+  });
+});
+
+describe("the island never stays open by accident", () => {
+  test("opened by itself with nobody pointing, it closes again", () => {
+    const { m, advance } = rig(); m.openNow(); expect(m.state).toBe("open");
+    advance(UNATTENDED_MS); expect(m.state).toBe("hidden");
+  });
+  test("pointing at it keeps it, leaving closes it", () => {
+    const { m, advance } = rig(); m.openNow(); m.pointer(true);
+    advance(UNATTENDED_MS * 2); expect(m.state).toBe("open");
+    m.pointer(false); advance(300); expect(m.state).toBe("hidden");
+  });
+  test("a hold outlasts the timer, and its release closes it", () => {
+    const { m, advance } = rig(); m.openNow(); const release = m.hold();
+    advance(UNATTENDED_MS * 2); expect(m.state).toBe("open");
+    release(); advance(300); expect(m.state).toBe("hidden");
   });
 });

@@ -1,6 +1,6 @@
 // Pure lyric helpers (no DOM, no bridge) so they can be unit tested.
 export interface Line { t: number; s: string }
-export interface Lyr { status: "loading" | "ok" | "none"; lines: Line[]; synced: boolean }
+export interface Lyr { status: "loading" | "ok" | "none" | "error"; lines: Line[]; synced: boolean }
 
 /** "[01:23.45] text" lines to timed lines; ignores tags like [ar:...] and empty lines at the very start. */
 export function parseLrc(text: string): Line[] {
