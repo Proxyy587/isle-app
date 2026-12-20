@@ -3,7 +3,7 @@
 // content is laid out once at its natural size and the clip reveals it. The native window never resizes.
 
 import { notices } from "./notices";
-import { bridge, STAGE, type Battery, type Notch } from "../platform/bridge";
+import { bridge, STAGE, type Battery, type Notch, type UpdateInfo } from "../platform/bridge";
 import { icons } from "./icons";
 import { Machine, type IslandState } from "./machine";
 import { FEEL, saveSettings, type Settings } from "./settings";
@@ -134,6 +134,7 @@ export class Island {
     });
     this.ro.observe(this.sheet);
     window.addEventListener(REMEASURE_EVENT, () => this.measure());
+    window.addEventListener("isle:update-reshow", () => { if (this.upLast) this.showUpdate(this.upLast, true); });
     this.moreEl.className = "moremenu"; this.moreEl.hidden = true; this.sheet.append(this.moreEl);
     this.sheet.addEventListener("click", () => { this.moreEl.hidden = true; });
     new ResizeObserver(() => { this.fitTabs(); this.fitRight(); }).observe(this.leftCell);
@@ -340,20 +341,55 @@ export class Island {
   private openingT = 0;
   private upEl = document.createElement("div");
   private upHold: (() => void) | null = null;
-  /** An update was found or is ready: one quiet line at the foot of the island with a single button. The island opens once so it is seen. */
-  showUpdate(stage: "available" | "ready", version: string) {
-    const ready = stage === "ready", u = this.upEl;
-    u.className = "upbar";
-    u.innerHTML = `<span class="updot"></span><span class="uptxt"><b>Isle ${version.replace(/[<&]/g, "")}</b> ${ready ? "is ready" : "is available"}</span><button class="chip sm" data-up>${ready ? "Restart" : "Update"}</button><button class="ibtn" data-x aria-label="Later">${icons.x}</button>`;
-    u.querySelector("[data-up]")!.addEventListener("click", (e) => {
-      e.stopPropagation(); const b = e.currentTarget as HTMLButtonElement; b.disabled = true; b.textContent = ready ? "Restarting…" : "Updating…";
-      bridge.updateNow().catch(() => { b.disabled = false; b.textContent = "Try again"; this.toast("Update failed"); });
-    });
-    u.querySelector("[data-x]")!.addEventListener("click", (e) => { e.stopPropagation(); u.remove(); this.measure(); });
-    if (!u.isConnected) this.sheet.append(u);
+  private upLast: UpdateInfo | null = null;
+  private upBusy = false;
+  /** Versions the person said "Later" to in this run: a pop-up is not shown twice for the same one. */
+  private upLater = new Set<string>();
+  /** Release notes as a short list: lines starting with - or * become bullets, nothing is ever read as markup. */
+  private notesHtml(notes: string) {
+    const esc = (t: string) => t.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+    const lines = notes.split(/\r?\n/).map((l) => l.replace(/^\s*[-*]\s+/, "").replace(/^#+\s*/, "").trim()).filter(Boolean).slice(0, 12);
+    return lines.length ? `<ul class="upnotes">${lines.map((l) => `<li>${esc(l)}</li>`).join("")}</ul>` : "";
+  }
+  /** An update was found, is downloading or is ready. A "minor" one (a patch) is a quiet line at the foot of the island; a "major" one
+   *  (a new release line) is a pop-up with the release notes. Either way the island opens once so it is seen. */
+  showUpdate(u: UpdateInfo, again = false) {
+    this.upLast = u;
+    const el = this.upEl;
+    if (u.stage === "downloading") { // progress only: update what is already showing, open nothing
+      const pct = Math.max(0, Math.min(100, u.percent ?? 0));
+      el.querySelectorAll<HTMLElement>("[data-bar]").forEach((b) => { b.style.width = `${pct}%`; });
+      el.querySelectorAll<HTMLElement>("[data-pct]").forEach((b) => { b.textContent = `${pct}%`; });
+      return;
+    }
+    if (!again && u.kind === "major" && this.upLater.has(u.version)) return;
+    const ready = u.stage === "ready", major = u.kind === "major", v = u.version.replace(/[^0-9A-Za-z.+-]/g, ""), cur = u.current.replace(/[^0-9A-Za-z.+-]/g, "");
+    const go = (e: Event) => {
+      e.stopPropagation(); if (this.upBusy) return;
+      const b = e.currentTarget as HTMLButtonElement; this.upBusy = true; b.disabled = true; b.innerHTML = ready ? "Restarting…" : `Updating <span data-pct>0%</span>`;
+      bridge.updateNow().catch(() => { this.upBusy = false; b.disabled = false; b.textContent = "Try again"; this.toast("Update failed"); });
+    };
+    const later = (e: Event) => { e.stopPropagation(); this.upLater.add(u.version); el.remove(); this.upHold?.(); this.upHold = null; this.measure(); };
+    if (major) {
+      el.className = "upcard"; el.setAttribute("role", "dialog"); el.setAttribute("aria-label", `Isle ${v} is available`);
+      el.innerHTML = `<div class="uphead"><span class="updot"></span><div class="uptitle"><b>Isle ${v}</b><span class="dim">${ready ? "Downloaded and ready" : "A new version is available"}${cur ? ` · you have ${cur}` : ""}</span></div></div>
+        ${this.notesHtml(u.notes)}<div class="upbarwrap" hidden><i data-bar></i></div>
+        <div class="upacts"><button class="chip" data-later>Later</button><button class="chip primary" data-up>${ready ? "Restart to update" : "Update now"}</button></div>`;
+      el.querySelector("[data-up]")!.addEventListener("click", (e) => { el.querySelector<HTMLElement>(".upbarwrap")!.hidden = ready; go(e); });
+      el.querySelector("[data-later]")!.addEventListener("click", later);
+    } else {
+      el.className = "upbar"; el.removeAttribute("role"); el.removeAttribute("aria-label");
+      el.innerHTML = `<span class="updot"></span><span class="uptxt"><b>Isle ${v}</b> ${ready ? "is ready" : "is available"}</span><button class="chip sm" data-up>${ready ? "Restart" : "Update"}</button><button class="ibtn" data-x aria-label="Later">${icons.x}</button>`;
+      el.querySelector("[data-up]")!.addEventListener("click", go);
+      el.querySelector("[data-x]")!.addEventListener("click", later);
+    }
+    this.upBusy = false;
+    if (!el.isConnected) this.sheet.append(el);
     this.measure();
-    if (this.machine.state !== "open") { // show it once, then let the island rest again
-      this.upHold?.(); this.upHold = this.machine.hold(); this.machine.openNow();
+    this.upHold?.(); this.upHold = null;
+    if (major) { this.upHold = this.machine.hold(); this.machine.openNow(); return; } // a pop-up stays until it is answered
+    if (this.machine.state !== "open") { // an alert shows once, then the island rests again
+      this.upHold = this.machine.hold(); this.machine.openNow();
       setTimeout(() => { this.upHold?.(); this.upHold = null; }, 7000);
     }
   }

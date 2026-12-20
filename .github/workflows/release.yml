@@ -5,6 +5,11 @@
 # read to update themselves. For a hand-picked version push a tag: git tag v0.2.0 && git push origin v0.2.0
 # One-time setup: add the repository secrets TAURI_SIGNING_PRIVATE_KEY (the contents of the updater private key) and,
 # if the key has a password, TAURI_SIGNING_PRIVATE_KEY_PASSWORD. The matching public key is in tauri.conf.json.
+# Code signing (optional: each part switches on only when its secrets exist, so unsigned builds still work):
+#  macOS   APPLE_CERTIFICATE (base64 .p12 of a "Developer ID Application" cert), APPLE_CERTIFICATE_PASSWORD, APPLE_SIGNING_IDENTITY,
+#          APPLE_ID, APPLE_PASSWORD (app-specific password), APPLE_TEAM_ID  -> signed and notarized, no Gatekeeper warning.
+#  Windows Azure Trusted Signing: AZURE_TENANT_ID, AZURE_CLIENT_ID, AZURE_CLIENT_SECRET, plus repository variables
+#          TRUSTED_SIGNING_ENDPOINT (e.g. https://eus.codesigning.azure.net), TRUSTED_SIGNING_ACCOUNT, TRUSTED_SIGNING_PROFILE.
 # UNVERIFIED until it has run once.
 name: release
 on:
@@ -30,6 +35,7 @@ jobs:
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
+        with: { fetch-depth: 0 }
       - uses: oven-sh/setup-bun@v2
       - name: Version for this release
         shell: bash
@@ -38,6 +44,14 @@ jobs:
           echo "V=$V" >> "$GITHUB_ENV"
           V="$V" bun -e "const fs=require('fs'),f='apps/isle/src-tauri/tauri.conf.json',j=JSON.parse(fs.readFileSync(f,'utf8'));j.version=process.env.V;fs.writeFileSync(f,JSON.stringify(j,null,2)+'\n')"
           grep -m1 '"version"' apps/isle/src-tauri/tauri.conf.json
+      - name: Release notes (shown in the update pop-up)
+        shell: bash
+        run: |
+          PREV=$(git describe --tags --abbrev=0 --match 'v*' 2>/dev/null || true)
+          RANGE=${PREV:+$PREV..HEAD}
+          NOTES=$(git log ${RANGE:--15} --no-merges --pretty='- %s' -- apps/isle | grep -E '^- (feat|fix|perf)' | sed -E 's/^- [a-z]+(\([^)]*\))?!?: /- /' | head -10 || true)
+          [ -n "$NOTES" ] || NOTES="- Improvements and fixes"
+          { echo "NOTES<<EOF_NOTES"; echo "$NOTES"; echo "EOF_NOTES"; } >> "$GITHUB_ENV"
       - uses: dtolnay/rust-toolchain@stable
         with: { targets: "${{ matrix.targets }}" }
       - name: Linux packages for the webview
@@ -45,6 +59,45 @@ jobs:
         run: sudo apt-get update && sudo apt-get install -y libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf libxdo-dev libssl-dev
       - run: bun install
         working-directory: apps/isle
+      - name: macOS signing and notarization (only when the Apple secrets are set)
+        if: runner.os == 'macOS'
+        shell: bash
+        env:
+          APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
+          APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+          APPLE_SIGNING_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY }}
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_PASSWORD: ${{ secrets.APPLE_PASSWORD }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+        run: |
+          if [ -n "$APPLE_CERTIFICATE" ] && [ -n "$APPLE_SIGNING_IDENTITY" ] && [ -n "$APPLE_ID" ] && [ -n "$APPLE_PASSWORD" ] && [ -n "$APPLE_TEAM_ID" ]; then
+            for v in APPLE_CERTIFICATE APPLE_CERTIFICATE_PASSWORD APPLE_SIGNING_IDENTITY APPLE_ID APPLE_PASSWORD APPLE_TEAM_ID; do
+              echo "::add-mask::${!v}"
+              { echo "$v<<EOF_$v"; echo "${!v}"; echo "EOF_$v"; } >> "$GITHUB_ENV"
+            done
+            echo "macOS signing: on"
+          else
+            echo "macOS signing: off (Apple secrets not set), the app will be unsigned"
+          fi
+      - name: Windows signing with Azure Trusted Signing (only when configured)
+        if: runner.os == 'Windows'
+        shell: bash
+        env:
+          AZURE_TENANT_ID: ${{ secrets.AZURE_TENANT_ID }}
+          AZURE_CLIENT_ID: ${{ secrets.AZURE_CLIENT_ID }}
+          AZURE_CLIENT_SECRET: ${{ secrets.AZURE_CLIENT_SECRET }}
+          TS_ENDPOINT: ${{ vars.TRUSTED_SIGNING_ENDPOINT }}
+          TS_ACCOUNT: ${{ vars.TRUSTED_SIGNING_ACCOUNT }}
+          TS_PROFILE: ${{ vars.TRUSTED_SIGNING_PROFILE }}
+        run: |
+          if [ -n "$AZURE_TENANT_ID" ] && [ -n "$AZURE_CLIENT_ID" ] && [ -n "$AZURE_CLIENT_SECRET" ] && [ -n "$TS_ENDPOINT" ] && [ -n "$TS_ACCOUNT" ] && [ -n "$TS_PROFILE" ]; then
+            cargo install trusted-signing-cli --locked
+            bun -e "const fs=require('fs'),f='apps/isle/src-tauri/tauri.release.conf.json',j=JSON.parse(fs.readFileSync(f,'utf8'));j.bundle.windows={signCommand:{cmd:'trusted-signing-cli',args:['-e',process.env.TS_ENDPOINT,'-a',process.env.TS_ACCOUNT,'-c',process.env.TS_PROFILE,'-d','Isle','%1']}};fs.writeFileSync(f,JSON.stringify(j,null,2)+'\n')"
+            for v in AZURE_TENANT_ID AZURE_CLIENT_ID AZURE_CLIENT_SECRET; do echo "::add-mask::${!v}"; echo "$v=${!v}" >> "$GITHUB_ENV"; done
+            echo "Windows signing: on"
+          else
+            echo "Windows signing: off (Trusted Signing not configured), the installer will be unsigned"
+          fi
       - uses: tauri-apps/tauri-action@v0
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -55,7 +108,7 @@ jobs:
           tauriScript: bunx tauri
           tagName: v${{ env.V }}
           releaseName: "Isle v${{ env.V }}"
-          releaseBody: "Install from the assets below, or from the download page. Installed copies update themselves."
+          releaseBody: ${{ toJSON(env.NOTES) }}
           releaseDraft: false
           prerelease: false
           uploadUpdaterJson: true
