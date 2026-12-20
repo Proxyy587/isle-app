@@ -104,6 +104,22 @@ pub(crate) fn run(program: &str, args: &[&str]) -> Option<String> {
     Some(String::from_utf8_lossy(&out.stdout).trim().to_string())
 }
 
+/// Like `run`, with bytes written to the program's stdin (used to hand curl a secret without putting it in the process list).
+pub(crate) fn run_stdin(program: &str, args: &[&str], input: &[u8]) -> Option<String> {
+    use std::io::Write;
+    let mut cmd = std::process::Command::new(program);
+    cmd.args(args).stdin(std::process::Stdio::piped()).stdout(std::process::Stdio::piped()).stderr(std::process::Stdio::null());
+    #[cfg(windows)]
+    {
+        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+        std::os::windows::process::CommandExt::creation_flags(&mut cmd, CREATE_NO_WINDOW);
+    }
+    let mut child = cmd.spawn().ok()?;
+    child.stdin.take()?.write_all(input).ok()?; // dropped here: closes stdin
+    let out = child.wait_with_output().ok()?;
+    Some(String::from_utf8_lossy(&out.stdout).trim().to_string())
+}
+
 /// Standard base64 (no external crate): used to hand cover art to the page as a data URL.
 pub(crate) fn base64(bytes: &[u8]) -> String {
     const T: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";

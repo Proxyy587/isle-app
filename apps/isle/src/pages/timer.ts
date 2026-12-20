@@ -53,6 +53,22 @@ function armAlarm() {
     if (hm === alarm.time && alarm.firedOn !== day) { alarm.firedOn = day; save("alarm", alarm); fire?.(`Alarm ${alarm.time}`); }
   }, 15_000) as unknown as number;
 }
+/** Voice (and anything else outside the page) drives the timer through this. The pill stays live even if the Timer page was never opened. */
+export function startTimerLive(cb: (on: boolean, text: string) => void) { liveCb = cb; }
+export const timerControl = {
+  start(seconds?: number) {
+    if (seconds) { timerC.running = false; timerC.set(seconds); }
+    if (!timerC.running) timerC.toggle();
+    pump(); return timerC.len;
+  },
+  pause() { if (timerC.running) timerC.toggle(); pump(); },
+  reset() { timerC.reset(); pump(); },
+  add(seconds: number) { if (timerC.running) timerC.base += seconds; else timerC.set(timerC.left + seconds); pump(); },
+  left(): { running: boolean; seconds: number } { return { running: timerC.running, seconds: timerC.value() }; },
+  stopwatch(cmd: "start" | "stop" | "reset") { if (cmd === "reset") stopC.reset(); else if ((cmd === "start") !== stopC.running) stopC.toggle(); pump(); },
+  setAlarm(time: string) { alarm.time = time; alarm.on = true; alarm.firedOn = ""; armAlarm(); notify?.(); },
+  alarmOff() { alarm.on = false; armAlarm(); notify?.(); },
+};
 export function startAlarm(f: (t: string) => void) { fire = f; armAlarm(); }
 
 const shiftAlarm = (mins: number) => {

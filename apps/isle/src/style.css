@@ -1010,3 +1010,20 @@ html[data-theme=pixel] .ctile, html[data-theme=pixel] .iv-stage, html[data-theme
 @media (prefers-reduced-motion: reduce) { .tkb i, .tkb svg, .tkb span, .tkb s { transition: none; } }
 /* Lyrics leave room for about one row of widgets: let each row settle into view instead of stopping half way. */
 .board.lyr-below { gap: 10px; } .board.lyr-below .bmore { scroll-snap-type: y proximity; }
+
+/* ---- voice: the mic glyph, level bars and the open-island bar ---- */
+.cglyph.rec { color: var(--live); animation: vpulse 1.2s ease-in-out infinite; }
+.vbars { display: inline-flex; align-items: center; gap: 2px; height: 14px; }
+.vbars s { width: 2.5px; height: 100%; border-radius: 1.5px; background: var(--live); transform: scaleY(calc(.2 + var(--lv, 0) * var(--m, .6))); transition: transform 90ms linear; }
+.vbars s:nth-child(1) { --m: .5; } .vbars s:nth-child(2) { --m: .95; } .vbars s:nth-child(3) { --m: .75; } .vbars s:nth-child(4) { --m: .6; }
+.clabel.bad, .uptxt.bad { color: var(--ink3, var(--ink2)); }
+.voicebar { background: color-mix(in srgb, var(--live) 14%, transparent); }
+.voicebar .cglyph svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; }
+.voicebar .uptxt { white-space: normal; }
+@keyframes vpulse { 50% { opacity: .55; } }
+@media (prefers-reduced-motion: reduce) { .cglyph.rec { animation: none; } .vbars s { transition: none; } }
+
+.stext { width: 100%; min-width: 0; padding: 6px 9px; border-radius: 8px; border: 1px solid color-mix(in srgb, var(--ink) 14%, transparent); background: color-mix(in srgb, var(--ink) 6%, transparent); color: var(--ink); font: inherit; font-size: 12px; }
+.stext:focus { outline: 1.5px solid var(--accent); }
+.keyrow { display: flex; gap: 6px; align-items: center; width: 100%; }
+.srow .val:has(.stext) { flex: 1; max-width: 270px; }
