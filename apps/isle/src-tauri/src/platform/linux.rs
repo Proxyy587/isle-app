@@ -11,10 +11,10 @@ pub fn configure_window(win: &WebviewWindow) {
 }
 
 pub fn capabilities() -> Capabilities {
-    Capabilities { hardware_notch: false, haptics: false, media: run("playerctl", &["--version"]).is_some(), blur: false, docked: true }
+    Capabilities { hardware_notch: false, haptics: false, media: run("playerctl", &["--version"]).is_some(), blur: false, docked: true, taskbar: false, notifications: false }
 }
 
-pub fn media() -> Option<Media> {
+pub fn media(_want_art: bool) -> Option<Media> {
     let out = run("playerctl", &["metadata", "--format", "{{title}}\n{{artist}}\n{{album}}\n{{status}}\n{{position}}\n{{mpris:length}}\n{{mpris:artUrl}}\n{{playerName}}"])?;
     let l: Vec<&str> = out.lines().collect();
     if l.len() < 6 || l[0].is_empty() {
@@ -90,6 +90,21 @@ pub fn glass_main(_win: &WebviewWindow, _rect: Option<(f64, f64, f64, f64)>, _ra
 
 /// No global shortcut yet on this OS (macOS only); the tray menu and the other open modes work.
 pub fn register_hotkey(_app: &AppHandle) {}
+
+/// Per-app microphone and camera use is Windows only for now.
+pub fn in_use() -> super::InUse {
+    super::InUse::default()
+}
+
+/// Reading the system's notifications is Windows only for now: None means "not available here".
+pub fn notifications(_ask: bool) -> Option<Vec<super::SysNotice>> {
+    None
+}
+
+/// Lyrics on the taskbar is Windows only.
+pub fn taskbar_lyrics(_app: &AppHandle, _on: bool) -> bool {
+    false
+}
 
 /// System volume is macOS only for now; the Tools page hides the control when this is None.
 pub fn volume() -> Option<super::Volume> {

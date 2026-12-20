@@ -11,6 +11,7 @@ import { Spring, type SpringSpec } from "./spring";
 import type { Page, PageCtx } from "../pages/types";
 import { introPage } from "../pages/intro";
 import { seg, type Seg } from "./ui";
+import { BOARD_PAGES, CUSTOMISE_EVENT, REMEASURE_EVENT } from "./board";
 import { beat } from "./beat";
 import { visibleRows, subscribeAgents, answerAsk } from "../widgets/agents/store";
 import { hue, mark } from "../widgets/agents/view";
@@ -73,7 +74,7 @@ export class Island {
     for (const p of [...pages, settingsPage, introPage]) this.all.set(p.id, p);
     this.ctx = {
       settings, update: (patch) => this.update(patch),
-      toast: (t) => this.toast(t), alert: (t) => this.alert(t), hold: () => this.machine.hold(), isOpen: () => this.machine.state === "open",
+      toast: (t) => this.toast(t), alert: (t) => this.alert(t), hold: () => this.pageHold(), isOpen: () => this.machine.state === "open",
       live: (src, on, text, art) => this.setLive(src, on, text, art),
       haptic: () => {}, // clicks inside the island never buzz; only opening and alerts do
       expanded: () => this.expandedOn,
@@ -116,15 +117,23 @@ export class Island {
     this.leftCell.className = "l"; this.midCell.className = "c";
     head.append(this.leftCell, this.midCell, r);
     this.layoutHead();
-    this.pagesEl.className = "pages"; this.pagesEl.style.marginTop = "6px";
+    this.pagesEl.className = "pages"; this.pagesEl.style.marginTop = "2px";
     this.sheet.append(head, this.pagesEl);
     this.root.append(this.compactEl, this.sheet);
     this.wrap.className = "float"; this.shadowEl.className = "ishadow"; this.glowEl.className = "glow"; this.wrap.append(this.shadowEl, this.glowEl, this.root);
     this.stage.append(this.wrap);
     this.root.addEventListener("click", () => this.machine.click());
     this.installSwipe();
-    this.root.addEventListener("contextmenu", (e) => { e.preventDefault(); this.machine.openNow(); this.goto("settings"); });
+    // Right-click always does the same thing, wherever it lands: open the customise panel (on Home if the open page has none).
+    this.root.addEventListener("contextmenu", (e) => {
+      if ((e.target as HTMLElement).closest("input, textarea")) return; // keep the normal text menu in fields
+      e.preventDefault();
+      this.machine.openNow();
+      if (!BOARD_PAGES.includes(this.cur?.page.id ?? "")) this.goto(BOARD_PAGES.find((id) => this.all.has(id)) ?? "home", false);
+      setTimeout(() => window.dispatchEvent(new Event(CUSTOMISE_EVENT)), 0); // after a page switch has mounted its board
+    });
     this.ro.observe(this.sheet);
+    window.addEventListener(REMEASURE_EVENT, () => this.measure());
     this.moreEl.className = "moremenu"; this.moreEl.hidden = true; this.sheet.append(this.moreEl);
     this.sheet.addEventListener("click", () => { this.moreEl.hidden = true; });
     new ResizeObserver(() => { this.fitTabs(); this.fitRight(); }).observe(this.leftCell);
@@ -268,12 +277,14 @@ export class Island {
     }
     this.tabKey = ""; requestAnimationFrame(() => { this.fitTabs(); this.fitRight(); });
   }
-  private padX() { return this.shape() !== "pill" ? 24 + Math.round(this.ear()) : 18; }
+  /** Side room inside the body. Away from a pill the top corners curl in by the ear, so the content starts past it: header and page share this edge. */
+  private padX() { return this.shape() !== "pill" ? 18 + Math.round(this.ear()) : 18; }
   private sheetWidth(): number {
-    const pg = this.cur?.page, base = (this.expandedOn && pg?.xl ? pg.xl : pg?.width ?? 560) * (this.settings.widthPct / 100);
+    const pg = this.cur?.page, editing = !!this.cur && (this.cur.el.matches(".bhost.editing") || !!this.cur.el.querySelector(".bhost.editing")); // the widget editor needs room for its rail and slots
+    const base = Math.max(editing ? 540 : 0, (this.expandedOn && pg?.xl ? pg.xl : pg?.width ?? 560) * (this.settings.widthPct / 100));
     const s = this.shape() === "notch" ? 1 : this.settings.scale, room = Math.floor((STAGE.w - 24) / s); // never wider than the window
     // The header (date, tabs, battery, clock, buttons) needs room whatever the page: a wider font needs more.
-    const minW = this.settings.face === "pixel" ? 460 : this.settings.face === "mono" ? 430 : 400;
+    const minW = (this.settings.face === "pixel" ? 500 : this.settings.face === "mono" ? 470 : 440) + (this.shape() === "pill" ? 0 : 2 * Math.round(this.ear()) - 36);
     const pw = Math.min(room, Math.max(minW, Math.round(base) + 2 * this.padX()));
     return this.shape() === "notch" ? Math.min(room, Math.max(pw, this.notch.width + 2 * (SIDE + EAR))) : pw;
   }
@@ -296,6 +307,14 @@ export class Island {
   }
 
   /** Open immediately (a file drag arrived) and optionally land on a page. */
+  /** Holds taken by pages and widgets. They end with the page and when the island closes, so a forgotten one can never keep it open. */
+  private pageHolds = new Set<() => void>();
+  private pageHold() {
+    const rel = this.machine.hold(), end = () => { this.pageHolds.delete(end); rel(); };
+    this.pageHolds.add(end); return end;
+  }
+  private dropPageHolds() { for (const end of [...this.pageHolds]) end(); }
+
   reveal(pageId?: string) { this.machine.openNow(); if (pageId) this.goto(pageId); }
   /** No haptics on most PCs, so attention is visual: the island opens, shakes twice (3 px) and toasts (docs/isle/common-and-motion.md). */
   alert(text: string) {
@@ -443,6 +462,7 @@ export class Island {
 
   goto(id: string, animate = true, fromX = 0) {
     const page = this.all.get(id); if (!page || this.cur?.page.id === id) return;
+    this.dropPageHolds();
     const order = this.settings.pages, from = this.cur ? order.indexOf(this.cur.page.id) : -1, to = order.indexOf(id);
     const dir = to >= from ? 1 : -1;
     // Interruptible: if the current page is still mid-slide, start from exactly where it is on screen.
@@ -478,11 +498,21 @@ export class Island {
   private measure() {
     if (!this.cur) return;
     const pw = this.sheetWidth();
-    this.sheet.style.width = `${pw}px`; this.cur.el.style.setProperty("--pw", `${pw - 2 * this.padX()}px`);
-    const h = Math.ceil(this.sheet.offsetHeight) || 200;
+    this.sheet.style.width = `${pw}px`; this.sheet.style.paddingInline = `${this.padX()}px`; this.cur.el.style.setProperty("--pw", `${pw - 2 * this.padX()}px`);
     const s = this.shape() === "notch" ? 1 : this.settings.scale; // the band must line up with the real camera housing
+    this.fitScroller(s);
+    const h = Math.ceil(this.sheet.offsetHeight) || 200;
     this.openSize = { w: pw * s, h: h * s };
     if (this.machine.state === "open") this.aim("open", false);
+  }
+
+  /** The window is 470 px tall. When lyrics or a bar make the sheet taller, its scrolling part gives up the difference; otherwise its end is cut off and unreachable. */
+  private fitScroller(s: number) {
+    const el = this.cur!.el.querySelector<HTMLElement>(".bmore, .clip-list, .agp-list, .shelf"); if (!el) return;
+    const at = el.scrollTop; el.style.maxHeight = "";
+    const over = this.sheet.offsetHeight - (STAGE.h - (this.shape() === "pill" ? 14 : 8)) / s;
+    if (over > 0) el.style.maxHeight = `${Math.max(96, Math.floor(el.offsetHeight - over))}px`;
+    if (el.scrollTop !== at) el.scrollTop = at;
   }
 
   // ---- state and motion ----
@@ -528,7 +558,7 @@ export class Island {
         if (n <= 40 && this.motion() !== "none") { this.root.classList.add("opening"); clearTimeout(this.openingT); this.openingT = setTimeout(() => this.root.classList.remove("opening"), 700) as unknown as number; }
       }
     }
-    else { this.stopClock(); this.root.removeAttribute("data-open"); if (this.expandedOn) { this.expandedOn = false; this.pagesEl.classList.remove("xl"); this.expandBtn.innerHTML = icons.expand; this.expandSubs.forEach((f) => f(false)); this.measure(); } }
+    else { this.dropPageHolds(); if (this.sheet.contains(document.activeElement)) (document.activeElement as HTMLElement).blur(); this.stopClock(); this.root.removeAttribute("data-open"); if (this.expandedOn) { this.expandedOn = false; this.pagesEl.classList.remove("xl"); this.expandBtn.innerHTML = icons.expand; this.expandSubs.forEach((f) => f(false)); this.measure(); } }
     const style = this.motion() === "none" ? "none" : this.settings.openStyle;
     const t = next === "open" ? this.openSize : this.restSize();
     const spec = this.spec(next === "open" ? "open" : "close");
@@ -583,7 +613,9 @@ export class Island {
     const hidden = w < 1.5 || h < 1.5;
     const sh = shape !== "notch" && !hidden && this.settings.shadow > 0.01;
     this.shadowEl.style.display = sh ? "block" : "none";
-    if (sh) { const st = this.shadowEl.style; st.transform = `translate(${L}px,${top}px)`; st.width = `${w}px`; st.height = `${h}px`; st.borderRadius = `${rt}px ${rt}px ${r}px ${r}px`; st.opacity = String(clamp01(this.o.value)); }
+    // Away from a pill the body is narrower than the shape by one ear on each side: the shadow follows the body, not the ears.
+    const se = shape === "pill" ? 0 : Math.min(this.ea.value, w / 4, h / 2);
+    if (sh) { const st = this.shadowEl.style; st.transform = `translate(${L + se}px,${top}px)`; st.width = `${w - 2 * se}px`; st.height = `${h}px`; st.borderRadius = `${rt}px ${rt}px ${r}px ${r}px`; st.opacity = String(clamp01(this.o.value)); }
     this.root.style.visibility = hidden ? "hidden" : "visible";
     this.drawGlow(L, top, w, h);
     if (shape !== "pill") {
@@ -676,7 +708,13 @@ export class Island {
 
   // ---- settings ----
   private update(patch: Partial<Settings>) {
+    // The taskbar strip is a lyrics view: turning it on opts in to lyrics, turning lyrics off turns it off.
+    if (patch.taskbarLyrics && this.settings.lyrics !== "on") patch = { ...patch, lyrics: "on" };
+    if (patch.lyrics && patch.lyrics !== "on" && this.settings.taskbarLyrics && patch.taskbarLyrics === undefined) patch = { ...patch, taskbarLyrics: false };
+    const strip = patch.taskbarLyrics;
     Object.assign(this.settings, patch);
+    if (strip !== undefined) bridge.taskbarLyrics(strip).then((on) => { if (on !== strip) { this.settings.taskbarLyrics = on; saveSettings(this.settings); } });
+    else if ("lyrics" in patch && patch.taskbarLyrics === false) void bridge.taskbarLyrics(false);
     saveSettings(this.settings);
     this.machine.cfg = this.settings;
     if ("pinned" in patch) { this.pinRelease?.(); this.pinRelease = this.settings.pinned ? this.machine.hold() : null; }

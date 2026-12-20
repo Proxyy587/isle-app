@@ -32,7 +32,7 @@ pub fn configure_window(win: &WebviewWindow) {
 }
 
 pub fn capabilities() -> Capabilities {
-    Capabilities { hardware_notch: false, haptics: true, media: true, blur: true, docked: false }
+    Capabilities { hardware_notch: false, haptics: true, media: true, blur: true, docked: false, taskbar: false, notifications: false }
 }
 
 const PLAYERS: [&str; 2] = ["Spotify", "Music"];
@@ -74,7 +74,7 @@ fn fetch_art(app: &str) -> Option<String> {
     Some(super::image_data_url(&bytes))
 }
 
-pub fn media() -> Option<Media> {
+pub fn media(_want_art: bool) -> Option<Media> {
     for app in PLAYERS {
         if !running(app) {
             continue;
@@ -330,6 +330,21 @@ pub fn glass_main(win: &WebviewWindow, rect: Option<(f64, f64, f64, f64)>, radiu
         }
         let _: () = msg_send![halo, setHidden: false];
     }
+}
+
+/// Per-app microphone and camera use is Windows only for now.
+pub fn in_use() -> super::InUse {
+    super::InUse::default()
+}
+
+/// Reading the system's notifications is Windows only for now: None means "not available here".
+pub fn notifications(_ask: bool) -> Option<Vec<super::SysNotice>> {
+    None
+}
+
+/// Lyrics on the taskbar is Windows only.
+pub fn taskbar_lyrics(_app: &AppHandle, _on: bool) -> bool {
+    false
 }
 
 /// Global shortcut Control+Option+Space opens or closes the island from any app. Carbon's RegisterEventHotKey needs no

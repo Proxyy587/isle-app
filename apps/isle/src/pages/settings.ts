@@ -18,7 +18,7 @@ const ms = (v: number) => `${v} ms`;
 const GROUPS: { id: string; name: string; icon: string; rows: Row[] }[] = [
   { id: "open", name: "Opening", icon: icons.expand, rows: [
     { k: "openOn", label: "Open with", kind: "choice", opts: [["hover+click", "Hover"], ["click", "Click"], ["hotkey", "Hotkey"]], hint: "Hotkey is Control+Option+Space (Mac)" },
-    { k: "hoverInMs", also: ["hoverOutMs"], label: "Hover delay", kind: "range", min: 0, max: 800, step: 20, fmt: (v) => (v === 0 ? "None" : ms(v)), hint: "Wait before it opens and before it closes. None is instant" },
+    { k: "hoverInMs", also: ["hoverOutMs"], label: "Hover delay", kind: "range", min: 0, max: 800, step: 20, fmt: (v) => (v === 0 ? "None" : ms(v)), hint: "Wait before it opens and closes. 200 to 250 ms feels instant without opening by accident" },
     { k: "pinned", label: "Keep open", kind: "switch", hint: "Stays open until you unpin or press Esc" },
     { k: "idleState", label: "When idle", kind: "choice", opts: [["sliver", "Line"], ["activity", "Live only"], ["hidden", "Hidden"]], hint: "What shows when nothing is happening" },
   ] },
@@ -50,6 +50,7 @@ const GROUPS: { id: string; name: string; icon: string; rows: Row[] }[] = [
     { k: "musicActivity", label: "While music plays", kind: "choice", opts: [["keep", "Keep showing"], ["brief", "Show briefly"], ["off", "Don't show"]], hint: "Cover and bars beside the camera when the island is closed" },
     { k: "musicBars", label: "Bars follow the beat", kind: "switch", hint: "On a Mac the bars react to the song itself (needs audio permission). Elsewhere they sway" },
     { k: "lyrics", label: "Lyrics", kind: "choice", opts: [["off", "Off"], ["ask", "Ask"], ["on", "On"]], hint: "Looks the song up on lrclib.net (sends title and artist). Ask checks once" },
+    { k: "taskbarLyrics", label: "Lyrics on the taskbar", kind: "switch", hint: "Shows the line being sung beside the taskbar widgets. Turns Lyrics on" },
   ] },
   { id: "glow", name: "Glow", icon: icons.music, rows: [
     { k: "glow", label: "Glow", kind: "choice", opts: [["off", "Off"], ["subtle", "On"], ["full", "Bright"]], hint: "The soft light under the closed island while something is going on" },
@@ -59,7 +60,7 @@ const GROUPS: { id: string; name: string; icon: string; rows: Row[] }[] = [
     { k: "glowMusic", label: "While music plays", kind: "switch" },
     { k: "glowTimer", label: "While a timer runs", kind: "switch" },
     { k: "glowAgents", label: "While an agent works", kind: "switch" },
-    { k: "glowMic", label: "While the mic is on", kind: "switch", hint: "macOS" },
+    { k: "glowMic", label: "While the mic is on", kind: "switch", hint: "Glows while any app uses the microphone (macOS and Windows)" },
   ] },
   { id: "agents", name: "Agents", icon: icons.agents, rows: [
     { k: "agentScan", label: "Detect running agents", kind: "switch", hint: "Claude Code, Codex, Gemini CLI, opencode and more show up by themselves. Only the process list is read" },
@@ -67,6 +68,7 @@ const GROUPS: { id: string; name: string; icon: string; rows: Row[] }[] = [
     { k: "timerPill", label: "Show timer in the closed island", kind: "switch", hint: "The countdown stays visible while it runs" },
   ] },
   { id: "feel", name: "Feedback", icon: icons.feel, rows: [
+    { k: "sysNotices", label: "Notifications from other apps", kind: "switch", hint: "Lists them in the Notifications widget on Tools. They stay on this computer and are not saved" },
     { k: "haptics", label: "Trackpad haptics", kind: "switch", hint: "A small tap when the island opens or an alarm rings. Never on clicks" },
     { k: "reduceMotion", label: "Reduce motion", kind: "choice", opts: [["system", "System"], ["on", "On"], ["off", "Off"]] },
     { k: "intro", label: "Intro animation", kind: "choice", opts: [["first-run", "First run"], ["always", "Always"], ["never", "Never"]] },
@@ -98,7 +100,7 @@ const SIDE: { id: string; name: string; tint: string; icon: string }[] = [
 export const settingsPage: Page = {
   id: "settings", name: "Settings", icon: "gear", width: 600,
   mount(el, ctx) {
-    let group = lastGroup, hasHaptics = false, version = "";
+    let group = lastGroup, hasHaptics = false, hasHotkey = true, hasTaskbar = false, hasNotices = false, version = "";
     const s = ctx.settings as unknown as Record<string, unknown>;
     el.innerHTML = `<div class="settings"><nav class="snav" data-nav></nav><div class="spanel" data-panel></div></div>`;
     const nav = el.querySelector<HTMLElement>("[data-nav]")!, panel = el.querySelector<HTMLElement>("[data-panel]")!;
@@ -106,7 +108,7 @@ export const settingsPage: Page = {
 
     const ctl = (r: Row) => {
       const v = s[r.k as string];
-      if (r.kind === "choice") return `<div class="seg sm plain" data-choice="${r.k}">${r.opts.map(([val, n]) => `<button type="button" data-v="${val}" aria-selected="${val === v}">${n}</button>`).join("")}</div>`;
+      if (r.kind === "choice") return `<div class="seg sm plain" data-choice="${r.k}">${r.opts.filter(([val]) => val !== "hotkey" || hasHotkey || v === "hotkey").map(([val, n]) => `<button type="button" data-v="${val}" aria-selected="${val === v}">${n}</button>`).join("")}</div>`;
       if (r.kind === "range") return `<input type="range" data-range="${r.k}" min="${r.min}" max="${r.max}" step="${r.step}" value="${v}" style="--v:${((Number(v) - r.min) / (r.max - r.min)) * 100}%"><span class="tnum" data-out="${r.k}">${r.fmt ? r.fmt(Number(v)) : v}</span>`;
       if (r.kind === "switch") return `<button class="sw" role="switch" data-sw="${r.k}" aria-checked="${!!v}" aria-label="${esc(r.label)}"></button>`;
       if (r.kind === "theme") return `<div class="themes">${THEMES.map((t) => { const P = PRESETS[t.id]; return `<button class="theme${P.surface === "glass" ? " glassy" : ""}" data-theme="${t.id}" role="radio" aria-checked="${v === t.id}" style="--tb:${P.bgColor};--ti:${P.ink};--ta:${P.accent};--tl:${P.live};--tr:${Math.round(14 * P.roundness)}px;--tf:${P.face === "pixel" ? "Pixelify Sans" : P.face === "mono" ? "ui-monospace, Menlo, monospace" : "inherit"}" title="${t.name}"><em class="mini"><u></u><u></u><u></u><s></s><s></s><s></s><s></s><i></i></em><b>${t.name}</b><span>Aa ${P.surface === "glass" ? "glass" : P.face === "pixel" ? "pixel" : P.face === "mono" ? "mono" : "solid"}</span></button>`; }).join("")}</div>`;
@@ -121,7 +123,7 @@ export const settingsPage: Page = {
       nav.querySelectorAll<HTMLElement>("[data-g]").forEach((b) => b.setAttribute("aria-selected", String(b.dataset.g === group)));
       const g = GROUPS.find((x) => x.id === group);
       if (g) {
-        const rows = g.rows.filter((r) => r.k !== "haptics" || hasHaptics);
+        const rows = g.rows.filter((r) => (r.k !== "haptics" || hasHaptics) && (r.k !== "taskbarLyrics" || hasTaskbar) && (r.k !== "sysNotices" || hasNotices));
         panel.innerHTML = rows.map(rowHtml).join("") + (g.id === "clip" ? `<div class="srow"><div class="what"><b>History</b></div><div class="val"><button class="chip sm warn" data-clear>Clear clipboard history</button></div></div>` : "");
       } else if (group === "tabs") {
         const on = ctx.settings.pages, off = PAGES.filter(([id]) => !on.includes(id));
@@ -135,7 +137,7 @@ export const settingsPage: Page = {
           <div class="chips"><button class="chip" data-reset>Reset settings</button><button class="chip warn" data-quit>${icons.power}Quit Isle</button></div></div>`;
       }
     };
-    bridge.capabilities().then((c) => { hasHaptics = c.haptics; draw(); }).catch(() => {});
+    bridge.capabilities().then((c) => { hasHaptics = c.haptics; hasHotkey = !c.docked; hasTaskbar = c.taskbar; hasNotices = c.notifications; draw(); }).catch(() => {});
     bridge.version().then((v) => { version = v; if (group === "about") draw(); });
 
     nav.addEventListener("click", (e) => { const b = (e.target as HTMLElement).closest<HTMLElement>("[data-g]"); if (b && b.dataset.g !== group) { group = b.dataset.g!; ctx.haptic("tick"); draw(); panel.scrollTop = 0; panel.animate([{ opacity: 0, transform: "translateY(8px)" }, { opacity: 1, transform: "none" }], { duration: 260, easing: "cubic-bezier(.22,1,.36,1)" }); } });

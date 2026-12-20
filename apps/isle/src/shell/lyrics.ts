@@ -15,8 +15,9 @@ export function fetchLyrics(m: Media): Promise<Lyr> {
     p = bridge.lyrics({ title: m.title, artist: m.artist, duration: m.duration }).then((r): Lyr => {
       const synced = r?.synced ? parseLrc(r.synced) : [];
       const res: Lyr = synced.length ? { status: "ok", lines: synced, synced: true } : r?.plain ? { status: "ok", lines: plainLines(r.plain), synced: false } : { status: "none", lines: [], synced: false };
-      cache.set(k, res); pending.delete(k); return res;
-    });
+      cache.set(k, res); return res;
+    }).catch((): Lyr => ({ status: "error", lines: [], synced: false })) // not cached: offline now is not "no lyrics"
+      .finally(() => { pending.delete(k); });
     pending.set(k, p);
   }
   return p;
