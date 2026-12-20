@@ -1045,3 +1045,9 @@ html[data-theme=pixel] .ctile, html[data-theme=pixel] .iv-stage, html[data-theme
 .packpage h3 { margin: 0; font-size: 15px; font-weight: 600; }
 .packpage p { margin: 0 0 4px; font-size: 12px; }
 .packfoot { display: flex; justify-content: flex-end; }
+
+/* ---- side pills: capsules beside the notch ---- */
+.sidepill { position: absolute; left: 0; top: 0; display: flex; align-items: center; gap: 7px; padding: 0 9px; border-radius: 999px; background: var(--bg); color: var(--ink); pointer-events: none; white-space: nowrap; opacity: 0; box-shadow: 0 0 0 .5px color-mix(in srgb, var(--ink) 14%, transparent), 0 3px 8px rgba(0,0,0,.28); will-change: transform, opacity; }
+.sidepill .cthumb { width: 18px; height: 18px; border-radius: 5px; }
+.sidepill .bars { height: 11px; margin: 0; }
+.sidepill .clabel { max-width: 64px; }
