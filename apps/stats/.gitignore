@@ -1,0 +1,5 @@
+node_modules
+.next
+local.db*
+.env*.local
+.env
