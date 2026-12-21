@@ -2,7 +2,8 @@ import { GH } from "@/lib/config";
 import { Footer, Nav } from "@/components/Chrome";
 import { Faq, Flags } from "@/components/Bits";
 import { Platforms, Version } from "@/components/Downloads";
-import { Approve, Glance, PagesTour, Packs, Privacy } from "@/components/Landing";
+import { Approve, Glance, PagesTour, Packs, Privacy, ToolsExplorer } from "@/components/Landing";
+import { Bento } from "@/components/Bento";
 import { SplitButton } from "@/components/Site";
 import { Hero } from "@/components/Hero";
 
@@ -25,8 +26,10 @@ export default function Home() {
       <main id="top">
         <Hero />
         <Flags />
+        <Bento />
         <Glance />
         <PagesTour />
+        <ToolsExplorer />
         <Packs />
         <Approve />
         <Privacy />

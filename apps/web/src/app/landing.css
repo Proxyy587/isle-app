@@ -86,3 +86,8 @@ section .sw-row.center{display:flex;gap:8px;margin-top:var(--s3);flex-wrap:wrap}
 @media(prefers-reduced-motion:reduce){.gring,.gdot,.eq i{animation:none}.gp,.gnotch{transition:none}}
 @media(max-width:700px){.links a.go{display:inline-flex;margin-left:6px}.links a.ico{display:inline-flex}}
 @media(max-width:520px){.stage{padding-inline:8px}.gnotch{min-width:104px;font-size:13px;gap:6px}.gp{font-size:11.5px;gap:5px}.gp.on{padding-inline:10px;max-width:120px}.gp-l span,.gp-r span{overflow:hidden;text-overflow:ellipsis}}
+.tool-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px;margin:var(--s5) auto 24px;max-width:960px}
+.tool-card{background:rgba(var(--ink-rgb),.05);border:1px solid rgba(var(--ink-rgb),.08);border-radius:20px;padding:22px 22px 24px;animation:toolin .35s ease both}
+.tool-card h3{font:400 24px/1.1 var(--serif);margin:0 0 8px}.tool-card p{color:var(--ink2);font-size:15px;line-height:1.45;margin:0}
+@keyframes toolin{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
+@media(prefers-reduced-motion:reduce){.tool-card{animation:none}}
