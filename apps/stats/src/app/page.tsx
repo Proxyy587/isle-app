@@ -64,12 +64,32 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
         <form method="post" action="/api/logout"><button className="ghost" type="submit">Sign out</button></form>
       </header>
 
+      <h2 className="sub">People on the site <small>{RANGES[range]}</small></h2>
       <div className="kpis">
+        <Kpi label="Unique visitors" value={nf.format(d.cur.visitors)} cur={d.cur.visitors} prev={d.prev.visitors} />
         <Kpi label="Page views" value={nf.format(d.cur.views)} cur={d.cur.views} prev={d.prev.views} />
-        <Kpi label="Visitors" value={nf.format(d.cur.visitors)} cur={d.cur.visitors} prev={d.prev.visitors} />
+        <Kpi label="Unique downloaders" value={nf.format(d.cur.downloaders)} cur={d.cur.downloaders} prev={d.prev.downloaders} />
         <Kpi label="Download clicks" value={nf.format(d.cur.downloads)} cur={d.cur.downloads} prev={d.prev.downloads} />
-        <div className="kpi"><span>Visitors who download</span><b>{conv}</b><small className="d">{nf.format(d.cur.downloaders)} clicked Download</small></div>
-        <div className="kpi"><span>GitHub downloads, all time</span><b>{nf.format(total("all"))}</b><small className="d">every release file</small></div>
+        <div className="kpi"><span>Visitors who download</span><b>{conv}</b><small className="d">{nf.format(d.cur.downloaders)} of {nf.format(d.cur.visitors)} visitors</small></div>
+      </div>
+
+      <h2 className="sub">Downloaded so far <small>all time</small></h2>
+      <div className="kpis">
+        <div className="kpi"><span>Downloaders, all time</span><b>{nf.format(d.everDl)}</b><small className="d">one per person per day</small></div>
+        <div className="kpi"><span>GitHub downloads, all time</span><b>{nf.format(total("all"))}</b><small className="d">every release file, incl. updates</small></div>
+      </div>
+
+      <h2 className="sub">People using the app <small>only those who turned on Share anonymous usage</small></h2>
+      <div className="kpis">
+        <div className="kpi"><span>Installs counted</span><b>{nf.format(d.app.total)}</b><small className="d">{nf.format(d.app.fresh)} new in this range</small></div>
+        <div className="kpi"><span>Active today</span><b>{nf.format(d.app.d1)}</b><small className="d">last 24 hours</small></div>
+        <div className="kpi"><span>Active this week</span><b>{nf.format(d.app.d7)}</b><small className="d">last 7 days</small></div>
+        <div className="kpi"><span>Active this month</span><b>{nf.format(d.app.d30)}</b><small className="d">last 30 days</small></div>
+      </div>
+      <div className="grid">
+        <Table title="App versions" rows={d.app.versions} />
+        <Table title="App systems" rows={d.app.systems} />
+        <Table title="App users by country" rows={d.app.countries} fmt={(s) => (s === "(none)" ? "Unknown" : country(s))} />
       </div>
 
       <section className="card wide"><h2>Over time <small>bars: views · line: visitors · dot: a download happened</small></h2><Chart data={d.chart} /></section>
