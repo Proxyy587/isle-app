@@ -7,6 +7,7 @@ mod belayd;
 mod drop;
 mod platform;
 mod updater;
+mod voice;
 #[cfg(target_os = "macos")]
 mod screenshots;
 
@@ -175,7 +176,7 @@ fn open_path(path: String) {
 }
 
 #[derive(Default)]
-struct ClipLast(Mutex<Option<String>>);
+pub(crate) struct ClipLast(pub(crate) Mutex<Option<String>>);
 
 #[derive(Serialize, Clone)]
 struct ClipEvent {
@@ -452,7 +453,7 @@ pub fn run() {
         .manage(updater::State::default())
         // The camera mirror is the owner pressing Open in Isle's own page: no browser-style prompt on top of the system's setting.
         .on_permission_request(|webview, kind| match kind {
-            tauri::webview::PermissionKind::Camera if webview.label() == "main" => tauri::webview::PermissionResponse::Allow,
+            tauri::webview::PermissionKind::Camera | tauri::webview::PermissionKind::Microphone if webview.label() == "main" => tauri::webview::PermissionResponse::Allow,
             _ => tauri::webview::PermissionResponse::Default,
         })
         .manage(Shared::default())
@@ -467,7 +468,7 @@ pub fn run() {
             rx: 0,
             tx: 0,
         }))
-        .invoke_handler(tauri::generate_handler![capabilities, set_hit_rect, media, media_command, taskbar_lyrics, lyrics, stats, battery, notch, belayd_send, belayd_connected, ask_answer, hook_info, agent_scan, haptic, beat_listen, mic_active, set_screenshot_copy, in_use, notifications, volume, set_volume, glass, drop_state, drop_pair_qr, drop_pair, drop_forget, drop_answer, drop_set_policy, drop_send, quit, copy_text, reveal, open_path, updater::set_auto_update, updater::update_now, updater::check_update, updater::restart, updater::app_version])
+        .invoke_handler(tauri::generate_handler![capabilities, set_hit_rect, media, media_command, taskbar_lyrics, lyrics, stats, battery, notch, belayd_send, belayd_connected, ask_answer, hook_info, agent_scan, haptic, beat_listen, mic_active, set_screenshot_copy, in_use, notifications, volume, set_volume, glass, drop_state, drop_pair_qr, drop_pair, drop_forget, drop_answer, drop_set_policy, drop_send, quit, copy_text, reveal, open_path, updater::set_auto_update, updater::update_now, updater::check_update, updater::restart, updater::app_version, voice::voice_has_key, voice::voice_set_key, voice::voice_transcribe, voice::voice_chat, voice::voice_insert, voice::voice_press])
         .setup(|app| {
             platform::prepare_app(app.handle());
             if let Some(win) = app.get_webview_window("main") {
@@ -478,8 +479,13 @@ pub fn run() {
             use tauri::menu::{Menu, MenuItem, PredefinedMenuItem};
             use tauri::tray::TrayIconBuilder;
             let show_item = MenuItem::with_id(app, "toggle", "Open or close Isle", true, None::<&str>)?;
+            let talk_item = MenuItem::with_id(app, "talk", "Talk to Isle", true, None::<&str>)?;
             let quit_item = MenuItem::with_id(app, "quit", "Quit Isle", true, None::<&str>)?;
-            let menu = Menu::with_items(app, &[&show_item, &PredefinedMenuItem::separator(app)?, &quit_item])?;
+            let menu = Menu::new(app)?;
+            menu.append(&show_item)?;
+            if voice::ENABLED { menu.append(&talk_item)?; }
+            menu.append(&PredefinedMenuItem::separator(app)?)?;
+            menu.append(&quit_item)?;
             // One colourless glyph: macOS tints a template image to match the menu bar; Windows and Linux get the white one.
             let glyph: &[u8] = if cfg!(target_os = "macos") { include_bytes!("../icons/tray/dark.rgba") } else { include_bytes!("../icons/tray/light.rgba") };
             let tray = TrayIconBuilder::with_id("isle")
@@ -490,6 +496,7 @@ pub fn run() {
                 .on_menu_event(|app, e| match e.id().as_ref() {
                     "quit" => app.exit(0),
                     "toggle" => { let _ = app.emit("isle://toggle", ()); }
+                    "talk" => { let _ = app.emit("isle://voice", "tap"); }
                     _ => {}
                 });
             tray.build(app)?;

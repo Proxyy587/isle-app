@@ -354,30 +354,47 @@ pub fn register_hotkey(app: &AppHandle) {
     use std::sync::OnceLock;
     use tauri::Emitter;
     #[repr(C)] struct EventTypeSpec { class: u32, kind: u32 }
-    #[repr(C)] struct EventHotKeyId { signature: u32, id: u32 }
+    #[repr(C)] #[derive(Default)] struct EventHotKeyId { signature: u32, id: u32 }
     #[link(name = "Carbon", kind = "framework")]
     extern "C" {
         fn GetApplicationEventTarget() -> *mut c_void;
         fn InstallEventHandler(target: *mut c_void, handler: extern "C" fn(*mut c_void, *mut c_void, *mut c_void) -> i32, n: u32, types: *const EventTypeSpec, user: *mut c_void, out: *mut c_void) -> i32;
         fn RegisterEventHotKey(code: u32, mods: u32, id: EventHotKeyId, target: *mut c_void, options: u32, out: *mut *mut c_void) -> i32;
+        fn GetEventKind(event: *mut c_void) -> u32;
+        fn GetEventParameter(event: *mut c_void, name: u32, ty: u32, actual_ty: *mut u32, size: usize, actual_size: *mut usize, data: *mut c_void) -> i32;
     }
     static APP: OnceLock<AppHandle> = OnceLock::new();
-    extern "C" fn pressed(_: *mut c_void, _: *mut c_void, _: *mut c_void) -> i32 {
-        if let Some(a) = APP.get() { let _ = a.emit("isle://toggle", ()); }
+    const KEYBOARD: u32 = 0x6b657962; // 'keyb'
+    const HOTKEY_PRESSED: u32 = 5;
+    const HOTKEY_RELEASED: u32 = 6;
+    const DIRECT_OBJECT: u32 = 0x2d2d2d2d; // '----'
+    const TYPE_HOTKEY_ID: u32 = 0x686b6964; // 'hkid'
+    extern "C" fn handler(_: *mut c_void, event: *mut c_void, _: *mut c_void) -> i32 {
+        let Some(a) = APP.get() else { return 0 };
+        let mut id = EventHotKeyId::default();
+        let ok = unsafe { GetEventParameter(event, DIRECT_OBJECT, TYPE_HOTKEY_ID, std::ptr::null_mut(), std::mem::size_of::<EventHotKeyId>(), std::ptr::null_mut(), &mut id as *mut _ as *mut c_void) };
+        if ok != 0 { return 0; }
+        let down = unsafe { GetEventKind(event) } == HOTKEY_PRESSED;
+        match id.id {
+            1 => { if down { let _ = a.emit("isle://toggle", ()); } } // Control+Option+Space: open or close
+            2 => { let _ = a.emit("isle://voice", if down { "down" } else { "up" }); } // Control+Option+V: hold to talk
+            _ => {}
+        }
         0
     }
     if APP.set(app.clone()).is_err() { return; }
-    const KEYBOARD: u32 = 0x6b657962; // 'keyb'
-    const HOTKEY_PRESSED: u32 = 5;
     const OPTION: u32 = 1 << 11;
     const CONTROL: u32 = 1 << 12;
     const SPACE: u32 = 49;
+    const KEY_V: u32 = 9;
     unsafe {
-        let spec = EventTypeSpec { class: KEYBOARD, kind: HOTKEY_PRESSED };
+        let specs = [EventTypeSpec { class: KEYBOARD, kind: HOTKEY_PRESSED }, EventTypeSpec { class: KEYBOARD, kind: HOTKEY_RELEASED }];
         let target = GetApplicationEventTarget();
-        if InstallEventHandler(target, pressed, 1, &spec, std::ptr::null_mut(), std::ptr::null_mut()) != 0 { return; }
+        if InstallEventHandler(target, handler, 2, specs.as_ptr(), std::ptr::null_mut(), std::ptr::null_mut()) != 0 { return; }
         let mut out: *mut c_void = std::ptr::null_mut();
         let _ = RegisterEventHotKey(SPACE, CONTROL | OPTION, EventHotKeyId { signature: 0x49534c45, id: 1 }, target, 0, &mut out);
+        let mut out2: *mut c_void = std::ptr::null_mut();
+        if crate::voice::ENABLED { let _ = RegisterEventHotKey(KEY_V, CONTROL | OPTION, EventHotKeyId { signature: 0x49534c45, id: 2 }, target, 0, &mut out2); }
     }
 }
 
@@ -391,4 +408,20 @@ pub fn volume() -> Option<super::Volume> {
 pub fn set_volume(level: u8, muted: bool) {
     let script = format!("set volume output volume {}\nset volume output muted {}", level.min(100), muted);
     let _ = super::run("osascript", &["-e", &script]);
+}
+
+/// Paste into the app in front (Cmd+V through System Events). Needs the Accessibility permission the first time.
+pub fn paste() -> bool {
+    super::run("osascript", &["-e", "tell application \"System Events\" to keystroke \"v\" using command down"]).is_some()
+}
+
+/// Press a named key `times` times in the app in front.
+pub fn press(key: &str, times: u32) -> bool {
+    let code = match key { "enter" => 36, "tab" => 48, "escape" => 53, "backspace" => 51, _ => return false };
+    let script = format!("tell application \"System Events\"\nrepeat {times} times\nkey code {code}\nend repeat\nend tell");
+    super::run("osascript", &["-e", &script]).is_some()
+}
+
+pub fn keys_hint() -> &'static str {
+    "Allow Isle under System Settings > Privacy & Security > Accessibility, then try again"
 }

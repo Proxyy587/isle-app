@@ -5,6 +5,13 @@ import { icons } from "../shell/icons";
 
 interface Task { id: number; text: string; done: boolean }
 
+/** Add a task from outside the widget (voice). The widget, if it is showing, reloads from storage. */
+export function addTask(text: string) {
+  const list = load<Task[]>("tasks", []);
+  save("tasks", [{ id: Date.now(), text: text.slice(0, 200), done: false }, ...list]);
+  window.dispatchEvent(new Event("isle:tasks"));
+}
+
 const CHECK = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4.4 8.3l2.5 2.5 4.8-5.3"/></svg>';
 
 // One list, no tabs: ticking a task fills its circle, strikes it through and dims it where it is, then it slides below the
@@ -51,7 +58,9 @@ register({
       const text = input.value.trim(); if (e.key !== "Enter" || !text) return;
       tasks = [{ id: Date.now(), text, done: false }, ...tasks]; input.value = ""; commit(); ctx.haptic("tick"); draw(true); list.scrollTop = 0;
     });
+    const reload = () => { tasks = load<Task[]>("tasks", []); draw(true); };
+    window.addEventListener("isle:tasks", reload);
     draw(); const ro = new ResizeObserver(edge); ro.observe(list);
-    return () => { clearTimeout(timer); ro.disconnect(); release(); };
+    return () => { clearTimeout(timer); ro.disconnect(); release(); window.removeEventListener("isle:tasks", reload); };
   },
 });

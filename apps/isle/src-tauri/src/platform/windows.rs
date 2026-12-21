@@ -589,3 +589,22 @@ pub fn set_volume(level: u8, muted: bool) {
         let _ = v.SetMute(muted, std::ptr::null());
     }
 }
+
+fn send_keys(keys: &str) -> bool {
+    super::run("powershell", &["-NoProfile", "-NonInteractive", "-Command", &format!("(New-Object -ComObject WScript.Shell).SendKeys('{keys}')")]).is_some()
+}
+
+/// Paste into the app in front (Ctrl+V).
+pub fn paste() -> bool {
+    send_keys("^v")
+}
+
+/// Press a named key `times` times in the app in front.
+pub fn press(key: &str, times: u32) -> bool {
+    let k = match key { "enter" => "{ENTER}", "tab" => "{TAB}", "escape" => "{ESC}", "backspace" => "{BS}", _ => return false };
+    send_keys(&k.repeat(times as usize))
+}
+
+pub fn keys_hint() -> &'static str {
+    "Could not send keys to the app in front"
+}

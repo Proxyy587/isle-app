@@ -10,6 +10,8 @@ import { FEEL, saveSettings, type Settings } from "./settings";
 import { Spring, type SpringSpec } from "./spring";
 import type { Page, PageCtx } from "../pages/types";
 import { introPage } from "../pages/intro";
+import { planPills, type Kind, type Plan } from "./pills";
+import { packPage } from "../pages/packs";
 import { seg, type Seg } from "./ui";
 import { BOARD_PAGES, CUSTOMISE_EVENT, REMEASURE_EVENT } from "./board";
 import { beat } from "./beat";
@@ -71,7 +73,7 @@ export class Island {
   readonly ctx: PageCtx;
 
   constructor(private stage: HTMLElement, pages: Page[], private settings: Settings, private settingsPage: Page) {
-    for (const p of [...pages, settingsPage, introPage]) this.all.set(p.id, p);
+    for (const p of [...pages, settingsPage, introPage, packPage]) this.all.set(p.id, p);
     this.ctx = {
       settings, update: (patch) => this.update(patch),
       toast: (t) => this.toast(t), alert: (t) => this.alert(t), hold: () => this.pageHold(), isOpen: () => this.machine.state === "open",
@@ -86,7 +88,7 @@ export class Island {
     this.build();
     const pollMic = () => bridge.micActive().then((v) => { if (v !== this.mic) { this.mic = v; this.kick(); } }).catch(() => {});
     setInterval(pollMic, 2500); void pollMic();
-    subscribeAgents(() => { if (this.pill() === "agents") this.drawCompact(); });
+    subscribeAgents(() => { const p = this.plan(); if (p.center === "agents" || p.right === "agents") this.drawCompact(); });
     bridge.capabilities().then((c) => { this.hasHaptics = c.haptics; this.hasBlur = c.blur; if (c.docked !== this.docked) { this.docked = c.docked; this.layoutHead(); this.drawCompact(); this.measure(); this.kick(); } this.applyLook(); }).catch(() => {});
     this.applyLook();
     this.goto(this.settings.pages[0] ?? "home", false);
@@ -199,19 +201,24 @@ export class Island {
   private musicSince = 0; private briefTimer = 0;
   private agentsSince = 0; private agentsTimer = 0;
   /** What the closed island shows, in priority order: music, a timer, a working agent. null shows nothing. */
-  private pill(): "music" | "timer" | "agents" | null {
-    const m = this.settings.musicActivity;
-    if (this.live.has("music") && m !== "off" && (m === "keep" || performance.now() - this.musicSince < 6000)) return "music";
-    if (this.live.has("timer") && this.settings.timerPill) return "timer";
+  private eligible(): Kind[] {
+    const out: Kind[] = [], m = this.settings.musicActivity;
+    if (this.live.has("voice")) out.push("voice");
+    if (this.live.has("music") && m !== "off" && (m === "keep" || performance.now() - this.musicSince < 6000)) out.push("music");
+    if (this.live.has("timer") && this.settings.timerPill) out.push("timer");
     const ag = this.live.get("agents");
-    if (ag !== undefined && this.settings.agentsPill && (ag.includes("waiting") || performance.now() - this.agentsSince < 5000)) return "agents";
-    return null;
+    if (ag !== undefined && this.settings.agentsPill && (ag.includes("waiting") || performance.now() - this.agentsSince < 5000)) out.push("agents");
+    return out;
   }
+  /** What the closed island shows and where (shell/pills.ts). Side pills only beside a real notch. */
+  private plan(): Plan { return planPills(this.eligible(), this.settings.sidePills && this.shape() === "notch"); }
+  /** What is in the island body itself. */
+  private pill(): Kind | null { return this.plan().center; }
   private lastKind: string | null = null;
   private refreshPill() {
-    const kind = this.pill(), appeared = kind !== null && kind !== this.lastKind;
-    this.lastKind = kind;
-    this.machine.setLive(kind !== null);
+    const plan = this.plan(), kind = plan.center, key = `${plan.left}|${kind}|${plan.right}`, appeared = plan.any && key !== this.lastKind;
+    this.lastKind = key;
+    this.machine.setLive(plan.any);
     this.drawCompact();
     // Exaggeration + secondary action: a new badge pops in (overshoots, then settles) so the eye catches it.
     if (appeared && this.machine.state !== "open" && this.motion() !== "none") this.compactEl.animate([{ scale: "0.84" }, { scale: "1.09", offset: 0.55 }, { scale: "1" }], { duration: 420, easing: "cubic-bezier(.3,1,.4,1)" });
@@ -221,7 +228,7 @@ export class Island {
   /** Bars are on screen in the closed pill, or on Home while open: tell the beat sensor so it listens only then. */
   private syncBeat() {
     const open = this.machine.state === "open";
-    const on = this.settings.musicBars && this.live.has("music") && (open ? this.cur?.page.id === "home" : this.pill() === "music");
+    const pl = this.plan(), on = this.settings.musicBars && this.live.has("music") && (open ? this.cur?.page.id === "home" : pl.center === "music" || pl.left === "music");
     beat.visible(on);
     if (on) beat.poke();
   }
@@ -240,10 +247,16 @@ export class Island {
 
   private drawCompact() {
     const kind = this.pill(), bars = this.settings.musicBars;
+    this.drawSide();
     const art = this.liveArt ? `<img class="cthumb" alt="" src="${this.liveArt}">` : `<span class="cthumb ph"></span>`;
     const eq = `<span class="bars${bars ? " on" : ""}"><s></s><s></s><s></s><s></s></span>`;
     let left = "", right = "";
     if (kind === "music") { left = art; right = bars ? eq : `<span class="cpause"></span>`; }
+    else if (kind === "voice") {
+      const v = this.voice;
+      left = `<span class="cglyph${v.k === "listening" ? " rec" : ""}">${icons.mic}</span>`;
+      right = v.k === "listening" ? `<span class="vbars"><s></s><s></s><s></s><s></s></span>` : `<span class="tnum clabel${v.ok ? "" : " bad"}">${v.k === "thinking" ? "…" : v.text.replace(/[&<>"]/g, "")}</span>`;
+    }
     else if (kind === "timer") { left = `<span class="cglyph">${icons.timer}</span>`; right = `<span class="tnum clabel">${(this.live.get("timer") ?? "").replace(/</g, "&lt;")}</span>`; }
     else if (kind === "agents") { 
       const rows0 = visibleRows(), act = rows0.filter((r) => r.state === "running" || r.state === "waiting"), rows = act, need = rows.some((r) => r.state === "waiting");
@@ -251,6 +264,39 @@ export class Island {
     }
     this.compactEl.classList.toggle("wings", this.shape() === "notch");
     this.compactEl.innerHTML = left + right;
+  }
+
+  // ---- side pills: capsules beside the notch (docs: wings) ----
+  private sideEl = { left: document.createElement("div"), right: document.createElement("div") };
+  private sideKey = { left: "", right: "" };
+  private sideHtml(kind: Kind): string {
+    if (kind === "music") {
+      const art = this.liveArt ? `<img class="cthumb" alt="" src="${this.liveArt}">` : `<span class="cthumb ph"></span>`;
+      return art + (this.settings.musicBars ? `<span class="bars on"><s></s><s></s><s></s><s></s></span>` : `<span class="cpause"></span>`);
+    }
+    if (kind === "agents") {
+      const act = visibleRows().filter((r) => r.state === "running" || r.state === "waiting"), need = act.some((r) => r.state === "waiting");
+      return `${this.agentMarks()}<span class="tnum cnt${need ? " attn" : ""}">${act.length || ""}</span>`;
+    }
+    if (kind === "timer") return `<span class="cglyph">${icons.timer}</span><span class="tnum clabel">${(this.live.get("timer") ?? "").replace(/</g, "&lt;")}</span>`;
+    return "";
+  }
+  private drawSide() {
+    const p = this.plan();
+    for (const side of ["left", "right"] as const) {
+      const el = this.sideEl[side], kind = p[side];
+      if (!kind) { if (this.sideKey[side]) { this.sideKey[side] = ""; el.replaceChildren(); el.classList.remove("on", "in"); } continue; }
+      const html = this.sideHtml(kind);
+      if (!el.isConnected) { el.className = `sidepill ${side === "left" ? "l" : "r"}`; this.wrap.append(el); }
+      if (this.sideKey[side].split("|")[0] !== kind) { // a new capsule: it pops in
+        el.classList.remove("in"); void el.offsetWidth; el.classList.add("in");
+        if (this.motion() !== "none") el.animate([{ scale: "0.6", opacity: 0 }, { scale: "1.08", opacity: 1, offset: 0.6 }, { scale: "1", opacity: 1 }], { duration: 380, easing: "cubic-bezier(.3,1,.4,1)" });
+      }
+      this.sideKey[side] = `${kind}|`;
+      el.classList.add("on");
+      if (el.innerHTML !== html) el.innerHTML = html;
+    }
+    this.syncBeat();
   }
 
   // ---- notch layout (docs/isle/architecture.md; mirrors Belay's NotchBand) ----
@@ -415,6 +461,32 @@ export class Island {
     if (!e.isConnected) this.sheet.append(e);
     this.measure();
   }
+  // ---- voice: the pill while closed, a bar while open (docs: voice) ----
+  private voice: { k: "idle" | "listening" | "thinking" | "done"; text: string; ok: boolean } = { k: "idle", text: "", ok: true };
+  private voiceEl = document.createElement("div");
+  private voiceHold: (() => void) | null = null;
+  /** What the voice session is doing. Answers (`say`) open the island so they can be read; everything else stays in the pill. */
+  setVoice(p: { k: "idle" } | { k: "listening" } | { k: "thinking"; text: string } | { k: "done"; text: string; say: boolean; ok: boolean }) {
+    this.voice = { k: p.k, text: "text" in p ? p.text : "", ok: "ok" in p ? p.ok : true };
+    this.setLive("voice", p.k !== "idle", p.k);
+    if (p.k === "done" && p.say) { this.machine.openNow(); this.haptic("tick"); }
+    this.drawVoice();
+  }
+  /** Mic level 0..1 while listening; bars in the pill and the bar follow it. */
+  setVoiceLevel(l: number) { this.wrap.style.setProperty("--lv", l.toFixed(2)); }
+  private drawVoice() {
+    const v = this.voice, e = this.voiceEl;
+    if (v.k === "idle") { e.remove(); if (this.voiceHold) { this.voiceHold(); this.voiceHold = null; } this.measure(); return; }
+    // While listening the island stays where it is: the pill is the signal. When open, this bar shows the same thing in words.
+    e.className = "upbar voicebar";
+    const label = v.k === "listening" ? "Listening…" : v.k === "thinking" ? "One moment…" : v.text.replace(/[&<>"]/g, "");
+    e.innerHTML = `<span class="cglyph${v.k === "listening" ? " rec" : ""}">${icons.mic}</span><span class="uptxt${v.ok ? "" : " bad"}">${label}</span>${v.k === "listening" ? '<span class="vbars"><s></s><s></s><s></s><s></s></span>' : ""}`;
+    if (!e.isConnected) this.sheet.append(e);
+    if (v.k === "done" && !this.voiceHold && this.machine.state === "open") this.voiceHold = this.machine.hold();
+    this.measure();
+  }
+  /** Escape or a voice command closes the island. */
+  close() { this.machine.escape(); }
   private toastEl = document.createElement("div");
   private toastTimer = 0;
   toast(text: string) {
@@ -676,13 +748,21 @@ export class Island {
     this.compactEl.style.transform = `translateX(-50%) translateY(${top}px) scale(${s})`; this.compactEl.style.transformOrigin = "50% 0";
     this.compactEl.style.width = `${shape === "notch" ? this.notch.width + 2 * WING : COMPACT.w}px`;
     this.compactEl.style.height = `${shape === "notch" ? this.notch.height : COMPACT.h}px`;
+    // Side pills: beside the notch, vertically centred in it, fading with the closed state like the content does.
+    const closedOn = !hidden && shape === "notch" ? comp : 0, ph = Math.max(20, h - 10), pt = top + (h - ph) / 2;
+    for (const side of ["left", "right"] as const) {
+      const el = this.sideEl[side]; if (!el.isConnected) continue;
+      const x = side === "left" ? L - 6 : L + w + 6;
+      el.style.height = `${ph}px`; el.style.opacity = String(closedOn);
+      el.style.transform = side === "left" ? `translate(${x}px,${pt}px) translateX(-100%)` : `translate(${x}px,${pt}px)`;
+    }
     this.nat = { hidden, L, top, w, h, r, inset: shape !== "pill" ? Math.min(this.ea.value, w / 4, h / 2) : 0, pill: shape === "pill" };
     this.flushNative(false);
   }
   /** A soft light under the closed island, only while something is going on (music, a timer, an agent). */
   private drawGlow(L: number, top: number, w: number, h: number) {
     const st = this.settings, kind = this.pill();
-    const src = kind === "music" ? st.glowMusic : kind === "timer" ? st.glowTimer : kind === "agents" ? st.glowAgents : false;
+    const src = kind === "voice" ? true : kind === "music" ? st.glowMusic : kind === "timer" ? st.glowTimer : kind === "agents" ? st.glowAgents : false;
     const mic = this.mic && st.glowMic && kind !== "music";
     const on = st.glow !== "off" && (src || mic) && this.machine.state !== "open" && w > 1.5 && this.p.value < 0.2;
     const g = this.glowEl.style, cl = this.glowEl.classList;
@@ -690,7 +770,7 @@ export class Island {
     if (!on) return;
     const k = st.glowStrength * (st.glow === "full" ? 2 : 1);
     g.setProperty("--gk", String(Math.min(1, k)));
-    g.setProperty("--gc", st.glowColor || (mic || kind === "agents" ? "var(--live)" : "var(--accent)"));
+    g.setProperty("--gc", st.glowColor || (mic || kind === "agents" || kind === "voice" ? "var(--live)" : "var(--accent)"));
     g.setProperty("--gb", `${Math.round(11 * st.glowSize)}px`); g.height = `${Math.round(12 * st.glowSize)}px`;
     g.width = `${Math.max(40, w - 28 + 20 * (st.glowSize - 1))}px`; g.transform = `translate(${L + 14 - 10 * (st.glowSize - 1)}px,${top + h - 12 - 2 * (st.glowSize - 1)}px)`;
   }

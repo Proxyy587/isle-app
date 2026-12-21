@@ -36,7 +36,24 @@ export interface AskLink {
 /** An update event. `kind`: "major" gets a pop-up with the notes, "minor" a quiet alert. */
 export interface UpdateInfo { stage: "available" | "downloading" | "ready"; version: string; current: string; kind: "major" | "minor"; notes: string; percent?: number | null }
 
+export type VoiceKey = "down" | "up" | "tap";
+export interface Typed { ok: boolean; why: string | null }
+/** Voice: the recording is made in the page; these are the parts that need the OS or the network (src-tauri/src/voice.rs). */
+export interface VoiceLink {
+  hasKey(): Promise<boolean>;
+  /** Save the key (empty forgets it). The key is never read back. */
+  setKey(key: string): Promise<boolean>;
+  transcribe(wavBase64: string, o: { model: string; language: string; prompt: string }): Promise<string>;
+  chat(body: object): Promise<{ choices?: { message?: { content?: string | null; tool_calls?: { function?: { name?: string; arguments?: string } }[] } }[] }>;
+  /** Type text into the app in front. */
+  insert(text: string): Promise<Typed>;
+  press(key: "enter" | "tab" | "escape" | "backspace", times: number): Promise<Typed>;
+  /** The voice hotkey went down or up, or Talk was chosen in the tray menu ("tap"). */
+  onKey(cb: (k: VoiceKey) => void): void;
+}
+
 export interface Bridge {
+  voice: VoiceLink;
   asks: AskLink;
   /** Line transport to belayd (Belay's engine), when this shell can reach it. */
   belayd: Belayd | null;
@@ -126,7 +143,18 @@ function browserBridge(): Bridge {
   let pos = 23, playing = true, last = performance.now();
   const askCbs: Array<(a: AgentAsk) => void> = [], doneCbs: Array<(id: string) => void> = [];
   if (demo) setTimeout(() => askCbs.forEach((f) => f({ id: "h:demo:1", session: "demo", cwd: "~/Developer/isle", tool: "Bash", summary: "bun test src && git push origin main" })), 9000);
+  const demoWords = ["start a timer for 5 minutes", "what's playing", "set the volume to 30", "add a task buy milk", "pause the music"];
+  let demoAt = 0;
   return {
+    voice: {
+      hasKey: async () => demo,
+      setKey: async (k) => !!k.trim(),
+      transcribe: async () => { await new Promise((r) => setTimeout(r, 500)); return demoWords[demoAt++ % demoWords.length]!; },
+      chat: async () => ({ choices: [{ message: { content: "That is the demo: connect your OpenAI key in the app." } }] }),
+      insert: async () => ({ ok: true, why: null }),
+      press: async () => ({ ok: true, why: null }),
+      onKey(cb) { addEventListener("keydown", (e: KeyboardEvent) => { if (e.ctrlKey && e.altKey && e.key.toLowerCase() === "v" && !e.repeat) cb("tap"); }); },
+    },
     asks: {
       onAsk: (f) => askCbs.push(f), onDone: (f) => doneCbs.push(f),
       answer: (id) => doneCbs.forEach((f) => f(id)),
@@ -215,6 +243,15 @@ function tauriBridge(): Bridge {
     listen<boolean>("isle://belayd-status", (e) => sts.forEach((f) => f(e.payload)));
   });
   return {
+    voice: {
+      hasKey: () => call<boolean>("voice_has_key").catch(() => false),
+      setKey: (key) => call<boolean>("voice_set_key", { key }),
+      transcribe: (wav, o) => call<string>("voice_transcribe", { wav, model: o.model, language: o.language, prompt: o.prompt }),
+      chat: async (body) => JSON.parse(await call<string>("voice_chat", { body: JSON.stringify(body) })),
+      insert: (text) => call<Typed>("voice_insert", { text }),
+      press: (key, times) => call<Typed>("voice_press", { key, times }),
+      onKey(cb) { import("@tauri-apps/api/event").then(({ listen }) => listen<VoiceKey>("isle://voice", (e) => cb(e.payload))); },
+    },
     asks: {
       onAsk: (f) => { import("@tauri-apps/api/event").then(({ listen }) => listen<AgentAsk>("isle://ask", (e) => f(e.payload))); },
       onDone: (f) => { import("@tauri-apps/api/event").then(({ listen }) => listen<string>("isle://ask-done", (e) => f(e.payload))); },

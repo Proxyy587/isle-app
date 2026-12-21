@@ -3,7 +3,7 @@ import { Island } from "./shell/island";
 import { loadSettings, presetPatch, type ThemeId } from "./shell/settings";
 import { STAGE, bridge } from "./platform/bridge";
 import { home } from "./pages/home";
-import { timer, startAlarm } from "./pages/timer";
+import { timer, startAlarm, startTimerLive } from "./pages/timer";
 import { clipboard, startClipboard } from "./pages/clipboard";
 import { shelf, startShelf, setShelfDrag } from "./pages/shelf";
 import "./widgets/core";
@@ -12,7 +12,10 @@ import { startMusic } from "./shell/music";
 import { agents } from "./pages/agents";
 import { tools } from "./pages/tools";
 import { setScanning, onAgentAsk, onAgentAskDone } from "./widgets/agents/store";
+import { PACK_ASKED_KEY } from "./pages/packs";
 import { settingsPage } from "./pages/settings";
+import { VoiceSession } from "./voice/session";
+import { VOICE } from "./voice/flag";
 
 const stage = document.getElementById("stage")!;
 if (!bridge.native) document.documentElement.classList.add("dev");
@@ -45,6 +48,15 @@ onAgentAsk((a) => island.showAsk(a));
 onAgentAskDone((id) => island.askDone(id));
 startMusic(() => island.ctx.isOpen(), (on, text, art) => island.ctx.live("music", on, text, art));
 startAlarm((t) => island.ctx.alert(t));
+startTimerLive((on, text) => island.ctx.live("timer", on, text));
+if (VOICE) {
+  // Voice: always built, does nothing until the owner turns it on (it never opens the microphone before then).
+  const voice = new VoiceSession({ get settings() { return island.ctx.settings; }, update: (p) => island.ctx.update(p), reveal: (id) => island.reveal(id), close: () => island.close(), expand: (on) => island.setExpanded(on) }, () => island.ctx.settings);
+  voice.onPhase((p) => island.setVoice(p));
+  voice.onLevel((l) => island.setVoiceLevel(l));
+  window.addEventListener("keydown", (e) => { if (e.key === "Escape") voice.cancel(); });
+  (window as unknown as { isleVoice: VoiceSession }).isleVoice = voice; // the browser demo and hand tests drive it with isleVoice.handle("...")
+}
 if (embed) {
   const first = (query.get("theme") ?? "pixel") as ThemeId;
   island.ctx.update({ ...presetPatch(first), pinned: true });
@@ -55,5 +67,9 @@ if (embed) {
     if (d?.isle === "theme" && d.id) island.ctx.update(presetPatch(d.id as ThemeId));
     else if (d?.isle === "page" && d.id) island.reveal(d.id);
   });
-} else island.intro();
+} else {
+  island.intro();
+  // First run: once the intro has played, offer a pack (never again; Settings keeps it).
+  if (!localStorage.getItem(`isle.${PACK_ASKED_KEY}`) && (bridge.native || query.has("packs"))) setTimeout(() => island.reveal("pack"), 2600);
+}
 bridge.onDrag((over) => { if (over) island.reveal("shelf"); setShelfDrag(over); });
