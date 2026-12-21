@@ -17,4 +17,4 @@ export const register = (w: Widget) => { reg.set(w.id, w); };
 export const widget = (id: string) => reg.get(id);
 export const allWidgets = () => [...reg.values()];
 export const HOME_DEFAULT = [["system"], ["tasks", "notes"], ["time", "agents"]];
-export const TOOLS_DEFAULT = [["audio", "camera"], ["notifications", "agents"]];
+export const TOOLS_DEFAULT = [["thismac"], ["audio", "camera"], ["awake", "colour"], ["notifications", "agents"]];
