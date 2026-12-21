@@ -7,6 +7,7 @@ Format: `- **Area:** what you can do now.` Use Added / Changed / Fixed. No inter
 ## Unreleased
 
 ### Added
+- **Generate:** make a UUID, a random password (length, character kinds, no look-alikes), the current Unix time or some filler text, and copy it in one tap. Everything is made on your computer.
 - **Transform:** turn copied text into pretty or minified JSON, a decoded JWT payload (never verified or sent anywhere), URL or Base64 encoded or decoded, a date from a Unix time, or another letter case, then copy it in one tap.
 - **Voice memo:** record a quick memo, play it back and delete it. Memos are saved as files on your computer and never uploaded.
 - **Colour:** pick a colour from anywhere on your screen (Mac) or type one, copy it as hex, rgb or hsl, see its contrast against white and black text, and keep your last picks.
