@@ -28,7 +28,7 @@ const COMPACT = { w: 250, h: 34 };
 const SLIVER = { w: 96, h: 4 };
 const EAR = 22, WING = 54, SIDE = 150;
 /** The floating dock hangs this far below the open island (its own height, then the gap). */
-type Kind = "voice" | "music" | "timer" | "agents";
+type Kind = "voice" | "clip" | "music" | "timer" | "agents";
 const DOCK = { h: DOCK_H, gap: DOCK_GAP };
 const clamp01 = (v: number) => Math.min(1, Math.max(0, v));
 
@@ -203,12 +203,19 @@ export class Island {
     }
     this.refreshPill();
   }
+  private clipTimer = 0;
+  /** Something was copied: say so in the closed notch for a moment ("Copied", or how much for long text). */
+  copied(label: string) {
+    this.setLive("clip", true, label); clearTimeout(this.clipTimer);
+    this.clipTimer = setTimeout(() => this.setLive("clip", false), 2400) as unknown as number;
+  }
   private musicSince = 0; private briefTimer = 0;
   private agentsSince = 0; private agentsTimer = 0;
   /** What the closed island shows, in priority order: music, a timer, a working agent. null shows nothing. */
   private eligible(): Kind[] {
     const out: Kind[] = [], m = this.settings.musicActivity;
     if (this.live.has("voice")) out.push("voice");
+    if (this.live.has("clip")) out.push("clip");
     if (this.live.has("music") && m !== "off" && (m === "keep" || performance.now() - this.musicSince < 6000)) out.push("music");
     if (this.live.has("timer") && this.settings.timerPill) out.push("timer");
     const ag = this.live.get("agents");
@@ -259,6 +266,7 @@ export class Island {
       left = `<span class="cglyph${v.k === "listening" ? " rec" : ""}">${icons.mic}</span>`;
       right = v.k === "listening" ? `<span class="vbars"><s></s><s></s><s></s><s></s></span>` : `<span class="tnum clabel${v.ok ? "" : " bad"}">${v.k === "thinking" ? "…" : v.text.replace(/[&<>"]/g, "")}</span>`;
     }
+    else if (kind === "clip") { left = `<span class="cglyph">${icons.check}</span>`; right = `<span class="tnum clabel">${(this.live.get("clip") ?? "").replace(/[&<>"]/g, "")}</span>`; }
     else if (kind === "timer") { left = `<span class="cglyph">${icons.timer}</span>`; right = `<span class="tnum clabel">${(this.live.get("timer") ?? "").replace(/</g, "&lt;")}</span>`; }
     else if (kind === "agents") { 
       const rows0 = visibleRows(), act = rows0.filter((r) => r.state === "running" || r.state === "waiting"), rows = act, need = rows.some((r) => r.state === "waiting");
@@ -594,6 +602,7 @@ export class Island {
   goto(id: string, animate = true, fromX = 0) {
     const page = this.all.get(id); if (!page || this.cur?.page.id === id) return;
     this.dropPageHolds();
+    this.machine.settle(1600);
     const order = this.settings.pages, from = this.cur ? order.indexOf(this.cur.page.id) : -1, to = order.indexOf(id);
     const dir = to >= from ? 1 : -1;
     // Interruptible: if the current page is still mid-slide, start from exactly where it is on screen.

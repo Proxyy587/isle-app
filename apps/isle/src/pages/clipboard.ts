@@ -3,6 +3,7 @@ import { icons } from "../shell/icons";
 import { esc, holdWhileTyping, seg } from "../shell/ui";
 import { load, save } from "../shell/store";
 import { add, addImage, ago, expire, remove, togglePin, view, type Filter, type Item } from "./clipboard-model";
+import { copyLabel } from "../shell/copyglance";
 import type { Page } from "./types";
 
 // History lives at module level and starts listening at boot (startClipboard), so items copied while the island is
@@ -22,11 +23,11 @@ function persist() {
   }
 }
 
-export function startClipboard(opts: { max: number; keepMs: number }, toast: (t: string) => void) {
+export function startClipboard(opts: { max: number; keepMs: number }, toast: (t: string) => void, glance?: (label: string) => void) {
   max = opts.max; onCopied = toast;
   items = expire(items, opts.keepMs);
-  bridge.onClipboard((text) => { items = add(items, text, max); persist(); subs.forEach((f) => f()); });
-  bridge.onClipboardImage((url) => { if (Date.now() - ownImageAt < 2500) return; void shrink(url).then((img) => { items = addImage(items, img, max); persist(); subs.forEach((f) => f()); }); });
+  bridge.onClipboard((text) => { glance?.(copyLabel(text)); items = add(items, text, max); persist(); subs.forEach((f) => f()); });
+  bridge.onClipboardImage((url) => { if (Date.now() - ownImageAt < 2500) return; glance?.("Copied image"); void shrink(url).then((img) => { items = addImage(items, img, max); persist(); subs.forEach((f) => f()); }); });
 }
 export function clearClipboard() { items = items.filter((i) => i.pinned); persist(); subs.forEach((f) => f()); }
 export const clipCount = () => items.length;

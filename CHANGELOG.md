@@ -7,6 +7,7 @@ Format: `- **Area:** what you can do now.` Use Added / Changed / Fixed. No inter
 ## Unreleased
 
 ### Added
+- **Copy notice in the notch:** copying anything now shows "Copied" in the closed notch for a moment. Long text says how much: "Copied · 4,812 chars" or "Copied · 38 lines". Pictures say "Copied image".
 - **Tuner:** a Tools widget that listens to your microphone while it is on and shows the note and how many cents sharp or flat. It works on your device and keeps and sends nothing.
 - **Metronome:** a Tools widget with tempo from 30 to 300, tap tempo, a chosen number of beats per bar, and an accented first beat.
 - **Keep awake:** a Tools widget that stops your computer sleeping for 15 minutes, an hour, or until you switch it off, with a small live dot while it runs. It is released when you quit Isle.
@@ -26,6 +27,9 @@ Format: `- **Area:** what you can do now.` Use Added / Changed / Fixed. No inter
 - **Search:** press Cmd+K (Ctrl+K on Windows) while Isle is open to jump to any page, tool or setting by typing its name.
 - **Agents:** switch between Sessions and Today with a small sliding tab; Today lists what ran today.
 - **Cards:** every card (timer, clipboard preview, widgets, Today on Agents) now shares one rounded look with a thin inner edge, and numbers use one style.
+
+### Fixed
+- **Tab switching:** moving between tabs of different heights no longer closes the island when the dock slides out from under the pointer. It waits a moment, and stays if the pointer finds it again.
 
 ### Changed
 - **Closed notch:** back to one pill in the notch, with nothing beside it. The side pills are removed. The Roundness setting now also rounds the closed notch up to its maximum.
