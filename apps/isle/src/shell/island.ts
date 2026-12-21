@@ -14,6 +14,7 @@ import { planPills, type Kind, type Plan } from "./pills";
 import { packPage } from "../pages/packs";
 import { dock, tabForKey, type Dock } from "./dock";
 import { springCurve } from "./spring";
+import { DOCK_H, DOCK_GAP, layoutMetrics } from "./layout";
 import { BOARD_PAGES, CUSTOMISE_EVENT, REMEASURE_EVENT } from "./board";
 import { beat } from "./beat";
 import { moveSel, rank, type Entry } from "./palette";
@@ -27,7 +28,7 @@ const COMPACT = { w: 250, h: 34 };
 const SLIVER = { w: 96, h: 4 };
 const EAR = 22, WING = 54, SIDE = 150;
 /** The floating dock hangs this far below the open island (its own height, then the gap). */
-const DOCK = { h: 42, gap: 8 };
+const DOCK = { h: DOCK_H, gap: DOCK_GAP };
 const clamp01 = (v: number) => Math.min(1, Math.max(0, v));
 
 export class Island {
@@ -150,8 +151,29 @@ export class Island {
     const items = this.settings.pages.filter((id) => this.all.has(id)).map((id) => { const p = this.all.get(id)!; return { id, icon: icons[p.icon], title: p.name }; });
     const curId = this.cur?.page.id ?? null;
     this.dock = dock(items, curId && items.some((i) => i.id === curId) ? curId : null, (id) => this.goto(id));
-    this.dockWrap.replaceChildren(this.dock.el);
-    this.applySpringCurve();
+    this.applySpringCurve(); this.placeDock();
+  }
+  private cmdRow = document.createElement("div");
+  private railEl = document.createElement("div");
+  private get lay() { return layoutMetrics(this.settings.layout); }
+  /** One dock, three homes: floating under the island, a row above the page (with search), or a rail on the left. */
+  private placeDock() {
+    if (!this.dock) return;
+    const m = this.lay, el = this.dock.el;
+    this.cmdRow.remove(); this.railEl.remove();
+    this.sheet.classList.toggle("desk", m.dock === "rail"); this.sheet.classList.toggle("cmd", m.dock === "row");
+    el.classList.toggle("inline", m.dock === "row"); el.classList.toggle("rail", m.dock === "rail");
+    if (m.dock === "float") { this.dockWrap.replaceChildren(el); this.dockWrap.hidden = false; return; }
+    this.dockWrap.replaceChildren(); this.dockWrap.hidden = true;
+    if (m.dock === "row") {
+      this.cmdRow.className = "dockrow";
+      const find = document.createElement("button"); find.type = "button"; find.className = "cmdk"; find.setAttribute("aria-label", "Search");
+      find.innerHTML = `${icons.search}<span>Search</span><kbd>${/Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent) ? "⌘K" : "Ctrl K"}</kbd>`;
+      find.addEventListener("click", (e) => { e.stopPropagation(); this.paletteOpen ? this.closePalette() : this.openPalette(); });
+      this.cmdRow.replaceChildren(el, find); this.pagesEl.before(this.cmdRow);
+    } else {
+      this.railEl.className = "rail"; this.railEl.replaceChildren(el); this.pagesEl.before(this.railEl);
+    }
   }
   /** The dock's width and highlight move with the same spring as everything else (CSS transitions sampled from the JS spring). */
   private applySpringCurve() {
@@ -310,7 +332,7 @@ export class Island {
     const s = this.shape() === "notch" ? 1 : this.settings.scale, room = Math.floor((STAGE.w - 24) / s); // never wider than the window
     // The header (date, tabs, battery, clock, buttons) needs room whatever the page: a wider font needs more.
     const minW = (this.settings.face === "pixel" ? 500 : this.settings.face === "mono" ? 470 : 440) + (this.shape() === "pill" ? 0 : 2 * Math.round(this.ear()) - 36);
-    const pw = Math.min(room, Math.max(minW, Math.round(base) + 2 * this.padX()));
+    const pw = Math.min(room, Math.max(minW, Math.round(base) + 2 * this.padX() + this.lay.rail));
     return this.shape() === "notch" ? Math.min(room, Math.max(pw, this.notch.width + 2 * (SIDE + EAR))) : pw;
   }
 
@@ -642,7 +664,7 @@ export class Island {
   private measure() {
     if (!this.cur) return;
     const pw = this.sheetWidth();
-    this.sheet.style.width = `${pw}px`; this.sheet.style.paddingInline = `${this.padX()}px`; this.cur.el.style.setProperty("--pw", `${pw - 2 * this.padX()}px`);
+    this.sheet.style.width = `${pw}px`; this.sheet.style.paddingInline = `${this.padX()}px`; this.cur.el.style.setProperty("--pw", `${pw - 2 * this.padX() - this.lay.rail}px`);
     const s = this.shape() === "notch" ? 1 : this.settings.scale; // the band must line up with the real camera housing
     this.fitScroller(s);
     const h = Math.ceil(this.sheet.offsetHeight) || 200;
@@ -654,7 +676,7 @@ export class Island {
   private fitScroller(s: number) {
     const el = this.cur!.el.querySelector<HTMLElement>(".bmore, .clip-list, .agp-list, .shelf"); if (!el) return;
     const at = el.scrollTop; el.style.maxHeight = "";
-    const over = this.sheet.offsetHeight - ((STAGE.h - (this.shape() === "pill" ? 14 : 8)) / s - (DOCK.h + DOCK.gap)); // the dock needs the strip under the island
+    const over = this.sheet.offsetHeight - ((STAGE.h - (this.shape() === "pill" ? 14 : 8)) / s - this.lay.below); // a floating dock needs the strip under the island
     if (over > 0) el.style.maxHeight = `${Math.max(96, Math.floor(el.offsetHeight - over))}px`;
     if (el.scrollTop !== at) el.scrollTop = at;
   }
@@ -781,7 +803,7 @@ export class Island {
     const lag = this.machine.state === "open" && this.motion() !== "none" ? -(1 - this.p.value) * 10 : 0;
     this.sheet.style.transform = `translateX(-50%) translateY(${top + lag}px) scale(${s})`; this.sheet.style.transformOrigin = "50% 0";
     // The dock follows the island's bottom edge (same springs), fades in with the content and takes the window's lower edge as its limit.
-    const dockOn = !hidden && open > 0.01, dy = Math.min(top + h + DOCK.gap * s, STAGE.h - DOCK.h * s - 2);
+    const dockOn = !hidden && open > 0.01 && this.lay.dock === "float", dy = Math.min(top + h + DOCK.gap * s, STAGE.h - DOCK.h * s - 2);
     const dk = this.dockWrap.style; dk.visibility = dockOn ? "visible" : "hidden"; dk.opacity = String(open);
     dk.transform = `translate(${STAGE.w / 2}px, ${dy}px) translateX(-50%) scale(${s})`;
     this.compactEl.style.opacity = String(comp);
@@ -834,7 +856,7 @@ export class Island {
     let hit = false;
     if (inside) {
       const s = this.shape() === "notch" ? 1 : this.settings.scale, open = this.machine.state === "open";
-      const w = Math.max(this.w.value, open ? 0 : this.docked ? 230 : 160), h = Math.max(this.h.value + (open ? (DOCK.gap + DOCK.h) * s : 0), 10);
+      const w = Math.max(this.w.value, open ? 0 : this.docked ? 230 : 160), h = Math.max(this.h.value + (open ? this.lay.below * s : 0), 10);
       const pad = this.machine.state === "open" ? 10 : 0;
       hit = Math.abs(x - STAGE.w / 2) <= w / 2 + pad && y <= h + 6 + pad;
     }
@@ -876,7 +898,7 @@ export class Island {
     this.machine.cfg = this.settings;
     if ("pinned" in patch) { this.pinRelease?.(); this.pinRelease = this.settings.pinned ? this.machine.hold() : null; }
     this.applyLook();
-    if ("pages" in patch) this.drawTabs();
+    if ("pages" in patch) this.drawTabs(); else if ("layout" in patch) this.placeDock();
     if ("feel" in patch || "speed" in patch || "reduceMotion" in patch) this.applySpringCurve();
     this.measure();
     if (this.machine.state !== "open") this.aim("rest", true);
@@ -886,8 +908,9 @@ export class Island {
   private applyLook() {
     const st = this.settings, root = document.documentElement, d = root.style;
     const rgb = (hex: string) => { const m = /^#?([0-9a-f]{6})$/i.exec(hex); const n = m ? parseInt(m[1]!, 16) : 0; return `${n >> 16 & 255}, ${n >> 8 & 255}, ${n & 255}`; };
-    const glass = st.surface === "glass";
-    const alpha = glass ? (this.hasBlur ? st.glassTint : Math.max(0.82, st.glassTint)) : 1;
+    // Glass needs the system to blur what is behind the window. Where it cannot (no native blur), it falls back to plain Black.
+    const glass = st.surface === "glass" && this.hasBlur;
+    const alpha = glass ? st.glassTint : 1;
     d.setProperty("--accent", st.accent); d.setProperty("--live", st.live);
     d.setProperty("--ink", st.ink); d.setProperty("--ink2", `rgba(${rgb(st.ink)}, .62)`); d.setProperty("--ink3", `rgba(${rgb(st.ink)}, .48)`);
     d.setProperty("--bg", alpha < 1 ? `rgba(${rgb(st.bgColor)}, ${alpha})` : st.bgColor);
