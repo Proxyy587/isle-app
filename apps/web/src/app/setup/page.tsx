@@ -29,7 +29,7 @@ export default function Setup() {
           <div className="close rv" style={{ marginTop: "var(--s6)" }}><h2>Ready when you are.</h2><p className="lead">Free for Mac, Windows and Linux. Open source.</p><SplitButton /></div>
         </div></section>
       </div></main>
-      <Footer />
+      <Footer coffee />
     </>
   );
 }

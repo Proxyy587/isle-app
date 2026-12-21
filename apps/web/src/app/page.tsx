@@ -41,7 +41,7 @@ export default function Home() {
           <div><Faq items={FAQ} /><p className="small" style={{ marginTop: 20 }}>Something else? <a href={`${GH}/issues`} target="_blank" rel="noopener noreferrer">Open an issue on GitHub</a>.</p></div></div></div></section>
         <section><div className="wrap"><div className="close rv"><h2>Put an island on your screen.</h2><p className="lead">Free for Mac, Windows and Linux. Open source.</p><SplitButton /></div></div></section>
       </main>
-      <Footer />
+      <Footer coffee />
     </>
   );
 }
