@@ -7,6 +7,7 @@ Format: `- **Area:** what you can do now.` Use Added / Changed / Fixed. No inter
 ## Unreleased
 
 ### Added
+- **Keep awake:** a Tools widget that stops your computer sleeping for 15 minutes, an hour, or until you switch it off, with a small live dot while it runs. It is released when you quit Isle.
 - **This Mac:** a new Tools widget with disk space, battery level and health, and live CPU, memory and network cards with a one-minute sparkline.
 - **Packs:** pick Everyday, Builder, Scholar, Studio or Listener and Isle sets your tabs, widgets, theme and accent in one go. Offered once after first launch; switch or undo any time in Settings > Packs.
 - **Side pills:** on a Mac with a notch, a running timer stays in the notch while music and agents wait beside it as small pills. Turn off in Settings > Layout.
