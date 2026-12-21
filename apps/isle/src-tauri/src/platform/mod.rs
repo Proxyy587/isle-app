@@ -196,3 +196,52 @@ pub fn app_data_dir() -> std::path::PathBuf {
         std::env::var("XDG_DATA_HOME").map(PathBuf::from).unwrap_or_else(|_| env("HOME").join(".local/share")).join("isle")
     }
 }
+
+/// Free space in GB from `df -k` output (the last line's "Available" column, in KiB).
+pub(crate) fn parse_df_free_gb(out: &str) -> Option<f64> {
+    let line = out.lines().filter(|l| !l.trim().is_empty()).last()?;
+    let cols: Vec<&str> = line.split_whitespace().collect();
+    // "Filesystem 1024-blocks Used Available Capacity Mounted on": Available is the 4th column.
+    let kb: f64 = cols.get(3)?.parse().ok()?;
+    Some((kb / 1024.0 / 1024.0 * 10.0).round() / 10.0)
+}
+
+#[cfg(test)]
+mod df_tests {
+    use super::parse_df_free_gb;
+    #[test]
+    fn reads_available_column() {
+        let out = "Filesystem 1024-blocks Used Available Capacity Mounted on\n/dev/disk3s1s1 488245288 20000000 104857600 17% /\n";
+        assert_eq!(parse_df_free_gb(out), Some(100.0));
+        assert_eq!(parse_df_free_gb(""), None);
+        assert_eq!(parse_df_free_gb("garbage"), None);
+    }
+}
+
+/// First pixel of an uncompressed BMP (24 or 32 bit) as "#rrggbb". Used to read one screen pixel from `screencapture`.
+pub(crate) fn bmp_first_pixel_hex(b: &[u8]) -> Option<String> {
+    if b.get(0..2)? != b"BM" {
+        return None;
+    }
+    let off = u32::from_le_bytes(b.get(10..14)?.try_into().ok()?) as usize;
+    let bpp = u16::from_le_bytes(b.get(28..30)?.try_into().ok()?);
+    if bpp != 24 && bpp != 32 {
+        return None;
+    }
+    let p = b.get(off..off + 3)?;
+    Some(format!("#{:02x}{:02x}{:02x}", p[2], p[1], p[0]))
+}
+
+#[cfg(test)]
+mod bmp_tests {
+    use super::bmp_first_pixel_hex;
+    #[test]
+    fn reads_blue_green_red_order() {
+        let mut b = vec![0u8; 54 + 4];
+        b[0] = b'B'; b[1] = b'M';
+        b[10] = 54; b[28] = 24;
+        b[54] = 0x30; b[55] = 0x20; b[56] = 0x10; // B, G, R
+        assert_eq!(bmp_first_pixel_hex(&b).as_deref(), Some("#102030"));
+        assert_eq!(bmp_first_pixel_hex(b"nope"), None);
+    }
+}

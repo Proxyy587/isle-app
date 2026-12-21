@@ -141,3 +141,6 @@ register({
 });
 
 for (const id of ["tasks", "notes", "clock", "agents"] as const) { const w = widget(id); if (w) w.icon = ICON[id]; }
+
+// Tools beyond the basics (src/tools): Prompter, Ready check, Colour, Voice memo, Transform, Generate.
+import "../tools";

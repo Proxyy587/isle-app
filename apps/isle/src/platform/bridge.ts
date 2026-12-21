@@ -13,6 +13,7 @@ export interface Disk { total: number; free: number }
 export interface Notch { has: boolean; width: number; height: number }
 export interface Capabilities { hardwareNotch: boolean; haptics: boolean; media: boolean; blur: boolean; /** Windows and Linux: no notch, so the island hangs from the top edge and uses the middle. */ docked: boolean; /** Can show lyrics in the taskbar (Windows). */ taskbar: boolean; /** Can copy new screenshots to the clipboard by itself (macOS). */ screenshots: boolean; /** Can read other apps' notifications and name the app using the mic or camera (Windows). */ notifications: boolean }
 export interface SysNotice { id: number; app: string; title: string; text: string; at: number }
+export interface MemoFile { name: string; size: number; /** Seconds since the epoch. */ at: number }
 export interface InUse { mic: string | null; camera: string | null }
 export type MediaCommand = "playpause" | "next" | "prev" | { seek: number };
 
@@ -103,6 +104,15 @@ export interface Bridge {
   micActive(): Promise<boolean>;
   /** Names of the apps using the microphone / camera now (Windows); nulls elsewhere. */
   inUse(): Promise<InUse>;
+  /** Free space on the main drive in GB, or null where the OS layer cannot say. */
+  diskFree(): Promise<number | null>;
+  /** Voice memos: plain files in Isle's data folder (browser demo: kept in memory). Never uploaded. */
+  memoSave(ext: string, bytes: Uint8Array): Promise<string>;
+  memoList(): Promise<MemoFile[]>;
+  memoRead(name: string): Promise<Uint8Array | null>;
+  memoDelete(name: string): Promise<boolean>;
+  /** The colour under the pointer as #rrggbb (macOS; needs Screen Recording permission). Null: not available. */
+  pickColour(): Promise<string | null>;
   /** Other apps' notifications, newest first. `ask` may show the system's permission prompt. Null: not allowed or not available. */
   notifications(ask: boolean): Promise<SysNotice[] | null>;
   /** Trackpad haptics where the OS has them (macOS). A no-op elsewhere; the UI draws visual stand-ins. */
@@ -134,6 +144,7 @@ export interface Bridge {
   onPeers(cb: () => void): void;
 }
 
+const demoMemos = new Map<string, { bytes: Uint8Array; at: number }>();
 const demo = new URLSearchParams(location.search).has("demo");
 const isTauri = "__TAURI_INTERNALS__" in window;
 
@@ -220,6 +231,12 @@ function browserBridge(): Bridge {
     glass() {},
     onBeat() {},
     beatListen: async () => false,
+    diskFree: async () => (demo ? 182.4 : null),
+    memoSave: async (ext, bytes) => { const name = `memo-${Date.now()}.${ext}`; demoMemos.set(name, { bytes, at: Math.floor(Date.now() / 1000) }); return name; },
+    memoList: async () => [...demoMemos].map(([name, m]) => ({ name, size: m.bytes.length, at: m.at })).sort((a, b) => b.at - a.at || (a.name < b.name ? 1 : -1)),
+    memoRead: async (name) => demoMemos.get(name)?.bytes ?? null,
+    memoDelete: async (name) => demoMemos.delete(name),
+    pickColour: async () => null,
     inUse: async () => (demo ? { mic: "Discord", camera: null } : { mic: null, camera: null }),
     notifications: async () => (demo ? [{ id: 1, app: "Discord", title: "Maya", text: "Are we still on for six? I can bring the long cable if you need it", at: Date.now() - 2e5 }, { id: 2, app: "Outlook", title: "Invoice 204", text: "Thanks, received.", at: Date.now() - 4e6 }] : null),
     volume: async () => (demo ? { level: demoVol.level, muted: demoVol.muted } : null),
@@ -312,6 +329,12 @@ function tauriBridge(): Bridge {
     onBeat(cb) { import("@tauri-apps/api/event").then(({ listen }) => listen<BeatPacket>("isle://beat", (e) => cb(e.payload))); },
     beatListen: (player) => call<boolean>("beat_listen", { player }).catch(() => false),
     micActive: () => call<boolean>("mic_active").catch(() => false),
+    diskFree: () => call<number | null>("disk_free").catch(() => null),
+    memoSave: (ext, bytes) => call<string>("memo_save", { ext, bytes: Array.from(bytes) }),
+    memoList: () => call<MemoFile[]>("memo_list").catch(() => []),
+    memoRead: (name) => call<number[] | null>("memo_read", { name }).then((b) => (b ? new Uint8Array(b) : null)).catch(() => null),
+    memoDelete: (name) => call<boolean>("memo_delete", { name }).catch(() => false),
+    pickColour: () => call<string | null>("pick_colour").catch(() => null),
     inUse: () => call<InUse>("in_use").catch(() => ({ mic: null, camera: null })),
     notifications: (ask) => call<SysNotice[] | null>("notifications", { ask }).catch(() => null),
     volume: () => call<Volume | null>("volume").catch(() => null),
