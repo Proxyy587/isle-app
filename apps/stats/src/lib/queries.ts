@@ -4,7 +4,7 @@ const DAY = 864e5;
 export const RANGES = { "1": "24 hours", "7": "7 days", "30": "30 days", "90": "90 days" } as const;
 export type Range = keyof typeof RANGES;
 
-export interface Totals { views: number; visitors: number; downloads: number }
+export interface Totals { views: number; visitors: number; downloads: number; downloaders: number }
 export interface Day { day: string; views: number; visitors: number; downloads: number }
 export interface Row { label: string; n: number }
 
@@ -16,7 +16,8 @@ async function totals(from: number, to: number): Promise<Totals> {
   const v = await c.execute({ sql: "SELECT COUNT(*) n FROM events WHERE type='view' AND ts>=? AND ts<?", args: [from, to] });
   const u = await c.execute({ sql: "SELECT COUNT(*) n FROM (SELECT DISTINCT date(ts/1000,'unixepoch') d, visitor FROM events WHERE type='view' AND ts>=? AND ts<?)", args: [from, to] });
   const d = await c.execute({ sql: "SELECT COUNT(*) n FROM events WHERE type='download' AND ts>=? AND ts<?", args: [from, to] });
-  return { views: num(v.rows[0].n), visitors: num(u.rows[0].n), downloads: num(d.rows[0].n) };
+  const g = await c.execute({ sql: "SELECT COUNT(*) n FROM (SELECT DISTINCT date(ts/1000,'unixepoch') d, visitor FROM events WHERE type='download' AND ts>=? AND ts<?)", args: [from, to] });
+  return { views: num(v.rows[0].n), visitors: num(u.rows[0].n), downloads: num(d.rows[0].n), downloaders: num(g.rows[0].n) };
 }
 
 async function top(col: string, type: "view" | "download", from: number, limit = 8): Promise<Row[]> {
