@@ -88,6 +88,8 @@ export interface Bridge {
   /** Apply the pending update now (relaunches), or check for one when none is pending. */
   updateNow(): Promise<void>;
   setAutoUpdate(on: boolean): void;
+  /** Opt-in install ping (shell/ping.ts): sends only `id` plus version, system and chip, which Rust adds. True when the server took it. */
+  usagePing(id: string): Promise<boolean>;
   /** macOS: copy each new screenshot to the clipboard. `onScreenshot` fires after one was copied. */
   setScreenshotCopy(on: boolean): void;
   onScreenshot(cb: () => void): void;
@@ -223,6 +225,7 @@ function browserBridge(): Bridge {
     checkUpdate: async () => false,
     updateNow: async () => {},
     setAutoUpdate() {},
+    async usagePing() { return false; }, // the demo never sends anything
     setScreenshotCopy() {},
     onScreenshot() {},
     version: async () => "0.1.0",
@@ -312,6 +315,7 @@ function tauriBridge(): Bridge {
     checkUpdate: () => call<boolean>("check_update"),
     updateNow: () => call<void>("update_now"),
     setAutoUpdate(on) { call("set_auto_update", { on }).catch(() => {}); },
+    usagePing: (id) => call<boolean>("usage_ping", { id }).catch(() => false),
     setScreenshotCopy(on) { call("set_screenshot_copy", { on }).catch(() => {}); },
     onScreenshot(cb) { import("@tauri-apps/api/event").then(({ listen }) => listen("isle://screenshot", () => cb())); },
     version: () => call<string>("app_version").catch(() => ""),
