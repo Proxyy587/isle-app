@@ -2,6 +2,7 @@ import type { Metadata, Viewport } from "next";
 import { SiteProvider } from "@/components/Site";
 import { SITE } from "@/lib/config";
 import "./globals.css";
+import "./landing.css";
 
 export const metadata: Metadata = {
   metadataBase: new URL(SITE),
