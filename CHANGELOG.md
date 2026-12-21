@@ -33,6 +33,7 @@ Format: `- **Area:** what you can do now.` Use Added / Changed / Fixed. No inter
 - **Tab switching:** moving between tabs of different heights no longer closes the island when the dock slides out from under the pointer. It waits a moment, and stays if the pointer finds it again.
 
 ### Changed
+- **Website:** the closed-notch section is now a small desktop that cycles through music, timer, agent and copy; the tools section is a window with live search and coloured kinds; downloads are cards, with your own system featured.
 - **Website:** the "Buy me a coffee" block and pop-up now show only on the home, pricing, setup and download pages, not on the changelog, privacy or terms.
 - **Closed notch:** back to one pill in the notch, with nothing beside it. The side pills are removed. The Roundness setting now also rounds the closed notch up to its maximum.
 - Screenshots can be copied to the clipboard automatically (macOS), and the Agents page is simpler.
