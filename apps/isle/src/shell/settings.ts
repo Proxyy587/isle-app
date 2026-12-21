@@ -66,6 +66,8 @@ export interface Settings {
   agentsPill: boolean;
   /** Download new versions in the background and say so in the notch. Off: Isle only tells you one exists. */
   autoUpdate: boolean;
+  /** Opt-in, off by default: once a day send a random install id, the version, the system and the chip (shell/ping.ts). Nothing else. */
+  shareUsage: boolean;
   scale: number;
   widthPct: number;
   theme: ThemeId;
@@ -143,6 +145,7 @@ export const DEFAULTS: Settings = {
   agentScan: true,
   agentsPill: true,
   autoUpdate: true,
+  shareUsage: false,
   theme: "midnight",
   layout: DEFAULT_LAYOUT,
   ...MID,

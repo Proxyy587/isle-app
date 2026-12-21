@@ -127,6 +127,27 @@ async fn lyrics(title: String, artist: String, duration: f64) -> Result<Option<L
     .map_err(|e| e.to_string())?
 }
 
+/// Opt-in install ping (the person turned on "Share anonymous usage"; the UI only calls this then). Sends exactly
+/// {id, v, os, arch} to the website's counter and nothing else: no machine name, no usage, no files. curl with an argv
+/// array (no shell), like lyrics. `id` is the random install id made by the UI; anything that is not a UUID is refused.
+/// True when the server answered 2xx; any failure is silent.
+#[tauri::command]
+async fn usage_ping(app: AppHandle, id: String) -> bool {
+    let ok_id = id.len() == 36 && id.chars().all(|c| c.is_ascii_hexdigit() || c == '-');
+    if !ok_id {
+        return false;
+    }
+    let os = if cfg!(target_os = "macos") { "macos" } else if cfg!(target_os = "windows") { "windows" } else { "linux" };
+    let arch = if cfg!(target_arch = "aarch64") { "aarch64" } else { "x86_64" };
+    let body = serde_json::json!({ "id": id, "v": app.package_info().version.to_string(), "os": os, "arch": arch }).to_string();
+    tauri::async_runtime::spawn_blocking(move || {
+        // -f: an HTTP error status makes curl exit non-zero, which `run` reports as None.
+        platform::run("curl", &["-s", "-f", "--max-time", "8", "-X", "POST", "https://stats.isleapp.site/api/app", "-H", "Content-Type: application/json", "-H", "User-Agent: Isle (notch app)", "--data-binary", &body]).is_some()
+    })
+    .await
+    .unwrap_or(false)
+}
+
 /// Show or hide the current lyric line beside the taskbar widgets (Windows). Async: the window is built off the main thread.
 #[tauri::command]
 async fn taskbar_lyrics(app: AppHandle, on: bool) -> bool {
@@ -497,7 +518,7 @@ pub fn run() {
             rx: 0,
             tx: 0,
         }))
-        .invoke_handler(tauri::generate_handler![capabilities, set_hit_rect, media, media_command, taskbar_lyrics, lyrics, stats, battery, notch, belayd_send, belayd_connected, ask_answer, hook_info, agent_scan, haptic, beat_listen, mic_active, set_screenshot_copy, in_use, notifications, volume, set_volume, glass, drop_state, drop_pair_qr, drop_pair, drop_forget, drop_answer, drop_set_policy, drop_send, quit, copy_text, reveal, open_path, updater::set_auto_update, updater::update_now, updater::check_update, updater::restart, updater::app_version, voice::voice_has_key, voice::voice_set_key, voice::voice_transcribe, voice::voice_chat, voice::voice_insert, voice::voice_press, thismac::disk, keep_awake, keep_awake_status, memos::memo_save, memos::memo_list, memos::memo_read, memos::memo_delete, disk_free, pick_colour])
+        .invoke_handler(tauri::generate_handler![capabilities, set_hit_rect, media, media_command, taskbar_lyrics, lyrics, usage_ping, stats, battery, notch, belayd_send, belayd_connected, ask_answer, hook_info, agent_scan, haptic, beat_listen, mic_active, set_screenshot_copy, in_use, notifications, volume, set_volume, glass, drop_state, drop_pair_qr, drop_pair, drop_forget, drop_answer, drop_set_policy, drop_send, quit, copy_text, reveal, open_path, updater::set_auto_update, updater::update_now, updater::check_update, updater::restart, updater::app_version, voice::voice_has_key, voice::voice_set_key, voice::voice_transcribe, voice::voice_chat, voice::voice_insert, voice::voice_press, thismac::disk, keep_awake, keep_awake_status, memos::memo_save, memos::memo_list, memos::memo_read, memos::memo_delete, disk_free, pick_colour])
         .setup(|app| {
             platform::prepare_app(app.handle());
             if let Some(win) = app.get_webview_window("main") {

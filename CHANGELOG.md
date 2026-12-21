@@ -7,6 +7,7 @@ Format: `- **Area:** what you can do now.` Use Added / Changed / Fixed. No inter
 ## Unreleased
 
 ### Added
+- **Share anonymous usage (off by default):** an optional switch in Settings > About. When you turn it on, Isle tells us once a day that it is installed, sending only a random number made on your computer, the Isle version, your system and chip. Nothing about what you do, copy or open. Turn it off and nothing is sent.
 - **Website:** a small privacy-first counter for page views and download clicks (no cookies, no addresses stored, Do Not Track respected). The privacy page says exactly what it counts. The app itself still sends no usage data.
 - **Website:** the features bento is back (live tiles running the real app), and a new "tools" section lets you browse every tool by kind.
 - **Copy notice in the notch:** copying anything now shows "Copied" in the closed notch for a moment. Long text says how much: "Copied · 4,812 chars" or "Copied · 38 lines". Pictures say "Copied image".
