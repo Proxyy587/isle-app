@@ -25,7 +25,7 @@ export default function Download() {
         <div className="faqp rv"><h2>Updates.</h2><div><p style={{ color: "var(--ink2)", maxWidth: "34em" }}>Isle checks for a new version in the background when you are online, downloads it, and tells you in the notch when it is ready. Press Restart, or it applies the next time you open Isle. Every update is signed, and Isle refuses one that is not. You can turn this off in Settings, About.</p></div></div>
         <div className="faqp rv"><h2>What it touches.</h2><div><p style={{ color: "var(--ink2)", maxWidth: "34em" }}>Your clipboard while it is running, the process list to spot agents, and files you drop on it. The update check asks GitHub for the newest version number and nothing else. No account and no analytics.</p></div></div>
       </div></main>
-      <Footer />
+      <Footer coffee />
     </>
   );
 }
