@@ -16,6 +16,9 @@ import { dock, tabForKey, type Dock } from "./dock";
 import { springCurve } from "./spring";
 import { BOARD_PAGES, CUSTOMISE_EVENT, REMEASURE_EVENT } from "./board";
 import { beat } from "./beat";
+import { moveSel, rank, type Entry } from "./palette";
+import { settingsIndex, showSettingsGroup } from "../pages/settings";
+import { allWidgets } from "../widgets/registry";
 import { visibleRows, subscribeAgents, answerAsk } from "../widgets/agents/store";
 import { hue, mark } from "../widgets/agents/view";
 
@@ -126,7 +129,7 @@ export class Island {
     this.wrap.className = "float"; this.shadowEl.className = "ishadow"; this.glowEl.className = "glow"; this.dockWrap.className = "dockwrap"; this.wrap.append(this.shadowEl, this.glowEl, this.root, this.dockWrap);
     this.stage.append(this.wrap);
     this.root.addEventListener("click", () => this.machine.click());
-    this.installSwipe();
+    this.installSwipe(); this.installPaletteKeys();
     // Right-click always does the same thing, wherever it lands: open the customise panel (on Home if the open page has none).
     this.root.addEventListener("contextmenu", (e) => {
       if ((e.target as HTMLElement).closest("input, textarea")) return; // keep the normal text menu in fields
@@ -462,6 +465,63 @@ export class Island {
   }
   /** Escape or a voice command closes the island. */
   close() { this.machine.escape(); }
+  // ---- command palette: Cmd/Ctrl+K searches pages, tools and settings ----
+  private palEl = document.createElement("div");
+  private palHold: (() => void) | null = null;
+  private palSel = 0; private palList: Entry[] = [];
+  get paletteOpen() { return this.palEl.isConnected; }
+  private paletteEntries(): Entry[] {
+    const mac = /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent), out: Entry[] = [];
+    this.settings.pages.filter((id) => this.all.has(id)).forEach((id, i) => out.push({ id: `page:${id}`, label: this.all.get(id)!.name, kind: "page", hint: `${mac ? "⌥" : "Alt+"}${i + 1}` }));
+    out.push({ id: "page:settings", label: "Settings", kind: "page", keywords: ["preferences", "options"] });
+    for (const w of allWidgets()) out.push({ id: `tool:${w.id}`, label: `${w.name} widget`, kind: "tool", hint: "Tools", keywords: [w.name] });
+    for (const x of settingsIndex()) out.push({ id: `set:${x.group}:${x.label}`, label: x.label, kind: "setting", hint: x.groupName === x.label ? "Settings" : x.groupName });
+    return out;
+  }
+  openPalette() {
+    if (this.paletteOpen || this.machine.state !== "open") return;
+    const entries = this.paletteEntries();
+    this.palEl.className = "palette"; this.palEl.setAttribute("role", "dialog"); this.palEl.setAttribute("aria-label", "Search Isle");
+    this.palEl.innerHTML = `<label class="pal-in"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4 4"/></svg><input type="text" placeholder="Search pages, tools and settings" spellcheck="false" autocomplete="off" aria-label="Search"><kbd>esc</kbd></label><div class="pal-list" role="listbox"></div>`;
+    const input = this.palEl.querySelector("input")!, list = this.palEl.querySelector<HTMLElement>(".pal-list")!;
+    const draw = () => {
+      this.palList = rank(entries, input.value, 7); this.palSel = Math.min(this.palSel, Math.max(0, this.palList.length - 1));
+      list.innerHTML = this.palList.length ? this.palList.map((e, i) => `<button type="button" role="option" data-i="${i}" aria-selected="${i === this.palSel}"><span class="pk ${e.kind}"></span><b>${e.label.replace(/[<&]/g, "")}</b>${e.hint ? `<span class="dim">${e.hint.replace(/[<&]/g, "")}</span>` : ""}</button>`).join("") : `<div class="pal-none dim">Nothing matches</div>`;
+    };
+    input.addEventListener("input", () => { this.palSel = 0; draw(); });
+    list.addEventListener("click", (e) => { e.stopPropagation(); const b = (e.target as HTMLElement).closest<HTMLElement>("[data-i]"); if (b) this.runPalette(this.palList[Number(b.dataset.i)]); });
+    list.addEventListener("pointermove", (e) => { const b = (e.target as HTMLElement).closest<HTMLElement>("[data-i]"); if (b && Number(b.dataset.i) !== this.palSel) { this.palSel = Number(b.dataset.i); list.querySelectorAll("[data-i]").forEach((x, i) => x.setAttribute("aria-selected", String(i === this.palSel))); } });
+    this.palEl.addEventListener("click", (e) => e.stopPropagation());
+    this.palHold = this.machine.hold(); this.palSel = 0; draw();
+    this.pagesEl.hidden = true; this.pagesEl.after(this.palEl);
+    this.measure(); input.focus();
+  }
+  closePalette() {
+    if (!this.paletteOpen) return;
+    this.palEl.remove(); this.pagesEl.hidden = false; this.measure();
+    // Keyboard use: the pointer may be elsewhere, so the island stays a few seconds after the search instead of closing under you.
+    const rel = this.palHold; this.palHold = null; if (rel) setTimeout(rel, 6000);
+  }
+  private runPalette(e?: Entry) {
+    if (!e) return;
+    this.closePalette();
+    const [kind, a, b] = e.id.split(":") as [string, string, string];
+    if (kind === "page") this.goto(a);
+    else if (kind === "tool") this.goto("tools");
+    else if (kind === "set") { showSettingsGroup(a); this.goto("settings"); void b; }
+  }
+  /** Keys for the palette, in the capture phase so Escape closes only the palette and arrows never reach the page behind it. */
+  private installPaletteKeys() {
+    window.addEventListener("keydown", (e) => {
+      if ((e.metaKey || e.ctrlKey) && !e.altKey && e.key.toLowerCase() === "k" && this.machine.state === "open") { e.preventDefault(); e.stopPropagation(); this.paletteOpen ? this.closePalette() : this.openPalette(); return; }
+      if (!this.paletteOpen) return;
+      const list = this.palEl.querySelector<HTMLElement>(".pal-list")!;
+      const paint = () => { list.querySelectorAll("[data-i]").forEach((x, i) => { x.setAttribute("aria-selected", String(i === this.palSel)); if (i === this.palSel) (x as HTMLElement).scrollIntoView({ block: "nearest" }); }); };
+      if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); this.closePalette(); }
+      else if (e.key === "ArrowDown" || e.key === "ArrowUp") { e.preventDefault(); e.stopPropagation(); this.palSel = moveSel(this.palSel, e.key === "ArrowDown" ? 1 : -1, this.palList.length); paint(); }
+      else if (e.key === "Enter") { e.preventDefault(); e.stopPropagation(); this.runPalette(this.palList[this.palSel]); }
+    }, true);
+  }
   private toastEl = document.createElement("div");
   private toastTimer = 0;
   toast(text: string) {
@@ -642,7 +702,7 @@ export class Island {
         if (n <= 40 && this.motion() !== "none") { this.root.classList.add("opening"); clearTimeout(this.openingT); this.openingT = setTimeout(() => this.root.classList.remove("opening"), 700) as unknown as number; }
       }
     }
-    else { this.dropPageHolds(); if (this.sheet.contains(document.activeElement)) (document.activeElement as HTMLElement).blur(); this.stopClock(); this.root.removeAttribute("data-open"); if (this.expandedOn) { this.expandedOn = false; this.pagesEl.classList.remove("xl"); this.expandBtn.innerHTML = icons.expand; this.expandSubs.forEach((f) => f(false)); this.measure(); } }
+    else { this.closePalette(); this.dropPageHolds(); if (this.sheet.contains(document.activeElement)) (document.activeElement as HTMLElement).blur(); this.stopClock(); this.root.removeAttribute("data-open"); if (this.expandedOn) { this.expandedOn = false; this.pagesEl.classList.remove("xl"); this.expandBtn.innerHTML = icons.expand; this.expandSubs.forEach((f) => f(false)); this.measure(); } }
     const style = this.motion() === "none" ? "none" : this.settings.openStyle;
     const t = next === "open" ? this.openSize : this.restSize();
     const spec = this.spec(next === "open" ? "open" : "close");

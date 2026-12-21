@@ -97,6 +97,16 @@ const GROUPS: { id: string; name: string; icon: string; rows: Row[] }[] = [
 const SWATCHES = ["#0A84FF", "#30D158", "#FF9F0A", "#FF453A", "#BF5AF2", "#F5F5F7"];
 const PAGES: [string, string][] = [["home", "Home"], ["clipboard", "Clipboard"], ["shelf", "Shelf"], ["timer", "Timer"], ["agents", "Agents"], ["tools", "Tools"]];
 let lastGroup = "packs";
+export const SETTINGS_GROUP_EVENT = "isle:settings-group";
+/** Every setting by name and the group it lives in, for the command palette. */
+export function settingsIndex(): { group: string; groupName: string; label: string }[] {
+  const out: { group: string; groupName: string; label: string }[] = [];
+  for (const g of GROUPS) { if (g.id === "voice" && !VOICE) continue; out.push({ group: g.id, groupName: g.name, label: g.name }); for (const r of g.rows) if (r.label !== g.name) out.push({ group: g.id, groupName: g.name, label: r.label }); }
+  out.push({ group: "tabs", groupName: "Tabs", label: "Tabs" }, { group: "about", groupName: "About", label: "About and updates" });
+  return out;
+}
+/** Jump Settings to a group (works while the page is already open). */
+export function showSettingsGroup(id: string) { lastGroup = id; window.dispatchEvent(new CustomEvent(SETTINGS_GROUP_EVENT, { detail: id })); }
 const gl = (d: string) => `<svg viewBox="0 0 24 24" aria-hidden="true">${d}</svg>`;
 /** Sidebar entries: a coloured tile with a glyph that says what the group is, like a system settings app. */
 const SIDE: { id: string; name: string; tint: string; icon: string }[] = [
@@ -235,6 +245,8 @@ export const settingsPage: Page = {
     // Keep the island open while a field is being typed in or a key is being pasted.
     panel.addEventListener("focusin", (e) => { const f = e.target as HTMLElement; if (f.classList.contains("stext") && !f.dataset.held) { f.dataset.held = "1"; holdWhileTyping(f, ctx.hold); } });
     draw();
-    return () => {};
+    const jump = (e: Event) => { const id = (e as CustomEvent<string>).detail; if (id && id !== group) { group = id; draw(); } };
+    window.addEventListener(SETTINGS_GROUP_EVENT, jump);
+    return () => window.removeEventListener(SETTINGS_GROUP_EVENT, jump);
   },
 };
