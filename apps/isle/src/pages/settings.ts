@@ -1,5 +1,6 @@
 import { bridge } from "../platform/bridge";
 import { icons } from "../shell/icons";
+import { LAYOUTS } from "../shell/layout";
 import { PRESETS, presetPatch, SETTINGS_KEY, THEMES, type Settings } from "../shell/settings";
 import { esc, holdWhileTyping } from "../shell/ui";
 import { VOICE } from "../voice/flag";
@@ -31,12 +32,13 @@ const GROUPS: { id: string; name: string; icon: string; rows: Row[] }[] = [
   ] },
   { id: "look", name: "Theme", icon: icons.widgets, rows: [
     { k: "theme", label: "Theme", kind: "theme" },
-    { k: "surface", label: "Surface", kind: "choice", opts: [["solid", "Solid"], ["glass", "Glass"]], hint: "Glass blurs what is behind the island (macOS)" },
+    { k: "surface", label: "Surface", kind: "choice", opts: [["solid", "Black"], ["glass", "Glass"]], hint: "Glass is see-through and blurs what is behind the island. Where the system cannot blur (not macOS), it stays Black" },
     { k: "glassTint", label: "Glass tint", kind: "range", min: 0, max: 0.9, step: 0.05, fmt: (v) => `${Math.round(v * 100)}%` },
-    { k: "accent", label: "Accent", kind: "swatch" },
+    { k: "accent", label: "Accent", kind: "swatch", hint: "Buttons, highlights and the live dot" },
     { k: "shadow", label: "Shadow", kind: "range", min: 0, max: 1, step: 0.05, fmt: (v) => `${Math.round(v * 100)}%` },
   ] },
   { id: "layout", name: "Layout", icon: icons.layout, rows: [
+    { k: "layout", label: "Layout", kind: "choice", opts: LAYOUTS.map((l) => [l.id, l.name] as [string, string]), hint: "Island: tabs float under it. Command: tabs above the page with search. Desk: a wider sheet with a tab rail" },
     { k: "shape", label: "Shape", kind: "choice", opts: [["auto", "Auto"], ["notch", "Notch"], ["pill", "Pill"], ["flush", "Flush"]], hint: "Notch merges with the camera housing" },
     { k: "widthPct", label: "Width", kind: "range", min: 80, max: 140, step: 5, fmt: (v) => `${Math.round((v / 100) * 440)} pt`, hint: "How wide the open island is" },
     { k: "scale", label: "Size", kind: "range", min: 0.8, max: 1.3, step: 0.05, fmt: (v) => `${Math.round(v * 100)}%` },
@@ -144,7 +146,8 @@ export const settingsPage: Page = {
       if (r.kind === "text") return `<input class="stext" data-text="${r.k}" value="${esc(String(v ?? ""))}" placeholder="${esc(r.ph)}" maxlength="400" spellcheck="false" autocomplete="off">`;
       if (r.kind === "key") return `<div class="keyrow"><input class="stext" type="password" data-key placeholder="${hasKey ? "Saved. Paste a new key to replace" : "sk-…"}" autocomplete="off" spellcheck="false"><button class="chip sm" data-savekey>Save</button>${hasKey ? `<button class="chip sm warn" data-forgetkey>Remove</button>` : ""}</div>`;
       if (r.kind === "packs") return "";
-      return `<div class="swatches">${SWATCHES.map((c) => `<button class="swatch" data-accent="${c}" style="--c:${c}" role="radio" aria-checked="${String(v).toLowerCase() === c.toLowerCase()}" aria-label="${c}"></button>`).join("")}</div>`;
+      const custom = !SWATCHES.some((c) => c.toLowerCase() === String(v).toLowerCase());
+      return `<div class="swatches dots" role="radiogroup" aria-label="Accent">${SWATCHES.map((c) => `<button class="swatch" data-accent="${c}" style="--c:${c}" role="radio" aria-checked="${String(v).toLowerCase() === c.toLowerCase()}" aria-label="${c}"></button>`).join("")}<label class="swatch pick${custom ? "" : " off"}" style="--c:${/^#[0-9a-f]{6}$/i.test(String(v)) ? v : "#0A84FF"}" aria-label="Custom accent" title="Custom colour"><input type="color" data-accentpick value="${/^#[0-9a-f]{6}$/i.test(String(v)) ? v : "#0A84FF"}"></label></div>`;
     };
     const rowHtml = (r: Row) => r.kind === "packs" ? `<div class="srow col"><div class="what"><b>${esc(packById(ctx.settings.pack)?.name ?? "No pack chosen")}</b><span>${esc(r.hint ?? "")}. Replaces your tabs, Home and Tools widgets and colours${canUndoPack() ? "" : ""}</span></div><div class="val">${packCards(ctx.settings.pack)}</div>${canUndoPack() ? `<div class="val"><button class="chip sm" data-undopack>Undo last pack</button></div>` : ""}</div>` : r.kind === "theme" ? `<div class="srow col"><div class="what"><b>${r.label}</b></div><div class="val">${ctl(r)}</div></div>` : `<div class="srow"><div class="what"><b>${r.label}</b>${r.hint ? `<span>${r.hint}</span>` : ""}</div><div class="val">${ctl(r)}</div></div>`;
 
@@ -180,7 +183,7 @@ export const settingsPage: Page = {
       panel.querySelector(`[data-out="${k}"]`)!.textContent = r.fmt ? r.fmt(val) : String(val);
       ctx.update({ [k]: val, ...Object.fromEntries((r.also ?? []).map((a) => [a, val])) } as Partial<Settings>);
     });
-    panel.addEventListener("change", (e) => { const t = e.target as HTMLInputElement; if (t.dataset.text) { ctx.update({ [t.dataset.text]: t.value.trim() } as Partial<Settings>); return; } if (t.dataset.colorpick !== undefined) { ctx.update({ glowColor: t.value }); draw(); } });
+    panel.addEventListener("change", (e) => { const t = e.target as HTMLInputElement; if (t.dataset.text) { ctx.update({ [t.dataset.text]: t.value.trim() } as Partial<Settings>); return; } if (t.dataset.colorpick !== undefined) { ctx.update({ glowColor: t.value }); draw(); } if (t.dataset.accentpick !== undefined) { ctx.update({ accent: t.value }); draw(); } });
     panel.addEventListener("click", (e) => {
       const t = e.target as HTMLElement;
       const ch = t.closest<HTMLElement>("[data-v]");

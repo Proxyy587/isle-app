@@ -1143,3 +1143,26 @@ html[data-theme=pixel] .k-spark path { stroke: var(--accent); }
 .pal-list .pk.page { background: var(--accent); }
 .pal-list .pk.tool { background: var(--live); }
 .pal-none { padding: 18px 10px; text-align: center; }
+
+/* layouts: Command puts the dock above the page with a search field; Desk puts it in a rail on the left of a wider sheet */
+.dockrow { display: flex; align-items: center; gap: 8px; margin-top: 4px; }
+.dock.inline { box-shadow: inset 0 0 0 1px rgba(255,255,255,.07); background: rgba(0,0,0,.42); height: 40px; flex: none; }
+.cmdk { flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; height: 40px; padding: 0 12px; border-radius: 999px; background: rgba(0,0,0,.42); box-shadow: inset 0 1px 3px rgba(0,0,0,.6), inset 0 0 0 1px rgba(255,255,255,.06); color: var(--ink3); text-align: left; transition: background .15s, color .15s; }
+.cmdk:hover { color: var(--ink2); background: rgba(0,0,0,.55); }
+.cmdk svg { flex: none; width: 15px; height: 15px; fill: none; stroke: currentColor; stroke-width: 1.75; stroke-linecap: round; }
+.cmdk span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cmdk kbd { font: 500 10px ui-monospace, Menlo, monospace; padding: 2px 6px; border-radius: 6px; background: var(--t1); }
+.sheet.desk { display: grid; grid-template-columns: 52px minmax(0, 1fr); column-gap: 8px; align-items: start; }
+.sheet.desk > .head { grid-column: 1 / -1; }
+.sheet.desk > .rail { grid-column: 1; grid-row: 2; margin-top: 4px; }
+.sheet.desk > .pages { grid-column: 2; grid-row: 2; min-width: 0; }
+.sheet.desk > :not(.head):not(.rail):not(.pages):not(.toast):not(.moremenu) { grid-column: 1 / -1; }
+.dock.rail { flex-direction: column; height: auto; width: 44px; padding: 4px; border-radius: 22px; background: rgba(0,0,0,.42); box-shadow: inset 0 0 0 1px rgba(255,255,255,.07); }
+.dock.rail button { width: 36px; height: 36px; padding: 0; justify-content: center; }
+.dock.rail .dl { display: none; }
+html[data-theme=pixel] .dock.rail, html[data-theme=pixel] .cmdk, html[data-theme=pixel] .dock.inline { border-radius: 0; }
+/* accent dots */
+.swatches.dots { display: flex; align-items: center; gap: 8px; }
+.swatch.pick { position: relative; display: block; overflow: hidden; cursor: pointer; background: conic-gradient(#ff453a, #ff9f0a, #ffd60a, #30d158, #64d2ff, #0a84ff, #bf5af2, #ff453a); }
+.swatch.pick:not(.off) { background: var(--c); }
+.swatch.pick input { position: absolute; inset: -6px; width: 40px; height: 40px; opacity: 0; cursor: pointer; }

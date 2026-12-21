@@ -10,6 +10,8 @@ Format: `- **Area:** what you can do now.` Use Added / Changed / Fixed. No inter
 - **Packs:** pick Everyday, Builder, Scholar, Studio or Listener and Isle sets your tabs, widgets, theme and accent in one go. Offered once after first launch; switch or undo any time in Settings > Packs.
 - **Side pills:** on a Mac with a notch, a running timer stays in the notch while music and agents wait beside it as small pills. Turn off in Settings > Layout.
 - **Dock:** the page tabs are now a floating dock under the open island. Only the current tab shows its name; hover any tab to see its shortcut (Option or Alt plus 1 to 6).
+- **Layout:** choose Island (tabs float under it), Command (tabs above the page with a search box) or Desk (a wider sheet with a tab rail) in Settings > Layout.
+- **Look:** Settings > Theme has Black and Glass surfaces (Glass falls back to Black where the system cannot blur) and a row of accent dots with a custom colour.
 - **Search:** press Cmd+K (Ctrl+K on Windows) while Isle is open to jump to any page, tool or setting by typing its name.
 - **Agents:** switch between Sessions and Today with a small sliding tab; Today lists what ran today.
 - **Cards:** every card (timer, clipboard preview, widgets, Today on Agents) now shares one rounded look with a thin inner edge, and numbers use one style.
