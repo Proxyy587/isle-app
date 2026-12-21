@@ -50,6 +50,8 @@ pub struct Notch {
     pub height: f64,
 }
 
+pub mod keepawake;
+
 #[cfg(target_os = "macos")]
 mod macos;
 #[cfg(target_os = "macos")]
