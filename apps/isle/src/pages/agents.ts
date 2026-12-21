@@ -1,8 +1,8 @@
-import { answerAsk, canAnswer, hookSeen, subscribeAgents, visibleRows } from "../widgets/agents/store";
+import { agentStatus, answerAsk, canAnswer, hookSeen, subscribeAgents, visibleRows } from "../widgets/agents/store";
 import { agentRow, hue, KNOWN, mark } from "../widgets/agents/view";
 import { summary } from "../widgets/agents/model";
 import { esc, subtabs } from "../shell/ui";
-import { todayCounts, todayRows } from "./agents-model";
+import { compactNumber, todayCounts, todayRows } from "./agents-model";
 import { statCard } from "../shell/cards";
 import { bridge } from "../platform/bridge";
 import type { Page } from "./types";
@@ -24,8 +24,9 @@ export const agents: Page = {
       sum.innerHTML = all.length ? `<i class="live-dot${s.running + s.waiting ? " on" : ""}"></i>${s.waiting ? `${s.waiting} need${s.waiting === 1 ? "s" : ""} you` : s.running ? `${s.running} working` : `${all.length} idle`}` : "";
       const shown = filter === "today" ? todayRows(all, new Date()) : all;
       if (shown.length) {
-        const c = filter === "today" ? todayCounts(shown) : null;
-        list.innerHTML = (c ? `<div class="agstats">${statCard({ label: "Sessions", value: String(c.total) })}${statCard({ label: "Finished", value: String(c.finished) })}${statCard({ label: c.waiting ? "Need you" : "Working", value: String(c.waiting || c.working), hot: c.waiting > 0 })}</div>` : "") + shown.map((r) => agentRow(r, open === r.key, canAnswer())).join("");
+        const c = filter === "today" ? todayCounts(shown) : null, u = agentStatus().usage; // 7-day totals arrive from belayd when it runs; nothing is read from agent folders
+        const usage = u ? statCard({ label: `Tokens, ${u.days} d`, value: compactNumber(u.tokens) }) + statCard({ label: "Runs", value: String(u.runs) }) + statCard({ label: "Cost", value: u.costUsd === null ? "n/a" : `$${u.costUsd.toFixed(2)}` }) : "";
+        list.innerHTML = (c ? `<div class="agstats">${statCard({ label: "Sessions", value: String(c.total) })}${statCard({ label: "Finished", value: String(c.finished) })}${statCard({ label: c.waiting ? "Need you" : "Working", value: String(c.waiting || c.working), hot: c.waiting > 0 })}${usage}</div>` : "") + shown.map((r) => agentRow(r, open === r.key, canAnswer())).join("");
       }
       else if (all.length) list.innerHTML = `<div class="agempty"><b>Nothing today</b></div>`;
       else list.innerHTML = `<div class="agempty"><div class="monos">${KNOWN.slice(0, 5).map(([id, n]) => `<span class="mono" style="--h:${hue(id)}" title="${esc(n)}">${mark(id, n)}</span>`).join("")}</div><b>No agents running</b><span>Start one in a terminal.</span></div>`;

@@ -1181,3 +1181,18 @@ html[data-theme=pixel] .dock.rail, html[data-theme=pixel] .cmdk, html[data-theme
 .nowacts .chip { height: 24px; padding: 0 11px; font-size: 11px; }
 .nowacts .ibtn { width: 24px; height: 24px; }
 .nowacts .ibtn svg { width: 13px; height: 13px; }
+
+/* risk tag on a permission question, and the context ring */
+.rtag { flex: none; display: inline-flex; align-items: center; height: 16px; padding: 0 6px; margin-right: 6px; border-radius: 999px; font-size: 10px; font-weight: 600; letter-spacing: .01em; color: var(--ink2); background: var(--t2); vertical-align: 1px; white-space: nowrap; }
+.rtag.r-read { color: var(--live); background: color-mix(in srgb, var(--live) 16%, transparent); }
+.rtag.r-write { color: var(--warm); background: color-mix(in srgb, var(--warm) 16%, transparent); }
+.rtag.r-network { color: #64d2ff; background: rgba(100,210,255,.15); }
+.rtag.r-run { color: var(--ink); background: var(--t3); }
+.ask .rtag { margin-right: 0; }
+.k-ring { display: block; }
+.k-ring circle { fill: none; stroke-width: 2.6; }
+.k-ring .trk { stroke: var(--t3); }
+.k-ring .arc { stroke: var(--ink); stroke-linecap: round; transition: stroke-dasharray .6s var(--ease); }
+.k-ring.hot .arc { stroke: var(--warm); }
+.ctxring { display: grid; place-items: center; flex: none; margin-right: 8px; }
+html[data-theme=pixel] .rtag { border-radius: 0; }

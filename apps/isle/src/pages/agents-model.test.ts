@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { isToday, todayCounts, todayRows } from "./agents-model";
+import { compactNumber, isToday, todayCounts, todayRows } from "./agents-model";
 import type { AgentRow } from "../widgets/agents/model";
 
 const row = (key: string, state: AgentRow["state"], updatedAt: string, startedAt?: string): AgentRow => ({
@@ -18,4 +18,12 @@ test("todayRows keeps today's sessions, newest first, and counts them", () => {
   const r = todayRows([a, b, c], now);
   expect(r.map((x) => x.key)).toEqual(["b", "a"]);
   expect(todayCounts(r)).toEqual({ total: 2, working: 1, waiting: 0, finished: 1, failed: 0 });
+});
+
+test("compactNumber", () => {
+  expect(compactNumber(999)).toBe("999");
+  expect(compactNumber(1234)).toBe("1.2k");
+  expect(compactNumber(12000)).toBe("12k");
+  expect(compactNumber(2500000)).toBe("2.5M");
+  expect(compactNumber(NaN)).toBe("0");
 });

@@ -10,6 +10,7 @@ Format: `- **Area:** what you can do now.` Use Added / Changed / Fixed. No inter
 - **Packs:** pick Everyday, Builder, Scholar, Studio or Listener and Isle sets your tabs, widgets, theme and accent in one go. Offered once after first launch; switch or undo any time in Settings > Packs.
 - **Side pills:** on a Mac with a notch, a running timer stays in the notch while music and agents wait beside it as small pills. Turn off in Settings > Layout.
 - **Dock:** the page tabs are now a floating dock under the open island. Only the current tab shows its name; hover any tab to see its shortcut (Option or Alt plus 1 to 6).
+- **Agents:** permission questions carry a small tag (Read-only, Writes files, Network, Runs a command), sessions show a ring for how full their context is, and Today adds 7-day totals when the agent service reports them.
 - **Home:** a Now list at the top shows agents waiting on you, with Allow and Deny in the row, and work that just finished. It disappears when there is nothing to show.
 - **Layout:** choose Island (tabs float under it), Command (tabs above the page with a search box) or Desk (a wider sheet with a tab rail) in Settings > Layout.
 - **Look:** Settings > Theme has Black and Glass surfaces (Glass falls back to Black where the system cannot blur) and a row of accent dots with a custom colour.
