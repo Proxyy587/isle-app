@@ -215,3 +215,31 @@ mod df_tests {
         assert_eq!(parse_df_free_gb("garbage"), None);
     }
 }
+
+/// First pixel of an uncompressed BMP (24 or 32 bit) as "#rrggbb". Used to read one screen pixel from `screencapture`.
+pub(crate) fn bmp_first_pixel_hex(b: &[u8]) -> Option<String> {
+    if b.get(0..2)? != b"BM" {
+        return None;
+    }
+    let off = u32::from_le_bytes(b.get(10..14)?.try_into().ok()?) as usize;
+    let bpp = u16::from_le_bytes(b.get(28..30)?.try_into().ok()?);
+    if bpp != 24 && bpp != 32 {
+        return None;
+    }
+    let p = b.get(off..off + 3)?;
+    Some(format!("#{:02x}{:02x}{:02x}", p[2], p[1], p[0]))
+}
+
+#[cfg(test)]
+mod bmp_tests {
+    use super::bmp_first_pixel_hex;
+    #[test]
+    fn reads_blue_green_red_order() {
+        let mut b = vec![0u8; 54 + 4];
+        b[0] = b'B'; b[1] = b'M';
+        b[10] = 54; b[28] = 24;
+        b[54] = 0x30; b[55] = 0x20; b[56] = 0x10; // B, G, R
+        assert_eq!(bmp_first_pixel_hex(&b).as_deref(), Some("#102030"));
+        assert_eq!(bmp_first_pixel_hex(b"nope"), None);
+    }
+}

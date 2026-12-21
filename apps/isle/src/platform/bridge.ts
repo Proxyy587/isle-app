@@ -98,6 +98,8 @@ export interface Bridge {
   inUse(): Promise<InUse>;
   /** Free space on the main drive in GB, or null where the OS layer cannot say. */
   diskFree(): Promise<number | null>;
+  /** The colour under the pointer as #rrggbb (macOS; needs Screen Recording permission). Null: not available. */
+  pickColour(): Promise<string | null>;
   /** Other apps' notifications, newest first. `ask` may show the system's permission prompt. Null: not allowed or not available. */
   notifications(ask: boolean): Promise<SysNotice[] | null>;
   /** Trackpad haptics where the OS has them (macOS). A no-op elsewhere; the UI draws visual stand-ins. */
@@ -212,6 +214,7 @@ function browserBridge(): Bridge {
     onBeat() {},
     beatListen: async () => false,
     diskFree: async () => (demo ? 182.4 : null),
+    pickColour: async () => null,
     inUse: async () => (demo ? { mic: "Discord", camera: null } : { mic: null, camera: null }),
     notifications: async () => (demo ? [{ id: 1, app: "Discord", title: "Maya", text: "Are we still on for six? I can bring the long cable if you need it", at: Date.now() - 2e5 }, { id: 2, app: "Outlook", title: "Invoice 204", text: "Thanks, received.", at: Date.now() - 4e6 }] : null),
     volume: async () => (demo ? { level: demoVol.level, muted: demoVol.muted } : null),
@@ -302,6 +305,7 @@ function tauriBridge(): Bridge {
     beatListen: (player) => call<boolean>("beat_listen", { player }).catch(() => false),
     micActive: () => call<boolean>("mic_active").catch(() => false),
     diskFree: () => call<number | null>("disk_free").catch(() => null),
+    pickColour: () => call<string | null>("pick_colour").catch(() => null),
     inUse: () => call<InUse>("in_use").catch(() => ({ mic: null, camera: null })),
     notifications: (ask) => call<SysNotice[] | null>("notifications", { ask }).catch(() => null),
     volume: () => call<Volume | null>("volume").catch(() => null),

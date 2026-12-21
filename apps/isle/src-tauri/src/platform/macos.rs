@@ -430,3 +430,19 @@ pub fn keys_hint() -> &'static str {
 pub fn disk_free_gb() -> Option<f64> {
     run("df", &["-k", "/"]).and_then(|o| super::parse_df_free_gb(&o))
 }
+
+/// The colour of the screen pixel under the pointer, as "#rrggbb". Uses the system `osascript` (pointer position) and
+/// `screencapture` (one pixel); macOS asks for Screen Recording permission the first time. Nothing is saved.
+pub fn pick_colour() -> Option<String> {
+    let pos = run(
+        "osascript",
+        &["-l", "JavaScript", "-e", "ObjC.import('AppKit'); var p=$.NSEvent.mouseLocation; var h=$.NSScreen.screens.objectAtIndex(0).frame.size.height; Math.round(p.x)+','+Math.round(h-p.y)"],
+    )?;
+    let file = std::env::temp_dir().join(format!("isle-pick-{}.bmp", std::process::id()));
+    let region = format!("{},1,1", pos.trim()); // "x,y" + ",1,1"
+    let ok = run("screencapture", &["-x", "-t", "bmp", "-R", &region, file.to_str()?]).is_some();
+    let bytes = std::fs::read(&file).ok();
+    let _ = std::fs::remove_file(&file);
+    if !ok { return None; }
+    super::bmp_first_pixel_hex(&bytes?)
+}
