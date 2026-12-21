@@ -608,3 +608,8 @@ pub fn press(key: &str, times: u32) -> bool {
 pub fn keys_hint() -> &'static str {
     "Could not send keys to the app in front"
 }
+
+/// Free space on the system drive in GB, when the OS tool can say.
+pub fn disk_free_gb() -> Option<f64> {
+    None
+}

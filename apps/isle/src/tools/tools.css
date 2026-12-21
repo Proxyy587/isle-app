@@ -31,3 +31,5 @@
 .rc-check.ok > i { background: #6fcf97; } .rc-check.warn > i { background: #e5a23c; } .rc-check.bad > i { background: var(--danger); }
 .rc-check span { flex: 1; } .rc-check small { color: var(--ink2); font-size: 11px; }
 .rc-check button { color: inherit; display: contents; }
+.rc-check { text-align: left; font: inherit; }
+.rc-check small { display: inline; }

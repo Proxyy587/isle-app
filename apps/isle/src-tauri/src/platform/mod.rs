@@ -194,3 +194,24 @@ pub fn app_data_dir() -> std::path::PathBuf {
         std::env::var("XDG_DATA_HOME").map(PathBuf::from).unwrap_or_else(|_| env("HOME").join(".local/share")).join("isle")
     }
 }
+
+/// Free space in GB from `df -k` output (the last line's "Available" column, in KiB).
+pub(crate) fn parse_df_free_gb(out: &str) -> Option<f64> {
+    let line = out.lines().filter(|l| !l.trim().is_empty()).last()?;
+    let cols: Vec<&str> = line.split_whitespace().collect();
+    // "Filesystem 1024-blocks Used Available Capacity Mounted on": Available is the 4th column.
+    let kb: f64 = cols.get(3)?.parse().ok()?;
+    Some((kb / 1024.0 / 1024.0 * 10.0).round() / 10.0)
+}
+
+#[cfg(test)]
+mod df_tests {
+    use super::parse_df_free_gb;
+    #[test]
+    fn reads_available_column() {
+        let out = "Filesystem 1024-blocks Used Available Capacity Mounted on\n/dev/disk3s1s1 488245288 20000000 104857600 17% /\n";
+        assert_eq!(parse_df_free_gb(out), Some(100.0));
+        assert_eq!(parse_df_free_gb(""), None);
+        assert_eq!(parse_df_free_gb("garbage"), None);
+    }
+}
