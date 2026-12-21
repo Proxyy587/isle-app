@@ -7,7 +7,8 @@ export interface Lyrics { synced: string | null; plain: string | null }
 export interface Volume { level: number; muted: boolean }
 export interface Stats { cpu: number; ramUsed: number; ramTotal: number; netDown: number; netUp: number }
 export interface AgentProc { pid: number; harness: string; name: string; cwd: string | null; cpu: number; runSecs: number; background: boolean }
-export interface Battery { percent: number; charging: boolean }
+export interface Battery { percent: number; charging: boolean; /** Share of design capacity (0..1) when the OS says. */ health?: number | null; cycles?: number | null }
+export interface Disk { total: number; free: number }
 export interface Notch { has: boolean; width: number; height: number }
 export interface Capabilities { hardwareNotch: boolean; haptics: boolean; media: boolean; blur: boolean; /** Windows and Linux: no notch, so the island hangs from the top edge and uses the middle. */ docked: boolean; /** Can show lyrics in the taskbar (Windows). */ taskbar: boolean; /** Can copy new screenshots to the clipboard by itself (macOS). */ screenshots: boolean; /** Can read other apps' notifications and name the app using the mic or camera (Windows). */ notifications: boolean }
 export interface SysNotice { id: number; app: string; title: string; text: string; at: number }
@@ -70,6 +71,8 @@ export interface Bridge {
   taskbarLyrics(on: boolean): Promise<boolean>;
   stats(): Promise<Stats | null>;
   battery(): Promise<Battery | null>;
+  /** Main disk size and free space in GB. */
+  disk(): Promise<Disk | null>;
   /** AI harnesses running on this computer (a process-list scan; never reads their files). */
   agentScan(): Promise<AgentProc[]>;
   quit(): void;
@@ -189,7 +192,8 @@ function browserBridge(): Bridge {
       else if (typeof c === "object") pos = c.seek;
     },
     stats: async () => (demo ? { cpu: 14 + Math.random() * 8, ramUsed: 14.4, ramTotal: 24, netDown: 2.4e3, netUp: 2.6e3 } : null),
-    battery: async () => (demo ? { percent: 100, charging: true } : null),
+    battery: async () => (demo ? { percent: 100, charging: true, health: 0.91, cycles: 214 } : null),
+    disk: async () => (demo ? { total: 494, free: 182 } : null),
     agentScan: async () => (demo ? [{ pid: 4101, harness: "claude", name: "Claude Code", cwd: "/Users/you/Developer/isle", cpu: 14, runSecs: 1260, background: false }, { pid: 4188, harness: "codex", name: "Codex", cwd: "/Users/you/Developer/api", cpu: 0.4, runSecs: 5400, background: false }] : []),
     quit() {},
     onUpdate(cb) {
@@ -275,6 +279,7 @@ function tauriBridge(): Bridge {
     taskbarLyrics: (on) => call<boolean>("taskbar_lyrics", { on }).catch(() => false),
     stats: () => call<Stats | null>("stats").catch(() => null),
     battery: () => call<Battery | null>("battery").catch(() => null),
+    disk: () => call<Disk | null>("disk").catch(() => null),
     agentScan: () => call<AgentProc[]>("agent_scan").catch(() => []),
     quit() { call("quit").catch(() => {}); },
     onUpdate(cb) { import("@tauri-apps/api/event").then(({ listen }) => listen<UpdateInfo>("isle://update", (e) => cb(e.payload))); },
