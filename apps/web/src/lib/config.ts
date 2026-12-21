@@ -18,5 +18,5 @@ export function sendAll(m: { isle: string; id: string }, only?: string) {
   document.querySelectorAll<HTMLIFrameElement>("iframe[data-isle]").forEach((f) => { if (!only || f.id === only) try { f.contentWindow?.postMessage(m, "*"); } catch {} });
 }
 
-/** Where the stats app lives (its address, no trailing slash). Empty: no view counting, and downloads go straight to GitHub. */
-export const STATS = (process.env.NEXT_PUBLIC_STATS_URL ?? "").replace(/\/$/, "");
+/** Where the stats app lives (no trailing slash). Production builds use stats.isleapp.site; set NEXT_PUBLIC_STATS_URL to override, or to "" semantics by pointing it elsewhere. Dev builds count nothing. */
+export const STATS = (process.env.NEXT_PUBLIC_STATS_URL ?? (process.env.NODE_ENV === "production" ? "https://stats.isleapp.site" : "")).replace(/\/$/, "");
