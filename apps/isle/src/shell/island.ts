@@ -10,7 +10,6 @@ import { FEEL, saveSettings, type Settings } from "./settings";
 import { Spring, type SpringSpec } from "./spring";
 import type { Page, PageCtx } from "../pages/types";
 import { introPage } from "../pages/intro";
-import { planPills, type Kind, type Plan } from "./pills";
 import { packPage } from "../pages/packs";
 import { dock, tabForKey, type Dock } from "./dock";
 import { springCurve } from "./spring";
@@ -29,6 +28,7 @@ const COMPACT = { w: 250, h: 34 };
 const SLIVER = { w: 96, h: 4 };
 const EAR = 22, WING = 54, SIDE = 150;
 /** The floating dock hangs this far below the open island (its own height, then the gap). */
+type Kind = "voice" | "music" | "timer" | "agents";
 const DOCK = { h: DOCK_H, gap: DOCK_GAP };
 const clamp01 = (v: number) => Math.min(1, Math.max(0, v));
 
@@ -94,7 +94,7 @@ export class Island {
     this.build();
     const pollMic = () => bridge.micActive().then((v) => { if (v !== this.mic) { this.mic = v; this.kick(); } }).catch(() => {});
     setInterval(pollMic, 2500); void pollMic();
-    subscribeAgents(() => { const p = this.plan(); if (p.center === "agents" || p.right === "agents") this.drawCompact(); });
+    subscribeAgents(() => { if (this.pill() === "agents") this.drawCompact(); });
     bridge.capabilities().then((c) => { this.hasHaptics = c.haptics; this.hasBlur = c.blur; if (c.docked !== this.docked) { this.docked = c.docked; this.layoutHead(); this.drawCompact(); this.measure(); this.kick(); } this.applyLook(); }).catch(() => {});
     this.applyLook();
     this.goto(this.settings.pages[0] ?? "home", false);
@@ -215,15 +215,13 @@ export class Island {
     if (ag !== undefined && this.settings.agentsPill && (ag.includes("waiting") || performance.now() - this.agentsSince < 5000)) out.push("agents");
     return out;
   }
-  /** What the closed island shows and where (shell/pills.ts). Side pills only beside a real notch. */
-  private plan(): Plan { return planPills(this.eligible(), this.settings.sidePills && this.shape() === "notch"); }
-  /** What is in the island body itself. */
-  private pill(): Kind | null { return this.plan().center; }
+  /** What the closed island shows: one pill, by priority (voice, music, timer, agents). */
+  private pill(): Kind | null { return this.eligible()[0] ?? null; }
   private lastKind: string | null = null;
   private refreshPill() {
-    const plan = this.plan(), kind = plan.center, key = `${plan.left}|${kind}|${plan.right}`, appeared = plan.any && key !== this.lastKind;
-    this.lastKind = key;
-    this.machine.setLive(plan.any);
+    const kind = this.pill(), appeared = kind !== null && kind !== this.lastKind;
+    this.lastKind = kind;
+    this.machine.setLive(kind !== null);
     this.drawCompact();
     // Exaggeration + secondary action: a new badge pops in (overshoots, then settles) so the eye catches it.
     if (appeared && this.machine.state !== "open" && this.motion() !== "none") this.compactEl.animate([{ scale: "0.84" }, { scale: "1.09", offset: 0.55 }, { scale: "1" }], { duration: 420, easing: "cubic-bezier(.3,1,.4,1)" });
@@ -233,7 +231,7 @@ export class Island {
   /** Bars are on screen in the closed pill, or on Home while open: tell the beat sensor so it listens only then. */
   private syncBeat() {
     const open = this.machine.state === "open";
-    const pl = this.plan(), on = this.settings.musicBars && this.live.has("music") && (open ? this.cur?.page.id === "home" : pl.center === "music" || pl.left === "music");
+    const on = this.settings.musicBars && this.live.has("music") && (open ? this.cur?.page.id === "home" : this.pill() === "music");
     beat.visible(on);
     if (on) beat.poke();
   }
@@ -252,7 +250,6 @@ export class Island {
 
   private drawCompact() {
     const kind = this.pill(), bars = this.settings.musicBars;
-    this.drawSide();
     const art = this.liveArt ? `<img class="cthumb" alt="" src="${this.liveArt}">` : `<span class="cthumb ph"></span>`;
     const eq = `<span class="bars${bars ? " on" : ""}"><s></s><s></s><s></s><s></s></span>`;
     let left = "", right = "";
@@ -269,39 +266,6 @@ export class Island {
     }
     this.compactEl.classList.toggle("wings", this.shape() === "notch");
     this.compactEl.innerHTML = left + right;
-  }
-
-  // ---- side pills: capsules beside the notch (docs: wings) ----
-  private sideEl = { left: document.createElement("div"), right: document.createElement("div") };
-  private sideKey = { left: "", right: "" };
-  private sideHtml(kind: Kind): string {
-    if (kind === "music") {
-      const art = this.liveArt ? `<img class="cthumb" alt="" src="${this.liveArt}">` : `<span class="cthumb ph"></span>`;
-      return art + (this.settings.musicBars ? `<span class="bars on"><s></s><s></s><s></s><s></s></span>` : `<span class="cpause"></span>`);
-    }
-    if (kind === "agents") {
-      const act = visibleRows().filter((r) => r.state === "running" || r.state === "waiting"), need = act.some((r) => r.state === "waiting");
-      return `${this.agentMarks()}<span class="tnum cnt${need ? " attn" : ""}">${act.length || ""}</span>`;
-    }
-    if (kind === "timer") return `<span class="cglyph">${icons.timer}</span><span class="tnum clabel">${(this.live.get("timer") ?? "").replace(/</g, "&lt;")}</span>`;
-    return "";
-  }
-  private drawSide() {
-    const p = this.plan();
-    for (const side of ["left", "right"] as const) {
-      const el = this.sideEl[side], kind = p[side];
-      if (!kind) { if (this.sideKey[side]) { this.sideKey[side] = ""; el.replaceChildren(); el.classList.remove("on", "in"); } continue; }
-      const html = this.sideHtml(kind);
-      if (!el.isConnected) { el.className = `sidepill ${side === "left" ? "l" : "r"}`; this.wrap.append(el); }
-      if (this.sideKey[side].split("|")[0] !== kind) { // a new capsule: it pops in
-        el.classList.remove("in"); void el.offsetWidth; el.classList.add("in");
-        if (this.motion() !== "none") el.animate([{ scale: "0.6", opacity: 0 }, { scale: "1.08", opacity: 1, offset: 0.6 }, { scale: "1", opacity: 1 }], { duration: 380, easing: "cubic-bezier(.3,1,.4,1)" });
-      }
-      this.sideKey[side] = `${kind}|`;
-      el.classList.add("on");
-      if (el.innerHTML !== html) el.innerHTML = html;
-    }
-    this.syncBeat();
   }
 
   // ---- notch layout (docs/isle/architecture.md; mirrors Belay's NotchBand) ----
@@ -709,7 +673,7 @@ export class Island {
 
   private radii(w: number, h: number, open: boolean) {
     const rd = this.settings.roundness; // Belay: open bottom 24, closed pill 14, scaled by roundness
-    if (this.shape() === "notch") return open ? 24 * rd : Math.min(9, 9 * Math.max(rd, 0));
+    if (this.shape() === "notch") return open ? 24 * rd : Math.min(18, 9 * Math.max(rd, 0));
     return open ? 24 * rd : Math.min(h / 2, 14 * rd);
   }
   /** Concave ear at the top corners. Not drawn over the native blur: the blur view is a plain rectangle, so an ear would show as a second, darker colour. */
@@ -812,14 +776,6 @@ export class Island {
     this.compactEl.style.transform = `translateX(-50%) translateY(${top}px) scale(${s})`; this.compactEl.style.transformOrigin = "50% 0";
     this.compactEl.style.width = `${shape === "notch" ? this.notch.width + 2 * WING : COMPACT.w}px`;
     this.compactEl.style.height = `${shape === "notch" ? this.notch.height : COMPACT.h}px`;
-    // Side pills: beside the notch, vertically centred in it, fading with the closed state like the content does.
-    const closedOn = !hidden && shape === "notch" ? comp : 0, ph = Math.max(20, h - 10), pt = top + (h - ph) / 2;
-    for (const side of ["left", "right"] as const) {
-      const el = this.sideEl[side]; if (!el.isConnected) continue;
-      const x = side === "left" ? L - 6 : L + w + 6;
-      el.style.height = `${ph}px`; el.style.opacity = String(closedOn);
-      el.style.transform = side === "left" ? `translate(${x}px,${pt}px) translateX(-100%)` : `translate(${x}px,${pt}px)`;
-    }
     this.nat = { hidden, L, top, w, h, hit: h + (dockOn ? DOCK.gap * s + DOCK.h * s : 0), r, inset: shape !== "pill" ? Math.min(this.ea.value, w / 4, h / 2) : 0, pill: shape === "pill" };
     this.flushNative(false);
   }

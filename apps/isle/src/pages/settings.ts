@@ -45,7 +45,6 @@ const GROUPS: { id: string; name: string; icon: string; rows: Row[] }[] = [
     { k: "roundness", label: "Roundness", kind: "range", min: 0, max: 1.6, step: 0.05, fmt: (v) => `${Math.round(v * 100)}%` },
     { k: "density", label: "Density", kind: "choice", opts: [["compact", "Compact"], ["regular", "Regular"], ["comfortable", "Comfortable"]] },
     { k: "face", label: "Font", kind: "choice", opts: [["system", "System"], ["mono", "Mono"], ["pixel", "Pixel"]] },
-    { k: "sidePills", label: "Side pills", kind: "switch", hint: "On a notched Mac, music and agents sit beside the notch while something else uses it" },
     { k: "statusUpper", label: "Uppercase status lines", kind: "switch" },
     { k: "hour12", label: "12-hour clock", kind: "switch" },
   ] },
