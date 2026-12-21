@@ -24,12 +24,13 @@ function Kpi({ label, value, cur, prev }: { label: string; value: string; cur: n
 function Chart({ data }: { data: Day[] }) {
   const W = 900, H = 220, pad = 28, n = Math.max(data.length, 1);
   const max = Math.max(1, ...data.map((d) => d.views));
+  const tick = (t: number) => (max <= 2 ? t * max : Math.round(max * t));
   const bw = (W - pad * 2) / n, x = (i: number) => pad + i * bw + bw / 2, y = (v: number) => H - pad - (v / max) * (H - pad * 2);
   const line = data.map((d, i) => `${i ? "L" : "M"}${x(i).toFixed(1)} ${y(d.visitors).toFixed(1)}`).join("");
   const every = Math.ceil(n / 8);
   return (
     <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label="Views, visitors and downloads over time" className="chart">
-      {[0, 0.5, 1].map((t) => <g key={t}><line x1={pad} x2={W - pad} y1={y(max * t)} y2={y(max * t)} className="grid" /><text x={pad - 6} y={y(max * t) + 4} className="axis" textAnchor="end">{Math.round(max * t)}</text></g>)}
+      {(max <= 2 ? [0, 1] : [0, 0.5, 1]).map((t) => <g key={t}><line x1={pad} x2={W - pad} y1={y(tick(t))} y2={y(tick(t))} className="grid" /><text x={pad - 6} y={y(tick(t)) + 4} className="axis" textAnchor="end">{tick(t)}</text></g>)}
       {data.map((d, i) => <g key={d.day}><rect x={x(i) - Math.max(bw * 0.36, 1)} y={y(d.views)} width={Math.max(bw * 0.72, 2)} height={H - pad - y(d.views)} rx="3" className="bar"><title>{`${d.day}: ${d.views} views, ${d.visitors} visitors, ${d.downloads} downloads`}</title></rect>
         {d.downloads ? <circle cx={x(i)} cy={y(d.views) - 8} r="4" className="dot" /> : null}
         {i % every === 0 ? <text x={x(i)} y={H - 8} className="axis" textAnchor="middle">{d.day.slice(5)}</text> : null}</g>)}
