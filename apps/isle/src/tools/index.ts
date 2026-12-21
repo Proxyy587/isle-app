@@ -1,0 +1,2 @@
+// Registers the Tools-page widgets. Imported once from widgets/core.ts.
+import "./prompter";
