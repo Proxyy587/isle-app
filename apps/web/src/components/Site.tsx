@@ -18,22 +18,26 @@ export function SiteProvider({ children }: { children: ReactNode }) {
   const [coffee, setCoffee] = useState(false);
   const [buddy, setBuddy] = useState<"hidden" | "show" | "gone">("hidden");
   const path = usePathname();
+  /** Only the landing, pricing, setup and download pages ask for a coffee. Never the changelog, privacy or terms. */
+  const asks = path === "/" || path === "/pricing" || path === "/setup" || path === "/download";
   const release = useRelease();
 
   const ask = useCallback(() => {
+    if (!asks) return;
     try { if (sessionStorage.getItem("coffee-asked")) return; sessionStorage.setItem("coffee-asked", "1"); } catch {}
     setCoffee(true);
-  }, []);
+  }, [asks]);
   const macClicked = useCallback(() => { setTimeout(() => { setDl(false); setTimeout(ask, 900); }, 400); }, [ask]);
 
   useEffect(() => {
+    if (!asks) { setBuddy("hidden"); return; }
     try { if (sessionStorage.getItem("buddy-x")) { setBuddy("gone"); return; } } catch {}
     const show = () => setBuddy((b) => (b === "hidden" ? "show" : b));
     const t = setTimeout(show, 9000);
     const onScroll = () => { if (scrollY > innerHeight * 1.2) show(); };
     addEventListener("scroll", onScroll, { passive: true });
     return () => { clearTimeout(t); removeEventListener("scroll", onScroll); };
-  }, []);
+  }, [asks]);
 
   useEffect(() => { const t = setTimeout(ask, 60000); return () => clearTimeout(t); }, [ask]);
 
@@ -50,11 +54,11 @@ export function SiteProvider({ children }: { children: ReactNode }) {
   return (
     <SiteCtx.Provider value={{ openDownload: () => setDl(true), macClicked }}>
       {children}
-      <aside className={`buddy${buddy === "show" ? " show" : ""}`} hidden={buddy === "hidden"} aria-label="Support Isle">
+      {asks && (      <aside className={`buddy${buddy === "show" ? " show" : ""}`} hidden={buddy === "hidden"} aria-label="Support Isle">
         <span className="bpet"><Pet kind="puffin" /></span>
         <a className="bub" href={COFFEE_URL} target="_blank" rel="noopener noreferrer"><b>Psst.</b><span>Isle is free. If it helps, a coffee keeps it going.</span><u>Buy me a coffee &rarr;</u></a>
         <button className="bx-close" aria-label="Dismiss" onClick={() => { setBuddy("gone"); try { sessionStorage.setItem("buddy-x", "1"); } catch {} }}>×</button>
-      </aside>
+      </aside>)}
       <Dialog open={dl} onOpenChange={setDl}>
         <DialogContent aria-describedby={undefined}>
           <div className="dlg-in">
