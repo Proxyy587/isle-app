@@ -135,3 +135,17 @@ section .sw-row.center{display:flex;gap:8px;margin-top:var(--s3);flex-wrap:wrap}
 @media(max-width:700px){.ports{grid-template-columns:1fr}.ports .port.me{grid-template-columns:auto 1fr}.ports .port.me>.btn,.ports .port.me>a{grid-column:1/-1}}
 .ports{border-top:0}.ports .port h3{font-size:24px}.ports .port{border-bottom-width:1px}
 .tw-ic[data-k=Focus]{background:linear-gradient(135deg,#f5a623,#e8743b)}.tw-ic[data-k=Make]{background:linear-gradient(135deg,#d65db1,#8b5cf6)}.tw-ic[data-k=Text]{background:linear-gradient(135deg,#34c7a0,#2f9bd6)}.tw-ic[data-k=Music]{background:linear-gradient(135deg,#ff6b81,#ff9a5b)}.tw-ic[data-k=System]{background:linear-gradient(135deg,#6c7a89,#3b4654)}
+
+/* tour: the dock sits on the scene, like the app */
+.tour-scene{position:relative}
+.tour-dock{position:absolute;left:50%;bottom:clamp(10px,2.4vw,22px);transform:translateX(-50%);display:flex;gap:2px;padding:5px;border-radius:999px;background:rgba(10,10,12,.88);box-shadow:0 10px 30px rgba(0,0,0,.45),inset 0 0 0 1px rgba(255,255,255,.08);backdrop-filter:blur(10px);max-width:calc(100% - 16px);overflow-x:auto;scrollbar-width:none}
+.tour-dock button{font:500 13.5px var(--font);color:rgba(255,255,255,.62);background:none;border:0;padding:8px 14px;border-radius:999px;cursor:pointer;white-space:nowrap;transition:background .25s,color .25s}
+.tour-dock button:hover{color:#fff}.tour-dock button[aria-selected=true]{background:rgba(255,255,255,.16);color:#fff}
+.tour-blurb{font-size:clamp(17px,1.6vw,20px);line-height:1.45;max-width:30em}.tour-blurb b{color:var(--ink);font-weight:600}
+/* packs: richer preview */
+.pk-now{display:grid;gap:7px;padding:14px;border-radius:14px;background:rgba(255,255,255,.07)}
+.pk-widgets{display:flex;gap:6px;flex-wrap:wrap}
+.pk-w{display:inline-flex;align-items:center;gap:7px;font:500 12.5px var(--font);color:#fff;background:rgba(255,255,255,.09);border-radius:11px;padding:8px 11px;animation:toolin .3s ease both}
+.pk-w i{width:8px;height:8px;border-radius:3px;background:var(--pa);transition:background .3s}
+.pk-island{box-shadow:0 24px 60px -10px rgba(0,0,0,.5),0 0 0 1px rgba(255,255,255,.07)}
+.pk{border-radius:18px;transition:background .2s,border-color .25s,transform .2s}.pk:hover{transform:translateX(3px)}
