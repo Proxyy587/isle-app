@@ -55,7 +55,7 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
   const range = (r && r in RANGES ? r : "7") as Range;
   const [d, rel] = await Promise.all([dashboard(range), releases()]);
   const total = (s: string) => rel.reduce((a, x) => a + x.assets.filter((y) => !/\.(sig|json|txt)$/.test(y.name)).reduce((b, y) => b + (s === "all" || platformOf(y.name) === s ? y.downloads : 0), 0), 0);
-  const conv = d.cur.visitors ? ((d.cur.downloads / d.cur.visitors) * 100).toFixed(1) + "%" : "0%";
+  const conv = d.cur.visitors ? Math.min(100, (d.cur.downloaders / d.cur.visitors) * 100).toFixed(1) + "%" : "0%";
   return (
     <main className="dash">
       <header>
@@ -68,7 +68,7 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
         <Kpi label="Page views" value={nf.format(d.cur.views)} cur={d.cur.views} prev={d.prev.views} />
         <Kpi label="Visitors" value={nf.format(d.cur.visitors)} cur={d.cur.visitors} prev={d.prev.visitors} />
         <Kpi label="Download clicks" value={nf.format(d.cur.downloads)} cur={d.cur.downloads} prev={d.prev.downloads} />
-        <div className="kpi"><span>Visitors who download</span><b>{conv}</b><small className="d">clicks per visitor</small></div>
+        <div className="kpi"><span>Visitors who download</span><b>{conv}</b><small className="d">{nf.format(d.cur.downloaders)} clicked Download</small></div>
         <div className="kpi"><span>GitHub downloads, all time</span><b>{nf.format(total("all"))}</b><small className="d">every release file</small></div>
       </div>
 
