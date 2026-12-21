@@ -7,6 +7,7 @@ Format: `- **Area:** what you can do now.` Use Added / Changed / Fixed. No inter
 ## Unreleased
 
 ### Added
+- **Ready check:** a live camera preview with a short checklist before you record or join a call: which microphone is in use, how well lit you are, free disk space, framing and notifications. The camera is only on while the panel is open, and nothing is recorded or saved.
 - **Prompter:** a scrolling script that sits under the camera, with speed, text size, mirror, reading time and a list of saved scripts. Add it from Customise on the Tools tab.
 - **Packs:** pick Everyday, Builder, Scholar, Studio or Listener and Isle sets your tabs, widgets, theme and accent in one go. Offered once after first launch; switch or undo any time in Settings > Packs.
 - **Side pills:** on a Mac with a notch, a running timer stays in the notch while music and agents wait beside it as small pills. Turn off in Settings > Layout.

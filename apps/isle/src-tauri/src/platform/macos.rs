@@ -425,3 +425,8 @@ pub fn press(key: &str, times: u32) -> bool {
 pub fn keys_hint() -> &'static str {
     "Allow Isle under System Settings > Privacy & Security > Accessibility, then try again"
 }
+
+/// Free space on the system drive in GB, when the OS tool can say.
+pub fn disk_free_gb() -> Option<f64> {
+    run("df", &["-k", "/"]).and_then(|o| super::parse_df_free_gb(&o))
+}
