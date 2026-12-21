@@ -7,6 +7,7 @@ Format: `- **Area:** what you can do now.` Use Added / Changed / Fixed. No inter
 ## Unreleased
 
 ### Added
+- **Tuner:** a Tools widget that listens to your microphone while it is on and shows the note and how many cents sharp or flat. It works on your device and keeps and sends nothing.
 - **Metronome:** a Tools widget with tempo from 30 to 300, tap tempo, a chosen number of beats per bar, and an accented first beat.
 - **Keep awake:** a Tools widget that stops your computer sleeping for 15 minutes, an hour, or until you switch it off, with a small live dot while it runs. It is released when you quit Isle.
 - **This Mac:** a new Tools widget with disk space, battery level and health, and live CPU, memory and network cards with a one-minute sparkline.
