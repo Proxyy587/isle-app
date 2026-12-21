@@ -1,0 +1,22 @@
+import { expect, test } from "bun:test";
+import { Machine } from "./machine";
+
+function rig() {
+  let t = 0; const q: { at: number; f: () => void }[] = [];
+  const m = new Machine({ openOn: "hover", hoverInMs: 0, hoverOutMs: 200 } as never, (f, ms) => { const e = { at: t + ms, f }; q.push(e); return () => { const i = q.indexOf(e); if (i >= 0) q.splice(i, 1); }; }, () => {});
+  const tick = (ms: number) => { t += ms; for (const e of q.filter((x) => x.at <= t)) { q.splice(q.indexOf(e), 1); e.f(); } };
+  return { m, tick };
+}
+
+test("without a tab switch the island closes after the hover-out delay", () => {
+  const { m, tick } = rig(); m.openNow(); m.pointer(true); m.pointer(false); tick(250); expect(m.state).not.toBe("open");
+});
+test("after a tab switch the island waits for the pointer to find it again", () => {
+  const { m, tick } = rig(); m.openNow(); m.pointer(true); m.settle(1600); m.pointer(false);
+  tick(500); expect(m.state).toBe("open");
+  m.pointer(true); tick(5000); expect(m.state).toBe("open");
+});
+test("if the pointer never comes back it still closes after the grace", () => {
+  const { m, tick } = rig(); m.openNow(); m.pointer(true); m.settle(1600); m.pointer(false);
+  tick(1700); expect(m.state).not.toBe("open");
+});
