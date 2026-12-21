@@ -5,6 +5,7 @@ import { load, save } from "../shell/store";
 import { activeIndex, cached, fetchLyrics, trackKey, type Lyr } from "../shell/lyrics";
 import { mountBoard } from "../shell/board";
 import { HOME_DEFAULT } from "../widgets/registry";
+import { mountNow } from "./now";
 import "../widgets/core";
 import type { Page } from "./types";
 
@@ -48,6 +49,7 @@ export const home: Page = {
         </div>`;
     const lyrNode = document.createElement("div"); lyrNode.className = "lyrics"; lyrNode.dataset.lyr = ""; lyrNode.hidden = true;
     const board = mountBoard(el, ctx, { id: "home", defaults: HOME_DEFAULT, lead: player0, leadName: "Now playing" });
+    const offNow = mountNow(el, ctx);
     const home_el = el.querySelector<HTMLElement>(".board")!;
     const $ = <T extends HTMLElement>(s: string) => el.querySelector<T>(s)!;
     const track = $("[data-track]"), player = player0;
@@ -155,6 +157,6 @@ export const home: Page = {
     let t3 = 0;
     const loopTick = () => { if (ctx.isOpen()) tick(); if (alive) t3 = setTimeout(loopTick, ctx.isOpen() ? 250 : 1500) as unknown as number; };
     render(); placeLyrics(true); loopTick();
-    return () => { alive = false; clearTimeout(t3); offMusic(); board.dispose(); release?.(); };
+    return () => { alive = false; clearTimeout(t3); offMusic(); offNow(); board.dispose(); release?.(); };
   },
 };

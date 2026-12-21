@@ -1166,3 +1166,18 @@ html[data-theme=pixel] .dock.rail, html[data-theme=pixel] .cmdk, html[data-theme
 .swatch.pick { position: relative; display: block; overflow: hidden; cursor: pointer; background: conic-gradient(#ff453a, #ff9f0a, #ffd60a, #30d158, #64d2ff, #0a84ff, #bf5af2, #ff453a); }
 .swatch.pick:not(.off) { background: var(--c); }
 .swatch.pick input { position: absolute; inset: -6px; width: 40px; height: 40px; opacity: 0; cursor: pointer; }
+
+/* Home: Now list */
+.now { display: grid; gap: 6px; margin-bottom: 10px; }
+.now-h { display: flex; align-items: center; gap: 7px; padding: 0 2px; }
+.nowrow { display: flex; align-items: center; gap: 10px; min-height: 42px; padding: 6px 8px 6px 10px; border-radius: var(--card-r); background: var(--card-bg); box-shadow: var(--card-stroke); }
+.nowrow.k-ask, .nowrow.k-waiting { background: linear-gradient(180deg, rgba(255,159,10,.16), rgba(255,159,10,.09)); box-shadow: inset 0 0 0 1px rgba(255,159,10,.22); }
+.nowrow.k-failed { box-shadow: inset 0 0 0 1px rgba(255,69,58,.3); }
+.nowmain { flex: 1; min-width: 0; display: grid; gap: 1px; }
+.nowmain b { font-weight: 600; font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.nowmain b em { font-style: normal; font-weight: 500; color: var(--ink2); }
+.nowmain span { font-size: 11px; color: var(--ink2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.nowacts { display: flex; align-items: center; gap: 6px; flex: none; }
+.nowacts .chip { height: 24px; padding: 0 11px; font-size: 11px; }
+.nowacts .ibtn { width: 24px; height: 24px; }
+.nowacts .ibtn svg { width: 13px; height: 13px; }
