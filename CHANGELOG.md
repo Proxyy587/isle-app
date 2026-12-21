@@ -7,6 +7,7 @@ Format: `- **Area:** what you can do now.` Use Added / Changed / Fixed. No inter
 ## Unreleased
 
 ### Added
+- **Website:** a small privacy-first counter for page views and download clicks (no cookies, no addresses stored, Do Not Track respected). The privacy page says exactly what it counts. The app itself still sends no usage data.
 - **Website:** the features bento is back (live tiles running the real app), and a new "tools" section lets you browse every tool by kind.
 - **Copy notice in the notch:** copying anything now shows "Copied" in the closed notch for a moment. Long text says how much: "Copied · 4,812 chars" or "Copied · 38 lines". Pictures say "Copied image".
 - **Tuner:** a Tools widget that listens to your microphone while it is on and shows the note and how many cents sharp or flat. It works on your device and keeps and sends nothing.

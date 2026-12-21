@@ -1,7 +1,7 @@
 "use client";
 import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from "react";
 import { usePathname } from "next/navigation";
-import { COFFEE_URL, GH } from "@/lib/config";
+import { COFFEE_URL, GH, STATS } from "@/lib/config";
 import { LABEL, RELEASES, detect, mb, useRelease, type Platform } from "@/lib/release";
 import { icons } from "./Icons";
 import { Pet } from "./Pets";
@@ -40,6 +40,12 @@ export function SiteProvider({ children }: { children: ReactNode }) {
   }, [asks]);
 
   useEffect(() => { const t = setTimeout(ask, 60000); return () => clearTimeout(t); }, [ask]);
+
+  // page views: one small request per page, to our own stats app. No cookies, no address stored.
+  useEffect(() => {
+    if (!STATS || navigator.doNotTrack === "1") return;
+    try { fetch(`${STATS}/api/collect`, { method: "POST", keepalive: true, headers: { "content-type": "application/json" }, body: JSON.stringify({ p: path, r: document.referrer }) }).catch(() => {}); } catch {}
+  }, [path]);
 
   // scroll reveals
   useEffect(() => {

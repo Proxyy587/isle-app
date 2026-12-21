@@ -17,3 +17,6 @@ export const embedSrc = (page: string, extra = "", theme = "midnight") => `${APP
 export function sendAll(m: { isle: string; id: string }, only?: string) {
   document.querySelectorAll<HTMLIFrameElement>("iframe[data-isle]").forEach((f) => { if (!only || f.id === only) try { f.contentWindow?.postMessage(m, "*"); } catch {} });
 }
+
+/** Where the stats app lives (its address, no trailing slash). Empty: no view counting, and downloads go straight to GitHub. */
+export const STATS = (process.env.NEXT_PUBLIC_STATS_URL ?? "").replace(/\/$/, "");
