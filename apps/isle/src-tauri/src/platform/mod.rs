@@ -36,6 +36,8 @@ pub struct Capabilities {
     pub docked: bool,
     /// Can show the current lyric line in the empty left part of the taskbar (Windows).
     pub taskbar: bool,
+    /// Can copy new screenshots to the clipboard by itself (macOS).
+    pub screenshots: bool,
     /// Can read other apps' notifications and say which app uses the microphone or camera (Windows).
     pub notifications: bool,
 }

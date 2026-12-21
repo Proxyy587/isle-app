@@ -88,6 +88,8 @@ export interface Settings {
   pages: string[];
   /** Pages the user has already been offered, so a page added later appears once and can then be removed. */
   pagesSeen: string[];
+  /** macOS: a new screenshot is copied to the clipboard by itself. */
+  screenshotCopy: boolean;
   clipboardMax: number;
   clipboardKeepHours: number;
 }
@@ -133,6 +135,7 @@ export const DEFAULTS: Settings = {
   hour12: SYSTEM_HOUR12,
   pages: [...PAGE_IDS],
   pagesSeen: [],
+  screenshotCopy: true,
   clipboardMax: 50,
   clipboardKeepHours: 168,
 };

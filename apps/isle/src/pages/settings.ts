@@ -63,8 +63,8 @@ const GROUPS: { id: string; name: string; icon: string; rows: Row[] }[] = [
     { k: "glowMic", label: "While the mic is on", kind: "switch", hint: "Glows while any app uses the microphone (macOS and Windows)" },
   ] },
   { id: "agents", name: "Agents", icon: icons.agents, rows: [
-    { k: "agentScan", label: "Detect running agents", kind: "switch", hint: "Claude Code, Codex, Gemini CLI, opencode and more show up by themselves. Only the process list is read" },
-    { k: "agentsPill", label: "Show in the closed island", kind: "switch", hint: "A dot and count beside the camera while an agent works" },
+    { k: "agentScan", label: "Detect running agents", kind: "switch", hint: "Finds Claude Code, Codex, Gemini CLI and more" },
+    { k: "agentsPill", label: "Show in the closed island", kind: "switch", hint: "A dot beside the camera while one works" },
     { k: "timerPill", label: "Show timer in the closed island", kind: "switch", hint: "The countdown stays visible while it runs" },
   ] },
   { id: "feel", name: "Feedback", icon: icons.feel, rows: [
@@ -74,6 +74,7 @@ const GROUPS: { id: string; name: string; icon: string; rows: Row[] }[] = [
     { k: "intro", label: "Intro animation", kind: "choice", opts: [["first-run", "First run"], ["always", "Always"], ["never", "Never"]] },
   ] },
   { id: "clip", name: "Clipboard", icon: icons.clipboard, rows: [
+    { k: "screenshotCopy", label: "Copy screenshots automatically", kind: "switch", hint: "A new screenshot goes straight to the clipboard, ready to paste. It is also kept here" },
     { k: "clipboardMax", label: "Items kept", kind: "range", min: 10, max: 300, step: 10 },
     { k: "clipboardKeepHours", label: "Keep for", kind: "range", min: 0, max: 720, step: 24, fmt: (v) => (v === 0 ? "Until quit" : v < 48 ? `${v} h` : `${Math.round(v / 24)} days`) },
   ] },
@@ -100,7 +101,7 @@ const SIDE: { id: string; name: string; tint: string; icon: string }[] = [
 export const settingsPage: Page = {
   id: "settings", name: "Settings", icon: "gear", width: 600,
   mount(el, ctx) {
-    let group = lastGroup, hasHaptics = false, hasHotkey = true, hasTaskbar = false, hasNotices = false, version = "";
+    let group = lastGroup, hasHaptics = false, hasHotkey = true, hasTaskbar = false, hasNotices = false, hasShots = false, version = "";
     const s = ctx.settings as unknown as Record<string, unknown>;
     el.innerHTML = `<div class="settings"><nav class="snav" data-nav></nav><div class="spanel" data-panel></div></div>`;
     const nav = el.querySelector<HTMLElement>("[data-nav]")!, panel = el.querySelector<HTMLElement>("[data-panel]")!;
@@ -123,7 +124,7 @@ export const settingsPage: Page = {
       nav.querySelectorAll<HTMLElement>("[data-g]").forEach((b) => b.setAttribute("aria-selected", String(b.dataset.g === group)));
       const g = GROUPS.find((x) => x.id === group);
       if (g) {
-        const rows = g.rows.filter((r) => (r.k !== "haptics" || hasHaptics) && (r.k !== "taskbarLyrics" || hasTaskbar) && (r.k !== "sysNotices" || hasNotices));
+        const rows = g.rows.filter((r) => (r.k !== "haptics" || hasHaptics) && (r.k !== "taskbarLyrics" || hasTaskbar) && (r.k !== "sysNotices" || hasNotices) && (r.k !== "screenshotCopy" || hasShots));
         panel.innerHTML = rows.map(rowHtml).join("") + (g.id === "clip" ? `<div class="srow"><div class="what"><b>History</b></div><div class="val"><button class="chip sm warn" data-clear>Clear clipboard history</button></div></div>` : "");
       } else if (group === "tabs") {
         const on = ctx.settings.pages, off = PAGES.filter(([id]) => !on.includes(id));
@@ -137,7 +138,7 @@ export const settingsPage: Page = {
           <div class="chips"><button class="chip" data-reset>Reset settings</button><button class="chip warn" data-quit>${icons.power}Quit Isle</button></div></div>`;
       }
     };
-    bridge.capabilities().then((c) => { hasHaptics = c.haptics; hasHotkey = !c.docked; hasTaskbar = c.taskbar; hasNotices = c.notifications; draw(); }).catch(() => {});
+    bridge.capabilities().then((c) => { hasHaptics = c.haptics; hasHotkey = !c.docked; hasTaskbar = c.taskbar; hasNotices = c.notifications; hasShots = c.screenshots; draw(); }).catch(() => {});
     bridge.version().then((v) => { version = v; if (group === "about") draw(); });
 
     nav.addEventListener("click", (e) => { const b = (e.target as HTMLElement).closest<HTMLElement>("[data-g]"); if (b && b.dataset.g !== group) { group = b.dataset.g!; ctx.haptic("tick"); draw(); panel.scrollTop = 0; panel.animate([{ opacity: 0, transform: "translateY(8px)" }, { opacity: 1, transform: "none" }], { duration: 260, easing: "cubic-bezier(.22,1,.36,1)" }); } });
@@ -154,7 +155,7 @@ export const settingsPage: Page = {
       const ch = t.closest<HTMLElement>("[data-v]");
       if (ch) { const k = (ch.parentElement as HTMLElement).dataset.choice!; ctx.update({ [k]: ch.dataset.v } as Partial<Settings>); ctx.haptic("tick"); draw(); return; }
       const sw = t.closest<HTMLElement>("[data-sw]");
-      if (sw) { const k = sw.dataset.sw!, on = sw.getAttribute("aria-checked") !== "true"; sw.setAttribute("aria-checked", String(on)); ctx.update({ [k]: on } as Partial<Settings>); if (k === "agentScan") setScanning(on); if (k === "autoUpdate") bridge.setAutoUpdate(on); return; }
+      if (sw) { const k = sw.dataset.sw!, on = sw.getAttribute("aria-checked") !== "true"; sw.setAttribute("aria-checked", String(on)); ctx.update({ [k]: on } as Partial<Settings>); if (k === "agentScan") setScanning(on); if (k === "autoUpdate") bridge.setAutoUpdate(on); if (k === "screenshotCopy") bridge.setScreenshotCopy(on); return; }
       const th = t.closest<HTMLElement>("button[data-theme]"); // not the <html data-theme> ancestor: it made every other click reset the look
       if (th) { ctx.update(presetPatch(th.dataset.theme as Settings["theme"])); ctx.haptic("tick"); draw(); return; }
       const co = t.closest<HTMLElement>("[data-color]");

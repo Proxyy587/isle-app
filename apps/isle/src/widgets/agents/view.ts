@@ -23,22 +23,28 @@ export function elapsed(iso?: string): string {
   return `${Math.round(s / 86400)} d`;
 }
 
+const folderOf = (cwd: string) => cwd.replace(/[\\/]+$/, "").split(/[\\/]/).pop() ?? "";
+/** One short line under the name: what it is doing now, else how long it has run. Never more. */
+const subline = (r: AgentRow): string => {
+  const now = (r.now ?? "").trim();
+  return now ? (now.length > 46 ? now.slice(0, 45) + "…" : now) : r.startedAt ? elapsed(r.startedAt) : "";
+};
+/** Only the states that matter get a pill; quiet ones are just the dot on the logo. */
+const PILL: Partial<Record<RowState, string>> = { running: "Working", waiting: "Needs you", failed: "Failed" };
+
 export function agentRow(r: AgentRow, open: boolean, canAnswer: boolean): string {
   const fill = contextFill(r);
-  const subsLive = r.subCount ?? r.subagents.filter((s) => s.state === "running" || s.state === "waiting").length;
-  const sub = [r.now ?? (r.title !== r.agent.name ? r.title : ""), r.cwd && r.title !== r.cwd.split(/[\\/]/).pop() ? r.cwd.split(/[\\/]/).pop() : "", r.startedAt ? elapsed(r.startedAt) : ""].filter(Boolean).join(" · ");
+  const place = r.source === "proc" ? r.title : folderOf(r.cwd) || (r.title !== r.agent.name ? r.title : "");
+  const sub = r.ask ? "" : subline(r); // a question already says what it wants
   return `<div class="arow s-${r.state}${open ? " open" : ""}" data-key="${esc(r.key)}" role="button" tabindex="0">
     <div class="aline"><span class="mono" style="--h:${hue(r.agent.id)}">${mark(r.agent.id, r.agent.name)}<i class="dot"></i></span>
-      <div class="amain"><b>${esc(r.agent.name)}${r.title && r.source === "proc" ? ` <em>${esc(r.title)}</em>` : ""}</b><span>${esc(r.source === "proc" ? [r.now, r.startedAt ? elapsed(r.startedAt) : ""].filter(Boolean).join(" · ") : sub)}</span></div>
-      ${r.plan ? `<span class="tnum pl">${r.plan.done}/${r.plan.total}</span>` : ""}${subsLive ? `<span class="pl">${subsLive} sub</span>` : ""}
-      ${r.usage?.costUsd !== undefined ? `<span class="tnum pl">$${r.usage.costUsd.toFixed(2)}</span>` : ""}
-      <span class="st">${STATE_LABEL[r.state]}</span></div>
-    ${r.ask ? `<div class="ask"><span class="dim">${esc(r.ask.tool)}</span><span class="asum">${esc(r.ask.summary)}</span>${r.ask.holdable && canAnswer ? `<button class="chip pri sm" data-ans="allow" data-rid="${esc(r.ask.requestId)}">Allow</button><button class="chip sm" data-ans="deny" data-rid="${esc(r.ask.requestId)}">Deny</button>` : `<span class="dim">Answer in its terminal</span>`}</div>` : ""}
-    ${fill !== null ? `<div class="meter"><i style="--p:${fill}"></i></div>` : ""}
-    ${open ? `<div class="adetail"><div class="dim">${esc(r.cwd || "Folder unknown")} · ${SRC[r.source]}${r.mode ? ` · ${esc(r.mode)}` : ""}${r.usage ? ` · context ${Math.round((fill ?? 0) * 100)}%` : ""}</div>
+      <div class="amain"><b>${esc(r.agent.name)}${place ? ` <em>${esc(place)}</em>` : ""}</b>${sub ? `<span>${esc(sub)}</span>` : ""}</div>
+      ${PILL[r.state] ? `<span class="st">${PILL[r.state]}</span>` : ""}</div>
+    ${r.ask ? `<div class="ask"><span class="asum">${esc(r.ask.summary || r.ask.tool)}</span>${r.ask.holdable && canAnswer ? `<button class="chip pri sm" data-ans="allow" data-rid="${esc(r.ask.requestId)}">Allow</button><button class="chip sm" data-ans="deny" data-rid="${esc(r.ask.requestId)}">Deny</button>` : `<span class="dim">In its terminal</span>`}</div>` : ""}
+    ${open ? `<div class="adetail"><div class="dim">${[esc(r.cwd || "Folder unknown"), r.plan ? `${r.plan.done}/${r.plan.total} steps` : "", r.usage?.costUsd !== undefined ? `$${r.usage.costUsd.toFixed(2)}` : "", fill !== null ? `context ${Math.round(fill * 100)}%` : ""].filter(Boolean).join(" · ")}</div>
       ${r.plan ? `<ul class="plan">${r.plan.entries.map((e) => `<li class="${e.status}">${esc(e.content)}</li>`).join("")}</ul>` : ""}
       ${r.subagents.length ? `<div class="subs">${r.subagents.map((s) => `<div class="sub s-${s.state}"><i class="dot"></i>${esc(s.name)}<span class="dim">${esc(s.last ?? s.state)}</span></div>`).join("")}</div>` : ""}
-      ${r.source === "proc" ? `<div class="dim">Found by looking at running programs. Turn on Belay's hooks to see its plan, sub-agents and questions here.</div>` : ""}</div>` : ""}</div>`;
+      ${r.source === "proc" ? `<div class="dim">Basic view. Hooks add plans and questions.</div>` : ""}</div>` : ""}</div>`;
 }
 
 export const KNOWN = [["claude", "Claude Code"], ["codex", "Codex"], ["gemini", "Gemini CLI"], ["opencode", "opencode"], ["aider", "Aider"], ["cursor", "Cursor Agent"], ["amp", "Amp"], ["droid", "Droid"], ["goose", "Goose"]] as const;
