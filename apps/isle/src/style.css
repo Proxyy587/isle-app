@@ -1196,3 +1196,9 @@ html[data-theme=pixel] .dock.rail, html[data-theme=pixel] .cmdk, html[data-theme
 .k-ring.hot .arc { stroke: var(--warm); }
 .ctxring { display: grid; place-items: center; flex: none; margin-right: 8px; }
 html[data-theme=pixel] .rtag { border-radius: 0; }
+
+/* customise panel: the rail and the rows scroll inside their column so Cancel and Done always fit in the 470 px window above the dock */
+.bedit .echips { max-height: 236px; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: none; }
+.bedit .echips::-webkit-scrollbar { display: none; }
+.bedit .egrid { max-height: 264px; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: none; }
+.bedit .egrid::-webkit-scrollbar { display: none; }
