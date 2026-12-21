@@ -126,3 +126,13 @@ pub fn press(key: &str, times: u32) -> bool {
 pub fn keys_hint() -> &'static str {
     "Typing into other apps needs xdotool (X11)"
 }
+
+/// Free space on the system drive in GB, when the OS tool can say.
+pub fn disk_free_gb() -> Option<f64> {
+    run("df", &["-k", "/"]).and_then(|o| super::parse_df_free_gb(&o))
+}
+
+/// Picking a screen pixel is macOS only for now; the UI falls back to typing a colour.
+pub fn pick_colour() -> Option<String> {
+    None
+}
