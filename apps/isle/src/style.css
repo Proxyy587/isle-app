@@ -1125,3 +1125,21 @@ html[data-theme=pixel] .dock button[aria-selected="true"] { background: var(--ac
 .k-spark path.fill { fill: var(--t1); stroke: none; }
 html[data-theme=pixel] .kcard { border-radius: 0; box-shadow: inset 0 0 0 2px var(--line), 0 3px 0 rgba(0,0,0,.55); background: var(--t1); }
 html[data-theme=pixel] .k-spark path { stroke: var(--accent); }
+
+/* command palette: replaces the page area while open */
+.palette { display: grid; gap: 6px; min-height: 252px; align-content: start; animation: rise .22s var(--ease) both; }
+.pal-in { display: flex; align-items: center; gap: 9px; height: 38px; padding: 0 12px; border-radius: 12px; background: rgba(0,0,0,.42); box-shadow: inset 0 1px 3px rgba(0,0,0,.6), inset 0 0 0 1px rgba(255,255,255,.07); cursor: text; }
+.pal-in svg { flex: none; width: 16px; height: 16px; fill: none; stroke: var(--ink2); stroke-width: 1.75; stroke-linecap: round; }
+.pal-in input { flex: 1; min-width: 0; height: 100%; border: 0; outline: 0; background: none; color: var(--ink); font: inherit; font-size: 14px; user-select: text; -webkit-user-select: text; }
+.pal-in input::placeholder { color: var(--ink3); }
+.pal-in kbd { font: 500 10px ui-monospace, Menlo, monospace; color: var(--ink3); padding: 2px 6px; border-radius: 6px; background: var(--t1); }
+.pal-list { display: grid; gap: 1px; }
+.pal-list button { display: flex; align-items: center; gap: 10px; height: 34px; padding: 0 10px; border-radius: 10px; text-align: left; color: var(--ink2); transition: background .12s, color .12s; }
+.pal-list button { justify-content: flex-start; text-align: left; }
+.pal-list button b { flex: 1; min-width: 0; text-align: left; font-weight: 500; color: var(--ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pal-list button .dim { margin-left: 0; font-size: 11px; white-space: nowrap; }
+.pal-list button[aria-selected="true"] { background: var(--t2); }
+.pal-list .pk { flex: none; width: 7px; height: 7px; border-radius: 50%; background: var(--ink3); }
+.pal-list .pk.page { background: var(--accent); }
+.pal-list .pk.tool { background: var(--live); }
+.pal-none { padding: 18px 10px; text-align: center; }
