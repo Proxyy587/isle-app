@@ -112,3 +112,17 @@ pub fn volume() -> Option<super::Volume> {
 }
 
 pub fn set_volume(_level: u8, _muted: bool) {}
+
+/// Paste into the app in front. Needs `xdotool` (X11). UNVERIFIED; Wayland has no portable way.
+pub fn paste() -> bool {
+    run("xdotool", &["key", "--clearmodifiers", "ctrl+v"]).is_some()
+}
+
+pub fn press(key: &str, times: u32) -> bool {
+    let k = match key { "enter" => "Return", "tab" => "Tab", "escape" => "Escape", "backspace" => "BackSpace", _ => return false };
+    run("xdotool", &["key", "--clearmodifiers", "--repeat", &times.to_string(), k]).is_some()
+}
+
+pub fn keys_hint() -> &'static str {
+    "Typing into other apps needs xdotool (X11)"
+}

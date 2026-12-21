@@ -16,6 +16,7 @@ export type Feel = "snappy" | "balanced" | "soft";
 export type ThemeId = "midnight" | "graphite" | "dusk" | "moss" | "smoke" | "soft" | "terminal" | "pixel";
 export type Surface = "solid" | "glass";
 export type Density = "compact" | "regular" | "comfortable";
+export type VoiceModeSetting = "commands" | "dictate";
 export type Face = "system" | "mono" | "pixel";
 /** The look-and-feel fields a theme sets in one go (Belay's Theme.swift presets, same names and numbers). */
 export interface Look { bgColor: string; ink: string; accent: string; live: string; surface: Surface; glassTint: number; shadow: number; roundness: number; widthPct: number; density: Density; speed: number; blur: number; bounce: number; scale: number; statusUpper: boolean; face: Face }
@@ -62,6 +63,8 @@ export interface Settings {
   glowMic: boolean;
   agentScan: boolean;
   agentsPill: boolean;
+  /** Notched Mac: music and agents sit beside the notch while a timer (or the mic) uses it. */
+  sidePills: boolean;
   /** Download new versions in the background and say so in the notch. Off: Isle only tells you one exists. */
   autoUpdate: boolean;
   scale: number;
@@ -92,6 +95,18 @@ export interface Settings {
   screenshotCopy: boolean;
   clipboardMax: number;
   clipboardKeepHours: number;
+  /** Voice is off until the owner turns it on: the recording goes to OpenAI with their own key (docs: voice). */
+  /** The pack last chosen (shell/packs.ts); empty when none. Only a label: every setting it touched stays editable. */
+  pack: string;
+  voice: boolean;
+  /** commands: talk to the island, never types anywhere. dictate: also types what you say into the app in front. */
+  voiceMode: VoiceModeSetting;
+  /** Let "Isle, ..." questions and unclear requests go to an OpenAI chat model. Sends the words, not audio. */
+  voiceAssist: boolean;
+  /** Names and jargon, comma separated: the speech model is told to spell them like this. */
+  voiceVocab: string;
+  voiceModel: string;
+  voiceAssistModel: string;
 }
 
 /** Default hover delay: long enough that brushing past the edge never opens it, short enough to feel instant. */
@@ -126,6 +141,7 @@ export const DEFAULTS: Settings = {
   glowMic: true,
   agentScan: true,
   agentsPill: true,
+  sidePills: true,
   autoUpdate: true,
   theme: "midnight",
   ...MID,
@@ -138,6 +154,13 @@ export const DEFAULTS: Settings = {
   screenshotCopy: true,
   clipboardMax: 50,
   clipboardKeepHours: 168,
+  pack: "",
+  voice: false,
+  voiceMode: "commands",
+  voiceAssist: false,
+  voiceVocab: "",
+  voiceModel: "gpt-4o-mini-transcribe",
+  voiceAssistModel: "gpt-4o-mini",
 };
 
 export function normalize(raw: unknown): Settings {
@@ -180,6 +203,11 @@ export function normalize(raw: unknown): Settings {
   n.glowStrength = clamp(n.glowStrength, 0.1, 1);
   n.glowSize = clamp(n.glowSize, 0.5, 2);
   if (n.glowColor && !/^#[0-9a-f]{6}$/i.test(n.glowColor)) n.glowColor = "";
+  if (!["commands", "dictate"].includes(n.voiceMode)) n.voiceMode = "commands";
+  n.pack = n.pack.slice(0, 24);
+  n.voiceVocab = n.voiceVocab.slice(0, 400);
+  if (!/^[A-Za-z0-9._:-]{1,64}$/.test(n.voiceModel)) n.voiceModel = DEFAULTS.voiceModel;
+  if (!/^[A-Za-z0-9._:-]{1,64}$/.test(n.voiceAssistModel)) n.voiceAssistModel = DEFAULTS.voiceAssistModel;
   n.pagesSeen = ["v10", "v13", "v14"];
   return n;
 }
