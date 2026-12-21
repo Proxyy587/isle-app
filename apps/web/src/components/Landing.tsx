@@ -158,3 +158,30 @@ export function Privacy() {
 
 export const Center = ({ children }: { children: ReactNode }) => <div className="center">{children}</div>;
 export { icons };
+
+const TOOLS: Record<string, [string, string][]> = {
+  Focus: [["Timer", "Timers, a stopwatch and alarms. Rings in the closed notch."], ["Keep awake", "Stops your computer sleeping for 15 minutes, an hour or until you turn it off."], ["Prompter", "Your script under the camera, with a speed you set."], ["Ready check", "Camera, microphone and a glance at yourself before a call."]],
+  Make: [["Colour", "Pick a colour and copy it as hex, RGB or HSL."], ["Voice memo", "Record from the microphone and keep it on your computer."], ["Notepad", "A plain-text scratchpad, one click away."], ["Tasks", "A short list you can finish from the notch."]],
+  Text: [["Transform", "Turn what you copied into pretty JSON, a decoded token, a date and more."], ["Generate", "A new UUID, a timestamp, a password or filler text, copied for you."], ["Clipboard", "Everything you copied, searchable. Pin what you reuse."]],
+  Music: [["Now playing", "Play, pause, skip and scrub. Lyrics when you want them."], ["Metronome", "Tempo from 30 to 300, tap tempo and a beat at the notch."], ["Tuner", "The note you play and how far off it is."]],
+  System: [["This Mac", "Disk space, battery and live CPU and memory."], ["Agents", "Which coding agent is running, and which is waiting on you."], ["Shelf", "Set files aside, then drag them out where they go."]],
+};
+
+/** Every tool, browsable by kind. Same idea as the app's Tools page. */
+export function ToolsExplorer() {
+  const kinds = Object.keys(TOOLS);
+  const [k, setK] = useState(kinds[0]);
+  const n = Object.values(TOOLS).flat().length;
+  return (
+    <section id="tools"><div className="wrap">
+      <div className="sec-head rv"><h2>{n} tools. One search.</h2><p className="lead">Press Command K on any page and type what you need. Pick a kind to see what is inside.</p></div>
+      <div className="sw-row center rv" role="tablist" aria-label="Kinds of tool">
+        {kinds.map((x) => <button key={x} role="tab" className="tog" style={{ textDecoration: "none" }} aria-selected={x === k} aria-pressed={x === k} onClick={() => setK(x)}>{x}</button>)}
+      </div>
+      <div className="tool-grid rv" role="tabpanel">
+        {TOOLS[k].map(([name, what]) => <article key={name} className="tool-card"><h3>{name}</h3><p>{what}</p></article>)}
+      </div>
+      <p className="small center">One app instead of a clipboard manager, a keep-awake app, a colour picker and a teleprompter.</p>
+    </div></section>
+  );
+}
