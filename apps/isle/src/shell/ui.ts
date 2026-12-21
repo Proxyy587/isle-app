@@ -31,6 +31,22 @@ export function seg(items: SegItem[], value: string | null, onChange: (id: strin
 }
 
 /**
+ * Sub-tabs inside a page (Sessions / Today): a recessed pill with a highlight that slides under the chosen label.
+ * Same track and thumb as `seg`, plus arrow keys between the labels. `onChange` fires for clicks and keys.
+ */
+export function subtabs(items: { id: string; label: string }[], value: string, onChange: (id: string) => void): Seg {
+  let cur = value;
+  const pick = (id: string) => { cur = id; s.set(id); onChange(id); };
+  const s = seg(items, value, pick, "sub");
+  s.el.addEventListener("keydown", (e) => {
+    const dir = e.key === "ArrowRight" ? 1 : e.key === "ArrowLeft" ? -1 : 0; if (!dir) return;
+    const i = items.findIndex((x) => x.id === cur), n = items[i + dir]; if (!n) return;
+    e.preventDefault(); e.stopPropagation(); pick(n.id); s.el.querySelector<HTMLElement>(`[data-id="${n.id}"]`)?.focus();
+  });
+  return s;
+}
+
+/**
  * Keep the island open while someone types in a field. Focus alone is not enough: a field stays focused after the pointer
  * has moved on, and the island would never close. After a pause it lets go; the next key holds it again.
  */

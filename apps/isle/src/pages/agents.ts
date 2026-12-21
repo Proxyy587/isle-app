@@ -1,28 +1,32 @@
 import { answerAsk, canAnswer, hookSeen, subscribeAgents, visibleRows } from "../widgets/agents/store";
 import { agentRow, hue, KNOWN, mark } from "../widgets/agents/view";
 import { summary } from "../widgets/agents/model";
-import { esc, seg } from "../shell/ui";
+import { esc, subtabs } from "../shell/ui";
+import { todayCounts, todayRows } from "./agents-model";
 import { bridge } from "../platform/bridge";
 import type { Page } from "./types";
 
-type F = "all" | "working" | "waiting";
+type F = "sessions" | "today";
 
 // Agents: every AI harness running on this computer, found by itself. Rows come from the process scan and, when
 // belayd is running, from hooks and ACP (plans, sub-agents, questions you can answer). docs/isle/agents-widget.md.
 export const agents: Page = {
   id: "agents", name: "Agents", icon: "agents", width: 380, xl: 680,
   mount(el, ctx) {
-    let filter: F = "all", open: string | null = null;
+    let filter: F = "sessions", open: string | null = null;
     el.innerHTML = `<div class="agp"><div class="agp-top"><span class="dim agp-sum" data-sum></span><div data-seg></div></div><div class="ag-list agp-list" data-list></div><div class="agp-hook" data-hook></div></div>`;
     const list = el.querySelector<HTMLElement>("[data-list]")!, sum = el.querySelector<HTMLElement>("[data-sum]")!;
-    const sg = seg([{ id: "all", label: "All" }, { id: "working", label: "Working" }, { id: "waiting", label: "Needs you" }], filter, (id) => { filter = id as F; sg.set(id); draw(); }, "sm plain");
+    const sg = subtabs([{ id: "sessions", label: "Sessions" }, { id: "today", label: "Today" }], filter, (id) => { filter = id as F; draw(); });
     el.querySelector("[data-seg]")!.append(sg.el);
     const draw = () => {
       const all = visibleRows(), s = summary(all);
       sum.innerHTML = all.length ? `<i class="live-dot${s.running + s.waiting ? " on" : ""}"></i>${s.waiting ? `${s.waiting} need${s.waiting === 1 ? "s" : ""} you` : s.running ? `${s.running} working` : `${all.length} idle`}` : "";
-      const shown = all.filter((r) => filter === "all" || (filter === "working" ? r.state === "running" : r.state === "waiting"));
-      if (shown.length) list.innerHTML = shown.map((r) => agentRow(r, open === r.key, canAnswer())).join("");
-      else if (all.length) list.innerHTML = `<div class="agempty"><b>Nothing here</b></div>`;
+      const shown = filter === "today" ? todayRows(all, new Date()) : all;
+      if (shown.length) {
+        const c = filter === "today" ? todayCounts(shown) : null;
+        list.innerHTML = (c ? `<div class="agtoday dim">${c.total} session${c.total === 1 ? "" : "s"} today${c.finished ? ` · ${c.finished} finished` : ""}${c.failed ? ` · ${c.failed} failed` : ""}</div>` : "") + shown.map((r) => agentRow(r, open === r.key, canAnswer())).join("");
+      }
+      else if (all.length) list.innerHTML = `<div class="agempty"><b>Nothing today</b></div>`;
       else list.innerHTML = `<div class="agempty"><div class="monos">${KNOWN.slice(0, 5).map(([id, n]) => `<span class="mono" style="--h:${hue(id)}" title="${esc(n)}">${mark(id, n)}</span>`).join("")}</div><b>No agents running</b><span>Start one in a terminal.</span></div>`;
     };
     const hook = el.querySelector<HTMLElement>("[data-hook]")!;

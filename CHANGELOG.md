@@ -10,6 +10,7 @@ Format: `- **Area:** what you can do now.` Use Added / Changed / Fixed. No inter
 - **Packs:** pick Everyday, Builder, Scholar, Studio or Listener and Isle sets your tabs, widgets, theme and accent in one go. Offered once after first launch; switch or undo any time in Settings > Packs.
 - **Side pills:** on a Mac with a notch, a running timer stays in the notch while music and agents wait beside it as small pills. Turn off in Settings > Layout.
 - **Dock:** the page tabs are now a floating dock under the open island. Only the current tab shows its name; hover any tab to see its shortcut (Option or Alt plus 1 to 6).
+- **Agents:** switch between Sessions and Today with a small sliding tab; Today lists what ran today.
 
 ### Changed
 - Screenshots can be copied to the clipboard automatically (macOS), and the Agents page is simpler.
