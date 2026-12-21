@@ -17,7 +17,7 @@ register({
       const all = visibleRows(), s = summary(all);
       sum.textContent = all.length ? `${s.running} working${s.waiting ? `, ${s.waiting} need you` : ""}` : "";
       list.innerHTML = all.length ? all.slice(0, 5).map((r) => `<div class="mini"><span class="mono sm" style="--h:${hue(r.agent.id)}">${mark(r.agent.id, r.agent.name)}<i class="dot ${r.state}"></i></span><span class="mt">${esc(r.title === r.agent.name ? r.agent.name : r.title)}</span></div>`).join("")
-        : `<div class="w-empty">No agent running.<br>Start one in a terminal.</div>`;
+        : `<div class="w-empty">No agents running</div>`;
     };
     const off = subscribeAgents(draw); draw();
     return off;

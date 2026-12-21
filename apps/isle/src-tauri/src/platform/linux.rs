@@ -11,7 +11,7 @@ pub fn configure_window(win: &WebviewWindow) {
 }
 
 pub fn capabilities() -> Capabilities {
-    Capabilities { hardware_notch: false, haptics: false, media: run("playerctl", &["--version"]).is_some(), blur: false, docked: true, taskbar: false, notifications: false }
+    Capabilities { hardware_notch: false, haptics: false, media: run("playerctl", &["--version"]).is_some(), blur: false, docked: true, taskbar: false, screenshots: false, notifications: false }
 }
 
 pub fn media(_want_art: bool) -> Option<Media> {
