@@ -6,9 +6,6 @@
 .glance-bar{display:flex;align-items:center;justify-content:center;gap:0;height:38px}
 .gnotch{min-width:150px;height:38px;border-radius:0 0 18px 18px;background:#000;color:#fff;display:flex;align-items:center;justify-content:center;gap:10px;font:500 14px var(--font);transition:min-width .4s var(--ease)}
 .gnotch b{font-weight:500}.tnum{font-variant-numeric:tabular-nums}
-.gp{height:30px;border-radius:999px;background:#000;color:#fff;display:flex;align-items:center;gap:8px;padding:0 14px;font:500 13px var(--font);max-width:0;padding-inline:0;opacity:0;overflow:hidden;white-space:nowrap;transition:max-width .5s var(--ease),opacity .4s,padding .5s var(--ease),margin .5s var(--ease)}
-.gp.on{max-width:200px;opacity:1;padding-inline:14px}
-.gp-l.on{margin-right:8px}.gp-r.on{margin-left:8px}
 .gring{width:14px;height:14px;border-radius:50%;border:2px solid rgba(255,255,255,.22);border-top-color:#f5c26b;animation:spin 1.6s linear infinite}
 @keyframes spin{to{transform:rotate(360deg)}}
 .gdot{width:8px;height:8px;border-radius:50%;background:#f5a623;display:inline-block;animation:pulse 1.6s ease-in-out infinite}

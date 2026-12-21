@@ -1046,37 +1046,7 @@ html[data-theme=pixel] .ctile, html[data-theme=pixel] .iv-stage, html[data-theme
 .packpage p { margin: 0 0 4px; font-size: 12px; }
 .packfoot { display: flex; justify-content: flex-end; }
 
-/* ---- side pills: capsules beside the notch ---- */
-.sidepill { position: absolute; left: 0; top: 0; display: flex; align-items: center; gap: 7px; padding: 0 9px; border-radius: 999px; background: var(--bg); color: var(--ink); pointer-events: none; white-space: nowrap; opacity: 0; box-shadow: 0 0 0 .5px color-mix(in srgb, var(--ink) 14%, transparent), 0 3px 8px rgba(0,0,0,.28); will-change: transform, opacity; }
-.sidepill .cthumb { width: 18px; height: 18px; border-radius: 5px; }
-.sidepill .bars { height: 11px; margin: 0; }
-.sidepill .clabel { max-width: 64px; }
-/* ---- Agents, simplified: a quiet list, colour only where something needs you ---- */
-.agp { gap: 10px; }
-.agp-top { gap: 10px; }
-.agp-sum { display: flex; align-items: center; gap: 7px; font-size: 12px; font-weight: 500; color: var(--ink2); }
-.agp-list { gap: 4px; }
-.arow { position: relative; padding: 9px 12px 9px 10px; border-radius: 14px; background: transparent; gap: 6px; }
-.arow:hover, .arow.open { background: var(--t1); }
-.arow .aline { gap: 10px; }
-.arow .mono { width: 30px; height: 30px; }
-.arow .amain b { font-size: 13px; font-weight: 600; }
-.arow .amain b em { font-weight: 450; margin-left: 4px; }
-.arow .amain span { font-size: 11.5px; color: var(--ink3); }
-.arow .st { font-family: var(--font); text-transform: none; letter-spacing: 0; font-size: 11px; font-weight: 600; padding: 3px 9px; }
-.arow.s-waiting { background: rgba(255,159,10,.09); }
-.arow.s-waiting::before { content: ""; position: absolute; left: 0; top: 10px; bottom: 10px; width: 3px; border-radius: 3px; background: var(--warm); }
-.arow .ask { margin-left: 40px; }
-.arow .adetail { margin-left: 40px; }
-.agempty { padding: 18px 10px 10px; gap: 6px; }
-.agempty .monos { display: flex; gap: 8px; margin-bottom: 6px; }
-.agempty .mono { width: 34px; height: 34px; opacity: .9; }
-.agempty span { font-size: 12px; color: var(--ink3); }
-.agp-hook { padding: 7px 8px 7px 12px; border-radius: 12px; background: transparent; border: 1px dashed var(--t2); }
-.agp-hook b { font-size: 12px; font-weight: 500; color: var(--ink2); }
-.arow { grid-template-columns: minmax(0, 1fr); }
-.arow .ask { min-width: 0; }
-.arow .ask .asum { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
 
 /* floating dock: a black pill of page tabs under the open island. Only the active tab shows its name. */
 .dockwrap { position: absolute; left: 0; top: 0; transform-origin: 50% 0; pointer-events: auto; will-change: transform, opacity; visibility: hidden; }
@@ -1196,3 +1166,9 @@ html[data-theme=pixel] .dock.rail, html[data-theme=pixel] .cmdk, html[data-theme
 .k-ring.hot .arc { stroke: var(--warm); }
 .ctxring { display: grid; place-items: center; flex: none; margin-right: 8px; }
 html[data-theme=pixel] .rtag { border-radius: 0; }
+
+/* customise panel: the rail and the rows scroll inside their column so Cancel and Done always fit in the 470 px window above the dock */
+.bedit .echips { max-height: 236px; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: none; }
+.bedit .echips::-webkit-scrollbar { display: none; }
+.bedit .egrid { max-height: 264px; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: none; }
+.bedit .egrid::-webkit-scrollbar { display: none; }

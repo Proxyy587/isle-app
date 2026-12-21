@@ -15,7 +15,6 @@ const FAQ: [string, string][] = [
   ["What leaves my computer?", "Almost nothing. If you turn on lyrics, the song title and artist go to lrclib.net and Isle asks first. When you are online it also checks GitHub for new versions. There is no account and no analytics, and Isle reads the process list to spot agents, never their files."],
   ["Why does my system warn me?", "The app is not signed or notarized yet. On a Mac, right-click it and choose Open. On Windows, choose More info, then Run anyway. You only do this once."],
   ["What are Packs?", "Five starting points (Everyday, Builder, Scholar, Studio and Listener). Each sets your tabs and their order, your Home and Tools widgets, a theme and an accent. Isle offers them once after the first launch, and you can switch or undo in Settings."],
-  ["What are side pills?", "On a Mac with a notch, a running timer stays in the notch while music and agents sit beside it as small pills. You can turn them off in Settings, under Layout."],
   ["Is it really free?", "Yes. It is open source, with no account and no locked features."],
 ];
 

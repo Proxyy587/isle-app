@@ -7,7 +7,7 @@ import { icons } from "./Icons";
 
 const Eq = () => <span className="eq" aria-hidden="true"><i /><i /><i /><i /></span>;
 
-/** Closed island: timer in the notch, music and agents as side pills. Same placement rules as the app (music left, agents right). */
+/** Closed island: one pill in the notch, chosen the way the app chooses (music, then timer, then agents). */
 export function Glance() {
   const [on, setOn] = useState({ timer: true, music: true, agents: true });
   const [left, setLeft] = useState(1498);
@@ -18,26 +18,22 @@ export function Glance() {
   }, []);
   const mm = String(Math.floor(left / 60)).padStart(2, "0"), ss = String(left % 60).padStart(2, "0");
   const items: [keyof typeof on, string][] = [["timer", "Timer"], ["music", "Music"], ["agents", "Agent"]];
-  const count = Number(on.timer) + Number(on.music) + Number(on.agents);
-  const side = count >= 2;
-  const center = on.timer ? "timer" : (!side && on.music ? "music" : !side && on.agents ? "agents" : null);
+  const center = on.music ? "music" : on.timer ? "timer" : on.agents ? "agents" : null;
   return (
     <section id="glance"><div className="wrap">
-      <div className="sec-head rv"><h2>Closed, it still tells you things.</h2><p className="lead">A timer lives in the notch. Music and your coding agents wait beside it as small pills, so one glance is enough.</p></div>
+      <div className="sec-head rv"><h2>Closed, it still tells you things.</h2><p className="lead">The notch shows what matters right now: your music, your timer, or a coding agent that is waiting for you.</p></div>
       <div className="stage rv" role="group" aria-label="Closed island, sample">
         <div className="glance-bar" aria-hidden="true">
-          <div className={`gp gp-l${side && on.music ? " on" : ""}`}><Eq /><span>Now playing</span></div>
           <div className={`gnotch${center ? " on" : ""}`}>
             {center === "timer" ? <><i className="gring" /><b className="tnum">{mm}:{ss}</b></> : center === "music" ? <><Eq /><b>Now playing</b></> : center === "agents" ? <><i className="gdot" /><b>1 waiting</b></> : null}
           </div>
-          <div className={`gp gp-r${side && on.agents ? " on" : ""}`}><i className="gdot" /><span>1 waiting</span></div>
         </div>
-        <p className="stage-note">Sample data. With side pills on, a Mac with a notch keeps the timer in the notch.</p>
+        <p className="stage-note">Sample data. When more than one thing is going on, the island shows the most important one.</p>
       </div>
       <div className="sw-row center" role="group" aria-label="What is happening">
         {items.map(([k, n]) => <button key={k} className="tog" aria-pressed={on[k]} onClick={() => setOn((o) => ({ ...o, [k]: !o[k] }))}>{n}</button>)}
       </div>
-      <p className="small center">On a Mac without a notch, or with only one thing going on, the island shows one pill. Side pills can be turned off in Settings &gt; Layout.</p>
+      <p className="small center">On a Mac without a notch the island shows the same single pill.</p>
     </div></section>
   );
 }
