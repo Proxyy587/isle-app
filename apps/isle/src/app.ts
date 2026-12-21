@@ -34,7 +34,7 @@ const all = [home, clipboard, shelf, timer, agents, tools];
 const island = new Island(stage, all, settings, settingsPage);
 (window as unknown as { isle: Island }).isle = island;
 
-startClipboard({ max: settings.clipboardMax, keepMs: settings.clipboardKeepHours * 3600_000 }, (t) => island.toast(t));
+startClipboard({ max: settings.clipboardMax, keepMs: settings.clipboardKeepHours * 3600_000 }, (t) => island.toast(t), (l) => island.copied(l));
 bridge.onToggle(() => island.toggle());
 bridge.setAutoUpdate(settings.autoUpdate);
 bridge.setScreenshotCopy(settings.screenshotCopy);

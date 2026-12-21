@@ -51,9 +51,23 @@ export class Machine {
         if (this.state !== "open") this.pending = this.schedule(() => this.go("open"), this.cfg.hoverInMs);
       }
     } else if (this.state === "open") {
-      this.pending = this.schedule(() => this.closeNow(), this.cfg.hoverOutMs);
+      this.pending = this.schedule(() => this.closeNow(), Math.max(this.cfg.hoverOutMs, this.graceUntil - this.now()));
     }
   }
+
+  private graceUntil = 0;
+  /**
+   * The island just changed size (a tab switch): the dock and the page move under a still pointer, so for a moment
+   * "pointer left" only means the layout moved. Closing waits this long; coming back cancels it as usual.
+   */
+  settle(ms: number) {
+    this.graceUntil = this.now() + ms;
+    if (this.state === "open" && !this.inZone && this.pending && this.holds === 0) {
+      this.clear();
+      this.pending = this.schedule(() => this.closeNow(), Math.max(this.cfg.hoverOutMs, ms));
+    }
+  }
+  private now() { return Date.now(); }
 
   click() {
     if (this.cfg.openOn === "hover" || this.cfg.openOn === "hotkey") return;
