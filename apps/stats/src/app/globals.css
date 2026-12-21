@@ -33,3 +33,4 @@ table{width:100%;border-collapse:collapse;font-size:14px}th{text-align:left;colo
 .feed li:first-child{border-top:0}.feed time{color:#6f6f78}.tag{font-size:11px;font-weight:600;border-radius:999px;padding:2px 9px;background:#4d7cf233;justify-self:start}.tag.download{background:#f5c26b33;color:#f5c26b}
 .foot{color:#6f6f78;font-size:12.5px;text-align:center}
 @media(max-width:640px){.feed li{grid-template-columns:80px 1fr auto}.feed li span:nth-of-type(2){display:none}}
+.sub{font-size:13px;font-weight:600;letter-spacing:.02em;text-transform:uppercase;color:#a1a1a8;margin:10px 0 0}.sub small{text-transform:none;letter-spacing:0;font-weight:400;color:#6f6f78;margin-left:8px}

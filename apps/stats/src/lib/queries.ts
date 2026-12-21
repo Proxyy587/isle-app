@@ -51,15 +51,38 @@ async function hourly(from: number, now: number): Promise<Day[]> {
   return out;
 }
 
+/** The opt-in app users. "Active" means pinged within that many days. */
+async function installs(from: number, now: number) {
+  const c = db();
+  const one = async (sql: string, args: number[] = []) => num((await c.execute({ sql, args })).rows[0].n);
+  const [total, d1, d7, d30, fresh, versions, systems, countries] = await Promise.all([
+    one("SELECT COUNT(*) n FROM installs"),
+    one("SELECT COUNT(*) n FROM installs WHERE last_seen>=?", [now - DAY]),
+    one("SELECT COUNT(*) n FROM installs WHERE last_seen>=?", [now - 7 * DAY]),
+    one("SELECT COUNT(*) n FROM installs WHERE last_seen>=?", [now - 30 * DAY]),
+    one("SELECT COUNT(*) n FROM installs WHERE first_seen>=?", [from]),
+    topInstalls("version", 6), topInstalls("os || ' ' || arch", 6), topInstalls("country", 8),
+  ]);
+  return { total, d1, d7, d30, fresh, versions, systems, countries };
+}
+async function topInstalls(col: string, limit: number): Promise<Row[]> {
+  const r = await db().execute(`SELECT COALESCE(NULLIF(${col},''),'(none)') label, COUNT(*) n FROM installs GROUP BY 1 ORDER BY n DESC LIMIT ${limit}`);
+  return r.rows.map((x) => ({ label: String(x.label), n: num(x.n) }));
+}
+/** Unique downloaders ever. The id changes daily, so this counts each person once per day they downloaded. */
+async function downloadersEver(): Promise<number> {
+  return num((await db().execute("SELECT COUNT(*) n FROM (SELECT DISTINCT date(ts/1000,'unixepoch') d, visitor FROM events WHERE type='download')")).rows[0].n);
+}
+
 export async function dashboard(range: Range) {
   await ensure();
   const now = Date.now(), days = Number(range), from = now - days * DAY, prevFrom = from - days * DAY;
-  const [cur, prev, chart, pages, refs, countries, browsers, systems, devices, dlPlat, dlPages, recent] = await Promise.all([
-    totals(from, now + 1), totals(prevFrom, from),
+  const [app, everDl, cur, prev, chart, pages, refs, countries, browsers, systems, devices, dlPlat, dlPages, recent] = await Promise.all([
+    installs(from, now), downloadersEver(), totals(from, now + 1), totals(prevFrom, from),
     days === 1 ? hourly(from, now) : series(from, now),
     top("path", "view", from, 10), top("referrer", "view", from), top("country", "view", from, 10), top("browser", "view", from, 6), top("os", "view", from, 6), top("device", "view", from, 3),
     top("platform", "download", from, 6), top("path", "download", from, 6),
     db().execute({ sql: "SELECT ts, type, path, platform, country, os, browser FROM events WHERE ts>=? ORDER BY ts DESC LIMIT 12", args: [from] }),
   ]);
-  return { cur, prev, chart, pages, refs, countries, browsers, systems, devices, dlPlat, dlPages, recent: recent.rows.map((x) => ({ ts: num(x.ts), type: String(x.type), path: String(x.path ?? ""), platform: String(x.platform ?? ""), country: String(x.country ?? ""), os: String(x.os ?? ""), browser: String(x.browser ?? "") })), days };
+  return { app, everDl, cur, prev, chart, pages, refs, countries, browsers, systems, devices, dlPlat, dlPages, recent: recent.rows.map((x) => ({ ts: num(x.ts), type: String(x.type), path: String(x.path ?? ""), platform: String(x.platform ?? ""), country: String(x.country ?? ""), os: String(x.os ?? ""), browser: String(x.browser ?? "") })), days };
 }
