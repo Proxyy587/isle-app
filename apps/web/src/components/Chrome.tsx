@@ -2,7 +2,7 @@ import Link from "next/link";
 import { COFFEE_URL, GH } from "@/lib/config";
 import { icons } from "./Icons";
 
-const LINKS = [["Features", "/#features"], ["Setup", "/setup"], ["Free", "/pricing"]] as const;
+const LINKS = [["Features", "/#features"], ["Packs", "/#packs"], ["Changelog", "/changelog"], ["Setup", "/setup"]] as const;
 
 export function Nav({ current }: { current?: string }) {
   return (
@@ -27,7 +27,7 @@ export function Footer() {
         <svg className="cup" viewBox="0 0 160 160" aria-hidden="true"><g className="stm"><path d="M60 52c-8-10 8-14 0-26M82 52c-8-10 8-14 0-26M104 52c-8-10 8-14 0-26" fill="none" stroke="#2a1c00" strokeWidth="4" strokeLinecap="round" /></g><path d="M34 66h92v34a34 34 0 0 1-34 34H68a34 34 0 0 1-34-34Z" fill="#2a1c00" /><path d="M126 76h10a16 16 0 0 1 0 32h-14" fill="none" stroke="#2a1c00" strokeWidth="9" strokeLinecap="round" /><ellipse cx="80" cy="66" rx="46" ry="7" fill="#7a4b12" /></svg></div>
       <footer className="site v2">
         <div><Link className="logo" href="/"><img src="/assets/icon.png" alt="" />isle</Link><p>A quiet control surface in the notch. Free, local, no account.</p><a className="ph-badge" href="https://www.producthunt.com/products/isle-2?embed=true&utm_source=badge-featured&utm_medium=badge&utm_campaign=badge-isle-2" target="_blank" rel="noopener noreferrer"><img alt="Isle - Music, timers and AI agents in one small notch | Product Hunt" width="250" height="54" src="https://api.producthunt.com/widgets/embed-image/v1/featured.svg?post_id=1367968&theme=neutral&t=1797533297883" /></a></div>
-        <div><h4>Product</h4><ul><li><Link href="/#features">Features</Link></li><li><Link href="/setup">Setup</Link></li><li><Link href="/pricing">Free</Link></li><li><Link href="/#faq">FAQ</Link></li></ul></div>
+        <div><h4>Product</h4><ul><li><Link href="/#features">Features</Link></li><li><Link href="/setup">Setup</Link></li><li><Link href="/changelog">Changelog</Link></li><li><Link href="/pricing">Free</Link></li><li><Link href="/#faq">FAQ</Link></li></ul></div>
         <div><h4>Get it</h4><ul><li><Link href="/download">Download</Link></li><li><Link href="/download#windows">Windows</Link></li><li><Link href="/download#linux">Linux</Link></li></ul></div>
         <div><h4>Project</h4><ul><li><a className="fl" href={GH} target="_blank" rel="noopener noreferrer"><span className="bi">{icons.github}</span>GitHub</a></li><li><a className="fl" href={COFFEE_URL} target="_blank" rel="noopener noreferrer"><span className="bi">{icons.coffee}</span>Buy me a coffee</a></li><li><Link href="/privacy">Privacy</Link></li><li><Link href="/terms">Terms</Link></li></ul></div>
       </footer>
