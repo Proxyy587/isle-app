@@ -76,7 +76,7 @@ export function PagesTour() {
         <div className="scene s-dusk tour-scene" id="tour-panel" role="tabpanel" aria-labelledby={`tab-${tab}`} ref={wrap}>
           {src ? <iframe id="tour-f" data-isle title="Isle, running live" src={src} /> : null}
         </div>
-        <p className="tour-blurb" aria-live="polite">{BLURB[tab]}</p>
+        <p className="tour-blurb" aria-live="polite"><b>{TABS.find(([id]) => id === tab)![1]}.</b> {BLURB[tab]}</p>
       </div>
     </div></section>
   );
@@ -84,11 +84,11 @@ export function PagesTour() {
 
 /** Same data as the app's packs (apps/isle/src/shell/packs.ts): name, blurb, theme, accent and tab order. */
 const PACKS = [
-  { id: "everyday", name: "Everyday", blurb: "A bit of everything. Music, clipboard, shelf, timer.", theme: "Midnight", accent: "#2F7BF2", pages: ["Home", "Clipboard", "Shelf", "Timer", "Agents", "Tools"], bg: "#000" },
-  { id: "builder", name: "Builder", blurb: "Coding agents and the clipboard come first. Allow or deny without leaving your editor.", theme: "Graphite", accent: "#30D158", pages: ["Agents", "Home", "Clipboard", "Timer", "Tools"], bg: "#121315" },
-  { id: "scholar", name: "Scholar", blurb: "Timer, tasks and a notepad. Quiet, for long stretches of work.", theme: "Dusk", accent: "#FF9F0A", pages: ["Timer", "Home", "Clipboard", "Tools"], bg: "#17120f" },
-  { id: "studio", name: "Studio", blurb: "Shelf and clipboard up front for moving images and files around. Glass look.", theme: "Smoke", accent: "#BF5AF2", pages: ["Shelf", "Clipboard", "Home", "Tools", "Timer"], bg: "#3b4350" },
-  { id: "listener", name: "Listener", blurb: "The player and a clock. Nothing else in the way.", theme: "Soft", accent: "#FF375F", pages: ["Home", "Timer", "Tools"], bg: "#7d7090" },
+  { id: "everyday", widgets: ["Player", "Tasks", "Clock"], name: "Everyday", blurb: "A bit of everything. Music, clipboard, shelf, timer.", theme: "Midnight", accent: "#2F7BF2", pages: ["Home", "Clipboard", "Shelf", "Timer", "Agents", "Tools"], bg: "#000" },
+  { id: "builder", widgets: ["Agents", "Clipboard", "This Mac"], name: "Builder", blurb: "Coding agents and the clipboard come first. Allow or deny without leaving your editor.", theme: "Graphite", accent: "#30D158", pages: ["Agents", "Home", "Clipboard", "Timer", "Tools"], bg: "#121315" },
+  { id: "scholar", widgets: ["Timer", "Tasks", "Notepad"], name: "Scholar", blurb: "Timer, tasks and a notepad. Quiet, for long stretches of work.", theme: "Dusk", accent: "#FF9F0A", pages: ["Timer", "Home", "Clipboard", "Tools"], bg: "#17120f" },
+  { id: "studio", widgets: ["Shelf", "Clipboard", "Colour"], name: "Studio", blurb: "Shelf and clipboard up front for moving images and files around. Glass look.", theme: "Smoke", accent: "#BF5AF2", pages: ["Shelf", "Clipboard", "Home", "Tools", "Timer"], bg: "#3b4350" },
+  { id: "listener", widgets: ["Player", "Clock"], name: "Listener", blurb: "The player and a clock. Nothing else in the way.", theme: "Soft", accent: "#FF375F", pages: ["Home", "Timer", "Tools"], bg: "#7d7090" },
 ];
 
 export function Packs() {
@@ -107,8 +107,8 @@ export function Packs() {
         </div>
         <div className="pk-view" aria-live="polite">
           <div className="pk-island" aria-hidden="true">
-            <div className="pk-tabs">{p.pages.map((n, i) => <span key={n} className={i === 0 ? "on" : ""}>{n}</span>)}</div>
-            <div className="pk-card"><i className="pk-bar" /><i className="pk-bar s" /></div>
+            <div className="pk-tabs">{p.pages.map((n, i) => <span key={n} className={i === 0 ? "on" : ""}>{n}</span>)}</div><div className="pk-now"><i className="pk-bar" /><i className="pk-bar s" /></div>
+            <div className="pk-widgets">{p.widgets.map((w) => <span key={w} className="pk-w"><i />{w}</span>)}</div>
           </div>
           <p className="pk-meta"><b>{p.name}</b> opens on <b>{p.pages[0]}</b> with the <b>{p.theme}</b> look. Tabs, in order: {p.pages.join(", ")}.</p>
         </div>
