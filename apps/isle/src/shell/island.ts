@@ -12,7 +12,8 @@ import type { Page, PageCtx } from "../pages/types";
 import { introPage } from "../pages/intro";
 import { planPills, type Kind, type Plan } from "./pills";
 import { packPage } from "../pages/packs";
-import { seg, type Seg } from "./ui";
+import { dock, tabForKey, type Dock } from "./dock";
+import { springCurve } from "./spring";
 import { BOARD_PAGES, CUSTOMISE_EVENT, REMEASURE_EVENT } from "./board";
 import { beat } from "./beat";
 import { visibleRows, subscribeAgents, answerAsk } from "../widgets/agents/store";
@@ -22,6 +23,8 @@ const HEAD_H = 34;
 const COMPACT = { w: 250, h: 34 };
 const SLIVER = { w: 96, h: 4 };
 const EAR = 22, WING = 54, SIDE = 150;
+/** The floating dock hangs this far below the open island (its own height, then the gap). */
+const DOCK = { h: 42, gap: 8 };
 const clamp01 = (v: number) => Math.min(1, Math.max(0, v));
 
 export class Island {
@@ -33,10 +36,9 @@ export class Island {
   private canExpand = true;
   private syncExpandBtn() { const ok = !!this.cur?.page.xl && this.canExpand; this.expandBtn.hidden = !ok; if (!ok && this.expandedOn) this.setExpanded(false); }
   private expandSubs = new Set<(on: boolean) => void>();
-  private tabSeg: Seg | null = null;
-  private tabItems: { id: string; icon: string; title: string }[] = [];
-  private tabKey = "";
-  private moreEl = document.createElement("div");
+  private dock: Dock | null = null;
+  /** The floating dock: a sibling of the island (the island is clipped to its own shape), so it can hang just below it. */
+  private dockWrap = document.createElement("div");
   private glowEl = document.createElement("div");
   /** An app is recording from the microphone (macOS): the closed island glows green while it does. */
   private mic = false;
@@ -51,7 +53,6 @@ export class Island {
   private shadowEl = document.createElement("div");
   private sheet = document.createElement("div");
   private pagesEl = document.createElement("div");
-  private tabsEl = document.createElement("div");
   private dateEl = document.createElement("span");
   private clockEl = document.createElement("span");
   private battEl = document.createElement("span");
@@ -108,7 +109,7 @@ export class Island {
     this.compactEl.className = "compact";
     this.sheet.className = "sheet";
     const head = this.headEl; head.className = "head";
-    this.dateEl.className = "tnum dim"; this.tabsEl.className = "tabs-host";
+    this.dateEl.className = "tnum dim";
     const r = this.rightCell; r.className = "r";
     this.battEl.className = "batt"; this.clockEl.className = "tnum";
     const gear = document.createElement("button"); gear.className = "ibtn"; gear.innerHTML = icons.gear; gear.setAttribute("aria-label", "Settings");
@@ -122,7 +123,7 @@ export class Island {
     this.pagesEl.className = "pages"; this.pagesEl.style.marginTop = "2px";
     this.sheet.append(head, this.pagesEl);
     this.root.append(this.compactEl, this.sheet);
-    this.wrap.className = "float"; this.shadowEl.className = "ishadow"; this.glowEl.className = "glow"; this.wrap.append(this.shadowEl, this.glowEl, this.root);
+    this.wrap.className = "float"; this.shadowEl.className = "ishadow"; this.glowEl.className = "glow"; this.dockWrap.className = "dockwrap"; this.wrap.append(this.shadowEl, this.glowEl, this.root, this.dockWrap);
     this.stage.append(this.wrap);
     this.root.addEventListener("click", () => this.machine.click());
     this.installSwipe();
@@ -137,44 +138,22 @@ export class Island {
     this.ro.observe(this.sheet);
     window.addEventListener(REMEASURE_EVENT, () => this.measure());
     window.addEventListener("isle:update-reshow", () => { if (this.upLast) this.showUpdate(this.upLast, true); });
-    this.moreEl.className = "moremenu"; this.moreEl.hidden = true; this.sheet.append(this.moreEl);
-    this.sheet.addEventListener("click", () => { this.moreEl.hidden = true; });
-    new ResizeObserver(() => { this.fitTabs(); this.fitRight(); }).observe(this.leftCell);
+    new ResizeObserver(() => this.fitRight()).observe(this.leftCell);
     new ResizeObserver(() => this.fitRight()).observe(this.rightCell);
     this.drawTabs();
   }
 
   private drawTabs() {
-    this.tabItems = this.settings.pages.filter((id) => this.all.has(id)).map((id) => { const p = this.all.get(id)!; return { id, icon: icons[p.icon], title: p.name }; });
-    this.tabKey = ""; this.fitTabs();
+    const items = this.settings.pages.filter((id) => this.all.has(id)).map((id) => { const p = this.all.get(id)!; return { id, icon: icons[p.icon], title: p.name }; });
+    const curId = this.cur?.page.id ?? null;
+    this.dock = dock(items, curId && items.some((i) => i.id === curId) ? curId : null, (id) => this.goto(id));
+    this.dockWrap.replaceChildren(this.dock.el);
+    this.applySpringCurve();
   }
-  /** Show as many page tabs as fit beside the camera. The rest go in a "more" menu, so nothing hides under the notch. */
-  private fitTabs() {
-    const items = this.tabItems, curId = this.cur?.page.id ?? null;
-    const avail = this.shape() === "notch" ? this.leftCell.clientWidth : 0, BTN = 34, GAP = 2;
-    let visible = items;
-    if (avail > 0) {
-      const k = Math.max(1, Math.floor((avail + GAP) / (BTN + GAP)));
-      if (items.length > k) {
-        visible = items.slice(0, Math.max(1, k - 1));
-        const at = curId ? items.findIndex((i) => i.id === curId) : -1;
-        if (at >= visible.length) visible = [...visible.slice(0, -1), items[at]!];
-      }
-    }
-    const hidden = items.filter((i) => !visible.includes(i));
-    const key = `${visible.map((v) => v.id).join()}|${hidden.length}|${curId}`;
-    if (key === this.tabKey) return;
-    this.tabKey = key;
-    const list = hidden.length ? [...visible, { id: "__more", icon: icons.more, title: "More pages" }] : visible;
-    this.tabSeg = seg(list, curId && visible.some((v) => v.id === curId) ? curId : null, (id) => { if (id === "__more") this.toggleMore(hidden); else { this.moreEl.hidden = true; this.goto(id); } }, "tabs");
-    this.tabsEl.replaceChildren(this.tabSeg.el);
-  }
-  private toggleMore(hidden: { id: string; icon: string; title: string }[]) {
-    if (!this.moreEl.hidden) { this.moreEl.hidden = true; return; }
-    this.moreEl.replaceChildren(...hidden.map((h) => { const b = document.createElement("button"); b.type = "button"; b.innerHTML = `${h.icon}<span>${h.title}</span>`; b.addEventListener("click", (e) => { e.stopPropagation(); this.moreEl.hidden = true; this.goto(h.id); }); return b; }));
-    const hd = this.headEl.getBoundingClientRect(), sh = this.sheet.getBoundingClientRect(), k = sh.width / (this.sheet.offsetWidth || 1);
-    this.moreEl.style.top = `${(hd.bottom - sh.top) / k + 4}px`; this.moreEl.style.left = `${this.padX()}px`;
-    this.moreEl.hidden = false;
+  /** The dock's width and highlight move with the same spring as everything else (CSS transitions sampled from the JS spring). */
+  private applySpringCurve() {
+    const c = springCurve(this.spec("content")), d = document.documentElement.style;
+    d.setProperty("--spring", c.css); d.setProperty("--spring-ms", `${c.ms}ms`);
   }
   /** The status side must never push the settings button out of the island: drop the battery, then the clock, when short of room. */
   private fitRight() {
@@ -315,14 +294,10 @@ export class Island {
   private layoutHead() {
     const notch = this.shape() === "notch";
     this.sheet.classList.toggle("notch-layout", notch);
-    if (notch) {
-      this.leftCell.replaceChildren(this.tabsEl); this.midCell.style.width = `${this.notch.width}px`;
-      this.headEl.style.height = `${this.notch.height}px`;
-    } else {
-      this.leftCell.replaceChildren(this.dateEl); this.midCell.replaceChildren(this.tabsEl); this.midCell.style.width = "";
-      this.headEl.style.height = "";
-    }
-    this.tabKey = ""; requestAnimationFrame(() => { this.fitTabs(); this.fitRight(); });
+    this.leftCell.replaceChildren(this.dateEl);
+    if (notch) { this.midCell.style.width = `${this.notch.width}px`; this.headEl.style.height = `${this.notch.height}px`; }
+    else { this.midCell.style.width = ""; this.headEl.style.height = ""; }
+    requestAnimationFrame(() => this.fitRight());
   }
   /** Side room inside the body. Away from a pill the top corners curl in by the ear, so the content starts past it: header and page share this edge. */
   private padX() { return this.shape() !== "pill" ? 18 + Math.round(this.ear()) : 18; }
@@ -565,6 +540,7 @@ export class Island {
     window.addEventListener("keydown", (e) => {
       if (this.machine.state !== "open" || e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement || e.metaKey || e.ctrlKey) return;
       if (e.key === "ArrowRight" && e.altKey) this.step(1); else if (e.key === "ArrowLeft" && e.altKey) this.step(-1);
+      else if (e.altKey && /^Digit[1-9]$/.test(e.code)) { const n = tabForKey(e.code.slice(5), this.settings.pages.length), id = this.settings.pages[n]; if (id && this.all.has(id)) { e.preventDefault(); this.goto(id); } }
     });
   }
 
@@ -597,7 +573,7 @@ export class Island {
     this.cur = { page, el, dispose };
     this.sheet.style.width = `${this.sheetWidth()}px`;
     if (old) { old.dispose(); if (fast) old.el.remove(); }
-    this.tabSeg?.set(this.settings.pages.includes(id) ? id : null);
+    this.dock?.set(this.settings.pages.includes(id) ? id : null);
     this.syncBeat();
     this.syncExpandBtn();
     this.measure();
@@ -618,7 +594,7 @@ export class Island {
   private fitScroller(s: number) {
     const el = this.cur!.el.querySelector<HTMLElement>(".bmore, .clip-list, .agp-list, .shelf"); if (!el) return;
     const at = el.scrollTop; el.style.maxHeight = "";
-    const over = this.sheet.offsetHeight - (STAGE.h - (this.shape() === "pill" ? 14 : 8)) / s;
+    const over = this.sheet.offsetHeight - ((STAGE.h - (this.shape() === "pill" ? 14 : 8)) / s - (DOCK.h + DOCK.gap)); // the dock needs the strip under the island
     if (over > 0) el.style.maxHeight = `${Math.max(96, Math.floor(el.offsetHeight - over))}px`;
     if (el.scrollTop !== at) el.scrollTop = at;
   }
@@ -744,6 +720,10 @@ export class Island {
     // Follow through: the content trails the shape, starts a little high and drops into place as the shape settles (and overshoots with it).
     const lag = this.machine.state === "open" && this.motion() !== "none" ? -(1 - this.p.value) * 10 : 0;
     this.sheet.style.transform = `translateX(-50%) translateY(${top + lag}px) scale(${s})`; this.sheet.style.transformOrigin = "50% 0";
+    // The dock follows the island's bottom edge (same springs), fades in with the content and takes the window's lower edge as its limit.
+    const dockOn = !hidden && open > 0.01, dy = Math.min(top + h + DOCK.gap * s, STAGE.h - DOCK.h * s - 2);
+    const dk = this.dockWrap.style; dk.visibility = dockOn ? "visible" : "hidden"; dk.opacity = String(open);
+    dk.transform = `translate(${STAGE.w / 2}px, ${dy}px) translateX(-50%) scale(${s})`;
     this.compactEl.style.opacity = String(comp);
     this.compactEl.style.transform = `translateX(-50%) translateY(${top}px) scale(${s})`; this.compactEl.style.transformOrigin = "50% 0";
     this.compactEl.style.width = `${shape === "notch" ? this.notch.width + 2 * WING : COMPACT.w}px`;
@@ -756,7 +736,7 @@ export class Island {
       el.style.height = `${ph}px`; el.style.opacity = String(closedOn);
       el.style.transform = side === "left" ? `translate(${x}px,${pt}px) translateX(-100%)` : `translate(${x}px,${pt}px)`;
     }
-    this.nat = { hidden, L, top, w, h, r, inset: shape !== "pill" ? Math.min(this.ea.value, w / 4, h / 2) : 0, pill: shape === "pill" };
+    this.nat = { hidden, L, top, w, h, hit: h + (dockOn ? DOCK.gap * s + DOCK.h * s : 0), r, inset: shape !== "pill" ? Math.min(this.ea.value, w / 4, h / 2) : 0, pill: shape === "pill" };
     this.flushNative(false);
   }
   /** A soft light under the closed island, only while something is going on (music, a timer, an agent). */
@@ -774,17 +754,17 @@ export class Island {
     g.setProperty("--gb", `${Math.round(11 * st.glowSize)}px`); g.height = `${Math.round(12 * st.glowSize)}px`;
     g.width = `${Math.max(40, w - 28 + 20 * (st.glowSize - 1))}px`; g.transform = `translate(${L + 14 - 10 * (st.glowSize - 1)}px,${top + h - 12 - 2 * (st.glowSize - 1)}px)`;
   }
-  private nat = { hidden: true, L: 0, top: 0, w: 0, h: 0, r: 0, inset: 0, pill: false };
+  private nat = { hidden: true, L: 0, top: 0, w: 0, h: 0, hit: 0, r: 0, inset: 0, pill: false };
   private lastNat = 0;
   /** Tell the shell where the island is (click-through hit area and the glass blur). At most ~30 times a second while it
    *  moves, and always once when it stops, so the animation is never waiting on IPC. */
   private flushNative(force: boolean) {
     const n = this.nat, now = performance.now();
     if (!force && now - this.lastNat < 32) return;
-    const rect = n.hidden ? "" : `${Math.round(n.L)},${n.top},${Math.round(n.w)},${Math.round(n.h)}`;
-    if (rect !== this.lastRect) { this.lastRect = rect; this.lastNat = now; bridge.setHitRect(n.hidden ? null : { x: n.L, y: n.top, w: n.w, h: n.h }); }
+    const rect = n.hidden ? "" : `${Math.round(n.L)},${n.top},${Math.round(n.w)},${Math.round(n.hit)}`;
+    if (rect !== this.lastRect) { this.lastRect = rect; this.lastNat = now; bridge.setHitRect(n.hidden ? null : { x: n.L, y: n.top, w: n.w, h: n.hit }); } // the dock below the island is part of the hit area
     if (this.settings.surface === "glass" && this.hasBlur) {
-      const g = n.hidden ? "" : `${rect},${Math.round(n.r)},${Math.round(n.inset)},${n.pill}`;
+      const g = n.hidden ? "" : `${Math.round(n.L)},${n.top},${Math.round(n.w)},${Math.round(n.h)},${Math.round(n.r)},${Math.round(n.inset)},${n.pill}`;
       if (g !== this.lastGlass) { this.lastGlass = g; this.lastNat = now; bridge.glass(n.hidden ? null : { x: n.L + n.inset, y: n.top, w: n.w - 2 * n.inset, h: n.h }, n.r, n.pill); }
     }
   }
@@ -793,7 +773,8 @@ export class Island {
   private onPointer(x: number, y: number, inside: boolean, down = false) {
     let hit = false;
     if (inside) {
-      const w = Math.max(this.w.value, this.machine.state === "open" ? 0 : this.docked ? 230 : 160), h = Math.max(this.h.value, 10);
+      const s = this.shape() === "notch" ? 1 : this.settings.scale, open = this.machine.state === "open";
+      const w = Math.max(this.w.value, open ? 0 : this.docked ? 230 : 160), h = Math.max(this.h.value + (open ? (DOCK.gap + DOCK.h) * s : 0), 10);
       const pad = this.machine.state === "open" ? 10 : 0;
       hit = Math.abs(x - STAGE.w / 2) <= w / 2 + pad && y <= h + 6 + pad;
     }
@@ -836,6 +817,7 @@ export class Island {
     if ("pinned" in patch) { this.pinRelease?.(); this.pinRelease = this.settings.pinned ? this.machine.hold() : null; }
     this.applyLook();
     if ("pages" in patch) this.drawTabs();
+    if ("feel" in patch || "speed" in patch || "reduceMotion" in patch) this.applySpringCurve();
     this.measure();
     if (this.machine.state !== "open") this.aim("rest", true);
     this.kick();
