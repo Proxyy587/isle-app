@@ -23,10 +23,10 @@ function Rel({ r }: { r: Release }) {
         {r.date ? <time dateTime={r.date}>{longDate(r.date)}</time> : <span className="cl-tag">Next release</span>}
       </header>
       {r.groups.map((g) => (
-        <section key={g.title} className="cl-grp">
+        <div key={g.title} className="cl-grp">
           <h3>{g.title}</h3>
-          <ul>{g.entries.map((e, i) => <li key={i}>{e.area ? <b className="cl-area">{e.area}</b> : null}<span><Text s={e.text} /></span></li>)}</ul>
-        </section>
+          <ul>{g.entries.map((e, i) => <li key={i}>{e.area ? <b className="cl-area">{e.area}</b> : null}<span><Text s={e.text.charAt(0).toUpperCase() + e.text.slice(1)} /></span></li>)}</ul>
+        </div>
       ))}
     </article>
   );
