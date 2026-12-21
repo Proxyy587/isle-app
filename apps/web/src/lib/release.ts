@@ -1,6 +1,6 @@
 "use client";
 import { useEffect, useState } from "react";
-import { GH } from "./config";
+import { GH, STATS } from "./config";
 
 /** Installer files of the newest GitHub release, picked by file type so the site never has to know a version number. */
 export type Platform = "mac" | "mac-intel" | "win" | "linux";
@@ -14,7 +14,7 @@ type Asset = { name: string; browser_download_url: string; size: number };
 export function pick(tag: string, assets: Asset[]): Release {
   const find = (re: RegExp) => assets.find((a) => re.test(a.name) && !/\.sig$/.test(a.name));
   const out: Release = { version: tag.replace(/^v/, ""), url: {}, size: {}, extra: {} };
-  const set = (p: Platform, a?: Asset) => { if (a) { out.url[p] = a.browser_download_url; out.size[p] = a.size; } };
+  const set = (p: Platform, a?: Asset) => { if (a) { out.url[p] = STATS ? `${STATS}/dl/${p}` : a.browser_download_url; out.size[p] = a.size; } };
   set("mac", find(/(aarch64|arm64).*\.dmg$/i));
   set("mac-intel", find(/(x64|x86_64|amd64).*\.dmg$/i));
   set("win", find(/setup\.exe$/i) ?? find(/\.exe$/i));
