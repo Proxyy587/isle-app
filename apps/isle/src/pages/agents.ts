@@ -3,6 +3,7 @@ import { agentRow, hue, KNOWN, mark } from "../widgets/agents/view";
 import { summary } from "../widgets/agents/model";
 import { esc, subtabs } from "../shell/ui";
 import { todayCounts, todayRows } from "./agents-model";
+import { statCard } from "../shell/cards";
 import { bridge } from "../platform/bridge";
 import type { Page } from "./types";
 
@@ -24,7 +25,7 @@ export const agents: Page = {
       const shown = filter === "today" ? todayRows(all, new Date()) : all;
       if (shown.length) {
         const c = filter === "today" ? todayCounts(shown) : null;
-        list.innerHTML = (c ? `<div class="agtoday dim">${c.total} session${c.total === 1 ? "" : "s"} today${c.finished ? ` · ${c.finished} finished` : ""}${c.failed ? ` · ${c.failed} failed` : ""}</div>` : "") + shown.map((r) => agentRow(r, open === r.key, canAnswer())).join("");
+        list.innerHTML = (c ? `<div class="agstats">${statCard({ label: "Sessions", value: String(c.total) })}${statCard({ label: "Finished", value: String(c.finished) })}${statCard({ label: c.waiting ? "Need you" : "Working", value: String(c.waiting || c.working), hot: c.waiting > 0 })}</div>` : "") + shown.map((r) => agentRow(r, open === r.key, canAnswer())).join("");
       }
       else if (all.length) list.innerHTML = `<div class="agempty"><b>Nothing today</b></div>`;
       else list.innerHTML = `<div class="agempty"><div class="monos">${KNOWN.slice(0, 5).map(([id, n]) => `<span class="mono" style="--h:${hue(id)}" title="${esc(n)}">${mark(id, n)}</span>`).join("")}</div><b>No agents running</b><span>Start one in a terminal.</span></div>`;
