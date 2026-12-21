@@ -3,3 +3,4 @@ import "./prompter";
 import "./readycheck";
 import "./colour";
 import "./memo";
+import "./transform";

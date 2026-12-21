@@ -7,6 +7,7 @@ Format: `- **Area:** what you can do now.` Use Added / Changed / Fixed. No inter
 ## Unreleased
 
 ### Added
+- **Transform:** turn copied text into pretty or minified JSON, a decoded JWT payload (never verified or sent anywhere), URL or Base64 encoded or decoded, a date from a Unix time, or another letter case, then copy it in one tap.
 - **Voice memo:** record a quick memo, play it back and delete it. Memos are saved as files on your computer and never uploaded.
 - **Colour:** pick a colour from anywhere on your screen (Mac) or type one, copy it as hex, rgb or hsl, see its contrast against white and black text, and keep your last picks.
 - **Ready check:** a live camera preview with a short checklist before you record or join a call: which microphone is in use, how well lit you are, free disk space, framing and notifications. The camera is only on while the panel is open, and nothing is recorded or saved.
