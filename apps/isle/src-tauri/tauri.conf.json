@@ -52,7 +52,24 @@
     ],
     "category": "Utility",
     "shortDescription": "A notch for macOS, Windows and Linux",
-    "linux": {}
+    "linux": {},
+    "macOS": {
+      "dmg": {
+        "background": "dmg/background.tiff",
+        "windowSize": {
+          "width": 660,
+          "height": 428
+        },
+        "appPosition": {
+          "x": 180,
+          "y": 182
+        },
+        "applicationFolderPosition": {
+          "x": 480,
+          "y": 182
+        }
+      }
+    }
   },
   "plugins": {
     "updater": {
