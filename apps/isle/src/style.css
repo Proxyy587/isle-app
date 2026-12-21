@@ -1051,3 +1051,29 @@ html[data-theme=pixel] .ctile, html[data-theme=pixel] .iv-stage, html[data-theme
 .sidepill .cthumb { width: 18px; height: 18px; border-radius: 5px; }
 .sidepill .bars { height: 11px; margin: 0; }
 .sidepill .clabel { max-width: 64px; }
+/* ---- Agents, simplified: a quiet list, colour only where something needs you ---- */
+.agp { gap: 10px; }
+.agp-top { gap: 10px; }
+.agp-sum { display: flex; align-items: center; gap: 7px; font-size: 12px; font-weight: 500; color: var(--ink2); }
+.agp-list { gap: 4px; }
+.arow { position: relative; padding: 9px 12px 9px 10px; border-radius: 14px; background: transparent; gap: 6px; }
+.arow:hover, .arow.open { background: var(--t1); }
+.arow .aline { gap: 10px; }
+.arow .mono { width: 30px; height: 30px; }
+.arow .amain b { font-size: 13px; font-weight: 600; }
+.arow .amain b em { font-weight: 450; margin-left: 4px; }
+.arow .amain span { font-size: 11.5px; color: var(--ink3); }
+.arow .st { font-family: var(--font); text-transform: none; letter-spacing: 0; font-size: 11px; font-weight: 600; padding: 3px 9px; }
+.arow.s-waiting { background: rgba(255,159,10,.09); }
+.arow.s-waiting::before { content: ""; position: absolute; left: 0; top: 10px; bottom: 10px; width: 3px; border-radius: 3px; background: var(--warm); }
+.arow .ask { margin-left: 40px; }
+.arow .adetail { margin-left: 40px; }
+.agempty { padding: 18px 10px 10px; gap: 6px; }
+.agempty .monos { display: flex; gap: 8px; margin-bottom: 6px; }
+.agempty .mono { width: 34px; height: 34px; opacity: .9; }
+.agempty span { font-size: 12px; color: var(--ink3); }
+.agp-hook { padding: 7px 8px 7px 12px; border-radius: 12px; background: transparent; border: 1px dashed var(--t2); }
+.agp-hook b { font-size: 12px; font-weight: 500; color: var(--ink2); }
+.arow { grid-template-columns: minmax(0, 1fr); }
+.arow .ask { min-width: 0; }
+.arow .ask .asum { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

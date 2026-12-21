@@ -91,6 +91,8 @@ export interface Settings {
   pages: string[];
   /** Pages the user has already been offered, so a page added later appears once and can then be removed. */
   pagesSeen: string[];
+  /** macOS: a new screenshot is copied to the clipboard by itself. */
+  screenshotCopy: boolean;
   clipboardMax: number;
   clipboardKeepHours: number;
   /** Voice is off until the owner turns it on: the recording goes to OpenAI with their own key (docs: voice). */
@@ -149,6 +151,7 @@ export const DEFAULTS: Settings = {
   hour12: SYSTEM_HOUR12,
   pages: [...PAGE_IDS],
   pagesSeen: [],
+  screenshotCopy: true,
   clipboardMax: 50,
   clipboardKeepHours: 168,
   pack: "",

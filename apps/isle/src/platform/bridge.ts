@@ -9,7 +9,7 @@ export interface Stats { cpu: number; ramUsed: number; ramTotal: number; netDown
 export interface AgentProc { pid: number; harness: string; name: string; cwd: string | null; cpu: number; runSecs: number; background: boolean }
 export interface Battery { percent: number; charging: boolean }
 export interface Notch { has: boolean; width: number; height: number }
-export interface Capabilities { hardwareNotch: boolean; haptics: boolean; media: boolean; blur: boolean; /** Windows and Linux: no notch, so the island hangs from the top edge and uses the middle. */ docked: boolean; /** Can show lyrics in the taskbar (Windows). */ taskbar: boolean; /** Can read other apps' notifications and name the app using the mic or camera (Windows). */ notifications: boolean }
+export interface Capabilities { hardwareNotch: boolean; haptics: boolean; media: boolean; blur: boolean; /** Windows and Linux: no notch, so the island hangs from the top edge and uses the middle. */ docked: boolean; /** Can show lyrics in the taskbar (Windows). */ taskbar: boolean; /** Can copy new screenshots to the clipboard by itself (macOS). */ screenshots: boolean; /** Can read other apps' notifications and name the app using the mic or camera (Windows). */ notifications: boolean }
 export interface SysNotice { id: number; app: string; title: string; text: string; at: number }
 export interface InUse { mic: string | null; camera: string | null }
 export type MediaCommand = "playpause" | "next" | "prev" | { seek: number };
@@ -80,6 +80,9 @@ export interface Bridge {
   /** Apply the pending update now (relaunches), or check for one when none is pending. */
   updateNow(): Promise<void>;
   setAutoUpdate(on: boolean): void;
+  /** macOS: copy each new screenshot to the clipboard. `onScreenshot` fires after one was copied. */
+  setScreenshotCopy(on: boolean): void;
+  onScreenshot(cb: () => void): void;
   version(): Promise<string>;
   /** Native blur behind the island rectangle (macOS); null hides it. */
   glass(rect: { x: number; y: number; w: number; h: number } | null, radius: number, roundTop: boolean): void;
@@ -159,7 +162,7 @@ function browserBridge(): Bridge {
     },
     belayd: null,
     native: false,
-    capabilities: async () => ({ hardwareNotch: false, haptics: false, media: demo, blur: false, docked: new URLSearchParams(location.search).has("docked"), taskbar: false, notifications: demo }),
+    capabilities: async () => ({ hardwareNotch: false, haptics: false, media: demo, blur: false, docked: new URLSearchParams(location.search).has("docked"), taskbar: false, screenshots: demo, notifications: demo }),
     taskbarLyrics: async () => false,
     onPointer(cb) {
       const stage = document.getElementById("stage")!;
@@ -198,6 +201,8 @@ function browserBridge(): Bridge {
     checkUpdate: async () => false,
     updateNow: async () => {},
     setAutoUpdate() {},
+    setScreenshotCopy() {},
+    onScreenshot() {},
     version: async () => "0.1.0",
     ...dropDemo(demo),
     onToggle() { /* no tray in a browser */ },
@@ -276,6 +281,8 @@ function tauriBridge(): Bridge {
     checkUpdate: () => call<boolean>("check_update"),
     updateNow: () => call<void>("update_now"),
     setAutoUpdate(on) { call("set_auto_update", { on }).catch(() => {}); },
+    setScreenshotCopy(on) { call("set_screenshot_copy", { on }).catch(() => {}); },
+    onScreenshot(cb) { import("@tauri-apps/api/event").then(({ listen }) => listen("isle://screenshot", () => cb())); },
     version: () => call<string>("app_version").catch(() => ""),
     dropState: () => call<DropState>("drop_state").catch(() => null),
     dropPairQr: () => call<{ url: string; svg: string }>("drop_pair_qr").catch(() => null),
