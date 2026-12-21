@@ -3,6 +3,7 @@
 import { answerAsk, subscribeAgents, visibleRows } from "../widgets/agents/store";
 import { elapsed, hue, mark } from "../widgets/agents/view";
 import { esc } from "../shell/ui";
+import { riskHtml } from "../widgets/agents/risk";
 import { nowItems, type NowItem } from "./now-model";
 import type { PageCtx } from "./types";
 
@@ -14,7 +15,7 @@ function rowHtml(i: NowItem): string {
   const acts = i.requestId
     ? `<button class="chip sm pri" data-now-allow="${esc(i.requestId)}">Allow</button><button class="chip sm" data-now-deny="${esc(i.requestId)}">Deny</button>`
     : `<button class="chip sm" data-now-review>Review</button>${i.kind === "done" || i.kind === "failed" ? `<button class="ibtn" data-now-x="${esc(i.key)}" aria-label="Clear">${x}</button>` : ""}`;
-  return `<div class="nowrow k-${i.kind}"><span class="mono sm" style="--h:${hue(i.agentId)}">${mark(i.agentId, i.agentName)}</span><div class="nowmain"><b>${esc(i.agentName)}${i.where ? ` <em>${esc(i.where)}</em>` : ""}</b><span>${what}</span></div><div class="nowacts">${acts}</div></div>`;
+  return `<div class="nowrow k-${i.kind}"><span class="mono sm" style="--h:${hue(i.agentId)}">${mark(i.agentId, i.agentName)}</span><div class="nowmain"><b>${esc(i.agentName)}${i.where ? ` <em>${esc(i.where)}</em>` : ""}</b><span>${i.requestId || i.kind === "ask" ? riskHtml(i.tool) : ""}${what}</span></div><div class="nowacts">${acts}</div></div>`;
 }
 
 export function mountNow(host: HTMLElement, ctx: PageCtx): () => void {

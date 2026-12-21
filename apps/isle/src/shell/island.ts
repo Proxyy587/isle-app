@@ -20,6 +20,7 @@ import { beat } from "./beat";
 import { moveSel, rank, type Entry } from "./palette";
 import { settingsIndex, showSettingsGroup } from "../pages/settings";
 import { allWidgets } from "../widgets/registry";
+import { riskHtml } from "../widgets/agents/risk";
 import { visibleRows, subscribeAgents, answerAsk } from "../widgets/agents/store";
 import { hue, mark } from "../widgets/agents/view";
 
@@ -456,7 +457,7 @@ export class Island {
     if (!a) { e.remove(); this.askHold?.(); this.askHold = null; this.measure(); return; }
     const x = (v: string) => v.replace(/[<>&"]/g, "");
     e.className = "upbar askbar"; e.hidden = this.cur?.page.id === "home"; // Home shows the same question in its Now list
-    e.innerHTML = `<span class="updot"></span><span class="uptxt"><b>${x(a.who)}</b> asks to use <b>${x(a.tool)}</b>${a.summary ? `<span class="asum"> ${x(a.summary)}</span>` : ""}${this.asks.length > 1 ? ` <span class="dim">+${this.asks.length - 1} more</span>` : ""}</span><button class="chip sm pri" data-a="allow">Allow</button><button class="chip sm" data-a="deny">Deny</button>`;
+    e.innerHTML = `<span class="updot"></span><span class="uptxt"><b>${x(a.who)}</b> asks to use <b>${x(a.tool)}</b> ${riskHtml(a.tool)}${a.summary ? `<span class="asum"> ${x(a.summary)}</span>` : ""}${this.asks.length > 1 ? ` <span class="dim">+${this.asks.length - 1} more</span>` : ""}</span><button class="chip sm pri" data-a="allow">Allow</button><button class="chip sm" data-a="deny">Deny</button>`;
     e.onclick = (ev) => { const b = (ev.target as HTMLElement).closest<HTMLElement>("[data-a]"); if (!b) return; ev.stopPropagation(); const id = a.id; answerAsk(id, b.dataset.a as "allow" | "deny"); this.askDone(id); };
     if (!e.isConnected) this.sheet.append(e);
     this.measure();

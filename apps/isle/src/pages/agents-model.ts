@@ -21,3 +21,12 @@ export function todayCounts(rows: AgentRow[]): TodayCounts {
   }
   return c;
 }
+
+/** 1234 -> "1.2k", 2_500_000 -> "2.5M". Small numbers stay whole. */
+export function compactNumber(n: number): string {
+  if (!Number.isFinite(n)) return "0";
+  const a = Math.abs(n);
+  if (a < 1000) return String(Math.round(n));
+  const [v, u] = a < 1e6 ? [n / 1e3, "k"] : a < 1e9 ? [n / 1e6, "M"] : [n / 1e9, "B"];
+  return `${(Math.round(v * 10) / 10).toString().replace(/\.0$/, "")}${u}`;
+}

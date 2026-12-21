@@ -19,3 +19,11 @@ test("statCard escapes text and only draws a spark when given data", () => {
   expect(h).not.toContain("k-spark");
   expect(statCard({ label: "CPU", value: "14", spark: [1, 2, 3] })).toContain("k-spark");
 });
+
+import { ringSvg } from "./cards";
+test("ringSvg clamps the fraction and marks a nearly full ring", () => {
+  expect(ringSvg(0.5, "Context 50%")).toContain('stroke-dasharray="28.27 56.55"');
+  expect(ringSvg(2, "x")).toContain("hot");
+  expect(ringSvg(-1, "x")).toContain('stroke-dasharray="0 56.55"');
+  expect(ringSvg(NaN, "x")).toContain('stroke-dasharray="0 ');
+});

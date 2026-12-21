@@ -26,3 +26,9 @@ export interface StatCard { label: string; value: string; unit?: string; sub?: s
 export function statCard(c: StatCard): string {
   return `<div class="kcard${c.hot ? " hot" : ""}"><span class="k-label">${esc(c.label)}</span><div class="k-big tnum">${esc(c.value)}${c.unit ? `<small>${esc(c.unit)}</small>` : ""}</div>${c.spark ? sparkSvg(c.spark, 0) : ""}${c.sub ? `<span class="k-sub">${esc(c.sub)}</span>` : ""}</div>`;
 }
+
+/** A thin progress ring (0..1) as inline SVG: the share of something used. `label` is read by screen readers. */
+export function ringSvg(fraction: number, label: string, size = 22): string {
+  const f = Math.min(1, Math.max(0, Number.isFinite(fraction) ? fraction : 0)), r = 9, c = +(2 * Math.PI * r).toFixed(2);
+  return `<svg class="k-ring${f > 0.85 ? " hot" : ""}" viewBox="0 0 24 24" width="${size}" height="${size}" role="img" aria-label="${esc(label)}"><circle class="trk" cx="12" cy="12" r="${r}"/><circle class="arc" cx="12" cy="12" r="${r}" stroke-dasharray="${+(c * f).toFixed(2)} ${c}" transform="rotate(-90 12 12)"/></svg>`;
+}
