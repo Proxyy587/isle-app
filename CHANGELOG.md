@@ -13,6 +13,7 @@ Format: `- **Area:** what you can do now.` Use Added / Changed / Fixed. No inter
 ### Changed
 - Screenshots can be copied to the clipboard automatically (macOS), and the Agents page is simpler.
 - The macOS installer opens in a branded window.
+- **Website:** a rebuilt landing page with live demos of the closed island, the six pages, Packs and agent approvals, plus a public changelog page built from this file.
 
 ### Not yet released
 - Voice control is built but switched off for v1.
