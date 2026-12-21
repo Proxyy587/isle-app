@@ -371,6 +371,16 @@ fn hook_info(asks: State<Arc<approvals::Asks>>) -> serde_json::Value {
 }
 
 #[tauri::command]
+fn keep_awake(awake: State<platform::keepawake::Awake>, on: bool, secs: Option<u64>) -> platform::keepawake::Status {
+    if on { awake.start(secs) } else { awake.stop() }
+}
+
+#[tauri::command]
+fn keep_awake_status(awake: State<platform::keepawake::Awake>) -> platform::keepawake::Status {
+    awake.status()
+}
+
+#[tauri::command]
 fn quit(app: AppHandle) {
     app.exit(0);
 }
@@ -462,6 +472,7 @@ pub fn run() {
             _ => tauri::webview::PermissionResponse::Default,
         })
         .manage(Shared::default())
+        .manage(platform::keepawake::Awake::default())
         .manage(Mutex::new(agents::Scanner::default()))
         .manage(ClipLast::default())
         .manage(Arc::new(belayd::Link::default()))
@@ -473,7 +484,7 @@ pub fn run() {
             rx: 0,
             tx: 0,
         }))
-        .invoke_handler(tauri::generate_handler![capabilities, set_hit_rect, media, media_command, taskbar_lyrics, lyrics, stats, battery, notch, belayd_send, belayd_connected, ask_answer, hook_info, agent_scan, haptic, beat_listen, mic_active, set_screenshot_copy, in_use, notifications, volume, set_volume, glass, drop_state, drop_pair_qr, drop_pair, drop_forget, drop_answer, drop_set_policy, drop_send, quit, copy_text, reveal, open_path, updater::set_auto_update, updater::update_now, updater::check_update, updater::restart, updater::app_version, voice::voice_has_key, voice::voice_set_key, voice::voice_transcribe, voice::voice_chat, voice::voice_insert, voice::voice_press, thismac::disk])
+        .invoke_handler(tauri::generate_handler![capabilities, set_hit_rect, media, media_command, taskbar_lyrics, lyrics, stats, battery, notch, belayd_send, belayd_connected, ask_answer, hook_info, agent_scan, haptic, beat_listen, mic_active, set_screenshot_copy, in_use, notifications, volume, set_volume, glass, drop_state, drop_pair_qr, drop_pair, drop_forget, drop_answer, drop_set_policy, drop_send, quit, copy_text, reveal, open_path, updater::set_auto_update, updater::update_now, updater::check_update, updater::restart, updater::app_version, voice::voice_has_key, voice::voice_set_key, voice::voice_transcribe, voice::voice_chat, voice::voice_insert, voice::voice_press, thismac::disk, keep_awake, keep_awake_status])
         .setup(|app| {
             platform::prepare_app(app.handle());
             if let Some(win) = app.get_webview_window("main") {
@@ -537,6 +548,12 @@ pub fn run() {
             updater::spawn(app.handle().clone());
             Ok(())
         })
-        .run(tauri::generate_context!())
-        .expect("error while running Isle");
+        .build(tauri::generate_context!())
+        .expect("error while building Isle")
+        .run(|app, ev| {
+            // Release the keep-awake hold however Isle ends (a child process would otherwise outlive it).
+            if matches!(ev, tauri::RunEvent::Exit) {
+                app.state::<platform::keepawake::Awake>().stop();
+            }
+        });
 }

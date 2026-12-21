@@ -8,6 +8,7 @@ export interface Volume { level: number; muted: boolean }
 export interface Stats { cpu: number; ramUsed: number; ramTotal: number; netDown: number; netUp: number }
 export interface AgentProc { pid: number; harness: string; name: string; cwd: string | null; cpu: number; runSecs: number; background: boolean }
 export interface Battery { percent: number; charging: boolean; /** Share of design capacity (0..1) when the OS says. */ health?: number | null; cycles?: number | null }
+export interface AwakeState { on: boolean; untilMs: number | null; supported: boolean }
 export interface Disk { total: number; free: number }
 export interface Notch { has: boolean; width: number; height: number }
 export interface Capabilities { hardwareNotch: boolean; haptics: boolean; media: boolean; blur: boolean; /** Windows and Linux: no notch, so the island hangs from the top edge and uses the middle. */ docked: boolean; /** Can show lyrics in the taskbar (Windows). */ taskbar: boolean; /** Can copy new screenshots to the clipboard by itself (macOS). */ screenshots: boolean; /** Can read other apps' notifications and name the app using the mic or camera (Windows). */ notifications: boolean }
@@ -71,6 +72,9 @@ export interface Bridge {
   taskbarLyrics(on: boolean): Promise<boolean>;
   stats(): Promise<Stats | null>;
   battery(): Promise<Battery | null>;
+  /** Keep the computer awake: `secs` for a timed hold, null until switched off. */
+  setAwake(on: boolean, secs?: number | null): Promise<AwakeState>;
+  awake(): Promise<AwakeState>;
   /** Main disk size and free space in GB. */
   disk(): Promise<Disk | null>;
   /** AI harnesses running on this computer (a process-list scan; never reads their files). */
@@ -141,6 +145,7 @@ const DEMO_ART = "data:image/svg+xml;utf8," + encodeURIComponent('<svg xmlns="ht
 const DEMO_LYRICS = ["[00:04.00]Streetlights hum a quiet tune", "[00:13.00]I count the windows, one by one", "[00:23.00]The night is long and I am awake", "[00:34.00]Chasing the last of the sun", "[00:46.00]Hold the line, keep it low", "[00:58.00]Nobody needs to know where we go", "[01:10.00]Midnight run, midnight run", "[01:22.00]We leave the city and the noise behind", "[01:36.00]Midnight run, midnight run", "[01:50.00]Everything we want is on the way"].join("\n");
 
 const demoVol = { level: 62, muted: false };
+let demoAwake: AwakeState = { on: false, untilMs: null, supported: true };
 
 function browserBridge(): Bridge {
   let pos = 23, playing = true, last = performance.now();
@@ -193,6 +198,8 @@ function browserBridge(): Bridge {
     },
     stats: async () => (demo ? { cpu: 14 + Math.random() * 8, ramUsed: 14.4, ramTotal: 24, netDown: 2.4e3, netUp: 2.6e3 } : null),
     battery: async () => (demo ? { percent: 100, charging: true, health: 0.91, cycles: 214 } : null),
+    setAwake: async (on, secs) => { if (!demo) return { on: false, untilMs: null, supported: false }; demoAwake = on ? { on: true, untilMs: secs ? Date.now() + secs * 1000 : null, supported: true } : { on: false, untilMs: null, supported: true }; return demoAwake; },
+    awake: async () => { if (!demo) return { on: false, untilMs: null, supported: false }; if (demoAwake.untilMs && demoAwake.untilMs < Date.now()) demoAwake = { on: false, untilMs: null, supported: true }; return demoAwake; },
     disk: async () => (demo ? { total: 494, free: 182 } : null),
     agentScan: async () => (demo ? [{ pid: 4101, harness: "claude", name: "Claude Code", cwd: "/Users/you/Developer/isle", cpu: 14, runSecs: 1260, background: false }, { pid: 4188, harness: "codex", name: "Codex", cwd: "/Users/you/Developer/api", cpu: 0.4, runSecs: 5400, background: false }] : []),
     quit() {},
@@ -280,6 +287,8 @@ function tauriBridge(): Bridge {
     stats: () => call<Stats | null>("stats").catch(() => null),
     battery: () => call<Battery | null>("battery").catch(() => null),
     disk: () => call<Disk | null>("disk").catch(() => null),
+    setAwake: (on, secs) => call<AwakeState>("keep_awake", { on, secs: secs ?? null }).catch(() => ({ on: false, untilMs: null, supported: false })),
+    awake: () => call<AwakeState>("keep_awake_status").catch(() => ({ on: false, untilMs: null, supported: false })),
     agentScan: () => call<AgentProc[]>("agent_scan").catch(() => []),
     quit() { call("quit").catch(() => {}); },
     onUpdate(cb) { import("@tauri-apps/api/event").then(({ listen }) => listen<UpdateInfo>("isle://update", (e) => cb(e.payload))); },
