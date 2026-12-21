@@ -7,33 +7,40 @@ import { icons } from "./Icons";
 
 const Eq = () => <span className="eq" aria-hidden="true"><i /><i /><i /><i /></span>;
 
-/** Closed island: one pill in the notch, chosen the way the app chooses (music, then timer, then agents). */
+/** Closed island: one pill in the notch, chosen the way the app chooses (music, then timer, then agents). Cycles by itself until you pick. */
+const MOODS: [string, string, string][] = [["music", "Music", "A song starts: the notch shows it for a moment, then tucks it away."], ["timer", "Timer", "A timer keeps counting in the notch, and rings when it is done."], ["agents", "Agent", "A coding agent is waiting for you. One glance, no hunting for the terminal."], ["clip", "Copy", "You copy something. The notch says so, and how much for long text."]];
 export function Glance() {
-  const [on, setOn] = useState({ timer: true, music: true, agents: true });
+  const [mood, setMood] = useState("music");
+  const [auto, setAuto] = useState(true);
   const [left, setLeft] = useState(1498);
   useEffect(() => {
     if (matchMedia("(prefers-reduced-motion: reduce)").matches) return;
     const iv = setInterval(() => setLeft((s) => (s <= 1 ? 1500 : s - 1)), 1000);
     return () => clearInterval(iv);
   }, []);
+  useEffect(() => {
+    if (!auto || matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    const iv = setInterval(() => setMood((m) => MOODS[(MOODS.findIndex((x) => x[0] === m) + 1) % MOODS.length][0]), 3200);
+    return () => clearInterval(iv);
+  }, [auto]);
   const mm = String(Math.floor(left / 60)).padStart(2, "0"), ss = String(left % 60).padStart(2, "0");
-  const items: [keyof typeof on, string][] = [["timer", "Timer"], ["music", "Music"], ["agents", "Agent"]];
-  const center = on.music ? "music" : on.timer ? "timer" : on.agents ? "agents" : null;
+  const cur = MOODS.find((x) => x[0] === mood)!;
   return (
     <section id="glance"><div className="wrap">
-      <div className="sec-head rv"><h2>Closed, it still tells you things.</h2><p className="lead">The notch shows what matters right now: your music, your timer, or a coding agent that is waiting for you.</p></div>
-      <div className="stage rv" role="group" aria-label="Closed island, sample">
+      <div className="sec-head rv"><h2>Closed, it still tells you things.</h2><p className="lead">The notch shows what matters right now, then gets out of the way.</p></div>
+      <div className="desk rv" role="group" aria-label="Closed island, sample">
+        <div className="mbar" aria-hidden="true"><span><b>&#63743;</b> Finder</span><span>File</span><span>Edit</span><span className="mb-r"><i className="mb-bat" />Mon 9:41</span></div>
         <div className="glance-bar" aria-hidden="true">
-          <div className={`gnotch${center ? " on" : ""}`}>
-            {center === "timer" ? <><i className="gring" /><b className="tnum">{mm}:{ss}</b></> : center === "music" ? <><Eq /><b>Now playing</b></> : center === "agents" ? <><i className="gdot" /><b>1 waiting</b></> : null}
+          <div key={mood} className={`gnotch on g-${mood}`}>
+            {mood === "timer" ? <><i className="gring" /><b className="tnum">{mm}:{ss}</b></> : mood === "music" ? <><span className="gart" /><Eq /></> : mood === "agents" ? <><i className="gdot" /><b>1 waiting</b></> : <><svg className="gchk" viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5" /></svg><b>Copied &middot; 38 lines</b></>}
           </div>
         </div>
-        <p className="stage-note">Sample data. When more than one thing is going on, the island shows the most important one.</p>
+        <p className="g-say" aria-live="polite" key={`s-${mood}`}>{cur[2]}</p>
       </div>
       <div className="sw-row center" role="group" aria-label="What is happening">
-        {items.map(([k, n]) => <button key={k} className="tog" aria-pressed={on[k]} onClick={() => setOn((o) => ({ ...o, [k]: !o[k] }))}>{n}</button>)}
+        {MOODS.map(([k, n]) => <button key={k} className="tog gt" aria-pressed={mood === k} onClick={() => { setAuto(false); setMood(k); }}>{n}</button>)}
       </div>
-      <p className="small center">On a Mac without a notch the island shows the same single pill.</p>
+      <p className="small center">On a Mac without a notch, the island shows the same single pill.</p>
     </div></section>
   );
 }
@@ -69,7 +76,7 @@ export function PagesTour() {
         <div className="scene s-dusk tour-scene" id="tour-panel" role="tabpanel" aria-labelledby={`tab-${tab}`} ref={wrap}>
           {src ? <iframe id="tour-f" data-isle title="Isle, running live" src={src} /> : null}
         </div>
-        <p className="tour-blurb" aria-live="polite">{BLURB[tab]}</p>
+        <p className="tour-blurb" aria-live="polite"><b>{TABS.find(([id]) => id === tab)![1]}.</b> {BLURB[tab]}</p>
       </div>
     </div></section>
   );
@@ -77,11 +84,11 @@ export function PagesTour() {
 
 /** Same data as the app's packs (apps/isle/src/shell/packs.ts): name, blurb, theme, accent and tab order. */
 const PACKS = [
-  { id: "everyday", name: "Everyday", blurb: "A bit of everything. Music, clipboard, shelf, timer.", theme: "Midnight", accent: "#2F7BF2", pages: ["Home", "Clipboard", "Shelf", "Timer", "Agents", "Tools"], bg: "#000" },
-  { id: "builder", name: "Builder", blurb: "Coding agents and the clipboard come first. Allow or deny without leaving your editor.", theme: "Graphite", accent: "#30D158", pages: ["Agents", "Home", "Clipboard", "Timer", "Tools"], bg: "#121315" },
-  { id: "scholar", name: "Scholar", blurb: "Timer, tasks and a notepad. Quiet, for long stretches of work.", theme: "Dusk", accent: "#FF9F0A", pages: ["Timer", "Home", "Clipboard", "Tools"], bg: "#17120f" },
-  { id: "studio", name: "Studio", blurb: "Shelf and clipboard up front for moving images and files around. Glass look.", theme: "Smoke", accent: "#BF5AF2", pages: ["Shelf", "Clipboard", "Home", "Tools", "Timer"], bg: "#3b4350" },
-  { id: "listener", name: "Listener", blurb: "The player and a clock. Nothing else in the way.", theme: "Soft", accent: "#FF375F", pages: ["Home", "Timer", "Tools"], bg: "#7d7090" },
+  { id: "everyday", widgets: ["Player", "Tasks", "Clock"], name: "Everyday", blurb: "A bit of everything. Music, clipboard, shelf, timer.", theme: "Midnight", accent: "#2F7BF2", pages: ["Home", "Clipboard", "Shelf", "Timer", "Agents", "Tools"], bg: "#000" },
+  { id: "builder", widgets: ["Agents", "Clipboard", "This Mac"], name: "Builder", blurb: "Coding agents and the clipboard come first. Allow or deny without leaving your editor.", theme: "Graphite", accent: "#30D158", pages: ["Agents", "Home", "Clipboard", "Timer", "Tools"], bg: "#121315" },
+  { id: "scholar", widgets: ["Timer", "Tasks", "Notepad"], name: "Scholar", blurb: "Timer, tasks and a notepad. Quiet, for long stretches of work.", theme: "Dusk", accent: "#FF9F0A", pages: ["Timer", "Home", "Clipboard", "Tools"], bg: "#17120f" },
+  { id: "studio", widgets: ["Shelf", "Clipboard", "Colour"], name: "Studio", blurb: "Shelf and clipboard up front for moving images and files around. Glass look.", theme: "Smoke", accent: "#BF5AF2", pages: ["Shelf", "Clipboard", "Home", "Tools", "Timer"], bg: "#3b4350" },
+  { id: "listener", widgets: ["Player", "Clock"], name: "Listener", blurb: "The player and a clock. Nothing else in the way.", theme: "Soft", accent: "#FF375F", pages: ["Home", "Timer", "Tools"], bg: "#7d7090" },
 ];
 
 export function Packs() {
@@ -100,8 +107,8 @@ export function Packs() {
         </div>
         <div className="pk-view" aria-live="polite">
           <div className="pk-island" aria-hidden="true">
-            <div className="pk-tabs">{p.pages.map((n, i) => <span key={n} className={i === 0 ? "on" : ""}>{n}</span>)}</div>
-            <div className="pk-card"><i className="pk-bar" /><i className="pk-bar s" /></div>
+            <div className="pk-tabs">{p.pages.map((n, i) => <span key={n} className={i === 0 ? "on" : ""}>{n}</span>)}</div><div className="pk-now"><i className="pk-bar" /><i className="pk-bar s" /></div>
+            <div className="pk-widgets">{p.widgets.map((w) => <span key={w} className="pk-w"><i />{w}</span>)}</div>
           </div>
           <p className="pk-meta"><b>{p.name}</b> opens on <b>{p.pages[0]}</b> with the <b>{p.theme}</b> look. Tabs, in order: {p.pages.join(", ")}.</p>
         </div>
@@ -167,19 +174,26 @@ const TOOLS: Record<string, [string, string][]> = {
   System: [["This Mac", "Disk space, battery and live CPU and memory."], ["Agents", "Which coding agent is running, and which is waiting on you."], ["Shelf", "Set files aside, then drag them out where they go."]],
 };
 
-/** Every tool, browsable by kind. Same idea as the app's Tools page. */
+/** Every tool, searchable and browsable by kind. Same idea as the app's Tools page. */
 export function ToolsExplorer() {
-  const kinds = Object.keys(TOOLS);
-  const [k, setK] = useState(kinds[0]);
-  const n = Object.values(TOOLS).flat().length;
+  const kinds = ["All", ...Object.keys(TOOLS)];
+  const [k, setK] = useState("All");
+  const [q, setQ] = useState("");
+  const all = Object.entries(TOOLS).flatMap(([kind, ts]) => ts.map(([n, d]) => ({ kind, n, d })));
+  const shown = all.filter((t) => (k === "All" || t.kind === k) && (!q.trim() || `${t.n} ${t.d} ${t.kind}`.toLowerCase().includes(q.trim().toLowerCase())));
   return (
     <section id="tools"><div className="wrap">
-      <div className="sec-head rv"><h2>{n} tools. One search.</h2><p className="lead">Press Command K on any page and type what you need. Pick a kind to see what is inside.</p></div>
-      <div className="sw-row center rv" role="tablist" aria-label="Kinds of tool">
-        {kinds.map((x) => <button key={x} role="tab" className="tog" style={{ textDecoration: "none" }} aria-selected={x === k} aria-pressed={x === k} onClick={() => setK(x)}>{x}</button>)}
-      </div>
-      <div className="tool-grid rv" role="tabpanel">
-        {TOOLS[k].map(([name, what]) => <article key={name} className="tool-card"><h3>{name}</h3><p>{what}</p></article>)}
+      <div className="sec-head rv"><h2>{all.length} tools. One search.</h2><p className="lead">Press Command K on any page and type what you need. Try it here.</p></div>
+      <div className="tw rv">
+        <div className="tw-top"><span className="tw-dots" aria-hidden="true"><i /><i /><i /></span>
+          <label className="tw-search"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5" /><path d="M20 20l-4-4" /></svg><input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search tools" aria-label="Search tools" /><kbd>&#8984;K</kbd></label></div>
+        <div className="tw-kinds" role="tablist" aria-label="Kinds of tool">
+          {kinds.map((x) => <button key={x} role="tab" aria-selected={x === k} onClick={() => setK(x)}>{x}</button>)}
+        </div>
+        <div className="tw-list" role="tabpanel">
+          {shown.map((t) => <article key={t.n} className="tw-row"><span className="tw-ic" data-k={t.kind} aria-hidden="true">{t.n[0]}</span><div><h3>{t.n}<small>{t.kind}</small></h3><p>{t.d}</p></div></article>)}
+          {!shown.length && <p className="tw-none">Nothing called that yet.</p>}
+        </div>
       </div>
       <p className="small center">One app instead of a clipboard manager, a keep-awake app, a colour picker and a teleprompter.</p>
     </div></section>

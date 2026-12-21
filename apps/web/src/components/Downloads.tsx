@@ -25,8 +25,8 @@ export function Platforms() {
       {rows.map(([p, name, note, icon, id]) => {
         const url = r ? r.url[p] : undefined;
         return (
-          <div className="port rv in" id={id} key={p}><span className="pi2">{icon}</span>
-            <div><h3>{name}{p === me ? " · your system" : ""}</h3><p>{note}{r && r.url[p] ? ` ${mb(r.size[p])}, version ${r.version}.` : ""}</p></div>
+          <div className={`port rv in${p === me ? " me" : ""}`} id={id} key={p}><span className="pi2">{icon}</span>
+            <div><h3>{name}{p === me ? <em className="you">Your system</em> : null}</h3><p>{note}{r && r.url[p] ? ` ${mb(r.size[p])}, version ${r.version}.` : ""}</p></div>
             <Button asChild size="sm" variant={p === me ? "default" : "ghost"}><a href={url ?? RELEASES} {...(url ? { download: true } : { target: "_blank", rel: "noopener noreferrer" })}>Download</a></Button></div>
         );
       })}
