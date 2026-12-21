@@ -18,6 +18,7 @@ export type Surface = "solid" | "glass";
 export type Density = "compact" | "regular" | "comfortable";
 export type VoiceModeSetting = "commands" | "dictate";
 export type Face = "system" | "mono" | "pixel";
+import { DEFAULT_LAYOUT, normalizeLayout, type LayoutMode } from "./layout";
 /** The look-and-feel fields a theme sets in one go (Belay's Theme.swift presets, same names and numbers). */
 export interface Look { bgColor: string; ink: string; accent: string; live: string; surface: Surface; glassTint: number; shadow: number; roundness: number; widthPct: number; density: Density; speed: number; blur: number; bounce: number; scale: number; statusUpper: boolean; face: Face }
 const MID: Look = { bgColor: "#000000", ink: "#F5F5F3", accent: "#2F7BF2", live: "#5BD08A", surface: "solid", glassTint: 0.55, shadow: 0.5, roundness: 1, widthPct: 100, density: "regular", speed: 1, blur: 6, bounce: 0.12, scale: 1, statusUpper: true, face: "system" };
@@ -70,6 +71,8 @@ export interface Settings {
   scale: number;
   widthPct: number;
   theme: ThemeId;
+  /** Island: dock under the island. Command: dock above the page with search. Desk: wider sheet with a tab rail. */
+  layout: LayoutMode;
   shadow: number; // 0..1
   speed: number;
   bgColor: string;
@@ -144,6 +147,7 @@ export const DEFAULTS: Settings = {
   sidePills: true,
   autoUpdate: true,
   theme: "midnight",
+  layout: DEFAULT_LAYOUT,
   ...MID,
   timerPill: true,
   reduceMotion: "system",
@@ -180,6 +184,7 @@ export function normalize(raw: unknown): Settings {
   n.shadow = clamp(n.shadow, 0, 1);
   n.speed = clamp(n.speed, 0.6, 1.6);
   if (!THEMES.some((t) => t.id === n.theme)) n.theme = "midnight";
+  n.layout = normalizeLayout(n.layout);
   n.roundness = clamp(n.roundness, 0, 1.6);
   n.glassTint = clamp(n.glassTint, 0, 0.9);
   n.blur = clamp(n.blur, 0, 16);

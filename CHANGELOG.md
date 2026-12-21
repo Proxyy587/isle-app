@@ -7,12 +7,31 @@ Format: `- **Area:** what you can do now.` Use Added / Changed / Fixed. No inter
 ## Unreleased
 
 ### Added
+- **Tuner:** a Tools widget that listens to your microphone while it is on and shows the note and how many cents sharp or flat. It works on your device and keeps and sends nothing.
+- **Metronome:** a Tools widget with tempo from 30 to 300, tap tempo, a chosen number of beats per bar, and an accented first beat.
+- **Keep awake:** a Tools widget that stops your computer sleeping for 15 minutes, an hour, or until you switch it off, with a small live dot while it runs. It is released when you quit Isle.
+- **This Mac:** a new Tools widget with disk space, battery level and health, and live CPU, memory and network cards with a one-minute sparkline.
+- **Generate:** make a UUID, a random password (length, character kinds, no look-alikes), the current Unix time or some filler text, and copy it in one tap. Everything is made on your computer.
+- **Transform:** turn copied text into pretty or minified JSON, a decoded JWT payload (never verified or sent anywhere), URL or Base64 encoded or decoded, a date from a Unix time, or another letter case, then copy it in one tap.
+- **Voice memo:** record a quick memo, play it back and delete it. Memos are saved as files on your computer and never uploaded.
+- **Colour:** pick a colour from anywhere on your screen (Mac) or type one, copy it as hex, rgb or hsl, see its contrast against white and black text, and keep your last picks.
+- **Ready check:** a live camera preview with a short checklist before you record or join a call: which microphone is in use, how well lit you are, free disk space, framing and notifications. The camera is only on while the panel is open, and nothing is recorded or saved.
+- **Prompter:** a scrolling script that sits under the camera, with speed, text size, mirror, reading time and a list of saved scripts. Add it from Customise on the Tools tab.
 - **Packs:** pick Everyday, Builder, Scholar, Studio or Listener and Isle sets your tabs, widgets, theme and accent in one go. Offered once after first launch; switch or undo any time in Settings > Packs.
 - **Side pills:** on a Mac with a notch, a running timer stays in the notch while music and agents wait beside it as small pills. Turn off in Settings > Layout.
+- **Dock:** the page tabs are now a floating dock under the open island. Only the current tab shows its name; hover any tab to see its shortcut (Option or Alt plus 1 to 6).
+- **Agents:** permission questions carry a small tag (Read-only, Writes files, Network, Runs a command), sessions show a ring for how full their context is, and Today adds 7-day totals when the agent service reports them.
+- **Home:** a Now list at the top shows agents waiting on you, with Allow and Deny in the row, and work that just finished. It disappears when there is nothing to show.
+- **Layout:** choose Island (tabs float under it), Command (tabs above the page with a search box) or Desk (a wider sheet with a tab rail) in Settings > Layout.
+- **Look:** Settings > Theme has Black and Glass surfaces (Glass falls back to Black where the system cannot blur) and a row of accent dots with a custom colour.
+- **Search:** press Cmd+K (Ctrl+K on Windows) while Isle is open to jump to any page, tool or setting by typing its name.
+- **Agents:** switch between Sessions and Today with a small sliding tab; Today lists what ran today.
+- **Cards:** every card (timer, clipboard preview, widgets, Today on Agents) now shares one rounded look with a thin inner edge, and numbers use one style.
 
 ### Changed
 - Screenshots can be copied to the clipboard automatically (macOS), and the Agents page is simpler.
 - The macOS installer opens in a branded window.
+- **Website:** a rebuilt landing page with live demos of the closed island, the six pages, Packs and agent approvals, plus a public changelog page built from this file.
 
 ### Not yet released
 - Voice control is built but switched off for v1.

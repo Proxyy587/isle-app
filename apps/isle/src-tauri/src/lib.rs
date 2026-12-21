@@ -5,7 +5,9 @@ mod agents;
 mod approvals;
 mod belayd;
 mod drop;
+mod memos;
 mod platform;
+mod thismac;
 mod updater;
 mod voice;
 #[cfg(target_os = "macos")]
@@ -54,9 +56,13 @@ struct Stats {
 }
 
 #[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
 struct Battery {
     percent: f32,
     charging: bool,
+    /// Full-charge capacity as a share of the design capacity (0..1), when the OS reports it.
+    health: Option<f32>,
+    cycles: Option<u32>,
 }
 
 #[derive(Serialize, Clone)]
@@ -154,7 +160,7 @@ fn battery() -> Option<Battery> {
     let m = battery::Manager::new().ok()?;
     let b = m.batteries().ok()?.next()?.ok()?;
     let charging = matches!(b.state(), battery::State::Charging | battery::State::Full);
-    Some(Battery { percent: b.state_of_charge().value * 100.0, charging })
+    Some(Battery { percent: b.state_of_charge().value * 100.0, charging, health: Some(b.state_of_health().value).filter(|h| *h > 0.0), cycles: b.cycle_count() })
 }
 
 #[tauri::command]
@@ -287,6 +293,18 @@ async fn in_use() -> platform::InUse {
     tauri::async_runtime::spawn_blocking(platform::in_use).await.unwrap_or_default()
 }
 
+/// Free disk space in GB (a `df` call; nothing is stored).
+#[tauri::command]
+async fn disk_free() -> Option<f64> {
+    tauri::async_runtime::spawn_blocking(platform::disk_free_gb).await.ok().flatten()
+}
+
+/// The colour under the pointer (macOS only; None elsewhere or when permission is missing).
+#[tauri::command]
+async fn pick_colour() -> Option<String> {
+    tauri::async_runtime::spawn_blocking(platform::pick_colour).await.ok().flatten()
+}
+
 /// The system's notifications. Only called after the owner turned them on in the widget; nothing is stored or sent.
 #[tauri::command]
 async fn notifications(ask: bool) -> Option<Vec<platform::SysNotice>> {
@@ -363,6 +381,16 @@ fn ask_answer(id: String, allow: bool, asks: State<Arc<approvals::Asks>>) -> boo
 #[tauri::command]
 fn hook_info(asks: State<Arc<approvals::Asks>>) -> serde_json::Value {
     serde_json::json!({ "listening": approvals::listening(&asks), "command": approvals::hook_command() })
+}
+
+#[tauri::command]
+fn keep_awake(awake: State<platform::keepawake::Awake>, on: bool, secs: Option<u64>) -> platform::keepawake::Status {
+    if on { awake.start(secs) } else { awake.stop() }
+}
+
+#[tauri::command]
+fn keep_awake_status(awake: State<platform::keepawake::Awake>) -> platform::keepawake::Status {
+    awake.status()
 }
 
 #[tauri::command]
@@ -457,6 +485,7 @@ pub fn run() {
             _ => tauri::webview::PermissionResponse::Default,
         })
         .manage(Shared::default())
+        .manage(platform::keepawake::Awake::default())
         .manage(Mutex::new(agents::Scanner::default()))
         .manage(ClipLast::default())
         .manage(Arc::new(belayd::Link::default()))
@@ -468,7 +497,7 @@ pub fn run() {
             rx: 0,
             tx: 0,
         }))
-        .invoke_handler(tauri::generate_handler![capabilities, set_hit_rect, media, media_command, taskbar_lyrics, lyrics, stats, battery, notch, belayd_send, belayd_connected, ask_answer, hook_info, agent_scan, haptic, beat_listen, mic_active, set_screenshot_copy, in_use, notifications, volume, set_volume, glass, drop_state, drop_pair_qr, drop_pair, drop_forget, drop_answer, drop_set_policy, drop_send, quit, copy_text, reveal, open_path, updater::set_auto_update, updater::update_now, updater::check_update, updater::restart, updater::app_version, voice::voice_has_key, voice::voice_set_key, voice::voice_transcribe, voice::voice_chat, voice::voice_insert, voice::voice_press])
+        .invoke_handler(tauri::generate_handler![capabilities, set_hit_rect, media, media_command, taskbar_lyrics, lyrics, stats, battery, notch, belayd_send, belayd_connected, ask_answer, hook_info, agent_scan, haptic, beat_listen, mic_active, set_screenshot_copy, in_use, notifications, volume, set_volume, glass, drop_state, drop_pair_qr, drop_pair, drop_forget, drop_answer, drop_set_policy, drop_send, quit, copy_text, reveal, open_path, updater::set_auto_update, updater::update_now, updater::check_update, updater::restart, updater::app_version, voice::voice_has_key, voice::voice_set_key, voice::voice_transcribe, voice::voice_chat, voice::voice_insert, voice::voice_press, thismac::disk, keep_awake, keep_awake_status, memos::memo_save, memos::memo_list, memos::memo_read, memos::memo_delete, disk_free, pick_colour])
         .setup(|app| {
             platform::prepare_app(app.handle());
             if let Some(win) = app.get_webview_window("main") {
@@ -532,6 +561,12 @@ pub fn run() {
             updater::spawn(app.handle().clone());
             Ok(())
         })
-        .run(tauri::generate_context!())
-        .expect("error while running Isle");
+        .build(tauri::generate_context!())
+        .expect("error while building Isle")
+        .run(|app, ev| {
+            // Release the keep-awake hold however Isle ends (a child process would otherwise outlive it).
+            if matches!(ev, tauri::RunEvent::Exit) {
+                app.state::<platform::keepawake::Awake>().stop();
+            }
+        });
 }

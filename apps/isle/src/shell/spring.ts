@@ -53,3 +53,21 @@ export class Spring {
     return !this.settled;
   }
 }
+
+/**
+ * Sample a spring's step response (0 to 1) as a CSS `linear()` easing, so a CSS transition moves exactly like the
+ * JS spring of the same spec (width of a tab, a sliding highlight). `ms` is how long it takes to settle.
+ */
+export function springCurve(spec: SpringSpec, samples = 28): { css: string; ms: number } {
+  const s = new Spring(0, spec);
+  s.to(1);
+  const dt = 1 / 120;
+  const trace: number[] = [0];
+  let t = 0;
+  while (s.step(dt) && t < 2) { t += dt; trace.push(s.value); }
+  t += dt; trace.push(1);
+  const n = Math.max(2, Math.min(samples, trace.length));
+  const pts = Array.from({ length: n }, (_, i) => +trace[Math.round((i / (n - 1)) * (trace.length - 1))]!.toFixed(3));
+  pts[0] = 0; pts[n - 1] = 1;
+  return { css: `linear(${pts.join(", ")})`, ms: Math.max(60, Math.round(t * 1000)) };
+}
