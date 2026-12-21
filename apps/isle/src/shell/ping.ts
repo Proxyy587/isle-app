@@ -6,7 +6,7 @@ import { pingDue } from "./ping-model";
 import { load, save } from "./store";
 
 const FIRST_DELAY_MS = 20_000;
-const CHECK_EVERY_MS = 30 * 60_000;
+const CHECK_EVERY_MS = 60_000; // a local check only; the network is touched when a ping is due (once a day)
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 function newId(): string {
