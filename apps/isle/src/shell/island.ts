@@ -455,7 +455,7 @@ export class Island {
     const e = this.askEl, a = this.asks[0];
     if (!a) { e.remove(); this.askHold?.(); this.askHold = null; this.measure(); return; }
     const x = (v: string) => v.replace(/[<>&"]/g, "");
-    e.className = "upbar askbar";
+    e.className = "upbar askbar"; e.hidden = this.cur?.page.id === "home"; // Home shows the same question in its Now list
     e.innerHTML = `<span class="updot"></span><span class="uptxt"><b>${x(a.who)}</b> asks to use <b>${x(a.tool)}</b>${a.summary ? `<span class="asum"> ${x(a.summary)}</span>` : ""}${this.asks.length > 1 ? ` <span class="dim">+${this.asks.length - 1} more</span>` : ""}</span><button class="chip sm pri" data-a="allow">Allow</button><button class="chip sm" data-a="deny">Deny</button>`;
     e.onclick = (ev) => { const b = (ev.target as HTMLElement).closest<HTMLElement>("[data-a]"); if (!b) return; ev.stopPropagation(); const id = a.id; answerAsk(id, b.dataset.a as "allow" | "deny"); this.askDone(id); };
     if (!e.isConnected) this.sheet.append(e);
@@ -656,6 +656,7 @@ export class Island {
     this.sheet.style.width = `${this.sheetWidth()}px`;
     if (old) { old.dispose(); if (fast) old.el.remove(); }
     this.dock?.set(this.settings.pages.includes(id) ? id : null);
+    if (this.asks.length) this.drawAsk();
     this.syncBeat();
     this.syncExpandBtn();
     this.measure();
