@@ -613,3 +613,8 @@ pub fn keys_hint() -> &'static str {
 pub fn disk_free_gb() -> Option<f64> {
     None
 }
+
+/// Picking a screen pixel is macOS only for now; the UI falls back to typing a colour.
+pub fn pick_colour() -> Option<String> {
+    None
+}

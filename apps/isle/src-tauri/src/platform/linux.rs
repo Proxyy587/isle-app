@@ -131,3 +131,8 @@ pub fn keys_hint() -> &'static str {
 pub fn disk_free_gb() -> Option<f64> {
     run("df", &["-k", "/"]).and_then(|o| super::parse_df_free_gb(&o))
 }
+
+/// Picking a screen pixel is macOS only for now; the UI falls back to typing a colour.
+pub fn pick_colour() -> Option<String> {
+    None
+}
