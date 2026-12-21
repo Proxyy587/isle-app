@@ -11,6 +11,7 @@ Format: `- **Area:** what you can do now.` Use Added / Changed / Fixed. No inter
 - **Side pills:** on a Mac with a notch, a running timer stays in the notch while music and agents wait beside it as small pills. Turn off in Settings > Layout.
 - **Dock:** the page tabs are now a floating dock under the open island. Only the current tab shows its name; hover any tab to see its shortcut (Option or Alt plus 1 to 6).
 - **Agents:** switch between Sessions and Today with a small sliding tab; Today lists what ran today.
+- **Cards:** every card (timer, clipboard preview, widgets, Today on Agents) now shares one rounded look with a thin inner edge, and numbers use one style.
 
 ### Changed
 - Screenshots can be copied to the clipboard automatically (macOS), and the Agents page is simpler.
