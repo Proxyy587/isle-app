@@ -32,7 +32,7 @@ pub fn configure_window(win: &WebviewWindow) {
 }
 
 pub fn capabilities() -> Capabilities {
-    Capabilities { hardware_notch: false, haptics: true, media: true, blur: true, docked: false, taskbar: false, notifications: false }
+    Capabilities { hardware_notch: false, haptics: true, media: true, blur: true, docked: false, taskbar: false, screenshots: true, notifications: false }
 }
 
 const PLAYERS: [&str; 2] = ["Spotify", "Music"];

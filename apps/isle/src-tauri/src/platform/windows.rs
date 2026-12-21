@@ -11,7 +11,7 @@ pub fn configure_window(win: &WebviewWindow) {
 }
 
 pub fn capabilities() -> Capabilities {
-    Capabilities { hardware_notch: false, haptics: false, media: true, blur: false, docked: true, taskbar: true, notifications: true }
+    Capabilities { hardware_notch: false, haptics: false, media: true, blur: false, docked: true, taskbar: true, screenshots: false, notifications: true }
 }
 
 // ---- Lyrics on the taskbar: a small click-through window over the empty left part of the taskbar ----
