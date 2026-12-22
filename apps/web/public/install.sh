@@ -1,5 +1,5 @@
 #!/bin/sh
-# Installs or updates Isle on macOS and Linux:   curl -fsSL https://isleapp.site/install.sh | sh
+# Installs or updates Isle on macOS and Linux:   curl -fsSL https://www.isleapp.site/install.sh | sh
 # It takes the newest release from github.com/Proxyy587/isle-app. No sudo. Set ISLE_NO_COUNT=1 to stay out of the download count.
 set -eu
 
@@ -19,7 +19,7 @@ main() {
   case "$(uname -s)" in
     Darwin) mac ;;
     Linux) linux ;;
-    *) die "this script is for macOS and Linux. On Windows, run in PowerShell: irm https://isleapp.site/install.ps1 | iex" ;;
+    *) die "this script is for macOS and Linux. On Windows, run in PowerShell: irm https://www.isleapp.site/install.ps1 | iex" ;;
   esac
 }
 

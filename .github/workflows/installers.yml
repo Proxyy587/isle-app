@@ -32,7 +32,7 @@ jobs:
       - name: The exact command from the website (Windows)
         if: runner.os == 'Windows'
         shell: powershell
-        run: irm https://isleapp.site/install.ps1 | iex
+        run: irm https://www.isleapp.site/install.ps1 | iex
       - name: The exact command from the website (macOS, Linux)
         if: runner.os != 'Windows'
-        run: curl -fsSL https://isleapp.site/install.sh | sh
+        run: curl -fsSL https://www.isleapp.site/install.sh | sh
