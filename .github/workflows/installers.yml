@@ -29,3 +29,10 @@ jobs:
         run: |
           Get-Content -Raw apps/web/public/install.ps1 | Invoke-Expression
           if (-not (Test-Path "$env:LOCALAPPDATA\Isle\isle.exe")) { Get-ChildItem $env:LOCALAPPDATA; throw 'Isle is not installed' }
+      - name: The exact command from the website (Windows)
+        if: runner.os == 'Windows'
+        shell: powershell
+        run: irm https://isleapp.site/install.ps1 | iex
+      - name: The exact command from the website (macOS, Linux)
+        if: runner.os != 'Windows'
+        run: curl -fsSL https://isleapp.site/install.sh | sh
