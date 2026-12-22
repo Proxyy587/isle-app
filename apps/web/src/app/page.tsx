@@ -14,7 +14,7 @@ const FAQ: [string, string][] = [
   ["Which systems are supported?", "Macs (Apple silicon and Intel), Windows 10 and 11, and Linux (AppImage). Windows and Linux have no notch, so the island drops down from the top centre of the screen when you point there."],
   ["Does it update itself?", "Yes. When you are online Isle downloads new versions in the background and tells you in the notch when one is ready. You can turn it off in Settings."],
   ["What leaves my computer?", "Almost nothing. If you turn on lyrics, the song title and artist go to lrclib.net and Isle asks first. When you are online it also checks GitHub for new versions. There is no account and no analytics, and Isle reads the process list to spot agents, never their files."],
-  ["Why does my system warn me?", "The app is not signed or notarized yet. On a Mac, right-click it and choose Open. On Windows, choose More info, then Run anyway. You only do this once."],
+  ["Why does my system warn me?", "The app is not signed or notarized yet. On a Mac, open System Settings, Privacy & Security, and press Open Anyway. If it says Isle is damaged, run xattr -cr /Applications/Isle.app in Terminal. On Windows, choose More info, then Run anyway. You only do this once."],
   ["What are Packs?", "Five starting points (Everyday, Builder, Scholar, Studio and Listener). Each sets your tabs and their order, your Home and Tools widgets, a theme and an accent. Isle offers them once after the first launch, and you can switch or undo in Settings."],
   ["Is it really free?", "Yes. It is open source, with no account and no locked features."],
 ];

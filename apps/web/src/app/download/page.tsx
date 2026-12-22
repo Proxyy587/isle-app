@@ -7,7 +7,7 @@ import type { ReactNode } from "react";
 export const metadata: Metadata = { title: "Download Isle", description: "Download Isle for macOS, Windows and Linux. Free, open source, and it updates itself.", alternates: { canonical: "/download/" }, openGraph: { title: "Download Isle", description: "Download Isle for macOS, Windows and Linux. Free, open source, and it updates itself.", url: "/download/" } };
 
 const STEPS: ReactNode[] = [
-  <><b>Mac:</b> open the .dmg and drag <b>Isle</b> to Applications. The first time, right-click Isle and choose <b>Open</b>, because the app is not notarized yet.</>,
+  <><b>Mac:</b> open the .dmg and drag <b>Isle</b> to Applications. Apple has not notarized it yet, so the first time macOS blocks it: open <b>System Settings</b>, <b>Privacy &amp; Security</b>, and press <b>Open Anyway</b>. If it says Isle is <b>damaged</b>, run <code>xattr -cr /Applications/Isle.app</code> in Terminal, then open it.</>,
   <><b>Windows:</b> run the installer. If SmartScreen warns you, choose <b>More info</b>, then <b>Run anyway</b>. The app is not code-signed yet.</>,
   <><b>Linux:</b> make the AppImage runnable (<code>chmod +x Isle*.AppImage</code>) and start it. If it does not open, install FUSE 2 (<code>libfuse2</code>).</>,
   <>Isle has no Dock or taskbar icon. On a Mac, hover the notch. On Windows and Linux, move the pointer to the top centre of the screen. Leave it and it tucks away.</>,
