@@ -24,6 +24,7 @@ export default function Download() {
         <p style={{ textAlign: "center", color: "var(--ink2)", marginTop: "var(--s5)" }}>Prefer an installer file? Your system may warn you about it the first time.</p>
         <Platforms />
         <div className="faqp rv" style={{ marginTop: "var(--s6)" }}><h2>Install it.</h2><div><ol className="isteps">{STEPS.map((s, i) => <li className="rv" key={i}><b>{i + 1}</b><div>{s}</div></li>)}</ol></div></div>
+        <div className="faqp rv"><h2>Code signing policy.</h2><div><p style={{ color: "var(--ink2)", maxWidth: "34em" }}>How installers are built and signed, and how to uninstall Isle: <a href="/code-signing/" style={{ textDecoration: "underline" }}>read the code signing policy</a>.</p></div></div>
         <div className="faqp rv"><h2>Updates.</h2><div><p style={{ color: "var(--ink2)", maxWidth: "34em" }}>Isle checks for a new version in the background when you are online, downloads it, and tells you in the notch when it is ready. Press Restart, or it applies the next time you open Isle. Every update is signed, and Isle refuses one that is not. You can turn this off in Settings, About.</p></div></div>
         <div className="faqp rv"><h2>What it touches.</h2><div><p style={{ color: "var(--ink2)", maxWidth: "34em" }}>Your clipboard while it is running, the process list to spot agents, and files you drop on it. The update check asks GitHub for the newest version number and nothing else. No account. Anonymous usage sharing stays off unless you turn it on.</p></div></div>
       </div></main>

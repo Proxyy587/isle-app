@@ -50,7 +50,7 @@ jobs:
           NOTES: ${{ steps.notes.outputs.notes }}
         run: |
           if [[ "$GITHUB_REF" == refs/tags/v* ]]; then V="${GITHUB_REF_NAME#v}"; else V="0.1.${GITHUB_RUN_NUMBER}"; fi
-          ID=$(gh api "repos/$GITHUB_REPOSITORY/releases" -f tag_name="v$V" -f target_commitish="$GITHUB_SHA" -f name="Isle v$V" -f body="$NOTES" -F draft=true --jq .id)
+          ID=$(gh api "repos/$GITHUB_REPOSITORY/releases" -f tag_name="v$V" -f target_commitish="$GITHUB_SHA" -f name="Isle v$V" -f body="$NOTES"$'\n\n'"[Code signing policy](https://www.isleapp.site/code-signing/)" -F draft=true --jq .id)
           { echo "version=$V"; echo "id=$ID"; } >> "$GITHUB_OUTPUT"
 
   release:
