@@ -20,6 +20,8 @@ irm https://www.isleapp.site/install.ps1 | iex
 
 Or download an installer from [isleapp.site/download](https://isleapp.site/download/).
 
+Releases are built by GitHub Actions; see the [code signing policy](CODE_SIGNING.md).
+
 ## Code
 
 - `apps/isle`: the app (Tauri 2, TypeScript UI, small Rust layer).
