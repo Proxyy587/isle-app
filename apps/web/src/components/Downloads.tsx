@@ -15,10 +15,12 @@ const ROWS: [Platform, string, string, ReactNode, string][] = [
 ];
 
 type Sys = "mac" | "win" | "linux";
+// www, because the bare domain answers with a 308 redirect that the PowerShell built into Windows cannot follow
+const HOST = SITE.replace("//isleapp.site", "//www.isleapp.site");
 const COMMANDS: [Sys, string, string, string][] = [
-  ["mac", "macOS", `curl -fsSL ${SITE}/install.sh | sh`, "Open Terminal (press Command Space and type Terminal), paste, press Return."],
-  ["win", "Windows", `irm ${SITE}/install.ps1 | iex`, "Open PowerShell from the Start menu, paste, press Enter."],
-  ["linux", "Linux", `curl -fsSL ${SITE}/install.sh | sh`, "Open a terminal, paste, press Enter."],
+  ["mac", "macOS", `curl -fsSL ${HOST}/install.sh | sh`, "Open Terminal (press Command Space and type Terminal), paste, press Return."],
+  ["win", "Windows", `irm ${HOST}/install.ps1 | iex`, "Open PowerShell from the Start menu, paste, press Enter."],
+  ["linux", "Linux", `curl -fsSL ${HOST}/install.sh | sh`, "Open a terminal, paste, press Enter."],
 ];
 
 /** The easiest way in: one command, and no "unverified app" warning, because the file does not come through a browser. */
@@ -34,7 +36,7 @@ export function QuickInstall() {
       <p>Skips the security warnings. Run it again any time to update.</p>
       <div className="qi-tabs" role="tablist" aria-label="Your system">{COMMANDS.map(([k, name]) => <button key={k} role="tab" type="button" aria-selected={os === k} onClick={() => { setOs(k); setCopied(false); }}>{name}</button>)}</div>
       <div className="qi-cmd"><code>{cmd}</code><Button size="sm" onClick={copy}>{copied ? "Copied" : "Copy"}</Button></div>
-      <p className="qi-how">{how} <a href={`${SITE}/install.${os === "win" ? "ps1" : "sh"}`} target="_blank" rel="noopener noreferrer">Read the script first.</a></p>
+      <p className="qi-how">{how} <a href={`${HOST}/install.${os === "win" ? "ps1" : "sh"}`} target="_blank" rel="noopener noreferrer">Read the script first.</a></p>
     </section>
   );
 }
