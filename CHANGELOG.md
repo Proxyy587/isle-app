@@ -7,6 +7,7 @@ Format: `- **Area:** what you can do now.` Use Added / Changed / Fixed. No inter
 ## Unreleased
 
 ### Added
+- **Website:** a code signing policy page, with how to uninstall on each system.
 - **One-line install** for macOS, Windows and Linux from the download page, with no security warnings. Run it again to update.
 - **Share anonymous usage (off by default):** an optional switch in Settings > About. When you turn it on, Isle tells us once a day that it is installed, sending only a random number made on your computer, the Isle version, your system and chip. Nothing about what you do, copy or open. Turn it off and nothing is sent.
 - **Website:** a small privacy-first counter for page views and download clicks (no cookies, no addresses stored, Do Not Track respected). The privacy page says exactly what it counts. The app itself still sends no usage data.
