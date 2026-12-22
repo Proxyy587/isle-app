@@ -9,13 +9,13 @@ Local-only, no account.
 macOS and Linux:
 
 ```bash
-curl -fsSL https://isleapp.site/install.sh | sh
+curl -fsSL https://www.isleapp.site/install.sh | sh
 ```
 
 Windows (PowerShell):
 
 ```powershell
-irm https://isleapp.site/install.ps1 | iex
+irm https://www.isleapp.site/install.ps1 | iex
 ```
 
 Or download an installer from [isleapp.site/download](https://isleapp.site/download/).
