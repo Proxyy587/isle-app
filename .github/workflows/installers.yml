@@ -7,7 +7,7 @@ jobs:
   install:
     strategy:
       fail-fast: false
-      matrix: { os: [ubuntu-22.04, windows-latest, macos-latest] }
+      matrix: { os: [ubuntu-22.04, windows-latest, macos-15-intel] }
     runs-on: ${{ matrix.os }}
     env: { ISLE_NO_COUNT: "1", ISLE_NO_OPEN: "1" }
     steps:
@@ -18,6 +18,7 @@ jobs:
           cat apps/web/public/install.sh | sh
           if [ "$RUNNER_OS" = macOS ]; then
             test -x /Applications/Isle.app/Contents/MacOS/isle
+            codesign --verify --deep --strict /Applications/Isle.app
             ! xattr /Applications/Isle.app | grep quarantine
           else
             test -x "$HOME/.local/bin/Isle.AppImage"
