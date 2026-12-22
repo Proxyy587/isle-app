@@ -6,11 +6,21 @@ Format: `- **Area:** what you can do now.` Use Added / Changed / Fixed. No inter
 
 ## Unreleased
 
+### Fixed
+- **macOS:** downloads no longer open with "Isle is damaged".
+- **Updates:** the notes in the update pop-up no longer arrive wrapped in quote marks.
+- **Downloads:** a new version appears only once it is ready for every system, so the Mac download is never missing.
+
+### Not yet released
+- Voice control is built but switched off for v1.
+
+## 0.1.15 - 2026-12-22
+
 ### Added
 - **Website:** a code signing policy page, with how to uninstall on each system.
-- **One-line install** for macOS, Windows and Linux from the download page, with no security warnings. Run it again to update.
+- **One-line install** for macOS, Windows and Linux from the download page, without the security warnings. Run it again to update.
 - **Share anonymous usage (off by default):** an optional switch in Settings > About. When you turn it on, Isle tells us once a day that it is installed, sending only a random number made on your computer, the Isle version, your system and chip. Nothing about what you do, copy or open. Turn it off and nothing is sent.
-- **Website:** a small privacy-first counter for page views and download clicks (no cookies, no addresses stored, Do Not Track respected). The privacy page says exactly what it counts. The app itself still sends no usage data.
+- **Website:** a small privacy-first counter for page views and download clicks (no cookies, no addresses stored, Do Not Track respected). The privacy page says exactly what it counts. The app itself sends none unless you turn on the switch above.
 - **Website:** the features bento is back (live tiles running the real app), and a new "tools" section lets you browse every tool by kind.
 - **Copy notice in the notch:** copying anything now shows "Copied" in the closed notch for a moment. Long text says how much: "Copied · 4,812 chars" or "Copied · 38 lines". Pictures say "Copied image".
 - **Tuner:** a Tools widget that listens to your microphone while it is on and shows the note and how many cents sharp or flat. It works on your device and keeps and sends nothing.
@@ -34,7 +44,6 @@ Format: `- **Area:** what you can do now.` Use Added / Changed / Fixed. No inter
 - **Cards:** every card (timer, clipboard preview, widgets, Today on Agents) now shares one rounded look with a thin inner edge, and numbers use one style.
 
 ### Fixed
-- **macOS:** downloads no longer open with "Isle is damaged".
 - **Settings:** every section in the sidebar, including About, now fits without scrolling.
 - **Tab switching:** moving between tabs of different heights no longer closes the island when the dock slides out from under the pointer. It waits a moment, and stays if the pointer finds it again.
 
@@ -45,6 +54,3 @@ Format: `- **Area:** what you can do now.` Use Added / Changed / Fixed. No inter
 - Screenshots can be copied to the clipboard automatically (macOS), and the Agents page is simpler.
 - The macOS installer opens in a branded window.
 - **Website:** a rebuilt landing page with live demos of the closed island, the six pages, Packs and agent approvals, plus a public changelog page built from this file.
-
-### Not yet released
-- Voice control is built but switched off for v1.
