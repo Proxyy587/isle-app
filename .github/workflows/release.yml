@@ -6,7 +6,7 @@
 # read to update themselves. For a hand-picked version push a tag: git tag v0.2.0 && git push origin v0.2.0
 # One-time setup: add the repository secrets TAURI_SIGNING_PRIVATE_KEY (the contents of the updater private key) and,
 # if the key has a password, TAURI_SIGNING_PRIVATE_KEY_PASSWORD. The matching public key is in tauri.conf.json.
-# Code signing (optional: each part switches on only when its secrets exist, so unsigned builds still work):
+# Code signing (optional: each part switches on only when its secrets exist; without them macOS builds are ad-hoc signed):
 #  macOS   APPLE_CERTIFICATE (base64 .p12 of a "Developer ID Application" cert), APPLE_CERTIFICATE_PASSWORD, APPLE_SIGNING_IDENTITY,
 #          APPLE_ID, APPLE_PASSWORD (app-specific password), APPLE_TEAM_ID  -> signed and notarized, no Gatekeeper warning.
 #  Windows Azure Trusted Signing: AZURE_TENANT_ID, AZURE_CLIENT_ID, AZURE_CLIENT_SECRET, plus repository variables
@@ -100,7 +100,10 @@ jobs:
             done
             echo "macOS signing: on"
           else
-            echo "macOS signing: off (Apple secrets not set), the app will be unsigned"
+            # Without any signature over the whole bundle, a downloaded copy is reported as "damaged". An ad-hoc one
+            # ("-") leaves only the unverified-developer warning, which "Open Anyway" clears.
+            bun -e "const fs=require('fs'),f='apps/isle/src-tauri/tauri.release.conf.json',j=JSON.parse(fs.readFileSync(f,'utf8'));j.bundle.macOS={signingIdentity:'-',hardenedRuntime:false};fs.writeFileSync(f,JSON.stringify(j,null,2)+'\n')"
+            echo "macOS signing: ad-hoc (Apple secrets not set), not notarized"
           fi
       - name: Windows signing with Azure Trusted Signing (only when configured)
         if: runner.os == 'Windows'
@@ -136,6 +139,9 @@ jobs:
           prerelease: false
           uploadUpdaterJson: true
           args: ${{ matrix.args }} --config src-tauri/tauri.release.conf.json
+      - name: The Mac app has a valid signature (otherwise macOS calls it damaged)
+        if: runner.os == 'macOS'
+        run: codesign --verify --deep --strict apps/isle/src-tauri/target/${{ matrix.targets }}/release/bundle/macos/Isle.app
 
   # Runs only when every build above succeeded. "Re-run failed jobs" finishes a stuck release.
   publish:
