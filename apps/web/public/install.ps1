@@ -1,4 +1,4 @@
-# Installs or updates Isle on Windows. In PowerShell:   irm https://isleapp.site/install.ps1 | iex
+# Installs or updates Isle on Windows. In PowerShell:   irm https://www.isleapp.site/install.ps1 | iex
 # It takes the newest release from github.com/Proxyy587/isle-app. No administrator rights. Set $env:ISLE_NO_COUNT=1 to stay out of the download count.
 & {
   $ErrorActionPreference = 'Stop'
