@@ -1172,3 +1172,9 @@ html[data-theme=pixel] .rtag { border-radius: 0; }
 .bedit .echips::-webkit-scrollbar { display: none; }
 .bedit .egrid { max-height: 264px; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: none; }
 .bedit .egrid::-webkit-scrollbar { display: none; }
+
+/* settings sidebar: all twelve entries fit in the 300 px panel, so About (and Share anonymous usage inside it) never hides below the fold */
+.settings .snav { gap: 0; }
+.settings .snav button { height: 24px; gap: 9px; padding: 0 8px; font-size: 12.5px; border-radius: 9px; }
+.settings .snav .sni { width: 18px; height: 18px; border-radius: 6px; }
+.settings .snav .sni svg { width: 11px; height: 11px; }
