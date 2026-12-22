@@ -9,7 +9,7 @@ type Os = "mac" | "win" | "linux";
 const OSES: [Os, string][] = [["mac", "macOS"], ["win", "Windows"], ["linux", "Linux"]];
 
 const OPEN: Record<Os, string> = {
-  mac: "Drag Isle to Applications, then right-click it and choose Open. macOS asks once because the app is not notarized yet.",
+  mac: "Drag Isle to Applications and open it. If macOS blocks it, press Open Anyway in System Settings, Privacy & Security. If it says damaged, run xattr -cr /Applications/Isle.app in Terminal.",
   win: "Run the installer. If SmartScreen warns you, choose More info, then Run anyway. The app is not code-signed yet.",
   linux: "Make the AppImage runnable with chmod +x, then start it. If it does not open, install libfuse2.",
 };
