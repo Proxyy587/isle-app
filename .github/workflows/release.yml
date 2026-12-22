@@ -1,6 +1,7 @@
 # Every push to main that touches apps/isle publishes a new release automatically: the version becomes 0.1.<run number>,
 # the apps are built for every system and `latest.json` is signed and uploaded, so installed copies find it within 6 hours
 # (or at next launch) and download it by themselves. A `v*` tag still works for a hand-picked version.
+# A release stays a draft until all four builds succeed; only then is it published and marked "Latest".
 # Publishes Isle for macOS (Apple silicon and Intel), Windows and Linux, and the signed `latest.json` that installed copies
 # read to update themselves. For a hand-picked version push a tag: git tag v0.2.0 && git push origin v0.2.0
 # One-time setup: add the repository secrets TAURI_SIGNING_PRIVATE_KEY (the contents of the updater private key) and,
@@ -23,7 +24,37 @@ concurrency:
   cancel-in-progress: false
 permissions: { contents: write }
 jobs:
+  # A draft is invisible to the website and to installed copies, so a half-built release never becomes "Latest".
+  prepare:
+    runs-on: ubuntu-22.04
+    outputs:
+      version: ${{ steps.draft.outputs.version }}
+      id: ${{ steps.draft.outputs.id }}
+      notes: ${{ steps.notes.outputs.notes }}
+    steps:
+      - uses: actions/checkout@v4
+        with: { fetch-depth: 0 }
+      - name: Release notes (shown in the update pop-up)
+        id: notes
+        shell: bash
+        run: |
+          PREV=$(git describe --tags --abbrev=0 --match 'v*' 2>/dev/null || true)
+          RANGE=${PREV:+$PREV..HEAD}
+          NOTES=$(git log ${RANGE:--15} --no-merges --pretty='- %s' -- apps/isle | grep -E '^- (feat|fix|perf)' | sed -E 's/^- [a-z]+(\([^)]*\))?!?: /- /' | head -10 || true)
+          [ -n "$NOTES" ] || NOTES="- Improvements and fixes"
+          { echo "notes<<EOF_NOTES"; echo "$NOTES"; echo "EOF_NOTES"; } >> "$GITHUB_OUTPUT"
+      - name: Draft release
+        id: draft
+        env:
+          GH_TOKEN: ${{ github.token }}
+          NOTES: ${{ steps.notes.outputs.notes }}
+        run: |
+          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then V="${GITHUB_REF_NAME#v}"; else V="0.1.${GITHUB_RUN_NUMBER}"; fi
+          ID=$(gh api "repos/$GITHUB_REPOSITORY/releases" -f tag_name="v$V" -f target_commitish="$GITHUB_SHA" -f name="Isle v$V" -f body="$NOTES" -F draft=true --jq .id)
+          { echo "version=$V"; echo "id=$ID"; } >> "$GITHUB_OUTPUT"
+
   release:
+    needs: prepare
     strategy:
       fail-fast: false
       matrix:
@@ -44,14 +75,6 @@ jobs:
           echo "V=$V" >> "$GITHUB_ENV"
           V="$V" bun -e "const fs=require('fs'),f='apps/isle/src-tauri/tauri.conf.json',j=JSON.parse(fs.readFileSync(f,'utf8'));j.version=process.env.V;fs.writeFileSync(f,JSON.stringify(j,null,2)+'\n')"
           grep -m1 '"version"' apps/isle/src-tauri/tauri.conf.json
-      - name: Release notes (shown in the update pop-up)
-        shell: bash
-        run: |
-          PREV=$(git describe --tags --abbrev=0 --match 'v*' 2>/dev/null || true)
-          RANGE=${PREV:+$PREV..HEAD}
-          NOTES=$(git log ${RANGE:--15} --no-merges --pretty='- %s' -- apps/isle | grep -E '^- (feat|fix|perf)' | sed -E 's/^- [a-z]+(\([^)]*\))?!?: /- /' | head -10 || true)
-          [ -n "$NOTES" ] || NOTES="- Improvements and fixes"
-          { echo "NOTES<<EOF_NOTES"; echo "$NOTES"; echo "EOF_NOTES"; } >> "$GITHUB_ENV"
       - uses: dtolnay/rust-toolchain@stable
         with: { targets: "${{ matrix.targets }}" }
       - name: Linux packages for the webview
@@ -106,10 +129,32 @@ jobs:
         with:
           projectPath: apps/isle
           tauriScript: bunx tauri
+          releaseId: ${{ needs.prepare.outputs.id }}
           tagName: v${{ env.V }}
-          releaseName: "Isle v${{ env.V }}"
-          releaseBody: ${{ toJSON(env.NOTES) }}
-          releaseDraft: false
+          releaseBody: ${{ needs.prepare.outputs.notes }}
+          releaseDraft: true
           prerelease: false
           uploadUpdaterJson: true
           args: ${{ matrix.args }} --config src-tauri/tauri.release.conf.json
+
+  # Runs only when every build above succeeded. "Re-run failed jobs" finishes a stuck release.
+  publish:
+    needs: [prepare, release]
+    runs-on: ubuntu-22.04
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      V: ${{ needs.prepare.outputs.version }}
+      ID: ${{ needs.prepare.outputs.id }}
+    steps:
+      - name: Every system is in latest.json
+        run: |
+          asset=$(gh api "repos/$GH_REPO/releases/$ID/assets?per_page=100" --jq '.[] | select(.name=="latest.json") | .id')
+          gh api "repos/$GH_REPO/releases/assets/$asset" -H "Accept: application/octet-stream" > latest.json
+          jq -e '.platforms | has("darwin-aarch64") and has("darwin-x86_64") and has("windows-x86_64") and has("linux-x86_64")' latest.json
+      - name: Publish (an older run never takes "Latest" from a newer release)
+        run: |
+          current=$(gh release view --json tagName --jq .tagName 2>/dev/null || echo v0.0.0)
+          latest=true
+          [ "$(printf '%s\n%s\n' "${current#v}" "$V" | sort -V | tail -1)" = "$V" ] || latest=false
+          gh api -X PATCH "repos/$GH_REPO/releases/$ID" -F draft=false -f make_latest="$latest" --jq .html_url
