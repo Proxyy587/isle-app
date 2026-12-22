@@ -3,7 +3,7 @@ import { useEffect, useState, type ReactNode } from "react";
 import { RELEASES, detect, mb, useRelease, type Platform } from "@/lib/release";
 import { icons } from "./Icons";
 import { Button } from "./ui/button";
-import { GH } from "@/lib/config";
+import { GH, SITE } from "@/lib/config";
 
 export const Version = () => { const r = useRelease(); return <>{r ? `Version ${r.version}` : "Latest version"}</>; };
 
@@ -13,6 +13,31 @@ const ROWS: [Platform, string, string, ReactNode, string][] = [
   ["win", "Windows", "An .exe installer for Windows 10 and 11.", icons.win, "windows"],
   ["linux", "Linux", "An AppImage that runs on most distributions.", icons.lin, "linux"],
 ];
+
+type Sys = "mac" | "win" | "linux";
+const COMMANDS: [Sys, string, string, string][] = [
+  ["mac", "macOS", `curl -fsSL ${SITE}/install.sh | sh`, "Open Terminal (press Command Space and type Terminal), paste, press Return."],
+  ["win", "Windows", `irm ${SITE}/install.ps1 | iex`, "Open PowerShell from the Start menu, paste, press Enter."],
+  ["linux", "Linux", `curl -fsSL ${SITE}/install.sh | sh`, "Open a terminal, paste, press Enter."],
+];
+
+/** The easiest way in: one command, and no "unverified app" warning, because the file does not come through a browser. */
+export function QuickInstall() {
+  const [os, setOs] = useState<Sys>("mac");
+  const [copied, setCopied] = useState(false);
+  useEffect(() => { const d = detect(); setOs(d === "win" ? "win" : d === "linux" ? "linux" : "mac"); }, []);
+  const [, , cmd, how] = COMMANDS.find((c) => c[0] === os)!;
+  const copy = () => navigator.clipboard.writeText(cmd).then(() => { setCopied(true); setTimeout(() => setCopied(false), 2000); }, () => {});
+  return (
+    <section className="qi" aria-labelledby="qi-h">
+      <h2 id="qi-h">Install with one line.</h2>
+      <p>Skips the security warnings. Run it again any time to update.</p>
+      <div className="qi-tabs" role="tablist" aria-label="Your system">{COMMANDS.map(([k, name]) => <button key={k} role="tab" type="button" aria-selected={os === k} onClick={() => { setOs(k); setCopied(false); }}>{name}</button>)}</div>
+      <div className="qi-cmd"><code>{cmd}</code><Button size="sm" onClick={copy}>{copied ? "Copied" : "Copy"}</Button></div>
+      <p className="qi-how">{how} <a href={`${SITE}/install.${os === "win" ? "ps1" : "sh"}`} target="_blank" rel="noopener noreferrer">Read the script first.</a></p>
+    </section>
+  );
+}
 
 /** One row per system; the visitor's own system comes first and is marked. */
 export function Platforms() {
