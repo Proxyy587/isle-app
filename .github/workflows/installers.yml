@@ -1,0 +1,31 @@
+# Runs the one-line installers from the website against the newest published release, on real Windows, Linux and macOS.
+name: installers
+on:
+  workflow_dispatch:
+  pull_request: { paths: ["apps/web/public/install.*", ".github/workflows/installers.yml"] }
+jobs:
+  install:
+    strategy:
+      fail-fast: false
+      matrix: { os: [ubuntu-22.04, windows-latest, macos-latest] }
+    runs-on: ${{ matrix.os }}
+    env: { ISLE_NO_COUNT: "1", ISLE_NO_OPEN: "1" }
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install with the shell script
+        if: runner.os != 'Windows'
+        run: |
+          cat apps/web/public/install.sh | sh
+          if [ "$RUNNER_OS" = macOS ]; then
+            test -x /Applications/Isle.app/Contents/MacOS/isle
+            ! xattr /Applications/Isle.app | grep quarantine
+          else
+            test -x "$HOME/.local/bin/Isle.AppImage"
+          fi
+          cat apps/web/public/install.sh | sh   # a second run is an update and must also work
+      - name: Install with the PowerShell script
+        if: runner.os == 'Windows'
+        shell: powershell
+        run: |
+          Get-Content -Raw apps/web/public/install.ps1 | Invoke-Expression
+          if (-not (Test-Path "$env:LOCALAPPDATA\Isle\isle.exe")) { Get-ChildItem $env:LOCALAPPDATA; throw 'Isle is not installed' }
