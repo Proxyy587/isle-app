@@ -149,3 +149,14 @@ section .sw-row.center{display:flex;gap:8px;margin-top:var(--s3);flex-wrap:wrap}
 .pk-w i{width:8px;height:8px;border-radius:3px;background:var(--pa);transition:background .3s}
 .pk-island{box-shadow:0 24px 60px -10px rgba(0,0,0,.5),0 0 0 1px rgba(255,255,255,.07)}
 .pk{border-radius:18px;transition:background .2s,border-color .25s,transform .2s}.pk:hover{transform:translateX(3px)}
+
+/* one-line install */
+.qi{max-width:760px;margin:var(--s5) auto 0;padding:28px;border-radius:22px;background:rgba(var(--ink-rgb),.07);border:1px solid rgba(var(--ink-rgb),.16);display:grid;gap:14px;text-align:left}
+.qi p{color:var(--ink2);margin:0}
+.qi-tabs{display:flex;gap:6px;flex-wrap:wrap}
+.qi-tabs button{padding:7px 14px;border-radius:999px;border:1px solid rgba(var(--ink-rgb),.16);color:var(--ink2);background:none;cursor:pointer;font:inherit}
+.qi-tabs button[aria-selected=true]{background:rgba(var(--ink-rgb),.14);color:var(--ink)}
+.qi-cmd{display:flex;gap:12px;align-items:center;padding:10px 10px 10px 16px;border-radius:14px;background:#000;color:#fff;min-width:0}
+.qi-cmd code{flex:1;min-width:0;overflow-x:auto;white-space:nowrap;font-size:13.5px}
+.qi .qi-how{font-size:13.5px}
+.qi .qi-how a{text-decoration:underline}
