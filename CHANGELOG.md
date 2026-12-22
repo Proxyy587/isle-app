@@ -6,13 +6,15 @@ Format: `- **Area:** what you can do now.` Use Added / Changed / Fixed. No inter
 
 ## Unreleased
 
+### Not yet released
+- Voice control is built but switched off for v1.
+
+## 0.1.19 - 2026-12-22
+
 ### Fixed
 - **macOS:** downloads no longer open with "Isle is damaged".
 - **Updates:** the notes in the update pop-up no longer arrive wrapped in quote marks.
 - **Downloads:** a new version appears only once it is ready for every system, so the Mac download is never missing.
-
-### Not yet released
-- Voice control is built but switched off for v1.
 
 ## 0.1.15 - 2026-12-22
 
