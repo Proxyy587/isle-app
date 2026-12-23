@@ -31,6 +31,8 @@ export function startClipboard(opts: { max: number; keepMs: number }, toast: (t:
   bridge.onClipboardImage((url) => { if (Date.now() - ownImageAt < 2500) return; glance?.("Copied image"); void shrink(url).then((img) => { items = addImage(items, img, max); persist(); subs.forEach((f) => f()); }); });
 }
 export function clearClipboard() { items = items.filter((i) => i.pinned); persist(); subs.forEach((f) => f()); }
+/** The text copied last (voice). */
+export const lastCopied = () => items.reduce<Item | null>((a, i) => (i.text && (!a || i.at > a.at) ? i : a), null)?.text ?? "";
 export const clipCount = () => items.length;
 export function configureClipboard(m: number) { max = m; items = add(items.slice(), "", m); }
 

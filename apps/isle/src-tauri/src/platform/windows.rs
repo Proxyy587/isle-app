@@ -11,7 +11,7 @@ pub fn configure_window(win: &WebviewWindow) {
 }
 
 pub fn capabilities() -> Capabilities {
-    Capabilities { hardware_notch: false, haptics: false, media: true, blur: false, docked: true, taskbar: true, screenshots: false, notifications: true, glyphs: "font" }
+    Capabilities { hardware_notch: false, haptics: false, media: true, blur: false, docked: true, taskbar: true, screenshots: false, notifications: true, glyphs: "font", push: false }
 }
 
 // ---- Lyrics on the taskbar: a small click-through window over the empty left part of the taskbar ----
@@ -347,6 +347,16 @@ pub fn pointer_down() -> bool {
     unsafe { GetAsyncKeyState(VK_LBUTTON.0 as i32) < 0 }
 }
 
+/// Only macOS tells us; elsewhere the pointer watch simply keeps its slow pace.
+pub fn screen_off() -> bool {
+    false
+}
+
+/// No cheaper list here: the agent scan reads all processes, which Windows hands over in one call.
+pub fn pids() -> Option<Vec<u32>> {
+    None
+}
+
 pub fn clipboard_change_token() -> Option<i64> {
     match unsafe { windows::Win32::System::DataExchange::GetClipboardSequenceNumber() } {
         0 => None,
@@ -562,8 +572,76 @@ pub fn beat_listen(_app: &AppHandle, _player: Option<&str>) -> bool {
 /// No native blur here; the page draws a translucent surface instead.
 pub fn glass_main(_win: &WebviewWindow, _rect: Option<(f64, f64, f64, f64)>, _radius: f64, _round_top: bool, _stage_h: f64) {}
 
-/// No global shortcut yet on this OS (macOS only); the tray menu and the other open modes work.
-pub fn register_hotkey(_app: &AppHandle) {}
+// ---- Global shortcuts: one thread that sleeps in Windows' message queue until a key or a message arrives ----
+use std::sync::atomic::AtomicU32;
+/// The shortcut thread's id, once it can receive messages. Windows ties a shortcut to the thread that registered it.
+static KEYS_THREAD: AtomicU32 = AtomicU32::new(0);
+/// Posted to that thread: wParam 1 takes the Escape key, 0 gives it back.
+const TAKE_ESCAPE: u32 = 0x8000 + 0x15; // WM_APP + n
+
+/// Ctrl+Alt+Space opens or closes the island. Ctrl+Alt+V (talk) and Ctrl+Alt+D (dictate) are held, so they report both ends.
+/// A combination another app already took is skipped; the tray menu does the same things.
+pub fn register_hotkey(app: &AppHandle) {
+    let app = app.clone();
+    let _ = std::thread::Builder::new().name("isle-keys".into()).spawn(move || unsafe { keys_loop(&app) });
+}
+
+unsafe fn keys_loop(app: &AppHandle) {
+    use tauri::Emitter;
+    use windows::Win32::System::Threading::GetCurrentThreadId;
+    use windows::Win32::UI::Input::KeyboardAndMouse::{GetAsyncKeyState, RegisterHotKey, UnregisterHotKey, MOD_ALT, MOD_CONTROL, MOD_NOREPEAT, VK_ESCAPE, VK_SPACE};
+    use windows::Win32::UI::WindowsAndMessaging::{GetMessageW, KillTimer, PeekMessageW, SetTimer, MSG, PM_NOREMOVE, WM_HOTKEY, WM_TIMER};
+    const TOGGLE: usize = 1;
+    const ESCAPE: usize = 4;
+    /// (id, key, what the page hears when it goes down and up)
+    const HELD: [(usize, i32, &str, &str); 2] = [(2, 'V' as i32, "down", "up"), (3, 'D' as i32, "dictate-down", "dictate-up")];
+    let voice = |what: &str| { let _ = app.emit("isle://voice", what); };
+    let mut m = MSG::default();
+    let _ = PeekMessageW(&mut m, None, 0, 0, PM_NOREMOVE); // makes the queue exist, so no posted message is lost
+    let mods = MOD_CONTROL | MOD_ALT | MOD_NOREPEAT;
+    let _ = RegisterHotKey(None, TOGGLE as i32, mods, VK_SPACE.0 as u32);
+    for (id, key, ..) in HELD { let _ = RegisterHotKey(None, id as i32, mods, key as u32); }
+    KEYS_THREAD.store(GetCurrentThreadId(), Ordering::SeqCst);
+
+    let mut down = [false; HELD.len()];
+    let (mut poll, mut escape_off) = (0usize, 0usize); // timer ids; 0: not running
+    // Windows reports a shortcut going down but not up: look at the key itself, only while one is held.
+    while GetMessageW(&mut m, None, 0, 0).0 > 0 {
+        match m.message {
+            WM_HOTKEY if m.wParam.0 == TOGGLE => { let _ = app.emit("isle://toggle", ()); }
+            WM_HOTKEY if m.wParam.0 == ESCAPE => voice("escape"),
+            WM_HOTKEY => if let Some(i) = HELD.iter().position(|h| h.0 == m.wParam.0) {
+                if !down[i] { down[i] = true; voice(HELD[i].2); }
+                if poll == 0 { poll = SetTimer(None, 0, 15, None); }
+            },
+            WM_TIMER if m.wParam.0 == poll && poll != 0 => {
+                for (i, h) in HELD.iter().enumerate() {
+                    if down[i] && GetAsyncKeyState(h.1) >= 0 { down[i] = false; voice(h.3); }
+                }
+                if !down.contains(&true) { let _ = KillTimer(None, poll); poll = 0; }
+            }
+            // Off when asked, or by itself: Escape belongs to the other apps, whatever happens to the page.
+            WM_TIMER | TAKE_ESCAPE => {
+                let on = m.message == TAKE_ESCAPE && m.wParam.0 == 1;
+                if m.message == WM_TIMER && m.wParam.0 != escape_off { continue; }
+                let was = escape_off != 0;
+                if was { let _ = KillTimer(None, escape_off); escape_off = 0; }
+                if on && (was || RegisterHotKey(None, ESCAPE as i32, MOD_NOREPEAT, VK_ESCAPE.0 as u32).is_ok()) { escape_off = SetTimer(None, 0, 90_000, None); }
+                if escape_off == 0 && (was || on) { let _ = UnregisterHotKey(None, ESCAPE as i32); }
+            }
+            _ => {}
+        }
+    }
+}
+
+/// Take the plain Escape key while Isle listens or works (the page hears "escape"), and give it back after. Safe to repeat;
+/// it also lets go by itself 90 seconds after the last `on`.
+pub fn escape_hotkey(_app: &AppHandle, on: bool) {
+    use windows::Win32::Foundation::{LPARAM, WPARAM};
+    use windows::Win32::UI::WindowsAndMessaging::PostThreadMessageW;
+    let thread = KEYS_THREAD.load(Ordering::SeqCst);
+    if thread != 0 { let _ = unsafe { PostThreadMessageW(thread, TAKE_ESCAPE, WPARAM(on as usize), LPARAM(0)) }; }
+}
 
 /// Master volume of the default output device.
 fn endpoint_volume() -> windows::core::Result<windows::Win32::Media::Audio::Endpoints::IAudioEndpointVolume> {
@@ -588,25 +666,6 @@ pub fn set_volume(level: u8, muted: bool) {
         let _ = v.SetMasterVolumeLevelScalar(level.min(100) as f32 / 100.0, std::ptr::null());
         let _ = v.SetMute(muted, std::ptr::null());
     }
-}
-
-fn send_keys(keys: &str) -> bool {
-    super::run("powershell", &["-NoProfile", "-NonInteractive", "-Command", &format!("(New-Object -ComObject WScript.Shell).SendKeys('{keys}')")]).is_some()
-}
-
-/// Paste into the app in front (Ctrl+V).
-pub fn paste() -> bool {
-    send_keys("^v")
-}
-
-/// Press a named key `times` times in the app in front.
-pub fn press(key: &str, times: u32) -> bool {
-    let k = match key { "enter" => "{ENTER}", "tab" => "{TAB}", "escape" => "{ESC}", "backspace" => "{BS}", _ => return false };
-    send_keys(&k.repeat(times as usize))
-}
-
-pub fn keys_hint() -> &'static str {
-    "Could not send keys to the app in front"
 }
 
 /// Free space on the system drive in GB, when the OS tool can say.

@@ -27,6 +27,7 @@ import { moveSel, rank, type Entry } from "./palette";
 import { settingsIndex, showSettingsGroup } from "../pages/settings";
 import { allWidgets } from "../widgets/registry";
 import { riskHtml } from "../widgets/agents/risk";
+import type { View } from "../voice/session";
 import { visibleRows, subscribeAgents, answerAsk } from "../widgets/agents/store";
 import { hue, mark } from "../widgets/agents/view";
 
@@ -53,7 +54,7 @@ export class Island {
   /** The floating dock: a sibling of the island (the island is clipped to its own shape), so it can hang just below it. */
   private dockWrap = document.createElement("div");
   private glowEl = document.createElement("div");
-  /** An app is recording from the microphone (macOS): the closed island glows green while it does. */
+  /** An app is recording from the microphone: the closed island glows while it does. */
   private mic = false;
   private hasHaptics = false;
   private hasBlur = false;
@@ -139,7 +140,7 @@ export class Island {
     this.pagesEl.className = "pages"; this.pagesEl.style.marginTop = "2px";
     this.sheet.append(head, this.pagesEl);
     this.root.append(this.compactEl, this.sheet);
-    this.wrap.className = "float"; this.shadowEl.className = "ishadow"; this.glowEl.className = "glow"; this.dockWrap.className = "dockwrap"; this.wrap.append(this.shadowEl, this.glowEl, this.root, this.dockWrap);
+    this.wrap.className = "float"; this.shadowEl.className = "ishadow"; this.glowEl.className = "aura"; this.glowEl.innerHTML = "<i></i><i></i><i></i><i></i><i></i>"; this.dockWrap.className = "dockwrap"; this.wrap.append(this.shadowEl, this.glowEl, this.root, this.dockWrap);
     this.stage.append(this.wrap);
     this.root.addEventListener("click", () => this.machine.click());
     this.installSwipe(); this.installPaletteKeys();
@@ -203,6 +204,8 @@ export class Island {
   /** Something is happening (a track, a timer, an agent): tell the pill. Text changes re-run "show briefly" for music. */
   private setLive(src: string, on: boolean, text?: string, art?: string) {
     const was = this.live.get(src);
+    if (!on && was === undefined) return;
+    if (on && src !== "voice" && was === (text ?? "") && (src !== "music" || (art ?? "") === this.liveArt)) return; // nothing new to draw
     on ? this.live.set(src, text ?? "") : this.live.delete(src);
     if (src === "agents" && on && was !== text) { // a new or changed agent: show the badge briefly, then tuck it away (waiting stays)
       this.agentsSince = performance.now(); clearTimeout(this.agentsTimer);
@@ -273,9 +276,7 @@ export class Island {
     let left = "", right = "";
     if (kind === "music") { left = art; right = bars ? eq : `<span class="cpause"></span>`; }
     else if (kind === "voice") {
-      const v = this.voice;
-      left = `<span class="cglyph${v.k === "listening" ? " rec" : ""}">${icons.mic}</span>`;
-      right = v.k === "listening" ? `<span class="vbars"><s></s><s></s><s></s><s></s></span>` : `<span class="tnum clabel${v.ok ? "" : " bad"}">${v.k === "thinking" ? "…" : v.text.replace(/[&<>"]/g, "")}</span>`;
+      left = `<span class="vorb"></span>`; right = `<span class="tnum clabel">${this.voice.k === "listening" ? "Listening" : this.voice.k === "done" ? "Done" : "Working"}</span>`;
     }
     else if (kind === "clip") { left = `<span class="cglyph">${icons.check}</span>`; right = `<span class="tnum clabel">${(this.live.get("clip") ?? "").replace(/[&<>"]/g, "")}</span>`; }
     else if (kind === "timer") { left = `<span class="cglyph">${icons.timer}</span>`; right = `<span class="tnum clabel">${(this.live.get("timer") ?? "").replace(/</g, "&lt;")}</span>`; }
@@ -448,12 +449,13 @@ export class Island {
     if (!this.askOnly) return;
     this.askOnly = false; this.sheet.classList.remove("asking");
     if (!this.asks.length) this.askEl.remove();
+    if (this.voice.k === "idle") this.voiceEl.remove();
     this.syncAsk(); this.measure(); this.kick();
   }
   askDone(id: string) { this.asks = this.asks.filter((x) => x.id !== id); this.drawAsk(); }
   private drawAsk() {
     const e = this.askEl, a = this.asks[0];
-    if (!a && this.askOnly) { // answered: go straight back up, with the question still in place while it fades
+    if (!a && this.askOnly && this.voice.k === "idle") { // answered: go straight back up, with the question still in place while it fades
       e.onclick = null; this.askHold?.(); this.askHold = null;
       if (this.machine.held) this.endAskOnly(); else this.machine.escape();
       return;
@@ -471,30 +473,50 @@ export class Island {
     const a = this.asks[0], twice = !!a && !this.askOnly && [...(this.cur?.el.querySelectorAll<HTMLElement>(".shost.solo .agp-list [data-rid]") ?? [])].some((b) => b.dataset.rid === a.id);
     if (this.askEl.hidden !== twice) { this.askEl.hidden = twice; this.measure(); }
   }
-  // ---- voice: the pill while closed, a bar while open (docs: voice) ----
-  private voice: { k: "idle" | "listening" | "thinking" | "done"; text: string; ok: boolean } = { k: "idle", text: "", ok: true };
+  // ---- voice: comes down alone from the closed notch, and joins the bottom of the island when that is open
+  private voice: View = { k: "idle", dictate: false, handsFree: false, heard: "", say: "", acts: [], ask: null, ok: true };
   private voiceEl = document.createElement("div");
-  private voiceHold: (() => void) | null = null;
-  /** What the voice session is doing. Answers (`say`) open the island so they can be read; everything else stays in the pill. */
-  setVoice(p: { k: "idle" } | { k: "listening" } | { k: "thinking"; text: string } | { k: "done"; text: string; say: boolean; ok: boolean }) {
-    this.voice = { k: p.k, text: "text" in p ? p.text : "", ok: "ok" in p ? p.ok : true };
-    this.setLive("voice", p.k !== "idle", p.k);
-    if (p.k === "done" && p.say) { this.machine.openNow(); this.haptic("tick"); }
+  private voiceHold: (() => void) | null = null; private voiceT = 0;
+  onVoice: ((a: "yes" | "no" | "stop") => void) | null = null;
+  setVoice(v: View) {
+    const was = this.voice.k; this.voice = v;
+    if ((was === "idle") !== (v.k === "idle")) this.setLive("voice", v.k !== "idle", v.k);
+    if (v.k === "idle") {
+      if (was === "idle") return;
+      const drop = () => { this.voiceHold?.(); this.voiceHold = null; };
+      if (this.askOnly && !this.asks.length) { drop(); if (this.machine.held) this.endAskOnly(); else this.machine.escape(); this.kick(); return; } // straight back up, with the words still there while they fade
+      this.voiceEl.remove(); this.measure(); this.kick(); clearTimeout(this.voiceT); this.voiceT = setTimeout(drop, this.askOnly ? 0 : 1800) as unknown as number; // what changed stays in view a moment
+      return;
+    }
+    clearTimeout(this.voiceT);
+    if (this.machine.state !== "open") { clearTimeout(this.askEndT); this.askOnly = true; this.sheet.classList.add("asking"); }
     this.drawVoice();
+    if (!this.voiceHold) this.voiceHold = this.machine.hold();
+    if (this.machine.state !== "open") { this.asking = true; this.machine.openNow(); this.asking = false; this.haptic("tick"); }
+    if (was !== v.k) { this.drawCompact(); if (v.k === "confirm") this.haptic("success"); this.kick(); }
   }
-  /** Mic level 0..1 while listening; bars in the pill and the bar follow it. */
+  /** Mic level 0..1 while listening: the light and the orb follow it. */
   setVoiceLevel(l: number) { this.wrap.style.setProperty("--lv", l.toFixed(2)); }
   private drawVoice() {
     const v = this.voice, e = this.voiceEl;
-    if (v.k === "idle") { e.remove(); if (this.voiceHold) { this.voiceHold(); this.voiceHold = null; } this.measure(); return; }
-    // While listening the island stays where it is: the pill is the signal. When open, this bar shows the same thing in words.
-    e.className = "upbar voicebar";
-    const label = v.k === "listening" ? "Listening…" : v.k === "thinking" ? "One moment…" : v.text.replace(/[&<>"]/g, "");
-    e.innerHTML = `<span class="cglyph${v.k === "listening" ? " rec" : ""}">${icons.mic}</span><span class="uptxt${v.ok ? "" : " bad"}">${label}</span>${v.k === "listening" ? '<span class="vbars"><s></s><s></s><s></s><s></s></span>' : ""}`;
+    if (!e.firstChild) { // built once: only the words change while someone is speaking
+      e.className = "voicebar"; e.setAttribute("role", "status"); e.setAttribute("aria-live", "polite");
+      e.innerHTML = `<div class="vrow"><span class="vorb"></span><p class="vheard"></p><button class="ibtn" data-v="stop" aria-label="Stop">${icons.x}</button></div><div class="vacts"></div><p class="vsay"></p><div class="vask"><span></span><button class="chip sm pri" data-v="yes"></button><button class="chip sm" data-v="no"></button></div>`;
+      e.addEventListener("click", (ev) => { const b = (ev.target as HTMLElement).closest<HTMLElement>("[data-v]"); if (!b) return; ev.stopPropagation(); this.onVoice?.(b.dataset.v as "yes" | "no" | "stop"); });
+    }
+    const q = (c: string) => e.querySelector<HTMLElement>(c)!, put = (el: HTMLElement, t: string) => { if (el.textContent !== t) el.textContent = t; };
+    e.dataset.k = v.k; e.classList.toggle("bad", !v.ok);
+    const heard = q(".vheard"), wait = v.k === "listening" ? (v.dictate ? "Say it, Isle types it" : "Listening") : v.k === "confirm" ? "" : "One moment";
+    put(heard, v.heard || wait); heard.classList.toggle("ph", !v.heard); heard.scrollTop = heard.scrollHeight;
+    const say = q(".vsay"); put(say, v.say); say.hidden = !v.say; say.scrollTop = say.scrollHeight;
+    const acts = q(".vacts"), html = v.acts.map((a) => `<span class="vact ${a.state}"><i></i>${esc(a.text)}</span>`).join(""); if (acts.dataset.h !== html) { acts.dataset.h = html; acts.innerHTML = html; } acts.hidden = !html;
+    const ask = q(".vask"); ask.hidden = !v.ask; if (v.ask) { put(ask.children[0] as HTMLElement, v.ask.text); put(ask.children[1] as HTMLElement, v.ask.yes); put(ask.children[2] as HTMLElement, v.ask.no); }
     if (!e.isConnected) this.sheet.append(e);
-    if (v.k === "done" && !this.voiceHold && this.machine.state === "open") this.voiceHold = this.machine.hold();
     this.measure();
   }
+  private lastScreen = "";
+  /** The screen in front, or the last one that was (Settings and the editor are not screens). */
+  screenId(): string { const id = this.cur?.page.id ?? ""; if (screens.get(id)) this.lastScreen = id; return screens.get(this.lastScreen) ? this.lastScreen : screens.ids()[0]!; }
   /** Escape or a voice command closes the island. */
   close() { this.machine.escape(); }
   // ---- command palette: Cmd/Ctrl+K searches pages, tools and settings ----
@@ -864,20 +886,22 @@ export class Island {
     this.nat = { hidden, L, top, w, h, hit: h + (dockOn ? DOCK.gap * s + DOCK.h * s : 0), r, inset: shape !== "pill" ? Math.min(this.ea.value, w / 4, h / 2) : 0, pill: shape === "pill" };
     this.flushNative(false);
   }
-  /** A soft light under the closed island, only while something is going on (music, a timer, an agent). */
+  private auraKey = "";
+  /** The light around the island: on every side while you talk to it, and softly under the closed island while something goes on. */
   private drawGlow(L: number, top: number, w: number, h: number) {
-    const st = this.settings, kind = this.pill();
-    const src = kind === "voice" ? true : kind === "music" ? st.glowMusic : kind === "timer" ? st.glowTimer : kind === "agents" ? st.glowAgents : false;
-    const mic = this.mic && st.glowMic && kind !== "music";
-    const on = st.glow !== "off" && (src || mic) && this.machine.state !== "open" && w > 1.5 && this.p.value < 0.2;
-    const g = this.glowEl.style, cl = this.glowEl.classList;
-    cl.toggle("on", on); cl.toggle("beat", on && kind === "music" && st.musicBars); cl.toggle("mic", on && mic);
+    const st = this.settings, open = this.machine.state === "open", talk = this.voice.k !== "idle" && st.glowVoice;
+    const has = (k: string) => this.live.has(k), why = this.mic && st.glowMic ? "mic" : has("music") && st.glowMusic ? "music" : has("agents") && st.glowAgents ? "agents" : has("timer") && st.glowTimer ? "timer" : "";
+    const on = w > 1.5 && (talk || (st.glow !== "off" && !!why && !open && this.p.value < 0.2));
+    const moving = talk || this.pill() !== null, k = talk ? 1 : Math.min(1, st.glowStrength * (st.glow === "full" ? 1.6 : 1));
+    const key = `${on}|${talk}|${moving}|${why === "music" && this.pill() === "music" && st.musicBars}|${k}|${st.glowColor}|${st.glowSize}`, e = this.glowEl, g = e.style;
+    if (key !== this.auraKey) {
+      this.auraKey = key; const cl = e.classList;
+      cl.toggle("on", on); cl.toggle("talk", talk); cl.toggle("still", !moving); cl.toggle("beat", why === "music" && this.pill() === "music" && st.musicBars && !talk); cl.toggle("one", !!st.glowColor);
+      g.setProperty("--gk", String(k)); g.setProperty("--gc", st.glowColor || "transparent"); g.setProperty("--gs", String(st.glowSize));
+    }
     if (!on) return;
-    const k = st.glowStrength * (st.glow === "full" ? 2 : 1);
-    g.setProperty("--gk", String(Math.min(1, k)));
-    g.setProperty("--gc", st.glowColor || (mic || kind === "agents" || kind === "voice" ? "var(--live)" : "var(--accent)"));
-    g.setProperty("--gb", `${Math.round(11 * st.glowSize)}px`); g.height = `${Math.round(12 * st.glowSize)}px`;
-    g.width = `${Math.max(40, w - 28 + 20 * (st.glowSize - 1))}px`; g.transform = `translate(${L + 14 - 10 * (st.glowSize - 1)}px,${top + h - 12 - 2 * (st.glowSize - 1)}px)`;
+    const inset = this.shape() === "pill" ? 0 : Math.min(this.ea.value, w / 4, h / 2);
+    g.transform = `translate(${L + inset}px,${top}px)`; g.width = `${w - 2 * inset}px`; g.height = `${h}px`;
   }
   private nat = { hidden: true, L: 0, top: 0, w: 0, h: 0, hit: 0, r: 0, inset: 0, pill: false };
   private lastNat = 0;
@@ -915,8 +939,9 @@ export class Island {
   private startClock() {
     const tick = () => {
       const d = new Date();
-      this.dateEl.textContent = d.toLocaleDateString(undefined, { weekday: "short", day: "numeric", month: "short" });
-      this.clockEl.textContent = d.toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit", hour12: this.settings.hour12 }).toLowerCase();
+      const day = d.toLocaleDateString(undefined, { weekday: "short", day: "numeric", month: "short" }), time = d.toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit", hour12: this.settings.hour12 }).toLowerCase();
+      if (this.dateEl.textContent !== day) this.dateEl.textContent = day;
+      if (this.clockEl.textContent !== time) this.clockEl.textContent = time;
     };
     tick(); clearInterval(this.clockTimer); this.clockTimer = setInterval(tick, 1000) as unknown as number;
     bridge.battery().then((b) => this.drawBattery(b));

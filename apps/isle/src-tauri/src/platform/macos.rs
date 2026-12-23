@@ -7,7 +7,10 @@ use tauri::{AppHandle, WebviewWindow};
 #[path = "beat_macos.rs"]
 mod beat;
 
-pub use beat::mic_active;
+#[path = "watch_macos.rs"]
+mod watch;
+
+pub use watch::{mic_active, screen_off};
 
 /// Live audio levels from the player's own output (Core Audio process tap). True when a tap is running.
 pub fn beat_listen(app: &AppHandle, player: Option<&str>) -> bool {
@@ -16,6 +19,7 @@ pub fn beat_listen(app: &AppHandle, player: Option<&str>) -> bool {
 
 pub fn prepare_app(app: &AppHandle) {
     let _ = app.set_activation_policy(tauri::ActivationPolicy::Accessory);
+    watch::start(app);
 }
 
 pub fn configure_window(win: &WebviewWindow) {
@@ -32,17 +36,57 @@ pub fn configure_window(win: &WebviewWindow) {
 }
 
 pub fn capabilities() -> Capabilities {
-    Capabilities { hardware_notch: false, haptics: true, media: true, blur: true, docked: false, taskbar: false, screenshots: true, notifications: false, glyphs: "symbols" }
+    Capabilities { hardware_notch: false, haptics: true, media: true, blur: true, docked: false, taskbar: false, screenshots: true, notifications: false, glyphs: "symbols", push: true }
 }
 
-const PLAYERS: [&str; 2] = ["Spotify", "Music"];
+/// Name in AppleScript, bundle id.
+const PLAYERS: [(&str, &str); 2] = [("Spotify", "com.spotify.client"), ("Music", "com.apple.Music")];
 
-fn running(app: &str) -> bool {
-    run("osascript", &["-e", &format!("application \"{app}\" is running")]).as_deref() == Some("true")
+/// Asked of the system in-process: no program is started just to learn that no player is open.
+fn running(bundle: &str) -> bool {
+    objc2::rc::autoreleasepool(|_| unsafe {
+        let Some(cls) = AnyClass::get(c"NSRunningApplication") else { return false };
+        let list: *mut AnyObject = msg_send![cls, runningApplicationsWithBundleIdentifier: ns_str(bundle)];
+        let n: usize = if list.is_null() { 0 } else { msg_send![list, count] };
+        n > 0
+    })
 }
 
-/// Cover art is fetched once per track and sent to the page once (then the page keeps it), so polling stays cheap.
-static ART: std::sync::Mutex<(String, Option<String>, bool)> = std::sync::Mutex::new((String::new(), None, false));
+/// An autoreleased NSString: call it inside an autorelease pool (or on the main thread).
+unsafe fn ns_str(s: &str) -> *mut AnyObject {
+    let c = std::ffi::CString::new(s).unwrap_or_default();
+    msg_send![AnyClass::get(c"NSString").unwrap(), stringWithUTF8String: c.as_ptr()]
+}
+
+/// Cover art is fetched once per track, in the background, and sent to the page once (then the page keeps it).
+struct Art { key: String, data: Option<String>, sent: bool, busy: bool, tries: u8 }
+static ART: std::sync::Mutex<Art> = std::sync::Mutex::new(Art { key: String::new(), data: None, sent: false, busy: false, tries: 0 });
+
+/// The art for this track if it is ready and not sent yet. Otherwise it is fetched beside the answer, so a new title shows
+/// at once; the page is told when the picture is there.
+fn art_for(app: &'static str, key: String) -> Option<String> {
+    let mut c = ART.lock().ok()?;
+    if c.key != key {
+        *c = Art { key: key.clone(), data: None, sent: false, busy: false, tries: 0 };
+    }
+    if c.data.is_some() {
+        return if std::mem::replace(&mut c.sent, true) { None } else { c.data.clone() };
+    }
+    if !c.busy && c.tries < 3 { // some tracks have no cover: do not ask for ever
+        c.busy = true;
+        c.tries += 1;
+        std::thread::spawn(move || {
+            static ONE: std::sync::Mutex<()> = std::sync::Mutex::new(()); // the fetch uses fixed temporary files
+            let art = { let _one = ONE.lock(); fetch_art(app) };
+            let Ok(mut c) = ART.lock() else { return };
+            if c.key != key { return; } // the track changed meanwhile
+            c.busy = false;
+            c.data = art;
+            if c.data.is_some() { watch::emit("isle://media", ()); }
+        });
+    }
+    None
+}
 
 fn fetch_art(app: &str) -> Option<String> {
     let dir = std::env::temp_dir();
@@ -75,12 +119,12 @@ fn fetch_art(app: &str) -> Option<String> {
 }
 
 pub fn media(_want_art: bool) -> Option<Media> {
-    for app in PLAYERS {
-        if !running(app) {
+    for (app, bundle) in PLAYERS {
+        if !running(bundle) {
             continue;
         }
         let script = format!(
-            "tell application \"{app}\"\nif player state is stopped then return \"\"\nset d to (duration of current track)\nif \"{app}\" is \"Spotify\" then set d to d / 1000\nreturn (name of current track) & \"\\n\" & (artist of current track) & \"\\n\" & (album of current track) & \"\\n\" & (player state as string) & \"\\n\" & (player position as string) & \"\\n\" & (d as string)\nend tell"
+            "if application \"{app}\" is not running then return \"\"\ntell application \"{app}\"\nif player state is stopped then return \"\"\nset d to (duration of current track)\nif \"{app}\" is \"Spotify\" then set d to d / 1000\nreturn (name of current track) & \"\\n\" & (artist of current track) & \"\\n\" & (album of current track) & \"\\n\" & (player state as string) & \"\\n\" & (player position as string) & \"\\n\" & (d as string)\nend tell"
         );
         let Some(out) = run("osascript", &["-e", &script]) else { continue };
         let l: Vec<&str> = out.lines().collect();
@@ -88,23 +132,7 @@ pub fn media(_want_art: bool) -> Option<Media> {
             continue;
         }
         let num = |s: &str| s.replace(',', ".").parse::<f64>().unwrap_or(0.0);
-        let key = format!("{app}|{}|{}", l[0], l[1]);
-        let art = {
-            let mut c = ART.lock().ok()?;
-            if c.0 != key {
-                *c = (key, None, false);
-            }
-            if c.1.is_none() {
-                c.1 = fetch_art(app);
-            }
-            // Send it once; the page keeps it until the track changes.
-            if c.1.is_some() && !c.2 {
-                c.2 = true;
-                c.1.clone()
-            } else {
-                None
-            }
-        };
+        let art = art_for(app, format!("{app}|{}|{}", l[0], l[1]));
         return Some(Media {
             title: l[0].into(),
             artist: l[1].into(),
@@ -120,8 +148,8 @@ pub fn media(_want_art: bool) -> Option<Media> {
 }
 
 pub fn media_command(c: MediaCommand) {
-    for app in PLAYERS {
-        if !running(app) {
+    for (app, bundle) in PLAYERS {
+        if !running(bundle) {
             continue;
         }
         let cmd = match &c {
@@ -144,7 +172,7 @@ pub fn pointer_down() -> bool {
 /// Changes on every copy, so Isle can check for a new clipboard item without reading the contents.
 pub fn clipboard_change_token() -> Option<i64> {
     use objc2_app_kit::NSPasteboard;
-    Some(NSPasteboard::generalPasteboard().changeCount() as i64)
+    objc2::rc::autoreleasepool(|_| Some(NSPasteboard::generalPasteboard().changeCount() as i64))
 }
 
 /// Password managers mark what they copy as concealed or transient; those never enter history.
@@ -347,55 +375,137 @@ pub fn taskbar_lyrics(_app: &AppHandle, _on: bool) -> bool {
     false
 }
 
-/// Global shortcut Control+Option+Space opens or closes the island from any app. Carbon's RegisterEventHotKey needs no
-/// permission prompt (unlike an event tap) and no extra crate; the handler runs on the main thread.
-pub fn register_hotkey(app: &AppHandle) {
-    use std::ffi::c_void;
-    use std::sync::OnceLock;
-    use tauri::Emitter;
-    #[repr(C)] struct EventTypeSpec { class: u32, kind: u32 }
-    #[repr(C)] #[derive(Default)] struct EventHotKeyId { signature: u32, id: u32 }
-    #[link(name = "Carbon", kind = "framework")]
+/// One text value from an app's preferences, as `defaults read` gives it, without starting that program.
+pub fn preference(domain: &str, key: &str) -> Option<String> {
+    #[link(name = "CoreFoundation", kind = "framework")]
     extern "C" {
-        fn GetApplicationEventTarget() -> *mut c_void;
-        fn InstallEventHandler(target: *mut c_void, handler: extern "C" fn(*mut c_void, *mut c_void, *mut c_void) -> i32, n: u32, types: *const EventTypeSpec, user: *mut c_void, out: *mut c_void) -> i32;
-        fn RegisterEventHotKey(code: u32, mods: u32, id: EventHotKeyId, target: *mut c_void, options: u32, out: *mut *mut c_void) -> i32;
-        fn GetEventKind(event: *mut c_void) -> u32;
-        fn GetEventParameter(event: *mut c_void, name: u32, ty: u32, actual_ty: *mut u32, size: usize, actual_size: *mut usize, data: *mut c_void) -> i32;
+        fn CFPreferencesAppSynchronize(app: *mut AnyObject) -> u8;
+        fn CFPreferencesCopyAppValue(key: *mut AnyObject, app: *mut AnyObject) -> *mut AnyObject;
     }
-    static APP: OnceLock<AppHandle> = OnceLock::new();
-    const KEYBOARD: u32 = 0x6b657962; // 'keyb'
-    const HOTKEY_PRESSED: u32 = 5;
-    const HOTKEY_RELEASED: u32 = 6;
+    objc2::rc::autoreleasepool(|_| unsafe {
+        let (d, k) = (ns_str(domain), ns_str(key)); // NSString and CFString are the same object
+        CFPreferencesAppSynchronize(d); // see changes made since the last look
+        let v = CFPreferencesCopyAppValue(k, d);
+        if v.is_null() { return None; }
+        let is_text: bool = msg_send![v, isKindOfClass: AnyClass::get(c"NSString").unwrap()];
+        let text = if is_text {
+            let p: *const std::ffi::c_char = msg_send![v, UTF8String];
+            (!p.is_null()).then(|| std::ffi::CStr::from_ptr(p).to_string_lossy().trim().to_string())
+        } else { None };
+        let _: () = msg_send![v, release];
+        text.filter(|t| !t.is_empty())
+    })
+}
+
+/// Every process id, in one system call.
+pub fn pids() -> Option<Vec<u32>> {
+    extern "C" { fn proc_listallpids(buffer: *mut i32, bytes: i32) -> i32; }
+    let room = unsafe { proc_listallpids(std::ptr::null_mut(), 0) };
+    if room < 1 { return None; }
+    let mut list = vec![0i32; room as usize + 64]; // a few may start in between
+    let n = unsafe { proc_listallpids(list.as_mut_ptr(), (list.len() * 4) as i32) };
+    if n < 1 { return None; }
+    list.truncate(n as usize);
+    Some(list.into_iter().filter(|p| *p > 0).map(|p| p as u32).collect())
+}
+
+// ---- global hotkeys (Carbon) ---------------------------------------------------------------------------------------
+use std::ffi::c_void;
+#[repr(C)]
+struct EventTypeSpec { class: u32, kind: u32 }
+#[repr(C)]
+#[derive(Default)]
+struct EventHotKeyId { signature: u32, id: u32 }
+#[link(name = "Carbon", kind = "framework")]
+extern "C" {
+    fn GetApplicationEventTarget() -> *mut c_void;
+    fn InstallEventHandler(target: *mut c_void, handler: extern "C" fn(*mut c_void, *mut c_void, *mut c_void) -> i32, n: u32, types: *const EventTypeSpec, user: *mut c_void, out: *mut c_void) -> i32;
+    fn RegisterEventHotKey(code: u32, mods: u32, id: EventHotKeyId, target: *mut c_void, options: u32, out: *mut *mut c_void) -> i32;
+    fn UnregisterEventHotKey(hotkey: *mut c_void) -> i32;
+    fn GetEventKind(event: *mut c_void) -> u32;
+    fn GetEventParameter(event: *mut c_void, name: u32, ty: u32, actual_ty: *mut u32, size: usize, actual_size: *mut usize, data: *mut c_void) -> i32;
+}
+static HOTKEY_APP: std::sync::OnceLock<AppHandle> = std::sync::OnceLock::new();
+/// True once the handler is installed: a key registered without one would be swallowed and do nothing.
+static HOTKEYS_READY: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+const HOTKEY_PRESSED: u32 = 5;
+const HOTKEY_RELEASED: u32 = 6;
+
+extern "C" fn on_hotkey(_: *mut c_void, event: *mut c_void, _: *mut c_void) -> i32 {
+    use tauri::Emitter;
     const DIRECT_OBJECT: u32 = 0x2d2d2d2d; // '----'
     const TYPE_HOTKEY_ID: u32 = 0x686b6964; // 'hkid'
-    extern "C" fn handler(_: *mut c_void, event: *mut c_void, _: *mut c_void) -> i32 {
-        let Some(a) = APP.get() else { return 0 };
-        let mut id = EventHotKeyId::default();
-        let ok = unsafe { GetEventParameter(event, DIRECT_OBJECT, TYPE_HOTKEY_ID, std::ptr::null_mut(), std::mem::size_of::<EventHotKeyId>(), std::ptr::null_mut(), &mut id as *mut _ as *mut c_void) };
-        if ok != 0 { return 0; }
-        let down = unsafe { GetEventKind(event) } == HOTKEY_PRESSED;
-        match id.id {
-            1 => { if down { let _ = a.emit("isle://toggle", ()); } } // Control+Option+Space: open or close
-            2 => { let _ = a.emit("isle://voice", if down { "down" } else { "up" }); } // Control+Option+V: hold to talk
-            _ => {}
-        }
-        0
+    let Some(a) = HOTKEY_APP.get() else { return 0 };
+    let mut id = EventHotKeyId::default();
+    let ok = unsafe { GetEventParameter(event, DIRECT_OBJECT, TYPE_HOTKEY_ID, std::ptr::null_mut(), std::mem::size_of::<EventHotKeyId>(), std::ptr::null_mut(), &mut id as *mut _ as *mut c_void) };
+    if ok != 0 { return 0; }
+    let down = unsafe { GetEventKind(event) } == HOTKEY_PRESSED;
+    match id.id {
+        1 => { if down { let _ = a.emit("isle://toggle", ()); } } // Control+Option+Space: open or close
+        2 => { let _ = a.emit("isle://voice", if down { "down" } else { "up" }); } // Control+Option+V: hold to talk
+        3 => { let _ = a.emit("isle://voice", if down { "dictate-down" } else { "dictate-up" }); } // Control+Option+D: hold to dictate
+        4 => { if down { let _ = a.emit("isle://voice", "escape"); } } // Escape, only while voice asks for it
+        _ => {}
     }
-    if APP.set(app.clone()).is_err() { return; }
-    const OPTION: u32 = 1 << 11;
-    const CONTROL: u32 = 1 << 12;
+    0
+}
+
+/// Register one key; its handle, or null when the system refused (another app has it).
+unsafe fn add_hotkey(code: u32, mods: u32, id: u32) -> *mut c_void {
+    let mut out: *mut c_void = std::ptr::null_mut();
+    let err = RegisterEventHotKey(code, mods, EventHotKeyId { signature: 0x49534c45, id }, GetApplicationEventTarget(), 0, &mut out);
+    if err == 0 { out } else { std::ptr::null_mut() }
+}
+
+/// Control+Option+Space opens or closes the island from any app; Control+Option+V talks and Control+Option+D dictates
+/// (the page ignores both while Voice is off). Carbon's RegisterEventHotKey needs no permission prompt (unlike an event
+/// tap) and no extra crate; the handler runs on the main thread.
+pub fn register_hotkey(app: &AppHandle) {
+    if HOTKEY_APP.set(app.clone()).is_err() { return; }
+    const KEYBOARD: u32 = 0x6b657962; // 'keyb'
+    const CONTROL_OPTION: u32 = 1 << 12 | 1 << 11;
     const SPACE: u32 = 49;
     const KEY_V: u32 = 9;
+    const KEY_D: u32 = 2;
     unsafe {
         let specs = [EventTypeSpec { class: KEYBOARD, kind: HOTKEY_PRESSED }, EventTypeSpec { class: KEYBOARD, kind: HOTKEY_RELEASED }];
-        let target = GetApplicationEventTarget();
-        if InstallEventHandler(target, handler, 2, specs.as_ptr(), std::ptr::null_mut(), std::ptr::null_mut()) != 0 { return; }
-        let mut out: *mut c_void = std::ptr::null_mut();
-        let _ = RegisterEventHotKey(SPACE, CONTROL | OPTION, EventHotKeyId { signature: 0x49534c45, id: 1 }, target, 0, &mut out);
-        let mut out2: *mut c_void = std::ptr::null_mut();
-        if crate::voice::ENABLED { let _ = RegisterEventHotKey(KEY_V, CONTROL | OPTION, EventHotKeyId { signature: 0x49534c45, id: 2 }, target, 0, &mut out2); }
+        if InstallEventHandler(GetApplicationEventTarget(), on_hotkey, 2, specs.as_ptr(), std::ptr::null_mut(), std::ptr::null_mut()) != 0 { return; }
+        HOTKEYS_READY.store(true, std::sync::atomic::Ordering::Relaxed);
+        add_hotkey(SPACE, CONTROL_OPTION, 1);
+        add_hotkey(KEY_V, CONTROL_OPTION, 2);
+        add_hotkey(KEY_D, CONTROL_OPTION, 3);
     }
+}
+
+/// (handle of the registered Escape key or 0, which `on` call it belongs to). Touched on the main thread only.
+static ESCAPE: std::sync::Mutex<(usize, u64)> = std::sync::Mutex::new((0, 0));
+/// Escape is taken from every other app while registered, so it can never stay on by mistake.
+const ESCAPE_MAX: std::time::Duration = std::time::Duration::from_secs(90);
+
+/// Plain Escape as a global key, only while `on`. Repeating a call is harmless; it ends by itself 90 s after the last `on`.
+pub fn escape_hotkey(app: &AppHandle, on: bool) {
+    let a = app.clone();
+    let _ = app.run_on_main_thread(move || {
+        let mut e = ESCAPE.lock().unwrap();
+        e.1 += 1; // an older timer no longer applies
+        if !on { return escape_off(&mut e.0); }
+        if !HOTKEYS_READY.load(std::sync::atomic::Ordering::Relaxed) { return; }
+        if e.0 == 0 { e.0 = unsafe { add_hotkey(53, 0, 4) } as usize; }
+        if e.0 == 0 { return; }
+        let turn = e.1;
+        tauri::async_runtime::spawn(async move {
+            tokio::time::sleep(ESCAPE_MAX).await;
+            let _ = a.run_on_main_thread(move || {
+                let mut e = ESCAPE.lock().unwrap();
+                if e.1 == turn { escape_off(&mut e.0); }
+            });
+        });
+    });
+}
+
+fn escape_off(key: &mut usize) {
+    if *key != 0 { unsafe { UnregisterEventHotKey(*key as *mut c_void); } }
+    *key = 0;
 }
 
 /// System output volume (0..100) and mute, through AppleScript; no extra permission.
@@ -408,22 +518,6 @@ pub fn volume() -> Option<super::Volume> {
 pub fn set_volume(level: u8, muted: bool) {
     let script = format!("set volume output volume {}\nset volume output muted {}", level.min(100), muted);
     let _ = super::run("osascript", &["-e", &script]);
-}
-
-/// Paste into the app in front (Cmd+V through System Events). Needs the Accessibility permission the first time.
-pub fn paste() -> bool {
-    super::run("osascript", &["-e", "tell application \"System Events\" to keystroke \"v\" using command down"]).is_some()
-}
-
-/// Press a named key `times` times in the app in front.
-pub fn press(key: &str, times: u32) -> bool {
-    let code = match key { "enter" => 36, "tab" => 48, "escape" => 53, "backspace" => 51, _ => return false };
-    let script = format!("tell application \"System Events\"\nrepeat {times} times\nkey code {code}\nend repeat\nend tell");
-    super::run("osascript", &["-e", &script]).is_some()
-}
-
-pub fn keys_hint() -> &'static str {
-    "Allow Isle under System Settings > Privacy & Security > Accessibility, then try again"
 }
 
 /// Free space on the system drive in GB, when the OS tool can say.
@@ -494,4 +588,30 @@ unsafe fn symbol(name: &str) -> Option<Vec<u8>> {
     let len: usize = msg_send![png, length];
     let ptr: *const std::ffi::c_void = msg_send![png, bytes];
     (len > 0 && !ptr.is_null()).then(|| std::slice::from_raw_parts(ptr as *const u8, len).to_vec())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn asks_the_system_without_starting_programs() {
+        assert!(pids().unwrap().contains(&std::process::id()));
+        assert!(!running("app.isle.no-such-app"));
+        assert_eq!(preference("app.isle.no-such-app", "nothing"), None);
+    }
+    /// Run by hand (`--ignored --nocapture`): shows what this Mac answers.
+    #[test]
+    #[ignore]
+    fn show_answers() {
+        println!("finder {} music {} spotify {}", running("com.apple.finder"), running("com.apple.Music"), running("com.spotify.client"));
+        println!("screenshot folder {:?} name {:?}", preference("com.apple.screencapture", "location"), preference("com.apple.screencapture", "name"));
+        println!("mic {}", mic_active());
+        let t = std::time::Instant::now();
+        for _ in 0..1000 { clipboard_change_token(); }
+        println!("clipboard token {:?} each", t.elapsed() / 1000);
+        let t = std::time::Instant::now();
+        for _ in 0..1000 { running("com.apple.Music"); }
+        println!("running {:?} each", t.elapsed() / 1000);
+    }
 }

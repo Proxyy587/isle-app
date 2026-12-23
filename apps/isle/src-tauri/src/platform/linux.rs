@@ -11,7 +11,7 @@ pub fn configure_window(win: &WebviewWindow) {
 }
 
 pub fn capabilities() -> Capabilities {
-    Capabilities { hardware_notch: false, haptics: false, media: run("playerctl", &["--version"]).is_some(), blur: false, docked: true, taskbar: false, screenshots: false, notifications: false, glyphs: "own" }
+    Capabilities { hardware_notch: false, haptics: false, media: run("playerctl", &["--version"]).is_some(), blur: false, docked: true, taskbar: false, screenshots: false, notifications: false, glyphs: "own", push: false }
 }
 
 pub fn media(_want_art: bool) -> Option<Media> {
@@ -44,6 +44,16 @@ pub fn media_command(c: MediaCommand) {
 
 pub fn pointer_down() -> bool {
     false // UNVERIFIED stub: X11 button-state query not written yet, so file drops need the island to be open first
+}
+
+/// Only macOS tells us; elsewhere the pointer watch simply keeps its slow pace.
+pub fn screen_off() -> bool {
+    false
+}
+
+/// Every process id, from the names in /proc.
+pub fn pids() -> Option<Vec<u32>> {
+    Some(std::fs::read_dir("/proc").ok()?.flatten().filter_map(|e| e.file_name().to_str()?.parse().ok()).collect())
 }
 
 pub fn clipboard_change_token() -> Option<i64> {
@@ -88,8 +98,13 @@ pub fn beat_listen(_app: &AppHandle, _player: Option<&str>) -> bool {
 /// No native blur here; the page draws a translucent surface instead.
 pub fn glass_main(_win: &WebviewWindow, _rect: Option<(f64, f64, f64, f64)>, _radius: f64, _round_top: bool, _stage_h: f64) {}
 
-/// No global shortcut yet on this OS (macOS only); the tray menu and the other open modes work.
+/// No global shortcuts here. X11 needs key grabs whose errors end the whole program unless GTK's own error handling is
+/// replaced, and Wayland only offers them through a D-Bus portal: both need a library Isle does not have. The tray's Toggle and
+/// Talk items do the same things.
 pub fn register_hotkey(_app: &AppHandle) {}
+
+/// Escape as a global key while voice is listening: macOS and Windows only.
+pub fn escape_hotkey(_app: &AppHandle, _on: bool) {}
 
 /// Per-app microphone and camera use is Windows only for now.
 pub fn in_use() -> super::InUse {
@@ -112,20 +127,6 @@ pub fn volume() -> Option<super::Volume> {
 }
 
 pub fn set_volume(_level: u8, _muted: bool) {}
-
-/// Paste into the app in front. Needs `xdotool` (X11). UNVERIFIED; Wayland has no portable way.
-pub fn paste() -> bool {
-    run("xdotool", &["key", "--clearmodifiers", "ctrl+v"]).is_some()
-}
-
-pub fn press(key: &str, times: u32) -> bool {
-    let k = match key { "enter" => "Return", "tab" => "Tab", "escape" => "Escape", "backspace" => "BackSpace", _ => return false };
-    run("xdotool", &["key", "--clearmodifiers", "--repeat", &times.to_string(), k]).is_some()
-}
-
-pub fn keys_hint() -> &'static str {
-    "Typing into other apps needs xdotool (X11)"
-}
 
 /// Free space on the system drive in GB, when the OS tool can say.
 pub fn disk_free_gb() -> Option<f64> {

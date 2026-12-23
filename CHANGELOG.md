@@ -7,6 +7,13 @@ Format: `- **Area:** what you can do now.` Use Added / Changed / Fixed. No inter
 ## Unreleased
 
 ### Added
+- **Voice:** talk to your notch. Hold Control+Option+V (Ctrl+Alt+V on a PC), say what you want and let go, or tap it and just talk. The words appear in the notch as you say them.
+- **Voice, Fast and Normal:** Fast does common things the moment they are clear, without asking any model. Normal takes several steps, looks at the result and carries on.
+- **Voice runs the whole notch:** "add lyrics to Home", "make me a study screen with a timer and my tasks", "make the player bigger", "accent orange", "undo that".
+- **Voice works in your other apps:** open apps and sites, search, play music, press keys, write text where your cursor is, prepare an email or a calendar event, read the window in front. It asks before it sends, pays, deletes or quits anything, and Esc stops it.
+- **Voice uses what you already have:** Claude Code, Codex, Gemini CLI or OpenCode signed in as you, Ollama or LM Studio on your computer, or a key for OpenRouter, Anthropic, OpenAI, Google, Groq or any compatible server. Nothing is sent to one until you say yes. Settings > Voice.
+- **Dictation:** hold Control+Option+D and Isle types what you say, where your cursor is. "Scratch that" takes it back.
+- **Glow:** a light in moving colours around the notch while you talk, and a softer one while music plays, a timer runs or an agent works. Settings > Glow and Settings > Voice turn either off.
 - **Screens:** build your own. Add up to nine, name them, give them an icon, reorder, hide or delete them, and put any widget on any of them.
 - **Widgets:** everything is a widget now. Clipboard, Shelf, Timer, Stopwatch, Alarm, Agents, Agents today, Now playing and Lyrics can sit on any screen, most in several sizes from Small to Full.
 - **Editor:** right-click the island to arrange your screens. The gallery shows the real widgets, live, instead of names. Click or drag one in, drag to reorder, drop it on a tab to move it to that screen, pick its size, and undo any step. Nothing is saved until Done.
@@ -15,6 +22,8 @@ Format: `- **Area:** what you can do now.` Use Added / Changed / Fixed. No inter
 - **Agents:** Try it (Agents, or Settings > Agents) sends a pretend question the same way Claude Code does, so you can check that Allow and Deny work.
 
 ### Changed
+- **Lighter:** an idle Isle uses about half the processor time it did. It waits to be told that the music changed instead of asking, and looks for agents and the pointer far more cheaply.
+- **Lyrics** are part of the player again: under it in the small view, beside it across the full width when the island is expanded.
 - **Your layout moves over by itself:** tabs, their order, and every widget on Home and Tools are kept.
 - **Packs** set up whole screens, not only tabs, and show a small picture of each one. Undo brings your own layout back.
 - **Icons** are your system's own: Apple's symbols on a Mac, Windows' icon set on Windows, and Isle's drawings on Linux.
@@ -23,6 +32,7 @@ Format: `- **Area:** what you can do now.` Use Added / Changed / Fixed. No inter
 - **Shelf:** dropping files on the notch opens the Shelf only if one of your screens has it.
 
 ### Fixed
+- **Packs:** the small pictures no longer run out of their card in Settings.
 - **Agents:** Allow and Deny stopped working after a second copy of Isle had run and quit, for example after an update; questions silently went back to the terminal. Isle now notices within a few seconds and reconnects.
 - **Agents:** the command in a question no longer loses characters such as & and >.
 - **Agents:** Claude Code's own multiple-choice questions and plans stay in the terminal, where you can read them.
@@ -31,9 +41,6 @@ Format: `- **Area:** what you can do now.` Use Added / Changed / Fixed. No inter
 - **Voice memo:** leaving the tool while recording keeps the recording.
 - **Prompter:** the island stays open while your script is scrolling.
 - **Sliders** in tools fill up to the handle.
-
-### Not yet released
-- Voice control is built but switched off for v1.
 
 ## 0.1.19 - 2026-12-22
 
