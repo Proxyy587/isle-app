@@ -28,10 +28,8 @@ export const onAgentAsk = (f: (a: AgentAsk) => void) => { askSubs.add(f); };
 const doneSubs = new Set<(id: string) => void>();
 /** A permission question was answered or went away (in the terminal, or by timeout). */
 export const onAgentAskDone = (f: (id: string) => void) => { doneSubs.add(f); };
-export const hookSeen = () => { try { return localStorage.getItem("isle.hookSeen") === "1"; } catch { return false; } };
 
 function addAsk(a: AgentAsk) {
-  try { localStorage.setItem("isle.hookSeen", "1"); } catch { /* private mode */ }
   const key = `a:${a.id}`;
   rows = new Map(rows).set(key, {
     key, agent: { id: "claude", name: "Claude Code", caps: { list: false, resume: false, subagents: false } }, source: "hook",

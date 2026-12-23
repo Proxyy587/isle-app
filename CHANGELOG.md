@@ -6,6 +6,32 @@ Format: `- **Area:** what you can do now.` Use Added / Changed / Fixed. No inter
 
 ## Unreleased
 
+### Added
+- **Screens:** build your own. Add up to nine, name them, give them an icon, reorder, hide or delete them, and put any widget on any of them.
+- **Widgets:** everything is a widget now. Clipboard, Shelf, Timer, Stopwatch, Alarm, Agents, Agents today, Now playing and Lyrics can sit on any screen, most in several sizes from Small to Full.
+- **Editor:** right-click the island to arrange your screens. The gallery shows the real widgets, live, instead of names. Click or drag one in, drag to reorder, drop it on a tab to move it to that screen, pick its size, and undo any step. Nothing is saved until Done.
+- **Start over:** remove everything down to an empty Home, or restore the default layout, from the editor or Settings > Screens.
+- **Dock:** show the name of the open tab, of every tab, or none (Settings > Screens).
+- **Agents:** Try it (Agents, or Settings > Agents) sends a pretend question the same way Claude Code does, so you can check that Allow and Deny work.
+
+### Changed
+- **Your layout moves over by itself:** tabs, their order, and every widget on Home and Tools are kept.
+- **Packs** set up whole screens, not only tabs, and show a small picture of each one. Undo brings your own layout back.
+- **Icons** are your system's own: Apple's symbols on a Mac, Windows' icon set on Windows, and Isle's drawings on Linux.
+- **Agents:** when an agent asks for permission, only the question comes down, with Allow and Deny, and it goes back up when you answer. If the island is already open, the question joins the screen you are on.
+- **Agents:** a question shows the exact command, on two lines when it is long.
+- **Shelf:** dropping files on the notch opens the Shelf only if one of your screens has it.
+
+### Fixed
+- **Agents:** Allow and Deny stopped working after a second copy of Isle had run and quit, for example after an update; questions silently went back to the terminal. Isle now notices within a few seconds and reconnects.
+- **Agents:** the command in a question no longer loses characters such as & and >.
+- **Agents:** Claude Code's own multiple-choice questions and plans stay in the terminal, where you can read them.
+- **Home** scrolls as one page; the music player no longer stays fixed at the top.
+- **Tools** scroll to the end. In Generate, all of the filler text can be read.
+- **Voice memo:** leaving the tool while recording keeps the recording.
+- **Prompter:** the island stays open while your script is scrolling.
+- **Sliders** in tools fill up to the handle.
+
 ### Not yet released
 - Voice control is built but switched off for v1.
 

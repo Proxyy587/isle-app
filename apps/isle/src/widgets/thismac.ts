@@ -6,11 +6,10 @@ import "./thismac.css";
 // "This Mac": disk, battery, and live CPU / memory / network cards with a thin sparkline of the last minute.
 // Samples live only in memory while the widget is mounted; nothing is saved. Windows and Linux show whatever the OS gives.
 const CAP = 30, W = 100, H = 22;
-const ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="5" width="17" height="11" rx="2.4"/><path d="M8 20h8M12 16v4"/></svg>';
 const line = (vals: number[], max?: number) => sparkPath(vals, W, H, { max, cap: CAP });
 
 register({
-  id: "thismac", name: "This Mac", tint: "#2f6b57", size: "wide", icon: ICON,
+  id: "thismac",
   mount(el, ctx) {
     el.innerHTML = `<div class="w-head">This Mac</div><div class="w-body tm" data-b><span class="w-empty">Not available here</span></div>`;
     const b = el.querySelector<HTMLElement>("[data-b]")!;

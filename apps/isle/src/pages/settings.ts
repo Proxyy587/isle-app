@@ -7,6 +7,10 @@ import { VOICE } from "../voice/flag";
 import { PACKS, packById } from "../shell/packs";
 import { applyPack, canUndoPack, packCards, undoPack } from "./packs";
 import { clearClipboard } from "./clipboard";
+import { copyHookSetup, testHook } from "./agents";
+import { glyph } from "../shell/glyphs";
+import { MAX_SCREENS, addScreen, defaultScreens, moveScreen, patchScreen, removeScreen, type Screen } from "../shell/screens";
+import { screens } from "../shell/screenstore";
 import { setScanning } from "../widgets/agents/store";
 import type { Page } from "./types";
 
@@ -23,7 +27,7 @@ type Row =
 
 const ms = (v: number) => `${v} ms`;
 const GROUPS: { id: string; name: string; icon: string; rows: Row[] }[] = [
-  { id: "packs", name: "Packs", icon: icons.widgets, rows: [{ k: "pack", label: "Pack", kind: "packs", hint: "Sets your tabs, widgets and colour in one go" }] },
+  { id: "packs", name: "Packs", icon: icons.widgets, rows: [{ k: "pack", label: "Pack", kind: "packs", hint: "Sets your screens, widgets and colour in one go" }] },
   { id: "open", name: "Opening", icon: icons.expand, rows: [
     { k: "openOn", label: "Open with", kind: "choice", opts: [["hover+click", "Hover"], ["click", "Click"], ["hotkey", "Hotkey"]], hint: "Hotkey is Control+Option+Space (Mac)" },
     { k: "hoverInMs", also: ["hoverOutMs"], label: "Hover delay", kind: "range", min: 0, max: 800, step: 20, fmt: (v) => (v === 0 ? "None" : ms(v)), hint: "Wait before it opens and closes. 200 to 250 ms feels instant without opening by accident" },
@@ -77,7 +81,7 @@ const GROUPS: { id: string; name: string; icon: string; rows: Row[] }[] = [
     { k: "timerPill", label: "Show timer in the closed island", kind: "switch", hint: "The countdown stays visible while it runs" },
   ] },
   { id: "feel", name: "Feedback", icon: icons.feel, rows: [
-    { k: "sysNotices", label: "Notifications from other apps", kind: "switch", hint: "Lists them in the Notifications widget on Tools. They stay on this computer and are not saved" },
+    { k: "sysNotices", label: "Notifications from other apps", kind: "switch", hint: "Lists them in the Notifications widget. They stay on this computer and are not saved" },
     { k: "haptics", label: "Trackpad haptics", kind: "switch", hint: "A small tap when the island opens or an alarm rings. Never on clicks" },
     { k: "reduceMotion", label: "Reduce motion", kind: "choice", opts: [["system", "System"], ["on", "On"], ["off", "Off"]] },
     { k: "intro", label: "Intro animation", kind: "choice", opts: [["first-run", "First run"], ["always", "Always"], ["never", "Never"]] },
@@ -96,34 +100,34 @@ const GROUPS: { id: string; name: string; icon: string; rows: Row[] }[] = [
   ] },
 ];
 const SWATCHES = ["#0A84FF", "#30D158", "#FF9F0A", "#FF453A", "#BF5AF2", "#F5F5F7"];
-const PAGES: [string, string][] = [["home", "Home"], ["clipboard", "Clipboard"], ["shelf", "Shelf"], ["timer", "Timer"], ["agents", "Agents"], ["tools", "Tools"]];
 let lastGroup = "packs";
+/** The layout before the last delete or restore made here, for one Undo. */
+let undoScreens: Screen[] | null = null;
 export const SETTINGS_GROUP_EVENT = "isle:settings-group";
 /** Every setting by name and the group it lives in, for the command palette. */
 export function settingsIndex(): { group: string; groupName: string; label: string }[] {
   const out: { group: string; groupName: string; label: string }[] = [];
   for (const g of GROUPS) { if (g.id === "voice" && !VOICE) continue; out.push({ group: g.id, groupName: g.name, label: g.name }); for (const r of g.rows) if (r.label !== g.name) out.push({ group: g.id, groupName: g.name, label: r.label }); }
-  out.push({ group: "tabs", groupName: "Tabs", label: "Tabs" }, { group: "about", groupName: "About", label: "About and updates" });
+  out.push({ group: "tabs", groupName: "Screens", label: "Screens and dock" }, { group: "about", groupName: "About", label: "About and updates" });
   return out;
 }
 /** Jump Settings to a group (works while the page is already open). */
 export function showSettingsGroup(id: string) { lastGroup = id; window.dispatchEvent(new CustomEvent(SETTINGS_GROUP_EVENT, { detail: id })); }
-const gl = (d: string) => `<svg viewBox="0 0 24 24" aria-hidden="true">${d}</svg>`;
 /** Sidebar entries: a coloured tile with a glyph that says what the group is, like a system settings app. */
 const SIDE: { id: string; name: string; tint: string; icon: string }[] = [
-  { id: "packs", name: "Packs", tint: "#FF9F0A", icon: gl('<rect x="4" y="4" width="7" height="7" rx="2"/><rect x="13" y="4" width="7" height="7" rx="2"/><rect x="4" y="13" width="7" height="7" rx="2"/><path d="M16.5 14v6M13.5 17h6"/>') },
-  { id: "open", name: "Opening", tint: "#0A84FF", icon: gl('<path d="M6 4.5l11.5 5.6-5 1.6-1.6 5z"/>') },
-  { id: "look", name: "Theme", tint: "#BF5AF2", icon: gl('<path d="M12 4a8 8 0 1 0 0 16c1.3 0 1.7-.9 1.2-1.8-.5-1.1.2-2.2 1.5-2.2H17a3 3 0 0 0 3-3c0-4-3.6-7-8-7z"/><circle cx="8" cy="11" r="1"/><circle cx="12" cy="8" r="1"/><circle cx="16" cy="10.5" r="1"/>') },
-  { id: "layout", name: "Layout", tint: "#30D158", icon: gl('<rect x="4" y="5" width="16" height="14" rx="3"/><path d="M4 10h16M10 10v9"/>') },
-  { id: "motion", name: "Motion", tint: "#FF9F0A", icon: gl('<path d="M3 12c2-5 4-5 6 0s4 5 6 0 4-5 6 0"/>') },
-  { id: "music", name: "Music", tint: "#FF375F", icon: gl('<path d="M9 18V6l10-2v12"/><circle cx="6.5" cy="18" r="2.5"/><circle cx="16.5" cy="16" r="2.5"/>') },
-  { id: "agents", name: "Agents", tint: "#5E5CE6", icon: gl('<rect x="4.4" y="8" width="15.2" height="11" rx="3.4"/><path d="M12 8V5"/><circle cx="9.4" cy="13.4" r=".9"/><circle cx="14.6" cy="13.4" r=".9"/>') },
-  { id: "glow", name: "Glow", tint: "#FFCC00", icon: gl('<circle cx="12" cy="12" r="4"/><path d="M12 3v2M12 19v2M3 12h2M19 12h2M5.6 5.6l1.4 1.4M17 17l1.4 1.4M18.4 5.6L17 7M7 17l-1.4 1.4"/>') },
-  { id: "feel", name: "Feedback", tint: "#64D2FF", icon: gl('<path d="M12 3v3M12 18v3M3 12h3M18 12h3"/><circle cx="12" cy="12" r="3.2"/>') },
-  { id: "voice", name: "Voice", tint: "#FF453A", icon: gl('<rect x="9" y="3.5" width="6" height="11" rx="3"/><path d="M5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v3"/>') },
-  { id: "clip", name: "Clipboard", tint: "#FFD60A", icon: gl('<rect x="5.2" y="4.8" width="13.6" height="16" rx="2.6"/><rect x="8.8" y="2.8" width="6.4" height="4" rx="1.4"/>') },
-  { id: "tabs", name: "Tabs", tint: "#8E8E93", icon: gl('<rect x="3.5" y="6" width="17" height="12" rx="3"/><path d="M3.5 10h17M9 6v4"/>') },
-  { id: "about", name: "About", tint: "#98989D", icon: gl('<circle cx="12" cy="12" r="8"/><path d="M12 11v5M12 8v.1"/>') },
+  { id: "packs", name: "Packs", tint: "#FF9F0A", icon: glyph("layout") },
+  { id: "open", name: "Opening", tint: "#0A84FF", icon: glyph("cursor") },
+  { id: "look", name: "Theme", tint: "#BF5AF2", icon: glyph("palette") },
+  { id: "layout", name: "Layout", tint: "#30D158", icon: glyph("panel") },
+  { id: "motion", name: "Motion", tint: "#FF9F0A", icon: glyph("wave") },
+  { id: "music", name: "Music", tint: "#FF375F", icon: glyph("music") },
+  { id: "agents", name: "Agents", tint: "#5E5CE6", icon: glyph("agents") },
+  { id: "glow", name: "Glow", tint: "#FFCC00", icon: glyph("sun") },
+  { id: "feel", name: "Feedback", tint: "#64D2FF", icon: glyph("feel") },
+  { id: "voice", name: "Voice", tint: "#FF453A", icon: glyph("mic") },
+  { id: "clip", name: "Clipboard", tint: "#FFD60A", icon: glyph("clipboard") },
+  { id: "tabs", name: "Screens", tint: "#8E8E93", icon: glyph("computer") },
+  { id: "about", name: "About", tint: "#98989D", icon: glyph("info") },
 ];
 
 export const settingsPage: Page = {
@@ -148,7 +152,7 @@ export const settingsPage: Page = {
       const custom = !SWATCHES.some((c) => c.toLowerCase() === String(v).toLowerCase());
       return `<div class="swatches dots" role="radiogroup" aria-label="Accent">${SWATCHES.map((c) => `<button class="swatch" data-accent="${c}" style="--c:${c}" role="radio" aria-checked="${String(v).toLowerCase() === c.toLowerCase()}" aria-label="${c}"></button>`).join("")}<label class="swatch pick${custom ? "" : " off"}" style="--c:${/^#[0-9a-f]{6}$/i.test(String(v)) ? v : "#0A84FF"}" aria-label="Custom accent" title="Custom colour"><input type="color" data-accentpick value="${/^#[0-9a-f]{6}$/i.test(String(v)) ? v : "#0A84FF"}"></label></div>`;
     };
-    const rowHtml = (r: Row) => r.kind === "packs" ? `<div class="srow col"><div class="what"><b>${esc(packById(ctx.settings.pack)?.name ?? "No pack chosen")}</b><span>${esc(r.hint ?? "")}. Replaces your tabs, Home and Tools widgets and colours${canUndoPack() ? "" : ""}</span></div><div class="val">${packCards(ctx.settings.pack)}</div>${canUndoPack() ? `<div class="val"><button class="chip sm" data-undopack>Undo last pack</button></div>` : ""}</div>` : r.kind === "theme" ? `<div class="srow col"><div class="what"><b>${r.label}</b></div><div class="val">${ctl(r)}</div></div>` : `<div class="srow"><div class="what"><b>${r.label}</b>${r.hint ? `<span>${r.hint}</span>` : ""}</div><div class="val">${ctl(r)}</div></div>`;
+    const rowHtml = (r: Row) => r.kind === "packs" ? `<div class="srow col"><div class="what"><b>${esc(packById(ctx.settings.pack)?.name ?? "No pack chosen")}</b><span>${esc(r.hint ?? "")}. Replaces your screens; undo brings them back</span></div><div class="val">${packCards(ctx.settings.pack)}</div>${canUndoPack() ? `<div class="val"><button class="chip sm" data-undopack>Undo last pack</button></div>` : ""}</div>` : r.kind === "theme" ? `<div class="srow col"><div class="what"><b>${r.label}</b></div><div class="val">${ctl(r)}</div></div>` : `<div class="srow"><div class="what"><b>${r.label}</b>${r.hint ? `<span>${r.hint}</span>` : ""}</div><div class="val">${ctl(r)}</div></div>`;
 
     const draw = () => {
       lastGroup = group;
@@ -157,17 +161,18 @@ export const settingsPage: Page = {
       const g = GROUPS.find((x) => x.id === group);
       if (g) {
         const rows = g.rows.filter((r) => (r.k !== "haptics" || hasHaptics) && (r.k !== "taskbarLyrics" || hasTaskbar) && (r.k !== "sysNotices" || hasNotices) && (r.k !== "screenshotCopy" || hasShots));
-        panel.innerHTML = rows.map(rowHtml).join("") + (g.id === "clip" ? `<div class="srow"><div class="what"><b>History</b></div><div class="val"><button class="chip sm warn" data-clear>Clear clipboard history</button></div></div>` : "");
+        panel.innerHTML = rows.map(rowHtml).join("") + (g.id === "agents" ? `<div class="srow"><div class="what"><b>Answer Claude Code from here</b><span>Copy the setup and paste it into ~/.claude/settings.json once. Isle never changes that file. Try it sends a pretend question</span></div><div class="val"><button class="chip sm" data-testhook>Try it</button><button class="chip sm" data-copyhook>Copy setup</button></div></div>` : "") + (g.id === "clip" ? `<div class="srow"><div class="what"><b>History</b></div><div class="val"><button class="chip sm warn" data-clear>Clear clipboard history</button></div></div>` : "");
       } else if (group === "tabs") {
-        const on = ctx.settings.pages, off = PAGES.filter(([id]) => !on.includes(id));
-        const row = (id: string, name: string, shown: boolean) => `<div class="srow prow" data-pid="${id}"><span class="grip${shown ? "" : " off"}" ${shown ? `data-grip role="button" tabindex="0" aria-label="Drag to move ${name}"` : ""}><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="6" r="1.4"/><circle cx="15" cy="6" r="1.4"/><circle cx="9" cy="12" r="1.4"/><circle cx="15" cy="12" r="1.4"/><circle cx="9" cy="18" r="1.4"/><circle cx="15" cy="18" r="1.4"/></svg></span><div class="what"><b>${name}</b></div><div class="val pagerow"><button class="sw" role="switch" data-page="${id}" aria-checked="${shown}" aria-label="Show ${name}"></button></div></div>`;
-        const nm = (id: string) => PAGES.find(([p]) => p === id)![1];
-        panel.innerHTML = `<div class="srow hintrow"><div class="what"><span>Drag the handle to put the tabs in the order you want. Use the switch to hide one.</span></div></div><div class="plist" data-plist>${on.filter((id) => PAGES.some(([p]) => p === id)).map((id) => row(id, nm(id), true)).join("")}</div>${off.map(([id, n]) => row(id, n, false)).join("")}`;
+        const list = screens.all(), GRIP = '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="6" r="1.4"/><circle cx="15" cy="6" r="1.4"/><circle cx="9" cy="12" r="1.4"/><circle cx="15" cy="12" r="1.4"/><circle cx="9" cy="18" r="1.4"/><circle cx="15" cy="18" r="1.4"/></svg>';
+        const dl = ctx.settings.dockLabels;
+        panel.innerHTML = `<div class="srow hintrow"><div class="what"><span>Drag to reorder. The switch shows or hides the tab. Edit opens the same editor as a right-click.</span></div></div><div class="plist" data-plist>${list.map((x) => { const n = esc(x.name); return `<div class="srow prow" data-pid="${x.id}"><span class="grip" data-grip role="button" tabindex="0" aria-label="Drag to move ${n}">${GRIP}</span><i class="pico">${glyph(x.icon)}</i><div class="what"><b>${n}</b></div><div class="val pagerow"><button class="chip sm" data-editscreen="${x.id}">Edit</button><button class="ibtn" data-rmscreen="${x.id}" aria-label="Delete ${n}" title="Delete">${glyph("trash")}</button><button class="sw" role="switch" data-page="${x.id}" aria-checked="${!x.hidden}" aria-label="Show ${n}"></button></div></div>`; }).join("")}</div>
+          <div class="srow"><div class="what"><b>${list.length} of ${MAX_SCREENS} screens</b></div><div class="val">${undoScreens ? `<button class="chip sm" data-undoscreens>Undo</button>` : ""}<button class="chip sm" data-restorescreens>Restore default</button><button class="chip sm" data-newscreen${list.length >= MAX_SCREENS ? " disabled" : ""}>Add a screen</button></div></div>
+          <div class="srow"><div class="what"><b>Names in the dock</b><span>Where the dock sits is under Layout</span></div><div class="val"><div class="seg sm plain" data-choice="dockLabels">${([["active", "Open tab"], ["all", "All"], ["none", "None"]] as const).map(([v, n]) => `<button type="button" data-v="${v}" aria-selected="${v === dl}">${n}</button>`).join("")}</div></div></div>`;
       } else {
         panel.innerHTML = `<div class="srow"><div class="what"><b>Update automatically</b><span>New versions download in the background and the notch tells you when one is ready${version ? `. You have ${version}` : ""}</span></div><div class="val"><button class="sw" role="switch" data-sw="autoUpdate" aria-checked="${!!s.autoUpdate}" aria-label="Update automatically"></button></div></div>
           <div class="srow"><div class="what"><b>Share anonymous usage</b><span>Once a day, sends only a random id, the Isle version, your system and chip. Nothing about what you do. Off until you turn it on</span></div><div class="val"><button class="sw" role="switch" data-sw="shareUsage" aria-checked="${!!s.shareUsage}" aria-label="Share anonymous usage"></button></div></div>
           <div class="srow"><div class="what"><b>Check now</b><span data-upnote></span></div><div class="val"><button class="chip sm" data-check>Check for updates</button></div></div>
-          <div class="about"><h2>Isle</h2><span class="dim">A notch for your desktop. Click the line at the top of the screen, or hover it.<br>Right-click the island for these settings. Esc closes it.</span>
+          <div class="about"><h2>Isle</h2><span class="dim">A notch for your desktop. Click the line at the top of the screen, or hover it.<br>Right-click the island to change your screens and widgets. Esc closes it.</span>
           <div class="chips"><button class="chip" data-reset>Reset settings</button><button class="chip warn" data-quit>${icons.power}Quit Isle</button></div></div>`;
       }
     };
@@ -201,10 +206,18 @@ export const settingsPage: Page = {
       if (ac) { ctx.update({ accent: ac.dataset.accent! }); ctx.haptic("tick"); draw(); return; }
       const pg = t.closest<HTMLElement>("[data-page]");
       if (pg) {
-        const id = pg.dataset.page!, cur = ctx.settings.pages, on = cur.includes(id);
-        if (on && cur.length === 1) { ctx.toast("Keep at least one tab"); return; }
-        ctx.update({ pages: on ? cur.filter((x) => x !== id) : PAGES.map(([p]) => p).filter((p) => p === id || cur.includes(p)) }); ctx.haptic("snap"); draw(); return;
+        const id = pg.dataset.page!, was = screens.all(), next = patchScreen(was, id, { hidden: !was.find((x) => x.id === id)?.hidden });
+        if (next === was) { ctx.toast("Keep at least one tab"); return; }
+        screens.set(next); ctx.haptic("snap"); draw(); return;
       }
+      const ed = t.closest<HTMLElement>("[data-editscreen]"); if (ed) { ctx.edit(ed.dataset.editscreen!); return; }
+      const rm = t.closest<HTMLElement>("[data-rmscreen]");
+      if (rm) { const was = screens.all(), next = removeScreen(was, rm.dataset.rmscreen!); if (next === was) { ctx.toast("Keep at least one tab"); return; } undoScreens = was; screens.set(next); draw(); return; }
+      if (t.closest("[data-undoscreens]")) { if (undoScreens) { screens.set(undoScreens); undoScreens = null; draw(); } return; }
+      if (t.closest("[data-restorescreens]")) { undoScreens = screens.all(); screens.set(defaultScreens()); ctx.toast("Default layout restored"); draw(); return; }
+      if (t.closest("[data-newscreen]")) { const r = addScreen(screens.all()); if (r.id) { screens.set(r.list); ctx.edit(r.id); } return; }
+      if (t.closest("[data-testhook]")) { void testHook(ctx); return; }
+      if (t.closest("[data-copyhook]")) { void copyHookSetup(ctx); return; }
       if (t.closest("[data-savekey]")) {
         const input = panel.querySelector<HTMLInputElement>("[data-key]")!;
         if (!input.value.trim()) return;
@@ -238,9 +251,9 @@ export const settingsPage: Page = {
       };
       const up = () => {
         grip.removeEventListener("pointermove", move); grip.removeEventListener("pointerup", up); grip.removeEventListener("pointercancel", up);
-        const next = ([...list.children] as HTMLElement[]).map((n) => n.dataset.pid!);
+        const at = [...list.children].indexOf(row), id = row.dataset.pid!;
         row.style.transform = ""; row.classList.remove("drag");
-        if (next.join() !== ctx.settings.pages.join()) { ctx.update({ pages: next }); ctx.haptic("snap"); }
+        if (screens.all().findIndex((x) => x.id === id) !== at) { screens.set(moveScreen(screens.all(), id, at)); ctx.haptic("snap"); }
         draw();
       };
       grip.addEventListener("pointermove", move); grip.addEventListener("pointerup", up); grip.addEventListener("pointercancel", up);

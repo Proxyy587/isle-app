@@ -1,0 +1,159 @@
+// Screens: everything the island shows is a list of screens, and every screen is a list of widgets with a size. The
+// layout Isle ships with and the packs are written in these same pieces, so anything they do a person can do by hand.
+// Pure data rules, no DOM and no storage, so they are tested.
+import { entry, fitSize, type Size } from "../widgets/catalog";
+import { SCREEN_GLYPHS, type GlyphName } from "./glyphs";
+
+export interface Item { w: string; s: Size }
+export interface Screen {
+  id: string;
+  name: string;
+  icon: GlyphName;
+  items: Item[];
+  /** Kept, but without a tab. */
+  hidden?: boolean;
+  /** The normal view shows only the first widget; extending shows the rest. */
+  peek?: boolean;
+}
+
+export const MAX_SCREENS = 9, MAX_ITEMS = 24, MAX_NAME = 18;
+
+/** Shorthand used by the default layout and the packs: "player:m time:s". */
+export const items = (list: string): Item[] => list.split(/\s+/).filter(Boolean).map((x) => { const [w, s] = x.split(":"); return { w: w!, s: fitSize(w!, s) }; });
+export const screen = (id: string, name: string, icon: GlyphName, list: string, more: Partial<Screen> = {}): Screen => ({ id, name, icon, items: items(list), ...more });
+
+/** What Isle ships with. */
+export const defaultScreens = (): Screen[] => [
+  screen("home", "Home", "home", "now:f player:m system:s tasks:m notes:s time:s agents:m", { peek: true }),
+  screen("clipboard", "Clipboard", "clipboard", "clipboard:f"),
+  screen("shelf", "Shelf", "shelf", "shelf:f"),
+  screen("timer", "Timer", "timer", "timer:f"),
+  screen("agents", "Agents", "agents", "agents:f"),
+  screen("tools", "Tools", "tools", "thismac:m audio:s camera:s awake:s colour:s notifications:m agents:s"),
+];
+/** Everything removed: one empty Home. */
+export const blankScreens = (): Screen[] => [screen("home", "Home", "home", "")];
+
+const cleanName = (v: unknown, fallback: string) => { const n = typeof v === "string" ? v.replace(/\s+/g, " ").trim().slice(0, MAX_NAME) : ""; return n || fallback; };
+const cleanId = (v: unknown) => (typeof v === "string" && /^[a-z0-9-]{1,32}$/.test(v) ? v : null);
+
+/** Whatever was stored, made safe: unknown widgets and doubles go, sizes fit, and there is always one visible screen. */
+export function normalizeScreens(raw: unknown): Screen[] {
+  if (!Array.isArray(raw)) return defaultScreens();
+  const out: Screen[] = [], ids = new Set<string>();
+  for (const r of raw.slice(0, MAX_SCREENS * 2) as Partial<Screen>[]) {
+    const id = r && typeof r === "object" ? cleanId(r.id) : null;
+    if (!id || ids.has(id)) continue;
+    ids.add(id);
+    const seen = new Set<string>(), list: Item[] = [];
+    for (const i of Array.isArray(r.items) ? r.items : []) {
+      const w = i && typeof i === "object" ? (i as Item).w : "";
+      if (typeof w !== "string" || !entry(w) || seen.has(w) || list.length >= MAX_ITEMS) continue;
+      seen.add(w); list.push({ w, s: fitSize(w, (i as Item).s) });
+    }
+    out.push({ id, name: cleanName(r.name, "Screen"), icon: SCREEN_GLYPHS.includes(r.icon as GlyphName) ? (r.icon as GlyphName) : "layout", items: list, ...(r.hidden ? { hidden: true } : {}), ...(r.peek ? { peek: true } : {}) });
+  }
+  if (!out.length) return blankScreens();
+  if (out.every((s) => s.hidden)) delete out[0]!.hidden;
+  return out;
+}
+
+export const visible = (l: Screen[]) => l.filter((s) => !s.hidden);
+
+// ---- migration from the first layout system: a tab list plus two boards of rows (Home and Tools)
+
+const OLD_HOME = [["system"], ["tasks", "notes"], ["time", "agents"]];
+const OLD_TOOLS = [["thismac"], ["audio", "camera"], ["awake", "colour"], ["notifications", "agents"]];
+const flat = (raw: unknown, fallback: string[][]): string[] => {
+  const rows = Array.isArray(raw) && raw.length ? raw : fallback, out: string[] = [];
+  for (const r of rows) for (const id of Array.isArray(r) ? r : []) if (typeof id === "string" && entry(id) && !out.includes(id)) out.push(id);
+  return out;
+};
+/** On the old boards every widget took one slot. The ones that only come wider take that size here. */
+const slot = (w: string): Item => ({ w, s: fitSize(w, entry(w)?.sizes.includes("s") ? "s" : "m") });
+
+/**
+ * Old saved state to screens. Nothing is lost: every widget on either board is kept in reading order, tabs keep their
+ * order, and a tab that was switched off is kept as a hidden screen.
+ */
+export function migrateScreens(old: { pages?: unknown; home?: unknown; tools?: unknown }): Screen[] {
+  const def = defaultScreens(), ids = def.map((s) => s.id);
+  const saved = Array.isArray(old.pages) ? [...new Set(old.pages.filter((p): p is string => ids.includes(p as string)))] : [];
+  const order = saved.length ? saved : ids;
+  return [...order, ...ids.filter((id) => !order.includes(id))].map((id) => {
+    const s = def.find((d) => d.id === id)!;
+    // A board nobody changed becomes the shipped screen, sizes and all; an arranged one keeps its own widgets and order.
+    if (id === "home" && flat(old.home, OLD_HOME).join() !== OLD_HOME.flat().join()) s.items = [{ w: "now", s: "f" }, { w: "player", s: "m" }, ...flat(old.home, OLD_HOME).filter((w) => w !== "player" && w !== "now").map(slot)];
+    if (id === "tools" && flat(old.tools, OLD_TOOLS).join() !== OLD_TOOLS.flat().join()) s.items = flat(old.tools, OLD_TOOLS).map(slot);
+    if (!order.includes(id)) s.hidden = true;
+    return s;
+  });
+}
+
+// ---- edits. Each returns a new list and leaves the old one alone, so undo is just keeping it.
+
+const clone = (l: Screen[]): Screen[] => l.map((s) => ({ ...s, items: s.items.map((i) => ({ ...i })) }));
+const clampIdx = (i: number, n: number) => Math.max(0, Math.min(n, i));
+
+export function newId(l: Screen[]): string { let n = 1; while (l.some((s) => s.id === `screen-${n}`)) n++; return `screen-${n}`; }
+/** Add a screen at the end. Returns the list and the new id, or the same list and null when there is no room. */
+export function addScreen(l: Screen[], name?: string, icon: GlyphName = "layout"): { list: Screen[]; id: string | null } {
+  if (l.length >= MAX_SCREENS) return { list: l, id: null };
+  const id = newId(l);
+  return { list: [...clone(l), { id, name: cleanName(name, `Screen ${l.length + 1}`), icon, items: [] }], id };
+}
+/** The last screen with a tab is never removed: the island always has somewhere to open. */
+export function removeScreen(l: Screen[], id: string): Screen[] {
+  const rest = clone(l).filter((s) => s.id !== id);
+  return rest.length === l.length || !visible(rest).length ? l : rest;
+}
+export function moveScreen(l: Screen[], id: string, to: number): Screen[] {
+  const out = clone(l), i = out.findIndex((s) => s.id === id); if (i < 0) return l;
+  const [s] = out.splice(i, 1); out.splice(clampIdx(to, out.length), 0, s!); return out;
+}
+export function patchScreen(l: Screen[], id: string, p: Partial<Pick<Screen, "name" | "icon" | "hidden" | "peek">>): Screen[] {
+  const out = clone(l), s = out.find((x) => x.id === id); if (!s) return l;
+  if (p.name !== undefined) s.name = cleanName(p.name, s.name);
+  if (p.icon) s.icon = p.icon;
+  if (p.peek !== undefined) { if (p.peek) s.peek = true; else delete s.peek; }
+  if (p.hidden !== undefined) { if (p.hidden) s.hidden = true; else delete s.hidden; }
+  return visible(out).length ? out : l;
+}
+/** Put a widget on a screen (at the end, or at `at`). One of each per screen; the same widget may sit on several screens. */
+export function addItem(l: Screen[], id: string, w: string, at?: number, size?: Size): Screen[] {
+  const out = clone(l), s = out.find((x) => x.id === id);
+  if (!s || !entry(w) || s.items.some((i) => i.w === w) || s.items.length >= MAX_ITEMS) return l;
+  s.items.splice(clampIdx(at ?? s.items.length, s.items.length), 0, { w, s: fitSize(w, size) }); return out;
+}
+export function removeItem(l: Screen[], id: string, w: string): Screen[] { const out = clone(l), s = out.find((x) => x.id === id); if (!s) return l; s.items = s.items.filter((i) => i.w !== w); return out; }
+export function resizeItem(l: Screen[], id: string, w: string, size: Size): Screen[] { const out = clone(l), i = out.find((x) => x.id === id)?.items.find((x) => x.w === w); if (!i) return l; i.s = fitSize(w, size); return out; }
+/** Move within a screen, or to another one. If the other screen already has that widget, the two become one. */
+export function moveItem(l: Screen[], from: string, w: string, to: string, at?: number): Screen[] {
+  const out = clone(l), a = out.find((x) => x.id === from), b = out.find((x) => x.id === to), i = a?.items.findIndex((x) => x.w === w) ?? -1;
+  if (!a || !b || i < 0) return l;
+  if (a !== b && b.items.length >= MAX_ITEMS && !b.items.some((x) => x.w === w)) return l;
+  const [it] = a.items.splice(i, 1);
+  if (a !== b) b.items = b.items.filter((x) => x.w !== w);
+  b.items.splice(clampIdx(at ?? b.items.length, b.items.length), 0, it!); return out;
+}
+/**
+ * Set which screens have tabs, and their order, by id. A shipped screen that is missing comes back; one that is not in
+ * the list is hidden, not deleted. The website and voice use this.
+ */
+export function setOrder(l: Screen[], ids: string[]): Screen[] {
+  const have = clone(l), def = defaultScreens(), out: Screen[] = [];
+  for (const id of new Set(ids)) { const s = have.find((x) => x.id === id) ?? def.find((x) => x.id === id); if (s) { delete s.hidden; out.push(s); } }
+  if (!out.length) return l;
+  for (const s of have) if (!out.some((x) => x.id === s.id)) out.push({ ...s, hidden: true });
+  return out;
+}
+
+/** Where a page id or a widget id lives: its own screen if the widget is still there, else any screen that has it. */
+export function findScreen(l: Screen[], id: string): Screen | null {
+  const vis = visible(l), own = vis.find((s) => s.id === id);
+  if (!entry(id)) return own ?? null;
+  const has = (s: Screen) => s.items.some((i) => i.w === id);
+  if (own && has(own)) return own;
+  const full = vis.find((s) => s.items.some((i) => i.w === id && i.s === "f"));
+  return full ?? vis.find(has) ?? null;
+}
