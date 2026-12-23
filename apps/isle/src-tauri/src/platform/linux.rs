@@ -14,6 +14,55 @@ pub fn capabilities() -> Capabilities {
     Capabilities { hardware_notch: false, haptics: false, media: run("playerctl", &["--version"]).is_some(), blur: false, docked: true, taskbar: false, screenshots: false, notifications: false, glyphs: "own", push: false }
 }
 
+/// The cover the player names, fetched beside the answer and handed to the page once per picture; the next look picks it up.
+struct Art { url: String, data: Option<String>, sent: bool }
+static ART: std::sync::Mutex<Art> = std::sync::Mutex::new(Art { url: String::new(), data: None, sent: false });
+
+fn art_for(url: &str) -> Option<String> {
+    let mut c = ART.lock().ok()?;
+    if c.url != url {
+        *c = Art { url: url.into(), data: None, sent: false };
+        let url = url.to_string();
+        if !url.is_empty() {
+            std::thread::spawn(move || {
+                let data = fetch_art(&url);
+                if let Ok(mut c) = ART.lock() { if c.url == url { c.data = data; } }
+            });
+        }
+        return None;
+    }
+    if c.sent { return None; }
+    let d = c.data.clone();
+    c.sent = d.is_some();
+    d
+}
+
+/// A picture from the player: a file it wrote, or a web address. Anything that is not a picture is left alone.
+fn fetch_art(url: &str) -> Option<String> {
+    const MOST: u64 = 8_000_000;
+    let bytes = if let Some(p) = url.strip_prefix("file://") {
+        let p = std::path::PathBuf::from(unescape(p)?);
+        let m = std::fs::metadata(&p).ok()?;
+        if !m.is_file() || m.len() > MOST { return None; }
+        std::fs::read(p).ok()?
+    } else if url.starts_with("https://") {
+        let out = std::process::Command::new("curl").args(["-sfL", "--proto", "=https", "--proto-redir", "=https", "--max-time", "6", "--max-filesize", "8000000", "--", url]).output().ok()?;
+        if !out.status.success() { return None; }
+        out.stdout
+    } else { return None };
+    let picture = bytes.starts_with(&[0xFF, 0xD8, 0xFF]) || bytes.starts_with(&[0x89, 0x50, 0x4E, 0x47]);
+    picture.then(|| super::image_data_url(&bytes))
+}
+
+/// "%20" -> " ", as players write file addresses.
+fn unescape(s: &str) -> Option<String> {
+    let (b, mut out, mut i) = (s.as_bytes(), Vec::new(), 0);
+    while i < b.len() {
+        if b[i] == b'%' { out.push(u8::from_str_radix(s.get(i + 1..i + 3)?, 16).ok()?); i += 3; } else { out.push(b[i]); i += 1; }
+    }
+    String::from_utf8(out).ok()
+}
+
 pub fn media(_want_art: bool) -> Option<Media> {
     let out = run("playerctl", &["metadata", "--format", "{{title}}\n{{artist}}\n{{album}}\n{{status}}\n{{position}}\n{{mpris:length}}\n{{mpris:artUrl}}\n{{playerName}}"])?;
     let l: Vec<&str> = out.lines().collect();
@@ -28,7 +77,7 @@ pub fn media(_want_art: bool) -> Option<Media> {
         playing: l[3] == "Playing",
         position: micros(l[4]),
         duration: micros(l[5]),
-        art: None, // file:// art needs a read-through command; Phase 2
+        art: art_for(l.get(6).copied().unwrap_or("")),
         app: l.get(7).map(|s| s.to_string()),
     })
 }
