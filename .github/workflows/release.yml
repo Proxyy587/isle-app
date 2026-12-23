@@ -78,6 +78,13 @@ jobs:
           grep -m1 '"version"' apps/isle/src-tauri/tauri.conf.json
       - uses: dtolnay/rust-toolchain@stable
         with: { targets: "${{ matrix.targets }}" }
+      - name: The newest Xcode on the machine (Isle's better hearing needs the macOS 26 SDK; without it the older engine is built in)
+        if: runner.os == 'macOS'
+        shell: bash
+        run: |
+          X="$(ls -d /Applications/Xcode_26*.app 2>/dev/null | sort -V | tail -1)"
+          if [ -n "$X" ]; then echo "DEVELOPER_DIR=$X/Contents/Developer" >> "$GITHUB_ENV"; fi
+          echo "Xcode: ${X:-the default one}"
       - name: Linux packages for the webview
         if: matrix.os == 'ubuntu-22.04'
         run: sudo apt-get update && sudo apt-get install -y libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf libxdo-dev libssl-dev
