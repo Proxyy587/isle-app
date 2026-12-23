@@ -17,5 +17,3 @@ export function Scene({ scene, className = "", children }: { scene: SceneId; cla
   );
 }
 
-/** The three bars from the app icon. */
-export const Bars = ({ live = false }: { live?: boolean }) => <span className={`ibars${live ? " live" : ""}`} aria-hidden="true"><i /><i /><i /></span>;
