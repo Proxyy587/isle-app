@@ -19,6 +19,8 @@ export const UNATTENDED_MS = 8000;
 
 export class Machine {
   state: IslandState = "hidden";
+  /** The pointer resting on it is what opened it (not a click, a key or Isle itself). */
+  hovered = false;
   private inZone = false;
   private live = false;
   private holds = 0; // dragging, typing, pinned: while > 0 the island never closes
@@ -51,7 +53,7 @@ export class Machine {
     this.clear();
     if (inside) {
       if (this.cfg.openOn === "hover" || this.cfg.openOn === "hover+click") {
-        if (this.state !== "open") this.pending = this.schedule(() => this.go("open"), this.cfg.hoverInMs);
+        if (this.state !== "open") this.pending = this.schedule(() => { this.hovered = true; this.go("open"); this.hovered = false; }, this.cfg.hoverInMs);
       }
     } else if (this.state === "open") {
       this.pending = this.schedule(() => this.closeNow(), Math.max(this.cfg.hoverOutMs, this.graceUntil - this.now()));

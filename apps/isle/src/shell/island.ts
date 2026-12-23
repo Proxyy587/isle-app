@@ -99,7 +99,7 @@ export class Island {
       toast: (t) => this.toast(t), alert: (t) => this.alert(t), hold: () => this.pageHold(), isOpen: () => this.machine.state === "open",
       live: (src, on, text, art) => this.setLive(src, on, text, art),
       glowPreview: (on) => this.showGlow(on),
-      haptic: () => {}, // clicks inside the island never buzz; only opening and alerts do
+      haptic: () => {}, // a click never buzzes, the trackpad has its own; only opening by hover, alerts and swipes do
       expanded: () => this.expandedOn,
       goto: (id) => this.find(id), edit: (id) => this.edit(id),
       expandable: (on) => { this.canExpand = on; this.syncExpandBtn(); },
@@ -340,7 +340,6 @@ export class Island {
     this.expandedOn = on;
     this.expandBtn.innerHTML = on ? icons.collapse : icons.expand; this.expandBtn.title = on ? "Collapse" : "Expand"; this.expandBtn.setAttribute("aria-label", this.expandBtn.title);
     this.pagesEl.classList.toggle("xl", on);
-    this.haptic("snap");
     this.expandSubs.forEach((f) => f(on));
     this.measure();
   }
@@ -359,7 +358,7 @@ export class Island {
   alert(text: string) {
     notices.add(text);
     this.machine.openNow(); this.toast(text);
-    this.haptic("success"); setTimeout(() => this.haptic("success"), 160);
+    this.haptic("success");
     if (this.motion() !== "none") this.root.animate([{ translate: "0 0" }, { translate: "-5px 0" }, { translate: "4px 0" }, { translate: "-3px 0" }, { translate: "1.5px 0" }, { translate: "0 0" }], { duration: 440, easing: "ease-out" });
   }
 
@@ -802,7 +801,7 @@ export class Island {
     if (this.askOnly && next !== "open") { clearTimeout(this.askEndT); this.askEndT = setTimeout(() => this.endAskOnly(), 400) as unknown as number; }
     if (next === "open" && !this.asking) this.endAskOnly(); // opened by hand while the last question was still fading
     if (next === "open") {
-      this.startClock(); this.root.setAttribute("data-open", ""); if (from !== "open") this.haptic("snap");
+      this.startClock(); this.root.setAttribute("data-open", ""); if (from !== "open" && this.machine.hovered) this.haptic("snap");
       if (from !== "open") { // Staggering, but frequency of use wins: after the 40th open the rise-in is skipped, the island is simply there.
         let n = 0; try { n = (parseInt(localStorage.getItem("isle.opens") ?? "0", 10) || 0) + 1; localStorage.setItem("isle.opens", String(n)); } catch { /* ignore */ }
         if (n <= 40 && this.motion() !== "none") { this.root.classList.add("opening"); clearTimeout(this.openingT); this.openingT = setTimeout(() => this.root.classList.remove("opening"), 700) as unknown as number; }
