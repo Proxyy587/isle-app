@@ -99,10 +99,19 @@ pub fn spawn(app: AppHandle, asks: Arc<Asks>) {
         return;
     }
     let port = addr.port();
-    std::thread::spawn(move || loop {
-        std::thread::sleep(Duration::from_secs(5));
-        if info_is_stale(&info_path(), port) {
-            let _ = write_info(&info_path(), &body);
+    std::thread::spawn(move || {
+        // While the file is ours and untouched, a look at its change time is enough.
+        let path = info_path();
+        let stamp = || std::fs::metadata(&path).and_then(|m| m.modified()).ok();
+        let mut ours = None;
+        loop {
+            std::thread::sleep(Duration::from_secs(5));
+            let now = stamp();
+            if now.is_some() && now == ours { continue; }
+            if info_is_stale(&path, port) && write_info(&path, &body).is_err() { continue; }
+            let now = stamp();
+            let mine = std::fs::read_to_string(&path).is_ok_and(|s| s == body);
+            ours = if mine { now } else { None };
         }
     });
     *asks.live.lock().unwrap() = true;
