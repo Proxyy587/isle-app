@@ -15,9 +15,9 @@ export const metadata: Metadata = {
   robots: { index: true, follow: true, googleBot: { index: true, follow: true, "max-image-preview": "large", "max-snippet": -1 } },
   manifest: "/manifest.webmanifest",
   formatDetection: { telephone: false, email: false, address: false },
-  description: "Isle turns the notch into a quiet control surface for music, timers, clipboard, dropped files and your coding agents. Free and open source for Mac, Windows and Linux.",
+  description: "Talk to your notch and it does the work: it opens apps, clicks and types for you. It also keeps music, timers, clipboard, files and your coding agents in reach. Free and open source for Mac, Windows and Linux.",
   icons: { icon: "/assets/icon.png", apple: "/assets/icon.png" },
-  openGraph: { type: "website", siteName: "Isle", url: "/", locale: "en_US", title: "Isle: the notch, finally doing something", description: "Music, timers, clipboard, a file shelf and your coding agents, in the space at the top of your screen. Free for Mac, Windows and Linux.", images: [{ url: "/assets/og.png", width: 1200, height: 630, alt: "Isle, a black island at the top of the screen." }] },
+  openGraph: { type: "website", siteName: "Isle", url: "/", locale: "en_US", title: "Isle: the notch, finally doing something", description: "Talk to your notch and it does the work. Music, timers, clipboard and your coding agents live there too. Free for Mac, Windows and Linux.", images: [{ url: "/assets/og.png", width: 1200, height: 630, alt: "Isle, a black island at the top of the screen." }] },
   twitter: { card: "summary_large_image", title: "Isle: the notch, finally doing something", description: "A quiet control surface in the notch. Free and open source for Mac, Windows and Linux.", images: ["/assets/og.png"] },
 };
 export const viewport: Viewport = { themeColor: [{ media: "(prefers-color-scheme: light)", color: "#f6f5f1" }, { media: "(prefers-color-scheme: dark)", color: "#121212" }], width: "device-width", initialScale: 1, viewportFit: "cover" };

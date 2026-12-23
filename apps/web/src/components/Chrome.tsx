@@ -2,7 +2,7 @@ import Link from "next/link";
 import { COFFEE_URL, GH } from "@/lib/config";
 import { icons } from "./Icons";
 
-const LINKS = [["Features", "/#pages"], ["Packs", "/#packs"], ["Changelog", "/changelog"], ["Setup", "/setup"]] as const;
+const LINKS = [["Voice", "/#voice"], ["Features", "/#pages"], ["Packs", "/#packs"], ["Changelog", "/changelog"], ["Setup", "/setup"]] as const;
 
 const Logo = () => <Link className="logo" href="/" aria-label="Isle home"><img src="/assets/icon.png" alt="" width="34" height="34" />isle</Link>;
 
