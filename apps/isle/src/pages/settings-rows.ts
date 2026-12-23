@@ -19,9 +19,27 @@ export interface Group { id: string; name: string; tint: string; icon: GlyphName
 const pct = (v: number) => `${Math.round(v * 100)}%`, ms = (v: number) => (v === 0 ? "None" : `${v} ms`), times = (v: number) => `${v.toFixed(v % 1 && (v * 100) % 10 ? 2 : 1)}×`;
 const lit = (s: Settings) => s.glow !== "off" || (VOICE && s.glowVoice), glowing = (s: Settings) => s.glow !== "off", talks = (s: Settings) => s.voice;
 
+/** What matters most comes first: talking to it, then how it looks and opens, then its parts, then what is set once. */
 const ALL: Group[] = [
-  { id: "packs", name: "Packs", tint: "#FF9F0A", icon: "layout", about: "A ready-made set of screens, widgets and colour", cards: [{ rows: [{ k: "pack", label: "Pack", kind: "packs", hint: "Sets your screens, widgets and colour in one go" }] }] },
-  { id: "look", name: "Appearance", tint: "#BF5AF2", icon: "palette", about: "Theme, colours and text", cards: [
+  { id: "voice", name: "Voice", tint: "#FF453A", icon: "mic", about: "Say what you want done on this computer, and Isle does it", cards: [
+    { rows: [{ k: "voice", label: "Talk to Isle", kind: "switch", hint: "Hold Control+Option+V (Ctrl+Alt+V on a PC) and say it: “play chess until you win”, “email Priya that I am late”, “ask Claude to fix the login page”. Control+Option+D types what you say", find: "microphone dictation" },
+      { k: "voiceScreen", label: "Control this computer", kind: "access", when: talks, hint: "See the app in front, click, type and carry on until it is done. You can stop it with Esc or by saying stop. It asks before it sends, pays or deletes", find: "accessibility permission screen recording act other apps click" }] },
+    { title: "Conversation", when: talks, rows: [
+      { k: "voiceStay", label: "After an answer", kind: "choice", opts: [["once", "Close"], ["follow", "Listen on"], ["always", "Stay on"]], hint: "Listen on: a few seconds for your next request. Stay on: until you say “stop listening”; after a pause it waits for “Hey Isle”", find: "stay open keep listening" },
+      { k: "voiceMode", label: "Mode", full: "Voice mode", kind: "choice", opts: [["fast", "Fast"], ["normal", "Normal"]], hint: "For short requests: Fast acts at once, Normal thinks first. Longer jobs always use the Normal model" },
+      { k: "voiceSpeak", label: "Read answers aloud", kind: "switch" },
+    ] },
+    { title: "Panel", when: talks, rows: [
+      { k: "voiceSize", label: "Size", full: "Voice panel size", kind: "choice", opts: [["small", "Small"], ["regular", "Regular"], ["large", "Large"]] },
+      { k: "voiceLinger", label: "Answers stay for", kind: "range", min: 2, max: 20, step: 1, fmt: (v) => `${v} s`, hint: "Longer answers stay longer" },
+      { k: "glowVoice", label: "Light while you talk", full: "Glow while you talk", kind: "switch", hint: "Its colours are under Glow" },
+    ] },
+    { title: "Model", when: talks, rows: [{ k: "voiceBrain", label: "Model", full: "Voice model", kind: "brain", hint: "Common requests never leave Isle. The rest go to the model you pick: your words, what is on the notch and, while it works in an app, pictures of that app. Never sound", find: "claude codex openrouter ollama ai key" }] },
+    { title: "Spelling", when: talks, rows: [
+      { k: "voiceVocab", label: "Names and words", kind: "text", ph: "Priya, Kubernetes, Figma", hint: "Comma separated, so they are spelled right" },
+    ] },
+  ] },
+  { id: "look", name: "Appearance", tint: "#BF5AF2", icon: "palette", about: "Theme, colours and text", gap: true, cards: [
     { title: "Theme", rows: [{ k: "theme", label: "Theme", kind: "theme" }] },
     { title: "Colour", rows: [
       { k: "accent", label: "Accent", kind: "swatch", hint: "Buttons, highlights and the live dot", find: "color" },
@@ -49,7 +67,7 @@ const ALL: Group[] = [
     ] },
   ] },
   { id: "tabs", name: "Screens", tint: "#8E8E93", icon: "computer", about: "Your tabs: order, names and what is on them", cards: [] },
-  { id: "open", name: "Opening", tint: "#0A84FF", icon: "cursor", about: "How it opens, closes and moves", gap: true, cards: [
+  { id: "open", name: "Opening", tint: "#0A84FF", icon: "cursor", about: "How it opens, closes and moves", cards: [
     { title: "Open and close", rows: [
       { k: "openOn", label: "Open with", kind: "choice", opts: [["hover+click", "Hover"], ["click", "Click"], ["hotkey", "Hotkey"]], hint: "Hotkey is Control+Option+Space (Mac)", find: "shortcut keyboard" },
       { k: "hoverInMs", also: ["hoverOutMs"], label: "Hover delay", kind: "range", min: 0, max: 800, step: 20, fmt: ms, hint: "Wait before it opens and closes", when: (s) => s.openOn === "hover+click" },
@@ -97,22 +115,10 @@ const ALL: Group[] = [
       { k: "glowOpen", label: "Also while the island is open", full: "Glow while the island is open", kind: "switch", when: glowing },
     ] },
   ] },
-  { id: "voice", name: "Voice", tint: "#FF453A", icon: "mic", about: "Talk to Isle, or have it type what you say", cards: [
-    { rows: [{ k: "voice", label: "Talk to Isle", kind: "switch", hint: "Hold Control+Option+V (Ctrl+Alt+V on a PC) and speak, or tap it and just talk. Control+Option+D types what you say", find: "microphone dictation" }] },
-    { title: "Conversation", when: talks, rows: [
-      { k: "voiceStay", label: "After an answer", kind: "choice", opts: [["once", "Close"], ["follow", "Listen on"], ["always", "Stay on"]], hint: "Listen on: a few seconds for your next request. Stay on: until you say “stop listening”; after a pause it waits for “Hey Isle”", find: "stay open keep listening" },
-      { k: "voiceMode", label: "Mode", full: "Voice mode", kind: "choice", opts: [["fast", "Fast"], ["normal", "Normal"]], hint: "Fast acts at once and answers short. Normal takes several steps and checks its work" },
-      { k: "voiceSpeak", label: "Read answers aloud", kind: "switch" },
-    ] },
-    { title: "Panel", when: talks, rows: [
-      { k: "voiceSize", label: "Size", full: "Voice panel size", kind: "choice", opts: [["small", "Small"], ["regular", "Regular"], ["large", "Large"]] },
-      { k: "voiceLinger", label: "Answers stay for", kind: "range", min: 2, max: 20, step: 1, fmt: (v) => `${v} s`, hint: "Longer answers stay longer" },
-      { k: "glowVoice", label: "Light while you talk", full: "Glow while you talk", kind: "switch", hint: "Its colours are under Glow" },
-    ] },
-    { title: "Model", when: talks, rows: [{ k: "voiceBrain", label: "Model", full: "Voice model", kind: "brain", hint: "Common requests never leave Isle. The rest go to the model you pick: your words and what is on the notch, never sound", find: "claude codex openrouter ollama ai key" }] },
-    { title: "Access and spelling", when: talks, rows: [
-      { k: "voiceScreen", label: "May act in other apps", kind: "access", hint: "Type, press and read the window in front when you ask. Isle asks before it sends, pays or deletes", find: "accessibility permission" },
-      { k: "voiceVocab", label: "Names and words", kind: "text", ph: "Priya, Kubernetes, Figma", hint: "Comma separated, so they are spelled right" },
+  { id: "agents", name: "Agents", tint: "#5E5CE6", icon: "agents", about: "Coding agents at work on this computer", gap: true, cards: [
+    { rows: [
+      { k: "agentScan", label: "Detect running agents", kind: "switch", hint: "Finds Claude Code, Codex, Gemini CLI and more" },
+      { k: "agentsPill", label: "Show in the closed island", full: "Show agents in the closed island", kind: "switch", hint: "A dot beside the camera while one works" },
     ] },
   ] },
   { id: "music", name: "Music", tint: "#FF375F", icon: "music", about: "What shows while something plays", cards: [
@@ -125,12 +131,6 @@ const ALL: Group[] = [
       { k: "taskbarLyrics", label: "Lyrics on the taskbar", kind: "switch", hint: "The line being sung, beside the taskbar widgets. Turns Lyrics on" },
     ] },
   ] },
-  { id: "agents", name: "Agents", tint: "#5E5CE6", icon: "agents", about: "Coding agents at work on this computer", cards: [
-    { rows: [
-      { k: "agentScan", label: "Detect running agents", kind: "switch", hint: "Finds Claude Code, Codex, Gemini CLI and more" },
-      { k: "agentsPill", label: "Show in the closed island", full: "Show agents in the closed island", kind: "switch", hint: "A dot beside the camera while one works" },
-    ] },
-  ] },
   { id: "clip", name: "Clipboard", tint: "#FFD60A", icon: "clipboard", about: "What you copied, kept on this computer", cards: [
     { rows: [
       { k: "clipboardMax", label: "Items kept", kind: "range", min: 10, max: 300, step: 10 },
@@ -138,7 +138,8 @@ const ALL: Group[] = [
       { k: "screenshotCopy", label: "Copy screenshots automatically", kind: "switch", hint: "A new screenshot goes straight to the clipboard, and is kept here" },
     ] },
   ] },
-  { id: "about", name: "General", tint: "#98989D", icon: "gear", about: "Notifications, updates and privacy", gap: true, cards: [
+  { id: "packs", name: "Packs", tint: "#FF9F0A", icon: "layout", about: "A ready-made set of screens, widgets and colour", gap: true, cards: [{ rows: [{ k: "pack", label: "Pack", kind: "packs", hint: "Sets your screens, widgets and colour in one go" }] }] },
+  { id: "about", name: "General", tint: "#98989D", icon: "gear", about: "Notifications, updates and privacy", cards: [
     { title: "Notifications", rows: [
       { k: "sysNotices", label: "Notifications from other apps", kind: "switch", hint: "Lists them in the Notifications widget. They stay on this computer and are not saved" },
       { k: "haptics", label: "Trackpad haptics", kind: "switch", hint: "A small tap when the island opens or an alarm rings" },

@@ -1,3 +1,4 @@
+import { VOICE } from "../voice/flag";
 import { entry } from "../widgets/catalog";
 import { glyph } from "../shell/glyphs";
 import { load, save } from "../shell/store";
@@ -38,13 +39,14 @@ export function packCards(current: string): string {
   return `<div class="packs" role="radiogroup" aria-label="Packs">${PACKS.map((p) => `<button class="pack" role="radio" data-pack="${p.id}" aria-checked="${p.id === current}" style="--pa:${p.accent}"><span class="pk-top"><i class="pk-dot"></i><b>${esc(p.name)}</b></span><span class="pk-blurb">${esc(p.blurb)}</span><span class="pk-tabs">${p.screens.map(miniMap).join("")}</span></button>`).join("")}</div>`;
 }
 
+const mac = /Mac/.test(navigator.platform || navigator.userAgent);
 /** Shown once after the intro on a first run; Settings has the same cards any time. */
 export const packPage: Page = {
   id: "pack", name: "Pick a pack", icon: "home", width: 760,
   mount(el, ctx) {
     try { localStorage.setItem(`isle.${PACK_ASKED_KEY}`, "1"); } catch { /* ignore */ }
     const release = ctx.hold(); // stays open until you choose
-    el.innerHTML = `<div class="packpage"><h3>How do you use your computer?</h3><p class="dim">Pick a pack. It sets your screens, widgets and colour. Right-click the island any time to change them.</p>${packCards(ctx.settings.pack)}<div class="packfoot"><button class="chip sm" data-skip>Keep the default</button></div></div>`;
+    el.innerHTML = `<div class="packpage">${VOICE ? `<div class="hello"><span class="vorb"></span><div><b>Tell Isle what to do, and it does it</b><p>Hold <kbd>${mac ? "Control Option V" : "Ctrl Alt V"}</kbd> and speak. “Play chess until you win.” “Email Priya that I am late.” “Ask Claude to fix the login page.”</p></div></div>` : ""}<h3>How do you use your computer?</h3><p class="dim">Pick a pack. It sets your screens, widgets and colour. Right-click the island any time to change them.</p>${packCards(ctx.settings.pack)}<div class="packfoot"><button class="chip sm" data-skip>Keep the default</button></div></div>`;
     el.addEventListener("click", (e) => {
       const t = e.target as HTMLElement, b = t.closest<HTMLElement>("[data-pack]");
       const go = () => ctx.goto(screens.ids()[0]!);

@@ -17,7 +17,7 @@ import type { Page } from "./types";
 export { settingSpecs, settingsIndex } from "./settings-rows";
 
 const SWATCHES = ["#0A84FF", "#30D158", "#FF9F0A", "#FF453A", "#BF5AF2", "#F5F5F7"];
-let lastGroup = "packs";
+let lastGroup = "voice";
 /** The layout before the last delete or restore made here, for one Undo. */
 let undoScreens: Screen[] | null = null;
 export const SETTINGS_GROUP_EVENT = "isle:settings-group";
@@ -28,7 +28,7 @@ let undoReset: { id: string; was: Partial<Settings> } | null = null;
 export const settingsPage: Page = {
   id: "settings", name: "Settings", icon: "gear", width: 600,
   mount(el, ctx) {
-    let group = lastGroup, hasHaptics = false, hasHotkey = true, hasTaskbar = false, hasNotices = false, hasShots = false, version = "", brains: Provider[] | null = null, access = true, open = "", query = "";
+    let group = lastGroup, hasHaptics = false, hasHotkey = true, hasTaskbar = false, hasNotices = false, hasShots = false, version = "", brains: Provider[] | null = null, access = true, sight = true, open = "", query = "";
     const s = ctx.settings as unknown as Record<string, unknown>;
     el.innerHTML = `<div class="settings"><div class="sside"><label class="sfind">${glyph("search")}<input data-find placeholder="Search" aria-label="Search settings" spellcheck="false" autocomplete="off"></label><nav class="snav" data-nav></nav></div><div class="spanel" data-panel></div></div>`;
     const nav = el.querySelector<HTMLElement>("[data-nav]")!, panel = el.querySelector<HTMLElement>("[data-panel]")!;
@@ -66,6 +66,7 @@ export const settingsPage: Page = {
       if (away && ["packs", "brain", "theme"].includes(r.kind)) return `<div class="srow">${what}<div class="val"><button class="chip sm" data-goto="${GROUPS.find((g) => rowsOf(g).includes(r))!.id}">Open</button></div></div>`;
       if (r.kind === "brain") return brainHtml(r);
       if (r.kind === "access" && !access) return `<div class="srow">${what}<div class="val"><button class="chip sm pri" data-access>Allow…</button>${ctl(r)}</div></div>`;
+      if (r.kind === "access" && !sight && s[r.k]) return `<div class="srow">${what}<div class="val"><button class="chip sm pri" data-sight title="macOS calls this Screen Recording">Let it see…</button>${ctl(r)}</div></div>`;
       if (r.kind === "packs") return `<div class="srow col bare"><div class="val">${packCards(st.pack)}</div><div class="what"><span>A pack replaces your screens. Undo brings them back</span></div>${canUndoPack() ? `<div class="val"><button class="chip sm" data-undopack>Undo last pack</button></div>` : ""}</div>`;
       if (r.kind === "theme") return `<div class="srow col bare"><div class="val">${ctl(r)}</div></div>`;
       if (r.kind === "palette") return `<div class="srow col">${what}<div class="val">${ctl(r)}</div></div>`;
@@ -114,7 +115,7 @@ export const settingsPage: Page = {
     };
     bridge.capabilities().then((c) => { hasHaptics = c.haptics; hasHotkey = !c.docked; hasTaskbar = c.taskbar; hasNotices = c.notifications; hasShots = c.screenshots; draw(); }).catch(() => {});
     /** Only when the group is looked at: finding the tools and asking local servers is not free. */
-    const look = (again = true) => { void bridge.assist.providers().then((p) => { brains = p; if (group === "voice") draw(); if (again && p.some((x) => x.id === "opencode" && x.ready && !x.models.length)) setTimeout(() => { if (group === "voice" && panel.isConnected) look(false); }, 2500); }).catch(() => { brains = []; draw(); }); void bridge.assist.allowed(false).then((a) => { if (a !== access) { access = a; if (group === "voice") draw(); } }).catch(() => {}); };
+    const look = (again = true) => { void bridge.assist.providers().then((p) => { brains = p; if (group === "voice") draw(); if (again && p.some((x) => x.id === "opencode" && x.ready && !x.models.length)) setTimeout(() => { if (group === "voice" && panel.isConnected) look(false); }, 2500); }).catch(() => { brains = []; draw(); }); void bridge.assist.sight(false).then((a) => { if (a !== sight) { sight = a; if (group === "voice") draw(); } }).catch(() => {}); void bridge.assist.allowed(false).then((a) => { if (a !== access) { access = a; if (group === "voice") draw(); } }).catch(() => {}); };
     if (group === "voice") look();
     bridge.version().then((v) => { version = v; if (group === "about") draw(); });
 
@@ -177,6 +178,7 @@ export const settingsPage: Page = {
         if (id !== "none" && !p?.ready) { open = open === id ? "" : id; if (p?.kind !== "key") { ctx.toast(p?.hint ?? "Not ready"); look(); } draw(); return; }
         open = ""; if (ctx.settings.voiceBrain !== id) ctx.update({ voiceBrain: id, voiceFastModel: "", voiceNormalModel: "" }); ctx.haptic("tick"); draw(); return;
       }
+      if (t.closest("[data-sight]")) { void bridge.assist.sight(true); ctx.toast("Turn Isle on in the window that opens"); return; }
       if (t.closest("[data-access]")) { void bridge.assist.allowed(true); ctx.toast("Turn Isle on in the window that opens"); return; }
       const sk = t.closest<HTMLElement>("[data-savekey]");
       if (sk) {

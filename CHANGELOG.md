@@ -7,6 +7,11 @@ Format: `- **Area:** what you can do now.` Use Added / Changed / Fixed. No inter
 ## Unreleased
 
 ### Added
+- **Isle uses your computer for you:** say what you want done and it works through any app by itself: it looks at the screen, clicks, types, checks what happened and goes on until it is finished. "Play chess until you win", "do today's Wordle", "write a post about the release", "find that invoice and rename it". There is no limit on steps. It stops when you say stop or press Esc, takes in what you add while it works, and waits when you use the mouse or keyboard yourself.
+- **It stays out of the way:** while it works, only a small light and a stop button show inside the notch.
+- **Claude sessions by voice:** "ask Claude to fix the login page in my shop project" opens a session in your terminal on that task. It can also bring a running session forward, write the next prompt and wait for the answer.
+- **It really plays:** chess with its own engine that knows the rules and looks ahead, and Wordle with a check of every guess.
+- **Posts:** "write a tweet about this" opens a finished draft on X, Threads, Bluesky, LinkedIn or Reddit.
 - **Voice:** talk to your notch. Hold Control+Option+V (Ctrl+Alt+V on a PC), say what you want and let go, or tap it and just talk. The words appear in the notch as you say them.
 - **Voice, Fast and Normal:** Fast does common things the moment they are clear, without asking any model. Normal takes several steps, looks at the result and carries on.
 - **Voice runs the whole notch:** "add lyrics to Home", "make me a study screen with a timer and my tasks", "make the player bigger", "accent orange", "undo that".
@@ -23,6 +28,9 @@ Format: `- **Area:** what you can do now.` Use Added / Changed / Fixed. No inter
 - **Agents:** Try it (Agents, or Settings > Agents) sends a pretend question the same way Claude Code does, so you can check that Allow and Deny work.
 
 ### Changed
+- **Hearing (macOS 26):** Isle listens with Apple's new speech engine and a second one beside it, so it mishears clearly less, also in a noisy room. It no longer cuts you off while you are still talking, and it knows the names of your apps, screens and widgets.
+- **"Play chess" plays chess:** asking to play something that is not music no longer opens a music search.
+- **Settings order:** what matters most comes first: Voice, then how Isle looks and opens, then its parts. Packs and General are last.
 - **Settings** are grouped into cards under clear pages, with search, a Reset for each page that can be undone, and only the options that do something right now.
 - **Lighter:** an idle Isle uses about half the processor time it did. It waits to be told that the music changed instead of asking, and looks for agents and the pointer far more cheaply.
 - **Lyrics** are part of the player again: under it in the small view, beside it across the full width when the island is expanded.

@@ -1,8 +1,19 @@
 # Isle
 
-A smooth, customizable notch / dynamic island for macOS, with Windows and Linux builds in progress. Music, clipboard, file shelf, timer,
-tasks, widgets and tools in one surface at the top of your screen, plus a view of your coding agents with one-press Allow / Deny for Claude Code.
-Local-only, no account.
+**Tell your notch what to do, and it does it.** Isle is a dynamic island for macOS, with Windows and Linux builds in progress. Hold Control+Option+V
+and speak: it sees the app in front, clicks, types and carries on until the job is done.
+
+- "Play chess until you win" or "do today's Wordle"
+- "Email Priya that I am ten minutes late"
+- "Write a post about today's release"
+- "Ask Claude to fix the login page in my shop project"
+- "Add lyrics to my home screen and make the glow purple"
+
+It uses the model you already have (Claude Code, Codex, OpenRouter, Ollama and more), asks before it sends, pays or deletes anything, waits while you
+use the mouse, and stops when you say stop or press Esc.
+
+The rest of the time it is a smooth, customizable notch: music and lyrics, clipboard, file shelf, timer, tasks, widgets and tools on screens you build
+yourself, plus a view of your coding agents with one-press Allow / Deny for Claude Code. No account. Nothing leaves your computer until you pick a model.
 
 ## Install
 
