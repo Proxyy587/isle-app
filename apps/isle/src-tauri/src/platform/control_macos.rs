@@ -80,6 +80,7 @@ extern "C" {
     fn AXUIElementIsAttributeSettable(el: Ref, name: Ref, out: *mut u8) -> i32;
     fn AXUIElementSetAttributeValue(el: Ref, name: Ref, value: Ref) -> i32;
     fn AXUIElementPerformAction(el: Ref, name: Ref) -> i32;
+    fn AXUIElementCopyElementAtPosition(app: Ref, x: f32, y: f32, out: *mut Ref) -> i32;
     fn AXValueGetTypeID() -> usize;
     fn AXValueGetValue(v: Ref, kind: u32, out: *mut c_void) -> u8;
     fn CGEventSourceCreate(state: i32) -> Ref;
@@ -92,6 +93,9 @@ extern "C" {
     fn CGEventGetLocation(e: Ref) -> Point;
     fn CGEventSetLocation(e: Ref, p: Point);
     fn CGEventPost(tap: u32, e: Ref);
+    fn CGEventCreateMouseEvent(source: Ref, kind: u32, at: Point, button: u32) -> Ref;
+    fn CGEventSetIntegerValueField(e: Ref, field: u32, value: i64);
+    fn CGEventSourceSecondsSinceLastEventType(state: i32, kind: u32) -> f64;
 }
 
 #[link(name = "Carbon", kind = "framework")]
@@ -793,7 +797,7 @@ pub fn read_screen() -> Result<Screen, String> {
     let mut seen = vec![];
     let elements = found.into_iter().enumerate().map(|(i, f)| {
         seen.push(Seen { el: f.el, pid: app.pid, secure: f.info.secure(), ax_role: f.info.role, label: f.info.label, role: f.role, name: f.name.clone() });
-        Element { n: i as u32 + 1, role: f.role, name: f.name, value: f.value }
+        Element { n: i as u32 + 1, role: f.role, name: f.name, value: f.value, at: f.info.rect.and_then(|r| lock(&VIEW).as_ref()?.pixel(r.x + r.w / 2.0, r.y + r.h / 2.0)) }
     }).collect();
     *lock(&SEEN) = seen;
     Ok(Screen { app: app.name, title, selection, elements })
@@ -878,9 +882,241 @@ pub fn act(n: u32, action: &str, text: &str) -> Result<String, String> {
     }
 }
 
+/// Brings one window of an app forward, by a word from its title.
+pub fn raise_window(app: &str, title: &str) -> Result<String, String> {
+    let name = open_app(app)?;
+    if title.trim().is_empty() { return Ok(name); }
+    if !allowed(false) { return Err(NOT_ALLOWED.into()); }
+    let until = Instant::now() + Duration::from_secs(3);
+    let mut titles = vec![];
+    while Instant::now() < until {
+        std::thread::sleep(Duration::from_millis(80));
+        let Some(f) = front().filter(|f| f.name == name) else { continue };
+        let Some(a) = app_el(f.pid) else { continue };
+        titles = kids(&a, "AXWindows").into_iter().filter_map(|w| Some((look(&w)?.label, w))).collect::<Vec<_>>();
+        let want = title.trim().to_lowercase();
+        if let Some((t, w)) = titles.iter().find(|(t, _)| t.to_lowercase().contains(&want)) {
+            unsafe { AXUIElementPerformAction(w.0, Cf::str("AXRaise").0) };
+            set(w, "AXMain", unsafe { kCFBooleanTrue });
+            return Ok(format!("{name}, {t}"));
+        }
+        if !titles.is_empty() { break; }
+    }
+    let all = titles.iter().map(|(t, _)| t.as_str()).filter(|t| !t.is_empty()).take(12).collect::<Vec<_>>().join("; ");
+    Err(format!("{name} has no window called {title}. It has: {}", if all.is_empty() { "none that can be read" } else { &all }))
+}
+
+/// Opens the person's terminal in `dir` with `program` working on `prompt`.
+pub fn in_terminal(dir: &Path, program: &Path, prompt: &str) -> Result<(), String> {
+    use std::os::unix::fs::OpenOptionsExt;
+    let q = |s: &str| format!("'{}'", s.replace('\'', "'\\''"));
+    let file = std::env::temp_dir().join(format!("isle-{}-{}.command", std::process::id(), std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_millis())));
+    // It removes itself first, so the request does not stay on disk.
+    let text = format!("#!/bin/sh\nrm -f \"$0\"\nclear\ncd {} || exit 1\nexec {}{}\n", q(&dir.to_string_lossy()), q(&program.to_string_lossy()), if prompt.is_empty() { String::new() } else { format!(" {}", q(prompt)) });
+    let made = std::fs::OpenOptions::new().write(true).create_new(true).mode(0o700).open(&file).and_then(|mut f| std::io::Write::write_all(&mut f, text.as_bytes()));
+    if made.is_ok() && open(file.as_os_str()) { return Ok(()); }
+    let _ = std::fs::remove_file(&file);
+    Err("macOS could not open a terminal".into())
+}
+
+// ---- eyes and pointer ---------------------------------------------------------------------------------------------
+
+unsafe extern "C" {
+    fn isle_see_allowed(ask: bool) -> bool;
+    fn isle_region(pid: i32, whole: bool, out: *mut f64) -> i32;
+    fn isle_see(display: u32, x: f64, y: f64, w: f64, h: f64, edge: i32, quality: f32, out: *mut *mut c_void, len: *mut isize, wide: *mut i32, high: *mut i32) -> i32;
+    fn isle_glance(display: u32, x: f64, y: f64, w: f64, h: f64, cols: i32, rows: i32, out: *mut u8) -> i32;
+    fn free(p: *mut c_void);
+}
+
+/// The part of a display that was last looked at. Points in its picture mean nothing without it.
+#[derive(Clone, Debug, Default)]
+struct View { display: u32, corner: Point, part: Rect, px: (i32, i32), pid: i32, whole: bool, grey: Vec<u8> }
+static VIEW: Mutex<Option<View>> = Mutex::new(None);
+
+impl View {
+    /// A place on the desktop as a place in the picture, or None when it is outside.
+    fn pixel(&self, x: f64, y: f64) -> Option<(i32, i32)> {
+        let (px, py) = ((x - self.corner.x - self.part.x) / self.part.w * self.px.0 as f64, (y - self.corner.y - self.part.y) / self.part.h * self.px.1 as f64);
+        (px >= 0.0 && py >= 0.0 && px < self.px.0 as f64 && py < self.px.1 as f64).then_some((px.round() as i32, py.round() as i32))
+    }
+    /// The other way round.
+    fn point(&self, x: f64, y: f64) -> Option<Point> {
+        (x >= 0.0 && y >= 0.0 && x <= self.px.0 as f64 && y <= self.px.1 as f64)
+            .then(|| Point { x: self.corner.x + self.part.x + x / self.px.0 as f64 * self.part.w, y: self.corner.y + self.part.y + y / self.px.1 as f64 * self.part.h })
+    }
+    fn glance(&self) -> Option<Vec<u8>> {
+        let mut g = vec![0u8; COLS * ROWS];
+        let r = &self.part;
+        (unsafe { isle_glance(self.display, r.x, r.y, r.w, r.h, COLS as i32, ROWS as i32, g.as_mut_ptr()) } == 0).then_some(g)
+    }
+}
+const COLS: usize = 96;
+const ROWS: usize = 60;
+/// The longest side of a picture. Every model reads this size as it is; a bigger one would be shrunk on arrival.
+const EDGE: i32 = 1280;
+
+/// May Isle take pictures of the screen? `ask` shows the system's own prompt.
+pub fn sight_allowed(ask: bool) -> bool { unsafe { isle_see_allowed(ask) } }
+
+/// Waits until the picture stands still, at most `most`.
+fn settle(v: &View, most: Duration) -> Option<Vec<u8>> {
+    let until = Instant::now() + most;
+    let mut last = v.glance()?;
+    while Instant::now() < until {
+        std::thread::sleep(Duration::from_millis(90));
+        let now = v.glance()?;
+        if differ(&last, &now) == 0 { return Some(now); }
+        last = now;
+    }
+    Some(last)
+}
+
+/// A picture of the app in front (or of the whole display), taken once it has stopped moving.
+pub fn shot(whole: bool) -> Result<Shot, String> {
+    let app = front().ok_or(NO_FRONT)?;
+    let mut o = [0f64; 7];
+    match unsafe { isle_region(app.pid, whole, o.as_mut_ptr()) } { 0 => {} 1 => return Err(NO_SIGHT.into()), _ => return Err("macOS could not take a picture of the screen".into()) }
+    let before = lock(&VIEW).take();
+    let mut v = View { display: o[0] as u32, corner: Point { x: o[1], y: o[2] }, part: Rect { x: o[3], y: o[4], w: o[5], h: o[6] }, px: (0, 0), pid: app.pid, whole, grey: vec![] };
+    v.grey = settle(&v, Duration::from_millis(1300)).unwrap_or_default();
+    let (mut p, mut len) = (std::ptr::null_mut(), 0isize);
+    let r = &v.part;
+    let e = unsafe { isle_see(v.display, r.x, r.y, r.w, r.h, EDGE, 0.62, &mut p, &mut len, &mut v.px.0, &mut v.px.1) };
+    if e != 0 || p.is_null() { return Err("macOS could not take a picture of the screen".into()); }
+    let jpeg = unsafe { std::slice::from_raw_parts(p.cast::<u8>(), len as usize) }.to_vec();
+    unsafe { free(p) };
+    let changed = before.is_none_or(|b| b.pid != v.pid || b.part != v.part || differ(&b.grey, &v.grey) > 0);
+    let (width, height) = v.px;
+    *lock(&VIEW) = Some(v);
+    Ok(Shot { jpeg, width, height, changed })
+}
+
+/// Goes up when nobody waits for a change any more.
+static WATCH: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+pub fn unwatch() { WATCH.fetch_add(1, std::sync::atomic::Ordering::Relaxed); }
+
+/// Waits until what was last looked at changes, without a model in the loop. True when it did.
+pub fn watch(most: Duration) -> bool {
+    let me = WATCH.fetch_add(1, std::sync::atomic::Ordering::Relaxed) + 1;
+    let Some(mut v) = lock(&VIEW).clone() else { std::thread::sleep(Duration::from_millis(500)); return false };
+    let mut until = Instant::now() + most;
+    // What Isle did itself just before does not count: let that come to rest and wait for the next change. That one may
+    // already have come and gone, so then the wait is short and a new look tells.
+    std::thread::sleep(Duration::from_millis(120));
+    if v.glance().is_some_and(|g| differ(&v.grey, &g) > 0) {
+        until = Instant::now() + most.min(Duration::from_secs(6));
+        let mut last = vec![];
+        for _ in 0..12 { let Some(g) = v.glance() else { break }; let still = differ(&last, &g) == 0; last = g; if still { break; } std::thread::sleep(Duration::from_millis(90)); }
+        v.grey = last;
+    }
+    while Instant::now() < until && WATCH.load(std::sync::atomic::Ordering::Relaxed) == me {
+        if v.glance().is_some_and(|g| differ(&v.grey, &g) > 0) { return true; }
+        std::thread::sleep(Duration::from_millis(450));
+    }
+    false
+}
+
+/// Seconds since the person last touched the keyboard, mouse or trackpad. What Isle does itself does not count.
+pub fn untouched() -> f64 { unsafe { CGEventSourceSecondsSinceLastEventType(1, u32::MAX) } }
+
+fn spot(el: &Cf, app: String) -> Option<Spot> {
+    let i = look(el)?;
+    let role = role(&i.role, &i.subrole).unwrap_or("");
+    let name = if !i.label.is_empty() { i.label.clone() } else if role == "field" { get_el(el, "AXTitleUIElement").map(|t| value_of(&t, "text")).unwrap_or_default() } else { first_text(el, &i.role) };
+    Some(Spot { app, title: String::new(), role, name: tidy(&name, 120), secure: i.secure() })
+}
+
+/// Where typing would go now.
+pub fn focus_spot() -> Option<Spot> {
+    if !allowed(false) { return None; }
+    let app = front()?;
+    let title = window(app.pid).and_then(|w| look(&w)).map(|i| i.label).unwrap_or_default();
+    let s = focused(app.pid).and_then(|el| spot(&el, app.name.clone())).unwrap_or(Spot { app: app.name, ..Default::default() });
+    Some(Spot { title, ..s })
+}
+
+/// What a click at a point of the picture would hit: the nearest thing that can be pressed, or what is there.
+pub fn under(x: f64, y: f64) -> Option<Spot> {
+    if !allowed(false) { return None; }
+    let v = lock(&VIEW).clone()?;
+    let (p, app) = (v.point(x, y)?, app_el(v.pid)?);
+    let mut out = std::ptr::null();
+    let e = unsafe { AXUIElementCopyElementAtPosition(app.0, p.x as f32, p.y as f32, &mut out) };
+    let mut el = Cf::own(out).filter(|_| e == 0)?;
+    let mut best: Option<Spot> = None;
+    for _ in 0..5 {
+        if let Some(s) = spot(&el, String::new()) {
+            if !matches!(s.role, "" | "text" | "row") { return Some(s); }
+            if best.is_none() && !s.name.is_empty() { best = Some(s); }
+        }
+        match get_el(&el, "AXParent") { Some(up) => el = up, None => break }
+    }
+    best
+}
+
+/// "click", "double", "right", "move" or "drag" (from the first point to the second), in the pixels of the last picture.
+pub fn pointer(kind: &str, from: (f64, f64), to: (f64, f64)) -> Result<(), String> {
+    let v = lock(&VIEW).clone().ok_or("Look at the screen first")?;
+    let front = target()?;
+    if !v.whole && front.pid != v.pid { return Err(CHANGED.into()); }
+    let outside = || "That point is outside the picture".to_string();
+    let (a, b) = (v.point(from.0, from.1).ok_or_else(outside)?, v.point(to.0, to.1).ok_or_else(outside)?);
+    let source = source()?;
+    let post = |kind: u32, p: Point, button: u32, count: i64| -> Result<(), String> {
+        let e = Cf::own(unsafe { CGEventCreateMouseEvent(source.0, kind, p, button) }).ok_or("macOS refused to move the pointer")?;
+        unsafe {
+            CGEventSetFlags(e.0, 0);
+            if count > 0 { CGEventSetIntegerValueField(e.0, 1, count); }
+            CGEventPost(1, e.0);
+        }
+        Ok(())
+    };
+    // A short glide: people can follow it, and pages that react to the pointer see it arrive.
+    let glide = |kind: u32, a: Point, b: Point, steps: i32| -> Result<(), String> {
+        for i in 1..=steps {
+            let k = i as f64 / steps as f64;
+            let k = k * k * (3.0 - 2.0 * k);
+            post(kind, Point { x: a.x + (b.x - a.x) * k, y: a.y + (b.y - a.y) * k }, 0, 0)?;
+            std::thread::sleep(Duration::from_millis(9));
+        }
+        Ok(())
+    };
+    let now = Cf::own(unsafe { CGEventCreate(std::ptr::null()) }).map_or(a, |e| unsafe { CGEventGetLocation(e.0) });
+    glide(5, now, a, 10)?;
+    std::thread::sleep(Duration::from_millis(25));
+    let hold = Duration::from_millis(28);
+    match kind {
+        "move" => {}
+        "right" => { post(3, a, 1, 1)?; std::thread::sleep(hold); post(4, a, 1, 1)?; }
+        "drag" => {
+            post(1, a, 0, 1)?;
+            std::thread::sleep(Duration::from_millis(90));
+            let moved = glide(6, a, b, 22);
+            std::thread::sleep(Duration::from_millis(70));
+            post(2, b, 0, 1)?; // let go whatever happened on the way
+            moved?;
+        }
+        _ => for n in 1..=(if kind == "double" { 2 } else { 1 }) { post(1, a, 0, n)?; std::thread::sleep(hold); post(2, a, 0, n)?; std::thread::sleep(hold); }
+    }
+    Ok(())
+}
+
+const NO_SIGHT: &str = "Isle is not allowed to see the screen yet. Turn Isle on in System Settings > Privacy & Security > Screen & System Audio Recording";
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn picture_and_desktop_agree() {
+        let v = View { corner: Point { x: 1512.0, y: -98.0 }, part: Rect { x: 100.0, y: 50.0, w: 640.0, h: 400.0 }, px: (1280, 800), ..Default::default() };
+        let p = v.point(640.0, 400.0).unwrap();
+        assert_eq!((p.x, p.y), (1512.0 + 100.0 + 320.0, -98.0 + 50.0 + 200.0));
+        assert_eq!(v.pixel(p.x, p.y), Some((640, 400)));
+        assert_eq!(v.pixel(1512.0 + 99.0, 0.0), None);
+        assert!(v.point(1290.0, 10.0).is_none() && v.point(-1.0, 10.0).is_none());
+    }
 
     #[test]
     fn spoken_names() {

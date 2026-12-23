@@ -963,6 +963,9 @@ html[data-theme=pixel] .ctile, html[data-theme=pixel] .iv-stage, html[data-theme
 .vask .chip { flex: none; height: 25px; padding: 0 13px; background: var(--t2); color: var(--ink); } .vask .chip.pri { background: var(--live); color: #000; }
 .voicebar[data-size=regular] { font-size: 14px; } .voicebar[data-size=large] { font-size: 15.5px; }
 .voicebar [hidden] { display: none; }
+/* Working in another app: only the light and the stop button, inside the notch. Pointing at it brings the words down. */
+.voicebar.mini:not(:hover) > .vmain { display: none; } .voicebar.mini:not(:hover) { grid-template-columns: 18px 22px; justify-content: space-between; }
+.sheet.asking.notch-layout:has(> .voicebar.mini:not(:hover)):not(:has(> .askbar)) { padding-top: var(--nh, 32px); padding-bottom: 0; }
 @media (prefers-reduced-motion: reduce) { .vorb::before, .vact.run i { animation: none; } }
 
 .stext { width: 100%; min-width: 0; padding: 6px 9px; border-radius: 8px; border: 1px solid color-mix(in srgb, var(--ink) 14%, transparent); background: color-mix(in srgb, var(--ink) 6%, transparent); color: var(--ink); font: inherit; font-size: 12px; }
@@ -996,6 +999,8 @@ html[data-theme=pixel] .ctile, html[data-theme=pixel] .iv-stage, html[data-theme
 .pk-tabs svg { width: 13px; height: 13px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
 .pack[aria-checked="true"] .pk-tabs { color: var(--pa); }
 .packpage { padding: 6px 0 0; display: grid; grid-template-columns: minmax(0, 1fr); overflow-y: auto; gap: 8px; }
+.hello { display: flex; align-items: center; gap: 14px; padding: 12px 16px; border-radius: 14px; background: var(--t1); } .hello .vorb { width: 30px; height: 30px; transform: none; }
+.hello b { font-size: 14px; font-weight: 600; } .packpage .hello p { margin: 3px 0 0; color: var(--ink2); line-height: 1.5; } .hello kbd { font: inherit; font-weight: 600; color: var(--ink); }
 .packpage .packs { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 .packpage h3 { margin: 0; font-size: 15px; font-weight: 600; }
 .packpage p { margin: 0 0 4px; font-size: 12px; }

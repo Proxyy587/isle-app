@@ -565,7 +565,7 @@ pub fn run() {
             rx: 0,
             tx: 0,
         }))
-        .invoke_handler(tauri::generate_handler![capabilities, symbols, hook_test, set_hit_rect, media, media_command, taskbar_lyrics, lyrics, usage_ping, stats, battery, notch, belayd_send, belayd_connected, ask_answer, hook_info, agent_scan, haptic, beat_listen, mic_active, set_screenshot_copy, in_use, notifications, volume, set_volume, glass, drop_state, drop_pair_qr, drop_pair, drop_forget, drop_answer, drop_set_policy, drop_send, quit, copy_text, reveal, open_path, updater::set_auto_update, updater::update_now, updater::check_update, updater::restart, updater::app_version, assist::speech_support, assist::speech_start, assist::speech_stop, assist::speech_cancel, assist::say, assist::control_apps, assist::control_front, assist::control_open_app, assist::control_quit_app, assist::control_open_url, assist::control_keys, assist::control_type, assist::control_scroll, assist::control_read, assist::control_act, assist::control_allowed, assist::voice_escape, brain::brain_providers, brain::brain_set_key, brain::brain_warm, brain::brain_ask, brain::brain_cancel, brain::brain_transcribe, thismac::disk, keep_awake, keep_awake_status, memos::memo_save, memos::memo_list, memos::memo_read, memos::memo_delete, disk_free, pick_colour])
+        .invoke_handler(tauri::generate_handler![capabilities, symbols, hook_test, set_hit_rect, media, media_command, taskbar_lyrics, lyrics, usage_ping, stats, battery, notch, belayd_send, belayd_connected, ask_answer, hook_info, agent_scan, haptic, beat_listen, mic_active, set_screenshot_copy, in_use, notifications, volume, set_volume, glass, drop_state, drop_pair_qr, drop_pair, drop_forget, drop_answer, drop_set_policy, drop_send, quit, copy_text, reveal, open_path, updater::set_auto_update, updater::update_now, updater::check_update, updater::restart, updater::app_version, assist::speech_support, assist::speech_start, assist::speech_stop, assist::speech_cancel, assist::say, assist::control_apps, assist::control_front, assist::control_open_app, assist::control_quit_app, assist::control_open_url, assist::control_keys, assist::control_type, assist::control_scroll, assist::control_read, assist::control_act, assist::control_allowed, assist::control_see, assist::control_point, assist::control_under, assist::control_focus, assist::control_watch, assist::control_rest, assist::control_sight, assist::control_untouched, assist::control_window, assist::projects, assist::agent_start, assist::voice_escape, brain::brain_providers, brain::brain_set_key, brain::brain_warm, brain::brain_ask, brain::brain_cancel, brain::brain_transcribe, thismac::disk, keep_awake, keep_awake_status, memos::memo_save, memos::memo_list, memos::memo_read, memos::memo_delete, disk_free, pick_colour])
         .setup(|app| {
             platform::prepare_app(app.handle());
             if let Some(win) = app.get_webview_window("main") {
@@ -576,11 +576,11 @@ pub fn run() {
             use tauri::menu::{Menu, MenuItem, PredefinedMenuItem};
             use tauri::tray::TrayIconBuilder;
             let show_item = MenuItem::with_id(app, "toggle", "Open or close Isle", true, None::<&str>)?;
-            let talk_item = MenuItem::with_id(app, "talk", "Talk to Isle", true, None::<&str>)?;
+            let talk_item = MenuItem::with_id(app, "talk", "Tell Isle what to do", true, None::<&str>)?;
             let quit_item = MenuItem::with_id(app, "quit", "Quit Isle", true, None::<&str>)?;
             let menu = Menu::new(app)?;
-            menu.append(&show_item)?;
             menu.append(&talk_item)?;
+            menu.append(&show_item)?;
             menu.append(&PredefinedMenuItem::separator(app)?)?;
             menu.append(&quit_item)?;
             // One colourless glyph: macOS tints a template image to match the menu bar; Windows and Linux get the white one.

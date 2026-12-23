@@ -478,7 +478,7 @@ export class Island {
     if (this.askEl.hidden !== twice) { this.askEl.hidden = twice; this.measure(); }
   }
   // ---- voice: comes down alone from the closed notch, and joins the bottom of the island when that is open
-  private voice: View = { k: "idle", rest: false, dictate: false, handsFree: false, heard: "", say: "", acts: [], ask: null, ok: true };
+  private voice: View = { k: "idle", rest: false, dictate: false, handsFree: false, heard: "", say: "", acts: [], ask: null, ok: true, job: false, tell: false };
   private voiceEl = document.createElement("div");
   private voiceHold: (() => void) | null = null; private voiceT = 0;
   onVoice: ((a: "yes" | "no" | "stop") => void) | null = null;
@@ -506,12 +506,14 @@ export class Island {
   private drawVoice() {
     const v = this.voice, e = this.voiceEl;
     if (!e.firstChild) { // built once: only the words change while someone is speaking
-      e.className = "voicebar"; e.setAttribute("role", "status"); e.setAttribute("aria-live", "polite");
+      e.className = "voicebar"; for (const t of ["mouseenter", "mouseleave"]) e.addEventListener(t, () => { if (e.classList.contains("mini")) requestAnimationFrame(() => this.measure()); }); e.setAttribute("role", "status"); e.setAttribute("aria-live", "polite");
       e.innerHTML = `<span class="vorb"></span><div class="vmain"><p class="vheard"></p><div class="vacts"></div><p class="vsay"></p><div class="vask"><span></span><div><button class="chip sm" data-v="no"></button><button class="chip sm pri" data-v="yes"></button></div></div></div><span class="vend"><span class="vwave"><s></s><s></s><s></s><s></s></span><button class="ibtn" data-v="stop" aria-label="Stop" title="Stop (Esc)">${icons.x}</button></span>`;
       e.addEventListener("click", (ev) => { const b = (ev.target as HTMLElement).closest<HTMLElement>("[data-v]"); if (!b) return; ev.stopPropagation(); this.onVoice?.(b.dataset.v as "yes" | "no" | "stop"); });
     }
     const q = (c: string) => e.querySelector<HTMLElement>(c)!, put = (el: HTMLElement, t: string) => { if (el.textContent !== t) el.textContent = t; };
     e.dataset.k = v.k; e.dataset.size = this.settings.voiceSize; e.classList.toggle("bad", !v.ok);
+    // At work in another app it keeps to the notch itself, so it never covers what it is working on. Pointing at it shows more.
+    e.classList.toggle("mini", v.job && !v.ask && !v.tell && v.ok && (v.k === "thinking" || v.k === "working"));
     // While it listens on after an answer, the answer stays until the next words arrive.
     const heard = q(".vheard"), wait = v.say || v.acts.length || v.ask ? "" : v.k === "listening" ? (v.dictate ? "Say it, Isle types it" : "Listening…") : "One moment…";
     put(heard, v.heard || wait); heard.classList.toggle("ph", !v.heard); heard.hidden = !v.heard && !wait; heard.scrollTop = heard.scrollHeight;

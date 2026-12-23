@@ -1,7 +1,8 @@
 //! Speech on macOS: the system recogniser, streamed, and the system voice.
 //!
-//! One session at a time. The microphone opens first and its buffers go straight into the recognition request, which
-//! queues them until the recogniser is ready, so the first word is never clipped. Sound is recognised on this Mac
+//! Two recognisers can listen: the newer one of macOS 26 (`Hear`, in native_macos.swift) whenever it speaks the language,
+//! and the earlier one otherwise. One session at a time. The microphone opens first and what it hears waits for the
+//! recogniser, so the first word is never clipped. Sound is recognised on this Mac
 //! whenever the language allows it and is never written anywhere. After a session the engine is gone (no orange dot),
 //! and nothing runs until the next one. The Speech and AVFoundation frameworks are loaded on first use, not at launch.
 use super::voice_types::*;
@@ -165,9 +166,74 @@ impl Meter {
 
 type Emit = Arc<dyn Fn(SpeechEvent) + Send + Sync>;
 
+// ---- the newer engine (macOS 26), in native_macos.swift -----------------------------------------------------------
+
+unsafe extern "C" {
+    fn isle_hear_ready(lang: *const c_char) -> i32;
+    fn isle_hear_start(id: u64, lang: *const c_char, names: *const c_char, rate: f64, say: extern "C" fn(u64, i32, *const c_char)) -> *mut c_void;
+    fn isle_hear_feed(h: *mut c_void, samples: *const f32, n: isize);
+    fn isle_hear_finish(h: *mut c_void);
+    fn isle_hear_drop(h: *mut c_void);
+}
+
+/// One run of the newer engine. It hears far better than the earlier one, needs no permission of its own beside the
+/// microphone, and gives its last words about 50 ms after the sound ends.
+struct Hear(*mut c_void);
+unsafe impl Send for Hear {}
+impl Hear {
+    fn start(id: u64, lang: &str, names: &[String], rate: f64) -> Option<Hear> {
+        let (lang, names) = (CString::new(lang).ok()?, CString::new(names.iter().map(|n| n.replace(['\n', '\0'], " ")).collect::<Vec<_>>().join("\n")).ok()?);
+        let h = unsafe { isle_hear_start(id, lang.as_ptr(), names.as_ptr(), rate, sharp_said) };
+        (!h.is_null()).then_some(Hear(h))
+    }
+}
+impl Drop for Hear {
+    fn drop(&mut self) { unsafe { isle_hear_drop(self.0) } }
+}
+
+/// Set when the newer engine failed once: until Isle starts again the earlier one is used.
+static DULL: AtomicBool = AtomicBool::new(false);
+
+/// The locale the newer engine would use for `lang`, when it can start right now.
+fn sharp(lang: &str) -> Option<String> {
+    static KNOWN: Mutex<Vec<String>> = Mutex::new(Vec::new());
+    if DULL.load(Ordering::Relaxed) { return None; }
+    let l = locales(lang, &system_locale()).into_iter().next()?;
+    if lock(&KNOWN).contains(&l) { return Some(l); }
+    let c = CString::new(l.as_str()).ok()?;
+    if unsafe { isle_hear_ready(c.as_ptr()) } != 2 { return None; } // 1: it is being downloaded for the next time
+    lock(&KNOWN).push(l.clone());
+    Some(l)
+}
+
+/// Legs share a session's number: the sound of an earlier device must not add to what the new one hears.
+const LEGS: u64 = 64;
+
+extern "C" fn sharp_said(tag: u64, kind: i32, words: *const c_char) {
+    let words = unsafe { std::ffi::CStr::from_ptr(words) }.to_string_lossy().into_owned();
+    let (id, leg) = (tag / LEGS, (tag % LEGS) as u32);
+    let end: Option<Option<&str>> = {
+        let mut live = lock(&LIVE);
+        let Some(s) = live.as_mut().filter(|s| s.id == id && s.leg == leg) else { return };
+        match kind {
+            3 => { s.other = words; None }
+            4 => { DULL.store(true, Ordering::Relaxed); Some(Some("macOS could not turn that into text. Try again")) }
+            _ => {
+                s.words.now = words;
+                let all = s.words.all();
+                if kind == 1 && all != s.shown { s.shown = all.clone(); (s.emit)(SpeechEvent::Partial { text: all }); }
+                (kind == 2).then_some(None)
+            }
+        }
+    };
+    // From another thread: ending the session lets go of the engine, which is still inside this call.
+    if let Some(e) = end { std::thread::spawn(move || finish(id, true, e)); }
+}
+
 /// Where the microphone writes. It has its own lock, so closing the engine never waits for the session's lock.
 #[derive(Default)]
 struct Feed {
+    hear: Mutex<Option<Hear>>,
     request: Mutex<Option<Obj>>,
     /// Levels are sent only after `Ready`.
     open: AtomicBool,
@@ -175,6 +241,7 @@ struct Feed {
 
 impl Feed {
     fn end(&self) {
+        if let Some(h) = lock(&self.hear).as_ref() { unsafe { isle_hear_finish(h.0) } }
         if let Some(r) = lock(&self.request).take() {
             let _: () = unsafe { msg_send![&*r.0, endAudio] };
         }
@@ -221,8 +288,12 @@ struct Session {
     short_legs: u32,
     reopened: u32,
     words: Words,
+    /// What the second engine made of the same sound.
+    other: String,
     shown: String,
     stopping: bool,
+    /// The locale of the newer engine, or None when the earlier one listens.
+    sharp: Option<String>,
 }
 
 static LIVE: Mutex<Option<Session>> = Mutex::new(None);
@@ -248,7 +319,7 @@ fn finish(id: u64, say: bool, error: Option<&str>) {
             if let Some(e) = error {
                 (s.emit)(SpeechEvent::Error { text: e.into() });
             }
-            (s.emit)(SpeechEvent::Final { text: s.words.all() });
+            (s.emit)(SpeechEvent::Final { text: s.words.all(), other: s.other.clone() });
         }
         CHANGED.notify_all();
         s
@@ -259,6 +330,8 @@ fn finish(id: u64, say: bool, error: Option<&str>) {
         if let Some(m) = s.mic.take() {
             m.close();
         }
+        let hear = lock(&s.feed.hear).take();
+        drop(hear);
         if let Some(t) = &s.task {
             let _: () = unsafe { msg_send![&*t.0, cancel] };
         }
@@ -388,6 +461,14 @@ unsafe fn tap(id: u64, input: &AnyObject, feed: &Arc<Feed>, emit: &Emit) -> Resu
     let mono: Option<Retained<AnyObject>> = msg_send![alloc, initStandardFormatWithSampleRate: rate, channels: 1u32];
     let mono = Obj(mono.ok_or(NO_MIC)?);
 
+    // The newer engine starts here, where the rate is known. Sound that comes before it is ready waits for it.
+    let run = { lock(&LIVE).as_ref().filter(|s| s.id == id).and_then(|s| s.sharp.clone().map(|l| (l, s.vocab.clone(), s.leg))) };
+    if let Some((lang, vocab, leg)) = run {
+        let h = Hear::start(id * LEGS + leg as u64, &lang, &vocab, rate).ok_or("macOS could not turn that into text. Try again")?;
+        let old = lock(&feed.hear).replace(h);
+        drop(old);
+    }
+
     // macOS hands out 100 ms at a time whatever size is asked for. Shortening the buffer inside the callback makes it
     // come back after `step` frames with a sliding window whose newest sound is at the end; the sample time says which
     // part is new, so this stays right even on a system that ignores the request.
@@ -442,6 +523,9 @@ unsafe fn tap(id: u64, input: &AnyObject, feed: &Arc<Feed>, emit: &Emit) -> Resu
             for c in 0..channels as usize {
                 let p = std::slice::from_raw_parts((*data.add(c)).add(from), fresh);
                 to.iter_mut().zip(p).for_each(|(o, v)| *o += v / channels as f32);
+            }
+            if let Some(h) = lock(&feed.hear).as_ref() {
+                isle_hear_feed(h.0, to.as_ptr(), fresh as isize);
             }
             if let Some(r) = lock(&feed.request).as_ref() {
                 let _: () = msg_send![&*r.0, appendAudioPCMBuffer: &*out];
@@ -514,6 +598,10 @@ fn reopen(id: u64) {
             return;
         }
         s.reopened += 1;
+        if s.sharp.is_some() {
+            s.words.keep();
+            s.leg += 1;
+        }
         (s.mic.take(), s.feed.clone(), s.emit.clone())
     };
     if let Some(m) = mic {
@@ -526,8 +614,10 @@ fn reopen(id: u64) {
                 match live.as_mut().filter(|s| s.id == id && !s.stopping && s.reopened < 6) {
                     Some(s) => {
                         // The sound may have another rate now, so it gets its own request.
-                        s.words.keep();
-                        next_leg(s);
+                        if s.sharp.is_none() {
+                            s.words.keep();
+                            next_leg(s);
+                        }
                         s.mic = Some(m);
                         None
                     }
@@ -565,8 +655,9 @@ fn may_ask(key: &str) -> bool {
 }
 
 /// Shows the system's own questions, one after the other. Blocks this thread until they are answered.
-fn ask_permission() -> Result<(), String> {
-    if speech_status() == 0 {
+/// `speech`: the earlier engine is needed, which has a permission of its own beside the microphone's.
+fn ask_permission(speech: bool) -> Result<(), String> {
+    if speech && speech_status() == 0 {
         if !may_ask("NSSpeechRecognitionUsageDescription") {
             return Err("This build of Isle cannot ask for speech recognition".into());
         }
@@ -575,7 +666,7 @@ fn ask_permission() -> Result<(), String> {
         let _: () = unsafe { msg_send![class(c"SFSpeechRecognizer")?, requestAuthorization: &*block] };
         let _ = rx.recv_timeout(Duration::from_secs(180));
     }
-    if speech_status() != 3 {
+    if speech && speech_status() != 3 {
         return Err(SPEECH_DENIED.into());
     }
     if mic_status() == 0 {
@@ -640,9 +731,11 @@ pub fn support() -> SpeechSupport {
         let (speech, mic) = (speech_status(), mic_status());
         let denied = |s| s == 1 || s == 2;
         let (available, on_device) = unsafe { recogniser("") }.map_or((false, false), |(r, d)| (unsafe { msg_send![&*r.0, isAvailable] }, d));
+        let sharp = sharp("").is_some();
+        let (speech, available, on_device) = if sharp { (3, true, true) } else { (speech, available, on_device) };
         let permission = if denied(speech) || denied(mic) { "denied" } else if speech == 3 && mic == 3 { "granted" } else { "ask" };
         let hint = if denied(speech) { SPEECH_DENIED } else if denied(mic) { MIC_DENIED } else if !available { DICTATION_OFF } else { "" };
-        SpeechSupport { available, on_device, permission, hint: hint.into() }
+        SpeechSupport { available, on_device, sharp, permission, hint: hint.into() }
     })
 }
 
@@ -651,7 +744,7 @@ pub fn support() -> SpeechSupport {
 fn begin(emit: Emit, vocab: &[String]) -> u64 {
     finish(0, true, None); // whatever was still running says its last word before anything of the new session
     let id = NEXT.fetch_add(1, Ordering::SeqCst);
-    let s = Session { id, emit, vocab: vocab.to_vec(), feed: Arc::default(), mic: None, settled: false, recogniser: None, on_device: true, task: None, leg: 0, leg_from: Instant::now(), short_legs: 0, reopened: 0, words: Words::default(), shown: String::new(), stopping: false };
+    let s = Session { id, emit, vocab: vocab.to_vec(), feed: Arc::default(), mic: None, settled: false, recogniser: None, on_device: true, task: None, leg: 0, leg_from: Instant::now(), short_legs: 0, reopened: 0, words: Words::default(), other: String::new(), shown: String::new(), stopping: false, sharp: None };
     let old = lock(&LIVE).replace(s);
     ID.store(id, Ordering::SeqCst);
     drop(old);
@@ -662,7 +755,8 @@ fn begin(emit: Emit, vocab: &[String]) -> u64 {
 pub fn start(app: &AppHandle, lang: &str, vocab: &[String]) -> Result<(), String> {
     say_stop(); // or Isle would hear itself
     let denied = |s| s == 1 || s == 2;
-    if denied(speech_status()) {
+    let better = sharp(lang);
+    if better.is_none() && denied(speech_status()) {
         return Err(if class(c"SFSpeechRecognizer").is_err() { NO_PARTS } else { SPEECH_DENIED }.into());
     }
     if denied(mic_status()) {
@@ -670,6 +764,7 @@ pub fn start(app: &AppHandle, lang: &str, vocab: &[String]) -> Result<(), String
     }
     let app = app.clone();
     let id = begin(Arc::new(move |e| { let _ = app.emit("isle://speech", e); }), vocab);
+    if let Some(s) = lock(&LIVE).as_mut().filter(|s| s.id == id) { s.sharp = better; }
     let lang = lang.to_string();
     std::thread::spawn(move || {
         autoreleasepool(|_| {
@@ -682,13 +777,14 @@ pub fn start(app: &AppHandle, lang: &str, vocab: &[String]) -> Result<(), String
 }
 
 unsafe fn open(id: u64, lang: &str) -> Result<(), String> {
-    ask_permission()?;
+    let sharp = lock(&LIVE).as_ref().is_some_and(|s| s.id == id && s.sharp.is_some());
+    ask_permission(!sharp)?;
     let (feed, emit, request) = {
         let live = lock(&LIVE);
         let Some(s) = live.as_ref().filter(|s| s.id == id && !s.stopping) else { return Ok(()) };
-        (s.feed.clone(), s.emit.clone(), new_request(&s.vocab)?)
+        (s.feed.clone(), s.emit.clone(), if sharp { None } else { Some(new_request(&s.vocab)?) })
     };
-    *lock(&feed.request) = Some(request);
+    *lock(&feed.request) = request;
     let mic = open_mic(id, &feed, &emit)?;
     let extra = {
         let mut live = lock(&LIVE);
@@ -706,6 +802,10 @@ unsafe fn open(id: u64, lang: &str) -> Result<(), String> {
     };
     if let Some(m) = extra {
         m.close();
+        return Ok(());
+    }
+    if sharp {
+        reopen(id); // does nothing unless the device changed while it was opening
         return Ok(());
     }
     // The microphone is running; what it hears from here on waits in the request.
@@ -1017,7 +1117,7 @@ mod tests {
             let levels = Arc::new(AtomicU64::new(0));
             let l = levels.clone();
             let emit: Emit = Arc::new(move |_| { l.fetch_add(1, Ordering::Relaxed); });
-            let feed = Arc::new(Feed { request: Mutex::new(Some(new_request(&[]).unwrap())), open: AtomicBool::new(true) });
+            let feed = Arc::new(Feed { hear: Mutex::default(), request: Mutex::new(Some(new_request(&[]).unwrap())), open: AtomicBool::new(true) });
             ID.store(u64::MAX, Ordering::SeqCst);
             tap(u64::MAX, &player, &feed, &emit).unwrap();
             guarded(&engine, sel!(startAndReturnError:), [0; 4]).unwrap();

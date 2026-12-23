@@ -13,6 +13,7 @@ mod claude;
 mod http;
 mod oneshot;
 mod parse;
+pub mod pictures;
 mod store;
 mod tools;
 #[cfg(test)]
@@ -29,12 +30,20 @@ pub struct Provider {
     /// Installed, running, or has a key saved.
     pub ready: bool,
     pub models: Vec<String>,
+    /// Can be shown a picture of the screen.
+    pub sees: bool,
     /// One plain line: how to get it ready, or what it uses.
     pub hint: String,
 }
 
 #[derive(Deserialize, Clone, Debug)]
-pub struct Turn { pub role: String, pub text: String }
+pub struct Turn {
+    pub role: String,
+    pub text: String,
+    /// A picture from `pictures`, by name. One that is gone is left out.
+    #[serde(default)]
+    pub image: Option<String>,
+}
 
 #[derive(Deserialize, Clone, Debug)]
 pub struct Ask {
@@ -93,7 +102,7 @@ static JOBS: Mutex<Jobs> = Mutex::new(Jobs { running: Vec::new(), early: std::co
 
 /// Turns as every provider accepts them: only the two known roles, no empty ones, starting with the person.
 fn tidy(turns: Vec<Turn>) -> Vec<Turn> {
-    let all = turns.into_iter().filter(|t| !t.text.trim().is_empty()).map(|t| Turn { role: if t.role == "assistant" { "assistant" } else { "user" }.into(), text: t.text });
+    let all = turns.into_iter().filter(|t| !t.text.trim().is_empty()).map(|t| Turn { role: if t.role == "assistant" { "assistant" } else { "user" }.into(), text: t.text, image: t.image });
     all.skip_while(|t| t.role == "assistant").collect()
 }
 
@@ -172,6 +181,9 @@ fn cancel(id: &str) {
     for j in jobs { j.close(None); j.kill(); }
 }
 
+/// Where a coding agent is installed.
+pub fn program(name: &'static str) -> Option<std::path::PathBuf> { tools::find(name) }
+
 fn strings(l: &[&str]) -> Vec<String> { l.iter().map(|s| s.to_string()).collect() }
 
 /// OpenCode needs about a second to list its models, so the list is fetched in the background and kept for ten minutes.
@@ -206,7 +218,7 @@ fn providers(keys: &store::Store) -> Vec<Provider> {
     ] {
         let ready = tools::find(id).is_some();
         let models = if ready && id == "opencode" { opencode_models() } else { models };
-        all.push(Provider { id, name, kind: "cli", ready, models, hint: if ready { uses } else { get }.into() });
+        all.push(Provider { id, name, kind: "cli", ready, models, sees: matches!(id, "claude" | "codex"), hint: if ready { uses } else { get }.into() });
     }
     for (id, name, found) in [("ollama", "Ollama", ollama), ("lmstudio", "LM Studio", lmstudio)] {
         let hint = match &found {
@@ -215,7 +227,7 @@ fn providers(keys: &store::Store) -> Vec<Provider> {
             Some(_) => "Runs on this computer. Nothing leaves it".into(),
         };
         let models = found.unwrap_or_default();
-        all.push(Provider { id, name, kind: "local", ready: !models.is_empty(), models, hint });
+        all.push(Provider { id, name, kind: "local", ready: !models.is_empty(), models, sees: true, hint });
     }
     for (id, name, site, models) in [
         ("openrouter", "OpenRouter", "openrouter.ai", strings(&["anthropic/claude-haiku-5.5", "anthropic/claude-sonnet-5.6", "openai/gpt-6-luna", "openai/gpt-6.2-sol", "google/gemini-helium", "deepseek/deepseek-v4.1-flash-1214", "anthropic/claude-opus-5.6"])),
@@ -232,7 +244,7 @@ fn providers(keys: &store::Store) -> Vec<Provider> {
             (_, true) => "Uses your saved key".into(),
             (_, false) => format!("Add a key from {site}"),
         };
-        all.push(Provider { id, name, kind: "key", ready, models, hint });
+        all.push(Provider { id, name, kind: "key", ready, models, sees: true, hint });
     }
     all
 }

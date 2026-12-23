@@ -12,7 +12,9 @@ use std::time::{Duration, Instant};
 
 const IDLE: Duration = Duration::from_secs(180);
 /// Past this it remembers too much to stay quick: start again with only what the page still shows.
-const LONG: usize = 60_000;
+const LONG: usize = 200_000;
+/// What a picture weighs next to text.
+const PICTURE: usize = 5_000;
 
 struct Proc {
     model: String,
@@ -51,7 +53,7 @@ fn same(a: &Turn, b: &Turn) -> bool { a.role == b.role && a.text.split_whitespac
 /// The page may have dropped the oldest turns; that the process still remembers them does no harm.
 pub fn known(history: &[Turn], turns: &[Turn]) -> Option<usize> {
     if history.is_empty() { return Some(0); }
-    if history.iter().map(|t| t.text.len()).sum::<usize>() > LONG { return None; }
+    if history.iter().map(|t| t.text.len() + if t.image.is_some() { PICTURE } else { 0 }).sum::<usize>() > LONG { return None; }
     let fresh = turns.iter().rev().take_while(|t| t.role == "user").count(); // only questions can be new
     (0..history.len()).map(|skip| &history[skip..]).find(|h| h.len() < turns.len() && turns.len() - h.len() <= fresh && h.iter().zip(turns).all(|(a, b)| same(a, b))).map(|h| h.len())
 }
@@ -100,10 +102,18 @@ fn take(model: &str, system: &str, turns: &[Turn]) -> Option<(Proc, usize)> {
     Some((all.swap_remove(best.1), best.0))
 }
 
+/// Plain text, or a picture followed by text.
+fn content(text: &str, image: Option<&str>) -> Value {
+    match image.and_then(super::pictures::get) {
+        Some(j) => json!([{ "type": "image", "source": { "type": "base64", "media_type": "image/jpeg", "data": crate::platform::base64(&j) } }, { "type": "text", "text": text }]),
+        None => text.into(),
+    }
+}
+
 enum End { Done, Lost, Failed(String) }
 
-fn talk(p: &mut Proc, text: &str, job: &Job, out: &mut dyn FnMut(&str)) -> End {
-    let line = json!({ "type": "user", "message": { "role": "user", "content": text } }).to_string() + "\n";
+fn talk(p: &mut Proc, text: &str, image: Option<&str>, job: &Job, out: &mut dyn FnMut(&str)) -> End {
+    let line = json!({ "type": "user", "message": { "role": "user", "content": content(text, image) } }).to_string() + "\n";
     if p.stdin.write_all(line.as_bytes()).and_then(|_| p.stdin.flush()).is_err() { return End::Lost; }
     let mut chunk = [0u8; 16 * 1024];
     let (mut any, mut refused) = (false, false);
@@ -139,8 +149,9 @@ pub fn ask(ask: &Ask, job: &Job, out: &mut dyn FnMut(&str)) -> Result<(), String
         let (mut p, have) = match take(model, &ask.system, &ask.turns) { Some(x) => x, None => (start(model, &ask.system)?, 0) };
         job.stop_with(p.me.0.clone());
         let text = if have == 0 { flatten(&ask.turns) } else { ask.turns[have..].iter().map(|t| t.text.as_str()).collect::<Vec<_>>().join("\n\n") };
+        let image = ask.turns.last().and_then(|t| t.image.as_deref());
         let mut answer = String::new();
-        let end = talk(&mut p, &text, job, &mut |s| { answer.push_str(s); out(s) });
+        let end = talk(&mut p, &text, image, job, &mut |s| { answer.push_str(s); out(s) });
         if job.stopped() {
             drop(p); // it was cut off in the middle; have another ready, people usually speak again at once
             warm(model, &ask.system);
@@ -149,7 +160,7 @@ pub fn ask(ask: &Ask, job: &Job, out: &mut dyn FnMut(&str)) -> Result<(), String
         match end {
             End::Done => {
                 p.history.extend_from_slice(&ask.turns[have..]);
-                p.history.push(Turn { role: "assistant".into(), text: answer });
+                p.history.push(Turn { role: "assistant".into(), text: answer, image: None });
                 p.used = Instant::now();
                 let mut gone = Vec::new();
                 keep(&mut POOL.lock().unwrap(), p, &mut gone);
@@ -169,7 +180,7 @@ pub fn ready() -> Vec<usize> { POOL.lock().unwrap().ready.iter().map(|p| p.histo
 #[cfg(test)]
 mod tests {
     use super::*;
-    fn t(s: &str) -> Vec<Turn> { s.split(' ').map(|w| Turn { role: if w.starts_with('a') { "assistant" } else { "user" }.into(), text: w.into() }).collect() }
+    fn t(s: &str) -> Vec<Turn> { s.split(' ').map(|w| Turn { role: if w.starts_with('a') { "assistant" } else { "user" }.into(), text: w.into(), image: None }).collect() }
     #[test]
     fn a_process_continues_only_its_own_conversation() {
         assert_eq!(known(&[], &t("u1")), Some(0));
@@ -180,6 +191,6 @@ mod tests {
         assert_eq!(known(&t("u1 a1"), &t("u1 aX u2")), None);
         assert_eq!(known(&t("u1 a1"), &t("u1 a1")), None);
         assert_eq!(known(&t("u1 a1"), &t("u1 a1 u2 a2 u3")), None, "an answer it never gave");
-        assert_eq!(known(&[Turn { role: "user".into(), text: "x".repeat(LONG + 1) }], &t("u1")), None);
+        assert_eq!(known(&[Turn { role: "user".into(), text: "x".repeat(LONG + 1), image: None }], &t("u1")), None);
     }
 }
