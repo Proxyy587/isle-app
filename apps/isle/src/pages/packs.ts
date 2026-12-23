@@ -31,7 +31,7 @@ export function undoPack(ctx: PageCtx): boolean {
 
 const SPAN = { s: "", m: "m", l: "l", f: "f" } as const;
 /** A tiny drawing of a screen: its blocks in their real sizes and order. */
-const miniMap = (s: Screen) => `<span class="pk-s" title="${esc(s.name)}: ${esc(s.items.filter((i) => !entry(i.w)?.auto).map((i) => entry(i.w)!.name).join(", "))}"><i class="pk-map">${s.items.filter((i) => !entry(i.w)?.auto).slice(0, 7).map((i) => `<u class="${SPAN[i.s]}${s.items.length === 1 ? " one" : ""}"></u>`).join("")}</i><em>${glyph(s.icon)}</em></span>`;
+const miniMap = (s: Screen) => `<span class="pk-s"><i class="pk-map">${s.items.filter((i) => !entry(i.w)?.auto).slice(0, 7).map((i) => `<u class="${SPAN[i.s]}${s.items.length === 1 ? " one" : ""}"></u>`).join("")}</i><em>${glyph(s.icon)}</em></span>`;
 
 /** The cards: name, one line, and a small picture of every screen it sets up, in order. */
 export function packCards(current: string): string {

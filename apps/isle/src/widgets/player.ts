@@ -9,6 +9,8 @@ import { register } from "./registry";
 
 const fmt = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}`;
 const NOTE = glyph("music");
+/** The words of the song: lines with a note beside them. */
+const LYR = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h10M4 17h7"/><circle cx="18" cy="16" r="2.4"/><path d="M20.4 16V9"/></svg>';
 const SRC_NAME: Record<string, string> = { Spotify: "Spotify", Music: "Apple Music" };
 
 // A bright version of the cover's average colour, used flat on the progress bar and the wave. Cheap: an 8x8 canvas.
@@ -34,7 +36,7 @@ register({
         </div>
         <div class="seek" data-seek hidden><span class="tnum" data-pos>0:00</span><div class="track" data-track><i></i></div><span class="tnum" data-dur>0:00</span></div>
         <div class="ctl" data-ctl hidden>
-          <span class="lcell"><button class="ibtn lbtn" data-lbtn aria-label="Lyrics" title="Lyrics" aria-pressed="false" hidden>${glyph("lyrics")}</button><span class="src" data-src></span></span>
+          <span class="lcell"><button class="ibtn lbtn" data-lbtn aria-label="Lyrics" aria-pressed="false" hidden>${LYR}</button><span class="src" data-src></span></span>
           <div class="mid">
             <button class="ibtn" data-c="prev" aria-label="Previous">${icons.prev}</button>
             <button class="ibtn pp" data-c="playpause" aria-label="Play or pause" data-pp>${icons.pause}</button>
@@ -45,7 +47,7 @@ register({
     const $ = <T extends HTMLElement>(s: string) => el.querySelector<T>(s)!;
     const player = $("[data-player]"), track = $("[data-track]"), lbtn = $("[data-lbtn]");
     let dragging = false, release: (() => void) | null = null, artSrc = "";
-    // Lyrics under the controls, from the button in the row. A screen with its own Lyrics widget does not need them twice.
+    // Lyrics are part of the player, from the button in the row: under it in the small view, beside it in the wide one. A screen with its own Lyrics widget does not need them twice.
     let lyrOn = load<boolean>("lyrics.on", false), lyr: LyricsView | null = null;
     const placeLyrics = () => {
       const can = !small && !ctx.preview && !!music.get() && ctx.settings.lyrics !== "off" && !el.parentElement?.querySelector('[data-w="lyrics"]');
