@@ -11,7 +11,7 @@ pub fn configure_window(win: &WebviewWindow) {
 }
 
 pub fn capabilities() -> Capabilities {
-    Capabilities { hardware_notch: false, haptics: false, media: run("playerctl", &["--version"]).is_some(), blur: false, docked: true, taskbar: false, screenshots: false, notifications: false }
+    Capabilities { hardware_notch: false, haptics: false, media: run("playerctl", &["--version"]).is_some(), blur: false, docked: true, taskbar: false, screenshots: false, notifications: false, glyphs: "own" }
 }
 
 pub fn media(_want_art: bool) -> Option<Media> {
@@ -135,4 +135,9 @@ pub fn disk_free_gb() -> Option<f64> {
 /// Picking a screen pixel is macOS only for now; the UI falls back to typing a colour.
 pub fn pick_colour() -> Option<String> {
     None
+}
+
+/// Only macOS hands out its symbols as pictures.
+pub fn symbols(_names: &[String]) -> std::collections::HashMap<String, String> {
+    Default::default()
 }

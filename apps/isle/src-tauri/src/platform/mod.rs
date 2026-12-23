@@ -40,6 +40,8 @@ pub struct Capabilities {
     pub screenshots: bool,
     /// Can read other apps' notifications and say which app uses the microphone or camera (Windows).
     pub notifications: bool,
+    /// Where the UI's icon shapes come from: "symbols" (macOS), "font" (Windows' own icon font) or "own" (Isle's drawings).
+    pub glyphs: &'static str,
 }
 
 /// The hardware notch of the screen the window is on (logical points). `has: false` means draw a pill instead.
