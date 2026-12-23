@@ -3,6 +3,7 @@ import { icons } from "../shell/icons";
 import { PALETTES, glowColours, parseMix, ring } from "../shell/glow";
 import { DEFAULTS, PRESETS, presetPatch, SETTINGS_KEY, THEMES, type Settings } from "../shell/settings";
 import { esc, holdWhileTyping } from "../shell/ui";
+import { modelsHtml } from "./models";
 import type { Provider } from "../platform/assist";
 import { packById } from "../shell/packs";
 import { applyPack, canUndoPack, packCards, undoPack } from "./packs";
@@ -28,7 +29,7 @@ let undoReset: { id: string; was: Partial<Settings> } | null = null;
 export const settingsPage: Page = {
   id: "settings", name: "Settings", icon: "gear", width: 600,
   mount(el, ctx) {
-    let group = lastGroup, hasHaptics = false, hasHotkey = true, hasTaskbar = false, hasNotices = false, hasShots = false, version = "", brains: Provider[] | null = null, access = true, sight = true, open = "", query = "";
+    let group = lastGroup, hasHaptics = false, hasHotkey = true, hasTaskbar = false, hasNotices = false, hasShots = false, version = "", brains: Provider[] | null = null, access = true, sight = true, open = "", moreModels = false, typing: "" | "voiceFastModel" | "voiceNormalModel" = "", query = "";
     const s = ctx.settings as unknown as Record<string, unknown>;
     el.innerHTML = `<div class="settings"><div class="sside"><label class="sfind">${glyph("search")}<input data-find placeholder="Search" aria-label="Search settings" spellcheck="false" autocomplete="off"></label><nav class="snav" data-nav></nav></div><div class="spanel" data-panel></div></div>`;
     const nav = el.querySelector<HTMLElement>("[data-nav]")!, panel = el.querySelector<HTMLElement>("[data-panel]")!;
@@ -51,16 +52,7 @@ export const settingsPage: Page = {
       return `<div class="swatches dots" role="radiogroup" aria-label="Accent">${SWATCHES.map((c) => `<button class="swatch" data-accent="${c}" style="--c:${c}" role="radio" aria-checked="${String(v).toLowerCase() === c.toLowerCase()}" aria-label="${c}"></button>`).join("")}<label class="swatch pick${custom ? "" : " off"}" style="--c:${/^#[0-9a-f]{6}$/i.test(String(v)) ? v : "#0A84FF"}" aria-label="Custom accent" title="Custom colour"><input type="color" data-accentpick value="${/^#[0-9a-f]{6}$/i.test(String(v)) ? v : "#0A84FF"}"></label></div>`;
     };
     /** The models a person may already have, each with what it needs. The chosen one opens to show its two model names, or its key. */
-    const brainHtml = (r: Row) => {
-      const cur = ctx.settings.voiceBrain, item = (id: string, name: string, hint: string, ready: boolean, more = "") => `<div class="brain${cur === id ? " on" : ""}"><button class="brow" data-brain="${id}" role="radio" aria-checked="${cur === id}"><i class="bdot${ready ? " ok" : ""}"></i><b>${esc(name)}</b><span>${esc(hint)}</span></button>${more}</div>`;
-      const list = (brains ?? []).map((p) => {
-        const show = open === p.id || (cur === p.id && p.ready);
-        const key = p.kind === "key" && show ? `<div class="keyrow">${p.id === "custom" ? `<input class="stext" data-base placeholder="https://… /v1" autocomplete="off" spellcheck="false">` : ""}<input class="stext" type="password" data-key placeholder="${p.ready ? "Saved. Paste a new key to replace it" : "Paste your key"}" autocomplete="off" spellcheck="false"><button class="chip sm" data-savekey="${p.id}">Save</button>${p.ready ? `<button class="chip sm warn" data-forgetkey="${p.id}">Remove</button>` : ""}</div>` : "";
-        const names = cur === p.id && p.ready ? `<div class="bmodels">${([["voiceFastModel", "Fast", 0], ["voiceNormalModel", "Normal", 1]] as const).map(([k, n, i]) => `<label><span>${n}</span><input class="stext" data-text="${k}" list="bm-${p.id}" value="${esc(ctx.settings[k])}" placeholder="${esc(p.models[i] ?? p.models[0] ?? "")}" spellcheck="false" autocomplete="off"></label>`).join("")}<datalist id="bm-${p.id}">${p.models.slice(0, 300).map((m) => `<option value="${esc(m)}">`).join("")}</datalist></div>` : "";
-        return item(p.id, p.name, p.hint, p.ready, key + names);
-      }).join("");
-      return `<div class="srow col"><div class="what"><span>${esc(r.hint ?? "")}</span></div><div class="brains" role="radiogroup" aria-label="Model">${brains ? list : `<span class="dim">Looking for what you have…</span>`}${item("none", "Built-in commands only", "Nothing is sent anywhere", true)}</div></div>`;
-    };
+    const brainHtml = (r: Row) => modelsHtml({ brains, current: st.voiceBrain, models: st, more: moreModels, open, typing }, r.hint ?? "");
     const rowHtml = (r: Row, away = false) => {
       const name = esc(away ? r.full ?? r.label : r.label), hint = r.hint ? `<span>${esc(r.hint)}</span>` : "", what = `<div class="what"><b>${name}</b>${hint}</div>`;
       if (away && ["packs", "brain", "theme"].includes(r.kind)) return `<div class="srow">${what}<div class="val"><button class="chip sm" data-goto="${GROUPS.find((g) => rowsOf(g).includes(r))!.id}">Open</button></div></div>`;
@@ -75,7 +67,7 @@ export const settingsPage: Page = {
     const has = (r: Row) => (r.k !== "haptics" || hasHaptics) && (r.k !== "taskbarLyrics" || hasTaskbar) && (r.k !== "sysNotices" || hasNotices) && (r.k !== "screenshotCopy" || hasShots);
     const cardHtml = (c: Card, away = false) => {
       const rows = c.rows.filter((r) => has(r) && (away || !r.when || r.when(st))); if (!rows.length || (!away && c.when && !c.when(st))) return "";
-      const plain = rows.every((r) => r.kind === "packs" || r.kind === "theme");
+      const plain = rows.every((r) => ["packs", "theme", "brain"].includes(r.kind));
       return `${c.title ? `<h4>${c.title}</h4>` : ""}<div class="scard${plain ? " plain" : ""}">${rows.map((r) => rowHtml(r, away)).join("")}</div>`;
     };
     /** What a page has beside its settings. */
@@ -115,11 +107,11 @@ export const settingsPage: Page = {
     };
     bridge.capabilities().then((c) => { hasHaptics = c.haptics; hasHotkey = !c.docked; hasTaskbar = c.taskbar; hasNotices = c.notifications; hasShots = c.screenshots; draw(); }).catch(() => {});
     /** Only when the group is looked at: finding the tools and asking local servers is not free. */
-    const look = (again = true) => { void bridge.assist.providers().then((p) => { brains = p; if (group === "voice") draw(); if (again && p.some((x) => x.id === "opencode" && x.ready && !x.models.length)) setTimeout(() => { if (group === "voice" && panel.isConnected) look(false); }, 2500); }).catch(() => { brains = []; draw(); }); void bridge.assist.sight(false).then((a) => { if (a !== sight) { sight = a; if (group === "voice") draw(); } }).catch(() => {}); void bridge.assist.allowed(false).then((a) => { if (a !== access) { access = a; if (group === "voice") draw(); } }).catch(() => {}); };
-    if (group === "voice") look();
+    const look = (again = true): Promise<void> => { const found = bridge.assist.providers().then((p) => { brains = p; if (group === "voice") draw(); if (again && p.some((x) => x.id === "opencode" && x.ready && !x.models.length)) setTimeout(() => { if (group === "voice" && panel.isConnected) void look(false); }, 2500); }).catch(() => { brains = []; draw(); }); void bridge.assist.sight(false).then((a) => { if (a !== sight) { sight = a; if (group === "voice") draw(); } }).catch(() => {}); void bridge.assist.allowed(false).then((a) => { if (a !== access) { access = a; if (group === "voice") draw(); } }).catch(() => {}); return found; };
+    if (group === "voice") void look();
     bridge.version().then((v) => { version = v; if (group === "about") draw(); });
 
-    const go = (id: string) => { group = id; undoReset = null; query = find.value = ""; draw(); if (id === "voice") look(); panel.scrollTop = 0; panel.animate([{ opacity: 0, transform: "translateY(6px)" }, { opacity: 1, transform: "none" }], { duration: 220, easing: "cubic-bezier(.22,1,.36,1)" }); };
+    const go = (id: string) => { group = id; undoReset = null; query = find.value = ""; draw(); if (id === "voice") void look(); panel.scrollTop = 0; panel.animate([{ opacity: 0, transform: "translateY(6px)" }, { opacity: 1, transform: "none" }], { duration: 220, easing: "cubic-bezier(.22,1,.36,1)" }); };
     nav.addEventListener("click", (e) => { const b = (e.target as HTMLElement).closest<HTMLElement>("[data-g]"); if (b && (b.dataset.g !== group || query)) { ctx.haptic("tick"); go(b.dataset.g!); } });
     find.addEventListener("input", () => { query = find.value; draw(); panel.scrollTop = 0; });
     find.addEventListener("focus", () => { if (!find.dataset.held) { find.dataset.held = "1"; holdWhileTyping(find, ctx.hold); } });
@@ -136,7 +128,7 @@ export const settingsPage: Page = {
       panel.querySelector(`[data-out="${k}"]`)!.textContent = r.fmt ? r.fmt(val) : String(val);
       ctx.update({ [k]: val, ...Object.fromEntries((r.also ?? []).map((a) => [a, val])) } as Partial<Settings>); resetChip();
     });
-    panel.addEventListener("change", (e) => { const t = e.target as HTMLInputElement; if (t.dataset.text) { ctx.update({ [t.dataset.text]: t.value.trim() } as Partial<Settings>); return; } if (t.dataset.mix) { const m = mix(); m[Number(t.dataset.mix)] = t.value; ctx.update({ glowMix: m.join(",") }); draw(); return; } if (t.dataset.colorpick !== undefined) { ctx.update({ glowColor: t.value }); draw(); } if (t.dataset.accentpick !== undefined) { ctx.update({ accent: t.value }); draw(); } });
+    panel.addEventListener("change", (e) => { const t = e.target as HTMLInputElement; if (t.dataset.model) { const k = t.dataset.model as "voiceFastModel" | "voiceNormalModel"; t.blur(); if (t.value === "?") { typing = k; draw(); panel.querySelector<HTMLInputElement>(`[data-text="${k}"]`)?.focus(); } else ctx.update({ [k]: t.value }); return; } if (t.dataset.text) { ctx.update({ [t.dataset.text]: t.value.trim() } as Partial<Settings>); if (typing === t.dataset.text) { typing = ""; draw(); } return; } if (t.dataset.mix) { const m = mix(); m[Number(t.dataset.mix)] = t.value; ctx.update({ glowMix: m.join(",") }); draw(); return; } if (t.dataset.colorpick !== undefined) { ctx.update({ glowColor: t.value }); draw(); } if (t.dataset.accentpick !== undefined) { ctx.update({ accent: t.value }); draw(); } });
     panel.addEventListener("click", (e) => {
       const t = e.target as HTMLElement;
       const gt = t.closest<HTMLElement>("[data-goto]"); if (gt) { go(gt.dataset.goto!); return; }
@@ -175,20 +167,28 @@ export const settingsPage: Page = {
       const br = t.closest<HTMLElement>("[data-brain]");
       if (br) {
         const id = br.dataset.brain!, p = brains?.find((x) => x.id === id);
-        if (id !== "none" && !p?.ready) { open = open === id ? "" : id; if (p?.kind !== "key") { ctx.toast(p?.hint ?? "Not ready"); look(); } draw(); return; }
+        if (id !== "none" && !p?.ready) { ctx.toast(p?.hint ?? "Not ready"); void look(); return; }
+        typing = "";
         open = ""; if (ctx.settings.voiceBrain !== id) ctx.update({ voiceBrain: id, voiceFastModel: "", voiceNormalModel: "" }); ctx.haptic("tick"); draw(); return;
       }
       if (t.closest("[data-sight]")) { void bridge.assist.sight(true); ctx.toast("Turn Isle on in the window that opens"); return; }
       if (t.closest("[data-access]")) { void bridge.assist.allowed(true); ctx.toast("Turn Isle on in the window that opens"); return; }
+      if (t.closest("[data-moremodels]")) { moreModels = !moreModels; open = ""; draw(); return; }
+      const su = t.closest<HTMLElement>("[data-setup], [data-changekey]");
+      if (su) {
+        const id = su.dataset.setup ?? su.dataset.changekey!, p = brains?.find((x) => x.id === id);
+        if (p?.kind === "key") { open = open === id ? "" : id; draw(); panel.querySelector<HTMLInputElement>(open === "custom" ? "[data-base]" : "[data-key]")?.focus(); return; }
+        void look().then(() => { const now = brains?.find((x) => x.id === id); ctx.toast(now?.ready ? `${now.name} is ready` : `${now?.name ?? "It"} is not ready yet`); }); return;
+      }
       const sk = t.closest<HTMLElement>("[data-savekey]");
       if (sk) {
         const id = sk.dataset.savekey!, input = panel.querySelector<HTMLInputElement>("[data-key]")!, base = panel.querySelector<HTMLInputElement>("[data-base]")?.value.trim() ?? "";
         if (!input.value.trim() && !base) return;
-        bridge.assist.setKey(id, input.value.trim(), base).then(() => { input.value = ""; open = ""; ctx.update({ voiceBrain: id, voiceFastModel: "", voiceNormalModel: "" }); ctx.toast("Saved on this computer"); look(); }).catch((err) => ctx.toast(String(err)));
+        bridge.assist.setKey(id, input.value.trim(), base).then(() => { input.value = ""; open = ""; ctx.update({ voiceBrain: id, voiceFastModel: "", voiceNormalModel: "" }); ctx.toast("Saved on this computer"); void look(); }).catch((err) => ctx.toast(String(err)));
         return;
       }
       const fk = t.closest<HTMLElement>("[data-forgetkey]");
-      if (fk) { bridge.assist.setKey(fk.dataset.forgetkey!, "", "").then(() => { ctx.update({ voiceBrain: "" }); ctx.toast("Key removed"); look(); }).catch((err) => ctx.toast(String(err))); return; }
+      if (fk) { bridge.assist.setKey(fk.dataset.forgetkey!, "", "").then(() => { ctx.update({ voiceBrain: "" }); ctx.toast("Key removed"); void look(); }).catch((err) => ctx.toast(String(err))); return; }
       if (t.closest("[data-clear]")) { clearClipboard(); ctx.toast("Cleared"); }
       else if (t.closest("[data-reset]")) { try { localStorage.removeItem(SETTINGS_KEY); } catch { /* ignore */ } location.reload(); }
       else if (t.closest("[data-check]")) {
@@ -223,7 +223,7 @@ export const settingsPage: Page = {
       grip.addEventListener("pointermove", move); grip.addEventListener("pointerup", up); grip.addEventListener("pointercancel", up);
     });
     // Keep the island open while a field is being typed in or a key is being pasted.
-    panel.addEventListener("focusin", (e) => { const f = e.target as HTMLElement; if (f.classList.contains("stext") && !f.dataset.held) { f.dataset.held = "1"; holdWhileTyping(f, ctx.hold); } });
+    panel.addEventListener("focusin", (e) => { const f = e.target as HTMLElement; if ((f.classList.contains("stext") || f.classList.contains("msel")) && !f.dataset.held) { f.dataset.held = "1"; holdWhileTyping(f, ctx.hold); } });
     draw();
     const jump = (e: Event) => { const id = (e as CustomEvent<string>).detail; if (id && (id !== group || query)) go(id); };
     window.addEventListener(SETTINGS_GROUP_EVENT, jump);

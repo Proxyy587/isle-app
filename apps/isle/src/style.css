@@ -973,13 +973,23 @@ html[data-theme=pixel] .ctile, html[data-theme=pixel] .iv-stage, html[data-theme
 .keyrow { display: flex; gap: 6px; align-items: center; width: 100%; }
 .srow .val:has(.stext) { flex: 1; max-width: 270px; }
 
-/* ---- the models voice can use ---- */
-.brains { display: grid; gap: 4px; width: 100%; margin-top: 8px; }
-.brain { border-radius: 10px; background: var(--t1); } .brain.on { box-shadow: inset 0 0 0 1.5px var(--accent); }
-.brow { display: grid; grid-template-columns: 8px auto minmax(0, 1fr); align-items: center; gap: 9px; width: 100%; min-height: 32px; padding: 5px 11px; text-align: left; border-radius: 10px; font-size: 12.5px; color: var(--ink); }
-.brow:hover { background: var(--t2); } .brow b { font-weight: 600; } .brow span { color: var(--ink3); font-size: 11.5px; text-align: right; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.bdot { width: 7px; height: 7px; border-radius: 50%; background: var(--t3, rgba(128,128,128,.4)); } .bdot.ok { background: var(--live); }
-.brain .keyrow, .bmodels { padding: 2px 10px 10px 28px; } .bmodels { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; } .bmodels label { display: grid; gap: 4px; font-size: 11px; color: var(--ink3); }
+/* ---- the models voice can use: what is ready first, the rest behind one button ---- */
+.mnote { margin: 0 2px 8px; font-size: 11px; line-height: 1.45; color: var(--ink3); text-wrap: pretty; }
+.scard.mlist, .scard.mmore { padding: 4px; } .scard.mmore { margin-top: 8px; }
+.mitem { border-radius: 10px; } .mitem.on { background: var(--t1); }
+.mopt { display: flex; align-items: center; justify-content: space-between; gap: 14px; width: 100%; min-height: 40px; padding: 6px 10px; border-radius: 10px; text-align: left; color: var(--ink); transition: background .15s; }
+.mitem:not(.on) .mopt:hover, .mmore .mopt:hover { background: var(--t1); }
+.mopt .what { display: grid; min-width: 0; } .mopt .what b { font-size: 12.5px; font-weight: 500; } .mopt .what span { margin-top: 1px; font-size: 11px; line-height: 1.4; color: var(--ink3); }
+.mcheck, .mchev { flex: none; display: grid; place-items: center; width: 18px; height: 18px; color: var(--accent); }
+.mcheck svg, .mchev svg { width: 13px; height: 13px; fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
+.mchev { color: var(--ink3); transition: transform .2s cubic-bezier(.22,1,.36,1); } [aria-expanded=true] > .mchev { transform: rotate(90deg); }
+.munder { display: grid; gap: 8px; padding: 2px 10px 10px; } .mpicks { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.mpick { display: grid; gap: 4px; min-width: 0; font-size: 11px; color: var(--ink3); }
+.msel { width: 100%; min-width: 0; height: 28px; padding: 0 24px 0 9px; border: 0; border-radius: 8px; appearance: none; color: var(--ink); font: inherit; font-size: 12px; text-overflow: ellipsis; background: var(--t2) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23888' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M7 10l5 5 5-5'/%3E%3C/svg%3E") right 7px center / 13px no-repeat; }
+.msel option { color: #111; background: #fff; } .msel:focus-visible { outline: 1.5px solid var(--accent); }
+.mkey { display: flex; align-items: center; gap: 6px; font-size: 11px; color: var(--ink3); } .mkey span { flex: 1; }
+.mmore h5 { margin: 10px 10px 2px; font-size: 11px; font-weight: 600; color: var(--ink3); }
+.msetup { padding: 0 10px; } .msetup + .msetup { box-shadow: 0 -1px 0 var(--t1); } .msetup .keyrow { padding: 0 0 10px; }
 
 /* ---- packs ---- */
 .packs { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; width: 100%; }
@@ -1150,7 +1160,6 @@ html[data-theme=pixel] .rtag { border-radius: 0; }
 .scard .srow .what b { font-size: 12.5px; } .scard .srow .what span { font-size: 11px; line-height: 1.4; margin-top: 1px; text-wrap: pretty; }
 .scard .srow .what { flex: 1 1 130px; }
 .scard input[type=range] { width: 128px; }
-.scard .brain { background: var(--t1); }
 .snone { margin: 40px 0; text-align: center; color: var(--ink3); font-size: 13px; }
 .pals { display: grid; grid-template-columns: repeat(auto-fill, minmax(58px, 1fr)); gap: 6px 4px; width: 100%; }
 .srow .val:has(> .pals) { width: 100%; }
@@ -1159,7 +1168,7 @@ html[data-theme=pixel] .rtag { border-radius: 0; }
 .pal[aria-checked=true] { color: var(--ink); background: var(--t2); } .pal[aria-checked=true] i { box-shadow: 0 0 0 2px var(--bg), 0 0 0 3.5px var(--ink); }
 .swatches.mix .swatch { position: relative; overflow: hidden; } .swatches.mix input { position: absolute; inset: -6px; width: 40px; height: 40px; opacity: 0; cursor: pointer; }
 .swatch.add { background: var(--t2); color: var(--ink); display: grid; place-items: center; font-size: 14px; line-height: 1; }
-html[data-theme=pixel] :is(.scard, .sfind, .pal, .pal i) { border-radius: 0; }
+html[data-theme=pixel] :is(.scard, .sfind, .pal, .pal i, .mitem, .mopt, .msel) { border-radius: 0; }
 
 /* ---- screens: widgets on a grid, in one area that scrolls as a whole ---- */
 .sscroll { overflow-y: auto; overscroll-behavior: contain; max-height: 330px; scrollbar-width: none; }
