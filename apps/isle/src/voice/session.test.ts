@@ -44,7 +44,33 @@ test("letting go mid-word waits for the rest", async () => {
   voice.key("down"); await settle(360); link.hear({ t: "ready" }); link.hear({ t: "partial", text: "add lyrics" }); voice.key("up"); await settle(20); expect(home()).not.toContain("lyrics");
   link.hear({ t: "final", text: "add lyrics to timer" }); await settle(20); expect(screens.get("timer")!.items.some((i) => i.w === "lyrics")).toBe(true); expect(home()).not.toContain("lyrics");
 });
-test("a tap listens on its own and stops after a pause", async () => { voice.key("down"); await settle(40); voice.key("up"); expect(voice.view.handsFree).toBe(true); link.hear({ t: "partial", text: "mute" }); await settle(700); expect(voice.view.k).not.toBe("listening"); });
+test("a tap listens on its own and stops after a pause", async () => { stage.settings.voiceStay = "once"; voice.key("down"); await settle(40); voice.key("up"); expect(voice.view.handsFree).toBe(true); link.hear({ t: "partial", text: "mute" }); await settle(700); expect(voice.view.k).not.toBe("listening"); });
+/** A tap, one request, and the answer to it. */
+const talk = async (text: string) => { voice.key("down"); await settle(20); voice.key("up"); link.hear({ t: "ready" }); link.hear({ t: "partial", text }); await settle(720); };
+test("after an answer it listens on, and shut down only folds it away", async () => {
+  await talk("make the accent red"); expect(stage.settings.accent).toBe("#FF453A"); await until(() => voice.view.k === "listening"); expect(voice.view.heard).toBe("");
+  link.hear({ t: "ready" }); link.hear({ t: "partial", text: "shut down" }); await until(() => voice.view.k === "listening" && voice.view.rest);
+  link.hear({ t: "ready" }); link.hear({ t: "partial", text: "make the accent green" }); expect(voice.view.rest).toBe(false); await settle(720); expect(stage.settings.accent).toBe("#30D158");
+  await until(() => voice.view.k === "listening"); link.hear({ t: "ready" }); link.hear({ t: "partial", text: "stop listening" }); await until(() => voice.view.k === "idle"); await settle(200); expect(voice.view.k).toBe("idle");
+});
+test("the close button ends a conversation, and holding the key stays one request", async () => {
+  await talk("mute"); await until(() => voice.view.k === "listening"); voice.press("stop"); await settle(150); expect(voice.view.k).toBe("idle");
+  voice.key("down"); await settle(400); link.hear({ t: "ready" }); link.hear({ t: "partial", text: "mute" }); await settle(300); voice.key("up"); await settle(200); expect(voice.view.k).toBe("done");
+});
+test("always on: after a while only its name wakes it, and what it overhears goes nowhere", async () => {
+  stage.settings.voiceStay = "always"; let asked = 0; const ask = link.ask; link.ask = async (a) => { asked++; return ask(a); };
+  await talk("mute"); await until(() => voice.view.k === "listening"); const v = voice as unknown as { doze: boolean; settle(): void }; v.doze = true; v.settle(); // what the timer does
+  link.hear({ t: "ready" }); link.hear({ t: "partial", text: "make the accent red" }); expect(voice.view.rest).toBe(true); await settle(1400); expect(voice.view.k).toBe("listening"); expect(asked).toBe(0); expect(stage.settings.accent).toBe(DEFAULTS.accent);
+  link.hear({ t: "ready" }); link.hear({ t: "partial", text: "Hey Isle, make the accent red" }); expect(voice.view.rest).toBe(false); await settle(720); expect(stage.settings.accent).toBe("#FF453A"); link.ask = ask; voice.cancel();
+});
+test("a microphone that keeps failing does not start over and over", async () => {
+  await talk("mute"); await until(() => voice.view.k === "listening"); link.hear({ t: "error", text: "gone" }); await settle(200); expect(voice.view.k).toBe("idle");
+});
+test("acting in other apps asks for the permission once, on a small card", async () => {
+  let ok = false, opened = 0; const was = link.allowed; link.allowed = async (p) => { if (p) { opened++; ok = true; } return ok; };
+  let p = voice.handle("type hello"); await until(() => voice.view.k === "confirm"); expect(voice.view.ask!.yes).toBe("Allow"); voice.press("no"); await p; expect(link.did).toEqual([]); expect(opened).toBe(0);
+  p = voice.handle("type hello"); await until(() => voice.view.k === "confirm"); voice.press("yes"); await p; expect(opened).toBe(1); expect(link.did).toEqual(["type hello"]); link.allowed = was;
+});
 test("the model arranges a screen, and one undo takes it all back", async () => {
   const before = JSON.stringify(screens.all()); link.reply.push('screen.add {"name":"Study","icon":"book","widgets":"timer:m tasks:m notes:s"}\nset {"key":"accent","value":"orange"}\nYour study screen is ready.');
   await voice.handle("I need something good for exam week"); const s = screens.all().at(-1)!;

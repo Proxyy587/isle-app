@@ -28,6 +28,7 @@ import { settingsIndex, showSettingsGroup } from "../pages/settings";
 import { allWidgets } from "../widgets/registry";
 import { riskHtml } from "../widgets/agents/risk";
 import type { View } from "../voice/session";
+import { glowColours, mask, ring, snapUnit } from "./glow";
 import { visibleRows, subscribeAgents, answerAsk } from "../widgets/agents/store";
 import { hue, mark } from "../widgets/agents/view";
 
@@ -35,6 +36,8 @@ const HEAD_H = 34;
 const COMPACT = { w: 250, h: 34 };
 const SLIVER = { w: 96, h: 4 };
 const EAR = 22, WING = 54, SIDE = 150;
+/** The words of a voice request, by Settings > Voice > Panel size. */
+const VOICE_W = { small: 286, regular: 340, large: 410 };
 const ASK_W = 440; // the content of an agent's question when it comes down alone
 /** The floating dock hangs this far below the open island (its own height, then the gap). */
 type Kind = "voice" | "clip" | "music" | "timer" | "agents";
@@ -95,6 +98,7 @@ export class Island {
       settings, update: (patch) => this.update(patch),
       toast: (t) => this.toast(t), alert: (t) => this.alert(t), hold: () => this.pageHold(), isOpen: () => this.machine.state === "open",
       live: (src, on, text, art) => this.setLive(src, on, text, art),
+      glowPreview: (on) => this.showGlow(on),
       haptic: () => {}, // clicks inside the island never buzz; only opening and alerts do
       expanded: () => this.expandedOn,
       goto: (id) => this.find(id), edit: (id) => this.edit(id),
@@ -140,7 +144,7 @@ export class Island {
     this.pagesEl.className = "pages"; this.pagesEl.style.marginTop = "2px";
     this.sheet.append(head, this.pagesEl);
     this.root.append(this.compactEl, this.sheet);
-    this.wrap.className = "float"; this.shadowEl.className = "ishadow"; this.glowEl.className = "aura"; this.glowEl.innerHTML = "<i></i><i></i><i></i><i></i><i></i>"; this.dockWrap.className = "dockwrap"; this.wrap.append(this.shadowEl, this.glowEl, this.root, this.dockWrap);
+    this.wrap.className = "float"; this.shadowEl.className = "ishadow"; this.glowEl.className = "aura"; this.glowEl.innerHTML = "<div><i></i></div>"; this.dockWrap.className = "dockwrap"; this.wrap.append(this.shadowEl, this.glowEl, this.root, this.dockWrap);
     this.stage.append(this.wrap);
     this.root.addEventListener("click", () => this.machine.click());
     this.installSwipe(); this.installPaletteKeys();
@@ -276,7 +280,7 @@ export class Island {
     let left = "", right = "";
     if (kind === "music") { left = art; right = bars ? eq : `<span class="cpause"></span>`; }
     else if (kind === "voice") {
-      left = `<span class="vorb"></span>`; right = `<span class="tnum clabel">${this.voice.k === "listening" ? "Listening" : this.voice.k === "done" ? "Done" : "Working"}</span>`;
+      left = `<span class="vorb"></span>`; right = `<span class="vwave"><s></s><s></s><s></s><s></s></span>`;
     }
     else if (kind === "clip") { left = `<span class="cglyph">${icons.check}</span>`; right = `<span class="tnum clabel">${(this.live.get("clip") ?? "").replace(/[&<>"]/g, "")}</span>`; }
     else if (kind === "timer") { left = `<span class="cglyph">${icons.timer}</span>`; right = `<span class="tnum clabel">${(this.live.get("timer") ?? "").replace(/</g, "&lt;")}</span>`; }
@@ -313,7 +317,7 @@ export class Island {
   private padX() { return this.shape() !== "pill" ? 18 + Math.round(this.ear()) : 18; }
   private sheetWidth(): number {
     if (this.askOnly) { // only as wide as a question needs, and never narrower than the camera housing
-      const s = this.shape() === "notch" ? 1 : this.settings.scale, w = ASK_W + 2 * this.padX();
+      const s = this.shape() === "notch" ? 1 : this.settings.scale, w = (this.asks.length ? ASK_W : VOICE_W[this.settings.voiceSize]) + 2 * this.padX();
       return Math.min(Math.floor((STAGE.w - 24) / s), this.shape() === "notch" ? Math.max(w, this.notch.width + 2 * EAR) : w);
     }
     const pg = this.cur?.page, base = (this.expandedOn && pg?.xl ? pg.xl : pg?.width ?? 560) * (this.settings.widthPct / 100);
@@ -449,13 +453,13 @@ export class Island {
     if (!this.askOnly) return;
     this.askOnly = false; this.sheet.classList.remove("asking");
     if (!this.asks.length) this.askEl.remove();
-    if (this.voice.k === "idle") this.voiceEl.remove();
+    if (!this.talking) this.voiceEl.remove();
     this.syncAsk(); this.measure(); this.kick();
   }
   askDone(id: string) { this.asks = this.asks.filter((x) => x.id !== id); this.drawAsk(); }
   private drawAsk() {
     const e = this.askEl, a = this.asks[0];
-    if (!a && this.askOnly && this.voice.k === "idle") { // answered: go straight back up, with the question still in place while it fades
+    if (!a && this.askOnly && !this.talking) { // answered: go straight back up, with the question still in place while it fades
       e.onclick = null; this.askHold?.(); this.askHold = null;
       if (this.machine.held) this.endAskOnly(); else this.machine.escape();
       return;
@@ -474,15 +478,17 @@ export class Island {
     if (this.askEl.hidden !== twice) { this.askEl.hidden = twice; this.measure(); }
   }
   // ---- voice: comes down alone from the closed notch, and joins the bottom of the island when that is open
-  private voice: View = { k: "idle", dictate: false, handsFree: false, heard: "", say: "", acts: [], ask: null, ok: true };
+  private voice: View = { k: "idle", rest: false, dictate: false, handsFree: false, heard: "", say: "", acts: [], ask: null, ok: true };
   private voiceEl = document.createElement("div");
   private voiceHold: (() => void) | null = null; private voiceT = 0;
   onVoice: ((a: "yes" | "no" | "stop") => void) | null = null;
+  /** Something to show below the notch. Resting between requests, voice is only an orb beside the camera. */
+  private get talking() { return this.voice.k !== "idle" && !this.voice.rest; }
   setVoice(v: View) {
-    const was = this.voice.k; this.voice = v;
-    if ((was === "idle") !== (v.k === "idle")) this.setLive("voice", v.k !== "idle", v.k);
-    if (v.k === "idle") {
-      if (was === "idle") return;
+    const was = this.voice, shown = this.talking; this.voice = v;
+    if ((was.k === "idle") !== (v.k === "idle")) this.setLive("voice", v.k !== "idle", v.k);
+    if (!this.talking) {
+      if (!shown) { if (was.k !== v.k) this.kick(); return; }
       const drop = () => { this.voiceHold?.(); this.voiceHold = null; };
       if (this.askOnly && !this.asks.length) { drop(); if (this.machine.held) this.endAskOnly(); else this.machine.escape(); this.kick(); return; } // straight back up, with the words still there while they fade
       this.voiceEl.remove(); this.measure(); this.kick(); clearTimeout(this.voiceT); this.voiceT = setTimeout(drop, this.askOnly ? 0 : 1800) as unknown as number; // what changed stays in view a moment
@@ -493,7 +499,7 @@ export class Island {
     this.drawVoice();
     if (!this.voiceHold) this.voiceHold = this.machine.hold();
     if (this.machine.state !== "open") { this.asking = true; this.machine.openNow(); this.asking = false; this.haptic("tick"); }
-    if (was !== v.k) { this.drawCompact(); if (v.k === "confirm") this.haptic("success"); this.kick(); }
+    if (was.k !== v.k) { this.drawCompact(); if (v.k === "confirm") this.haptic("success"); this.kick(); }
   }
   /** Mic level 0..1 while listening: the light and the orb follow it. */
   setVoiceLevel(l: number) { this.wrap.style.setProperty("--lv", l.toFixed(2)); }
@@ -501,16 +507,19 @@ export class Island {
     const v = this.voice, e = this.voiceEl;
     if (!e.firstChild) { // built once: only the words change while someone is speaking
       e.className = "voicebar"; e.setAttribute("role", "status"); e.setAttribute("aria-live", "polite");
-      e.innerHTML = `<div class="vrow"><span class="vorb"></span><p class="vheard"></p><button class="ibtn" data-v="stop" aria-label="Stop">${icons.x}</button></div><div class="vacts"></div><p class="vsay"></p><div class="vask"><span></span><button class="chip sm pri" data-v="yes"></button><button class="chip sm" data-v="no"></button></div>`;
+      e.innerHTML = `<span class="vorb"></span><div class="vmain"><p class="vheard"></p><div class="vacts"></div><p class="vsay"></p><div class="vask"><span></span><div><button class="chip sm" data-v="no"></button><button class="chip sm pri" data-v="yes"></button></div></div></div><span class="vend"><span class="vwave"><s></s><s></s><s></s><s></s></span><button class="ibtn" data-v="stop" aria-label="Stop" title="Stop (Esc)">${icons.x}</button></span>`;
       e.addEventListener("click", (ev) => { const b = (ev.target as HTMLElement).closest<HTMLElement>("[data-v]"); if (!b) return; ev.stopPropagation(); this.onVoice?.(b.dataset.v as "yes" | "no" | "stop"); });
     }
     const q = (c: string) => e.querySelector<HTMLElement>(c)!, put = (el: HTMLElement, t: string) => { if (el.textContent !== t) el.textContent = t; };
-    e.dataset.k = v.k; e.classList.toggle("bad", !v.ok);
-    const heard = q(".vheard"), wait = v.k === "listening" ? (v.dictate ? "Say it, Isle types it" : "Listening") : v.k === "confirm" ? "" : "One moment";
-    put(heard, v.heard || wait); heard.classList.toggle("ph", !v.heard); heard.scrollTop = heard.scrollHeight;
+    e.dataset.k = v.k; e.dataset.size = this.settings.voiceSize; e.classList.toggle("bad", !v.ok);
+    // While it listens on after an answer, the answer stays until the next words arrive.
+    const heard = q(".vheard"), wait = v.say || v.acts.length || v.ask ? "" : v.k === "listening" ? (v.dictate ? "Say it, Isle types it" : "Listening…") : "One moment…";
+    put(heard, v.heard || wait); heard.classList.toggle("ph", !v.heard); heard.hidden = !v.heard && !wait; heard.scrollTop = heard.scrollHeight;
     const say = q(".vsay"); put(say, v.say); say.hidden = !v.say; say.scrollTop = say.scrollHeight;
-    const acts = q(".vacts"), html = v.acts.map((a) => `<span class="vact ${a.state}"><i></i>${esc(a.text)}</span>`).join(""); if (acts.dataset.h !== html) { acts.dataset.h = html; acts.innerHTML = html; } acts.hidden = !html;
-    const ask = q(".vask"); ask.hidden = !v.ask; if (v.ask) { put(ask.children[0] as HTMLElement, v.ask.text); put(ask.children[1] as HTMLElement, v.ask.yes); put(ask.children[2] as HTMLElement, v.ask.no); }
+    // Once there is an answer in words, a list of what went well only repeats it.
+    const list = v.say && (v.k === "done" || v.k === "listening") ? [] : v.acts.filter((a) => a.text !== v.say);
+    const acts = q(".vacts"), html = list.map((a) => `<span class="vact ${a.state}"><i></i><span>${esc(a.text)}</span></span>`).join(""); if (acts.dataset.h !== html) { acts.dataset.h = html; acts.innerHTML = html; } acts.hidden = !html;
+    const ask = q(".vask"); ask.hidden = !v.ask; if (v.ask) { put(ask.children[0] as HTMLElement, v.ask.text); const [no, yes] = ask.querySelectorAll("button"); put(no!, v.ask.no); put(yes!, v.ask.yes); }
     if (!e.isConnected) this.sheet.append(e);
     this.measure();
   }
@@ -733,7 +742,7 @@ export class Island {
   private measure() {
     if (!this.cur) return;
     const pw = this.sheetWidth();
-    this.sheet.style.width = `${pw}px`; this.sheet.style.paddingInline = `${this.padX()}px`; this.cur.el.style.setProperty("--pw", `${pw - 2 * this.padX() - this.lay.rail}px`);
+    this.sheet.style.width = `${pw}px`; this.sheet.style.paddingInline = `${this.padX()}px`; this.sheet.style.setProperty("--px", `${this.padX()}px`); this.cur.el.style.setProperty("--pw", `${pw - 2 * this.padX() - this.lay.rail}px`);
     const s = this.shape() === "notch" ? 1 : this.settings.scale; // the band must line up with the real camera housing
     this.fitScroller(s);
     const h = Math.ceil(this.sheet.offsetHeight) || 200;
@@ -886,22 +895,32 @@ export class Island {
     this.nat = { hidden, L, top, w, h, hit: h + (dockOn ? DOCK.gap * s + DOCK.h * s : 0), r, inset: shape !== "pill" ? Math.min(this.ea.value, w / 4, h / 2) : 0, pill: shape === "pill" };
     this.flushNative(false);
   }
-  private auraKey = "";
-  /** The light around the island: on every side while you talk to it, and softly under the closed island while something goes on. */
+  private auraKey = ""; private auraBox = "";
+  /** Settings shows the light around the open island while it is being changed. */
+  private glowShow = false;
+  showGlow(on: boolean) { if (on !== this.glowShow) { this.glowShow = on; this.kick(); } }
+  /** The light around the island: while you talk to it, and while something goes on (Settings > Glow). */
   private drawGlow(L: number, top: number, w: number, h: number) {
-    const st = this.settings, open = this.machine.state === "open", talk = this.voice.k !== "idle" && st.glowVoice;
+    const st = this.settings, open = this.machine.state === "open", talk = this.voice.k !== "idle" && st.glowVoice, show = this.glowShow && open;
     const has = (k: string) => this.live.has(k), why = this.mic && st.glowMic ? "mic" : has("music") && st.glowMusic ? "music" : has("agents") && st.glowAgents ? "agents" : has("timer") && st.glowTimer ? "timer" : "";
-    const on = w > 1.5 && (talk || (st.glow !== "off" && !!why && !open && this.p.value < 0.2));
-    const moving = talk || this.pill() !== null, k = talk ? 1 : Math.min(1, st.glowStrength * (st.glow === "full" ? 1.6 : 1));
-    const key = `${on}|${talk}|${moving}|${why === "music" && this.pill() === "music" && st.musicBars}|${k}|${st.glowColor}|${st.glowSize}`, e = this.glowEl, g = e.style;
+    const on = w > 1.5 && (talk || (st.glow !== "off" && (show || ((!!why || st.glowAlways) && (st.glowOpen || (!open && this.p.value < 0.2))))));
+    const motion = this.motion() === "none" ? "still" : st.glowMotion, k = Math.min(1, st.glowStrength * (st.glow === "full" ? 1.6 : 1)), beat = st.glowReact && !talk && why === "music" && this.pill() === "music" && st.musicBars;
+    const key = [on, talk, beat, k, motion, st.glowReact, st.glowSpeed, st.glowColor, st.glowPalette, st.glowMix, st.accent].join(), e = this.glowEl, g = e.style;
     if (key !== this.auraKey) {
-      this.auraKey = key; const cl = e.classList;
-      cl.toggle("on", on); cl.toggle("talk", talk); cl.toggle("still", !moving); cl.toggle("beat", why === "music" && this.pill() === "music" && st.musicBars && !talk); cl.toggle("one", !!st.glowColor);
-      g.setProperty("--gk", String(k)); g.setProperty("--gc", st.glowColor || "transparent"); g.setProperty("--gs", String(st.glowSize));
+      this.auraKey = key; const cl = e.classList, pace = st.glowSpeed * (talk ? 1.7 : 1);
+      cl.toggle("on", on); cl.toggle("talk", talk); cl.toggle("beat", beat); cl.toggle("react", st.glowReact); cl.toggle("flow", motion === "flow"); cl.toggle("breathe", motion === "breathe");
+      g.setProperty("--gk", String(k)); g.setProperty("--turn", `${(11 / pace).toFixed(2)}s`); g.setProperty("--swell", `${(4.4 / pace).toFixed(2)}s`);
+      this.wrap.style.setProperty("--ring", ring(glowColours(st)));
     }
     if (!on) return;
-    const inset = this.shape() === "pill" ? 0 : Math.min(this.ea.value, w / 4, h / 2);
-    g.transform = `translate(${L + inset}px,${top}px)`; g.width = `${w - 2 * inset}px`; g.height = `${h}px`;
+    const pill = this.shape() === "pill", inset = pill ? 0 : Math.min(this.ea.value, w / 4, h / 2), u = snapUnit(devicePixelRatio), near = (n: number) => Math.round(n / u) * u, reach = near((talk ? 40 : 28) * st.glowSize), up = pill ? reach : 0;
+    const x0 = near(L + inset), bw = Math.max(0, near(L + w - inset) - x0), bh = near(h), rad = near(this.r.value);
+    g.transform = `translate(${x0 - reach}px,${top - up}px)`;
+    const box = `${bw},${bh},${reach},${rad},${st.glowSoft},${st.glowPlace},${pill}`; if (box === this.auraBox) return; this.auraBox = box;
+    const W = bw + 2 * reach, H = bh + reach + up, m = mask(bw, bh, reach, rad, st.glowSoft, st.glowPlace, pill);
+    g.width = `${W}px`; g.height = `${H}px`; g.setProperty("-webkit-mask", m); g.setProperty("mask", m);
+    // A small turning square stretched over the whole light: cheap to keep, and its colours move evenly along a wide shape.
+    (e.firstElementChild as HTMLElement).style.transform = `translate(${W / 2}px,${up + bh / 2}px) scale(${(W * 1.5) / 128},${((bh / 2 + reach) * 3) / 128})`;
   }
   private nat = { hidden: true, L: 0, top: 0, w: 0, h: 0, hit: 0, r: 0, inset: 0, pill: false };
   private lastNat = 0;
@@ -957,6 +976,8 @@ export class Island {
   private update(patch: Partial<Settings>) {
     // The taskbar strip is a lyrics view: turning it on opts in to lyrics, turning lyrics off turns it off.
     if (patch.taskbarLyrics && this.settings.lyrics !== "on") patch = { ...patch, lyrics: "on" };
+    if (patch.glowMix && patch.glowPalette === undefined) patch = { ...patch, glowPalette: "mix" };
+    if (patch.glowPalette && patch.glowColor === undefined) patch = { ...patch, glowColor: "" }; // the one chosen colour gives way to the palette
     if (patch.lyrics && patch.lyrics !== "on" && this.settings.taskbarLyrics && patch.taskbarLyrics === undefined) patch = { ...patch, taskbarLyrics: false };
     const strip = patch.taskbarLyrics;
     if (patch.pages) { const { pages, ...rest } = patch; patch = rest; screens.order(pages); } // which screens have tabs lives with the screens; the site and older callers still say it this way
@@ -967,6 +988,7 @@ export class Island {
     this.machine.cfg = this.settings;
     if ("pinned" in patch) { this.pinRelease?.(); this.pinRelease = this.settings.pinned ? this.machine.hold() : null; }
     this.applyLook();
+    if ("shape" in patch || "theme" in patch) { this.layoutHead(); this.drawCompact(); }
     if ("dockLabels" in patch) this.drawTabs(); else if ("layout" in patch) this.placeDock();
     if ("feel" in patch || "speed" in patch || "reduceMotion" in patch) this.applySpringCurve();
     this.measure();

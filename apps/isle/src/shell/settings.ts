@@ -9,6 +9,9 @@ export type Intro = "first-run" | "always" | "never";
 export type MusicActivity = "keep" | "brief" | "off";
 export type HomeSlot = string; // "none" or a widget id (system, clock, agents, focus, tasks, notes)
 export type LyricsMode = "off" | "ask" | "on";
+export type GlowMotion = "flow" | "breathe" | "still";
+/** once: one request, then it goes. follow: it listens a little longer after each answer. always: until you close it. */
+export type VoiceStay = "once" | "follow" | "always";
 export type Glow = "off" | "subtle" | "full";
 /** The six screens Isle ships with (shell/screens.ts has what is on them). */
 export const PAGE_IDS = ["home", "clipboard", "shelf", "timer", "agents", "tools"];
@@ -20,6 +23,7 @@ export type DockLabels = "active" | "all" | "none";
 /** fast: act at once, short answers. normal: think, use several steps, check the result. */
 export type VoiceModeSetting = "fast" | "normal";
 export type Face = "system" | "mono" | "pixel";
+import { PALETTE_IDS, parseMix, type PaletteId } from "./glow";
 import { DEFAULT_LAYOUT, normalizeLayout, type LayoutMode } from "./layout";
 /** The look-and-feel fields a theme sets in one go (Belay's Theme.swift presets, same names and numbers). */
 export interface Look { bgColor: string; ink: string; accent: string; live: string; surface: Surface; glassTint: number; shadow: number; roundness: number; widthPct: number; density: Density; speed: number; blur: number; bounce: number; scale: number; statusUpper: boolean; face: Face }
@@ -60,6 +64,20 @@ export interface Settings {
   glowColor: string;
   glowStrength: number; // 0.1..1
   glowSize: number; // 0.5..2, how wide and tall the light spreads
+  /** shell/glow.ts: a named set of colours, the accent, or the person's own mix. `glowColor`, when set, wins. */
+  glowPalette: PaletteId;
+  /** Up to six colours, comma separated, for the palette "mix". */
+  glowMix: string;
+  /** flow: the colours travel round the notch. breathe: they stay and swell. still: nothing moves. */
+  glowMotion: GlowMotion;
+  glowSpeed: number; // 0.25..3
+  glowSoft: number; // 0..1, crisp rim to wide haze
+  glowPlace: "around" | "below";
+  /** Brighter with the voice or the beat. */
+  glowReact: boolean;
+  /** Also with nothing going on, and also while the island is open. */
+  glowAlways: boolean;
+  glowOpen: boolean;
   glowMusic: boolean;
   glowTimer: boolean;
   glowAgents: boolean;
@@ -121,6 +139,9 @@ export interface Settings {
   voiceLang: string;
   /** Names and jargon, comma separated, so they are spelled right. */
   voiceVocab: string;
+  voiceStay: VoiceStay;
+  voiceLinger: number; // 2..20 s an answer stays in view
+  voiceSize: "small" | "regular" | "large";
   /** The coloured light around the notch while it listens and works. */
   glowVoice: boolean;
 }
@@ -151,6 +172,15 @@ export const DEFAULTS: Settings = {
   glowColor: "",
   glowStrength: 0.6,
   glowSize: 1,
+  glowPalette: "spectrum",
+  glowMix: "",
+  glowMotion: "flow",
+  glowSpeed: 1,
+  glowSoft: 0.5,
+  glowPlace: "around",
+  glowReact: true,
+  glowAlways: false,
+  glowOpen: false,
   glowMusic: true,
   glowTimer: true,
   glowAgents: true,
@@ -182,6 +212,9 @@ export const DEFAULTS: Settings = {
   voiceScreen: true,
   voiceLang: "",
   voiceVocab: "",
+  voiceStay: "follow",
+  voiceLinger: 5,
+  voiceSize: "small",
   glowVoice: true,
 };
 
@@ -226,6 +259,15 @@ export function normalize(raw: unknown): Settings {
   if (n.lyrics !== "on") n.taskbarLyrics = false; // the strip is a lyrics view: it cannot outlive the opt-in
   n.glowStrength = clamp(n.glowStrength, 0.1, 1);
   n.glowSize = clamp(n.glowSize, 0.5, 2);
+  if (!PALETTE_IDS.includes(n.glowPalette)) n.glowPalette = "spectrum";
+  n.glowMix = parseMix(n.glowMix).join(",");
+  if (!["flow", "breathe", "still"].includes(n.glowMotion)) n.glowMotion = "flow";
+  n.glowSpeed = clamp(n.glowSpeed, 0.25, 3);
+  n.glowSoft = clamp(n.glowSoft, 0, 1);
+  if (!["around", "below"].includes(n.glowPlace)) n.glowPlace = "around";
+  if (!["once", "follow", "always"].includes(n.voiceStay)) n.voiceStay = "follow";
+  n.voiceLinger = clamp(n.voiceLinger, 2, 20);
+  if (!["small", "regular", "large"].includes(n.voiceSize)) n.voiceSize = "small";
   if (n.glowColor && !/^#[0-9a-f]{6}$/i.test(n.glowColor)) n.glowColor = "";
   if (!["fast", "normal"].includes(n.voiceMode)) n.voiceMode = "fast";
   // v15: voice arrived, and the glow became one you can see. The old stored values were defaults nobody had chosen on a page.

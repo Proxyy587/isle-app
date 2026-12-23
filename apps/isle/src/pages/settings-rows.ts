@@ -1,0 +1,181 @@
+// What Settings has, as data: pages, the cards on them and the rows in those. The page draws it, search looks through it,
+// and voice changes things by it.
+import { LAYOUTS } from "../shell/layout";
+import { PALETTES } from "../shell/glow";
+import type { GlyphName } from "../shell/glyphs";
+import type { Settings } from "../shell/settings";
+import { VOICE } from "../voice/flag";
+import type { Spec } from "../voice/names";
+
+interface Base { k: keyof Settings; label: string; /** The label away from its page ("Glow speed"), for search and voice. */ full?: string; hint?: string; /** Shown only while it does something. */ when?: (s: Settings) => boolean; /** Other words to find it by. */ find?: string }
+export type Row = Base & (
+  | { kind: "choice"; opts: [string, string][] }
+  | { kind: "range"; also?: (keyof Settings)[]; min: number; max: number; step: number; fmt?: (v: number) => string }
+  | { kind: "text"; ph: string }
+  | { kind: "switch" | "swatch" | "color" | "palette" | "mix" | "theme" | "brain" | "access" | "packs" });
+export interface Card { title?: string; rows: Row[]; when?: (s: Settings) => boolean }
+export interface Group { id: string; name: string; tint: string; icon: GlyphName; about: string; cards: Card[]; /** A gap above it in the sidebar. */ gap?: boolean }
+
+const pct = (v: number) => `${Math.round(v * 100)}%`, ms = (v: number) => (v === 0 ? "None" : `${v} ms`), times = (v: number) => `${v.toFixed(v % 1 && (v * 100) % 10 ? 2 : 1)}×`;
+const lit = (s: Settings) => s.glow !== "off" || (VOICE && s.glowVoice), glowing = (s: Settings) => s.glow !== "off", talks = (s: Settings) => s.voice;
+
+const ALL: Group[] = [
+  { id: "packs", name: "Packs", tint: "#FF9F0A", icon: "layout", about: "A ready-made set of screens, widgets and colour", cards: [{ rows: [{ k: "pack", label: "Pack", kind: "packs", hint: "Sets your screens, widgets and colour in one go" }] }] },
+  { id: "look", name: "Appearance", tint: "#BF5AF2", icon: "palette", about: "Theme, colours and text", cards: [
+    { title: "Theme", rows: [{ k: "theme", label: "Theme", kind: "theme" }] },
+    { title: "Colour", rows: [
+      { k: "accent", label: "Accent", kind: "swatch", hint: "Buttons, highlights and the live dot", find: "color" },
+      { k: "surface", label: "Surface", kind: "choice", opts: [["solid", "Black"], ["glass", "Glass"]], hint: "Glass blurs what is behind. Where the system cannot blur (not macOS), it stays Black", find: "transparent background" },
+      { k: "glassTint", label: "Glass tint", kind: "range", min: 0, max: 0.9, step: 0.05, fmt: pct, when: (s) => s.surface === "glass" },
+      { k: "shadow", label: "Shadow", kind: "range", min: 0, max: 1, step: 0.05, fmt: pct },
+    ] },
+    { title: "Text", rows: [
+      { k: "face", label: "Font", kind: "choice", opts: [["system", "System"], ["mono", "Mono"], ["pixel", "Pixel"]] },
+      { k: "statusUpper", label: "Uppercase status lines", kind: "switch" },
+      { k: "hour12", label: "12-hour clock", kind: "switch", find: "time am pm" },
+    ] },
+  ] },
+  { id: "layout", name: "Layout", tint: "#30D158", icon: "panel", about: "Shape and size of the island", cards: [
+    { title: "Arrangement", rows: [
+      { k: "layout", label: "Layout", kind: "choice", opts: LAYOUTS.map((l) => [l.id, l.name] as [string, string]), hint: "Island: tabs float under it. Command: tabs and search on top. Desk: tabs down the side" },
+      { k: "shape", label: "Shape", kind: "choice", opts: [["auto", "Auto"], ["notch", "Notch"], ["pill", "Pill"], ["flush", "Flush"]], hint: "Notch merges with the camera housing" },
+      { k: "dockLabels", label: "Names in the dock", kind: "choice", opts: [["active", "Open tab"], ["all", "All"], ["none", "None"]], find: "tabs labels" },
+    ] },
+    { title: "Size", rows: [
+      { k: "widthPct", label: "Width", kind: "range", min: 80, max: 140, step: 5, fmt: (v) => `${Math.round((v / 100) * 440)} pt` },
+      { k: "scale", label: "Size", full: "Island size", kind: "range", min: 0.8, max: 1.3, step: 0.05, fmt: pct },
+      { k: "roundness", label: "Roundness", kind: "range", min: 0, max: 1.6, step: 0.05, fmt: pct, find: "corners radius" },
+      { k: "density", label: "Density", kind: "choice", opts: [["compact", "Compact"], ["regular", "Regular"], ["comfortable", "Roomy"]], find: "spacing" },
+    ] },
+  ] },
+  { id: "tabs", name: "Screens", tint: "#8E8E93", icon: "computer", about: "Your tabs: order, names and what is on them", cards: [] },
+  { id: "open", name: "Opening", tint: "#0A84FF", icon: "cursor", about: "How it opens, closes and moves", gap: true, cards: [
+    { title: "Open and close", rows: [
+      { k: "openOn", label: "Open with", kind: "choice", opts: [["hover+click", "Hover"], ["click", "Click"], ["hotkey", "Hotkey"]], hint: "Hotkey is Control+Option+Space (Mac)", find: "shortcut keyboard" },
+      { k: "hoverInMs", also: ["hoverOutMs"], label: "Hover delay", kind: "range", min: 0, max: 800, step: 20, fmt: ms, hint: "Wait before it opens and closes", when: (s) => s.openOn === "hover+click" },
+      { k: "pinned", label: "Keep open", kind: "switch", hint: "Stays open until you unpin or press Esc", find: "pin" },
+    ] },
+    { title: "While closed", rows: [
+      { k: "idleState", label: "When idle", kind: "choice", opts: [["sliver", "Line"], ["activity", "Live only"], ["hidden", "Hidden"]], hint: "What shows when nothing is happening" },
+      { k: "timerPill", label: "Show a running timer", kind: "switch" },
+    ] },
+    { title: "Motion", rows: [
+      { k: "openStyle", label: "Opening animation", kind: "choice", opts: [["grow", "Grow"], ["fade", "Fade"], ["none", "None"]] },
+      { k: "feel", label: "Spring feel", kind: "choice", opts: [["snappy", "Snappy"], ["balanced", "Balanced"], ["soft", "Soft"]] },
+      { k: "speed", label: "Speed", full: "Animation speed", kind: "range", min: 0.6, max: 1.6, step: 0.1, fmt: times },
+      { k: "bounce", label: "Bounce", kind: "range", min: 0, max: 0.3, step: 0.02, fmt: pct },
+      { k: "blur", label: "Blur", full: "Page blur", kind: "range", min: 0, max: 16, step: 1, fmt: (v) => `${v} pt`, hint: "Softens pages as they change" },
+      { k: "reduceMotion", label: "Reduce motion", kind: "choice", opts: [["system", "System"], ["on", "On"], ["off", "Off"]], hint: "Also holds the glow still" },
+      { k: "intro", label: "Intro animation", kind: "choice", opts: [["first-run", "First run"], ["always", "Always"], ["never", "Never"]] },
+    ] },
+  ] },
+  { id: "glow", name: "Glow", tint: "#FFCC00", icon: "sun", about: "The light around the notch. It shows here as you change it", cards: [
+    { rows: [{ k: "glow", label: "Glow", kind: "choice", opts: [["off", "Off"], ["subtle", "On"], ["full", "Bright"]], find: "light siri" }] },
+    { title: "Colours", when: lit, rows: [
+      { k: "glowPalette", label: "Palette", full: "Glow palette", kind: "palette", find: "color colours gradient siri" },
+      { k: "glowMix", label: "Your colours", full: "Your own glow colours", kind: "mix", when: (s) => s.glowPalette === "mix" && !s.glowColor },
+      { k: "glowColor", label: "One colour", full: "Glow colour", kind: "color", hint: "Used in place of a palette" },
+    ] },
+    { title: "Movement", when: lit, rows: [
+      { k: "glowMotion", label: "Motion", full: "Glow motion", kind: "choice", opts: [["flow", "Flow"], ["breathe", "Breathe"], ["still", "Still"]], hint: "Flow: the colours travel round the notch", find: "moving still animate" },
+      { k: "glowSpeed", label: "Speed", full: "Glow speed", kind: "range", min: 0.25, max: 3, step: 0.25, fmt: times, when: (s) => s.glowMotion !== "still" },
+      { k: "glowReact", label: "Follow the sound", full: "Glow follows the sound", kind: "switch", hint: "Brighter with your voice and the beat" },
+    ] },
+    { title: "Shape", when: lit, rows: [
+      { k: "glowPlace", label: "Where", full: "Glow position", kind: "choice", opts: [["around", "All around"], ["below", "Below"]] },
+      { k: "glowStrength", label: "Strength", full: "Glow strength", kind: "range", min: 0.1, max: 1, step: 0.05, fmt: pct, find: "brightness" },
+      { k: "glowSize", label: "Size", full: "Glow size", kind: "range", min: 0.5, max: 2, step: 0.1, fmt: times },
+      { k: "glowSoft", label: "Softness", full: "Glow softness", kind: "range", min: 0, max: 1, step: 0.05, fmt: pct, hint: "From a crisp rim to a wide haze" },
+    ] },
+    { title: "When", rows: [
+      { k: "glowVoice", label: "While you talk to Isle", full: "Glow while you talk", kind: "switch", hint: "Also with Glow off" },
+      { k: "glowMusic", label: "While music plays", full: "Glow while music plays", kind: "switch", when: glowing },
+      { k: "glowTimer", label: "While a timer runs", full: "Glow while a timer runs", kind: "switch", when: glowing },
+      { k: "glowAgents", label: "While an agent works", full: "Glow while an agent works", kind: "switch", when: glowing },
+      { k: "glowMic", label: "While the mic is on", full: "Glow while the mic is on", kind: "switch", hint: "Any app using the microphone (macOS and Windows)", when: glowing },
+      { k: "glowAlways", label: "All the time", full: "Glow all the time", kind: "switch", when: glowing },
+      { k: "glowOpen", label: "Also while the island is open", full: "Glow while the island is open", kind: "switch", when: glowing },
+    ] },
+  ] },
+  { id: "voice", name: "Voice", tint: "#FF453A", icon: "mic", about: "Talk to Isle, or have it type what you say", cards: [
+    { rows: [{ k: "voice", label: "Talk to Isle", kind: "switch", hint: "Hold Control+Option+V (Ctrl+Alt+V on a PC) and speak, or tap it and just talk. Control+Option+D types what you say", find: "microphone dictation" }] },
+    { title: "Conversation", when: talks, rows: [
+      { k: "voiceStay", label: "After an answer", kind: "choice", opts: [["once", "Close"], ["follow", "Listen on"], ["always", "Stay on"]], hint: "Listen on: a few seconds for your next request. Stay on: until you say “stop listening”; after a pause it waits for “Hey Isle”", find: "stay open keep listening" },
+      { k: "voiceMode", label: "Mode", full: "Voice mode", kind: "choice", opts: [["fast", "Fast"], ["normal", "Normal"]], hint: "Fast acts at once and answers short. Normal takes several steps and checks its work" },
+      { k: "voiceSpeak", label: "Read answers aloud", kind: "switch" },
+    ] },
+    { title: "Panel", when: talks, rows: [
+      { k: "voiceSize", label: "Size", full: "Voice panel size", kind: "choice", opts: [["small", "Small"], ["regular", "Regular"], ["large", "Large"]] },
+      { k: "voiceLinger", label: "Answers stay for", kind: "range", min: 2, max: 20, step: 1, fmt: (v) => `${v} s`, hint: "Longer answers stay longer" },
+      { k: "glowVoice", label: "Light while you talk", full: "Glow while you talk", kind: "switch", hint: "Its colours are under Glow" },
+    ] },
+    { title: "Model", when: talks, rows: [{ k: "voiceBrain", label: "Model", full: "Voice model", kind: "brain", hint: "Common requests never leave Isle. The rest go to the model you pick: your words and what is on the notch, never sound", find: "claude codex openrouter ollama ai key" }] },
+    { title: "Access and spelling", when: talks, rows: [
+      { k: "voiceScreen", label: "May act in other apps", kind: "access", hint: "Type, press and read the window in front when you ask. Isle asks before it sends, pays or deletes", find: "accessibility permission" },
+      { k: "voiceVocab", label: "Names and words", kind: "text", ph: "Priya, Kubernetes, Figma", hint: "Comma separated, so they are spelled right" },
+    ] },
+  ] },
+  { id: "music", name: "Music", tint: "#FF375F", icon: "music", about: "What shows while something plays", cards: [
+    { title: "Closed island", rows: [
+      { k: "musicActivity", label: "While music plays", kind: "choice", opts: [["keep", "Keep"], ["brief", "Briefly"], ["off", "Hide"]], hint: "Cover and bars beside the camera" },
+      { k: "musicBars", label: "Bars follow the beat", kind: "switch", hint: "On a Mac they react to the song itself (needs audio permission). Elsewhere they sway" },
+    ] },
+    { title: "Lyrics", rows: [
+      { k: "lyrics", label: "Lyrics", kind: "choice", opts: [["off", "Off"], ["ask", "Ask"], ["on", "On"]], hint: "Looks the song up on lrclib.net (sends title and artist). Ask checks once" },
+      { k: "taskbarLyrics", label: "Lyrics on the taskbar", kind: "switch", hint: "The line being sung, beside the taskbar widgets. Turns Lyrics on" },
+    ] },
+  ] },
+  { id: "agents", name: "Agents", tint: "#5E5CE6", icon: "agents", about: "Coding agents at work on this computer", cards: [
+    { rows: [
+      { k: "agentScan", label: "Detect running agents", kind: "switch", hint: "Finds Claude Code, Codex, Gemini CLI and more" },
+      { k: "agentsPill", label: "Show in the closed island", full: "Show agents in the closed island", kind: "switch", hint: "A dot beside the camera while one works" },
+    ] },
+  ] },
+  { id: "clip", name: "Clipboard", tint: "#FFD60A", icon: "clipboard", about: "What you copied, kept on this computer", cards: [
+    { rows: [
+      { k: "clipboardMax", label: "Items kept", kind: "range", min: 10, max: 300, step: 10 },
+      { k: "clipboardKeepHours", label: "Keep for", kind: "range", min: 0, max: 720, step: 24, fmt: (v) => (v === 0 ? "Until quit" : v < 48 ? `${v} h` : `${Math.round(v / 24)} days`) },
+      { k: "screenshotCopy", label: "Copy screenshots automatically", kind: "switch", hint: "A new screenshot goes straight to the clipboard, and is kept here" },
+    ] },
+  ] },
+  { id: "about", name: "General", tint: "#98989D", icon: "gear", about: "Notifications, updates and privacy", gap: true, cards: [
+    { title: "Notifications", rows: [
+      { k: "sysNotices", label: "Notifications from other apps", kind: "switch", hint: "Lists them in the Notifications widget. They stay on this computer and are not saved" },
+      { k: "haptics", label: "Trackpad haptics", kind: "switch", hint: "A small tap when the island opens or an alarm rings" },
+    ] },
+    { title: "Updates and privacy", rows: [
+      { k: "autoUpdate", label: "Update automatically", kind: "switch", hint: "New versions download in the background and the notch tells you when one is ready" },
+      { k: "shareUsage", label: "Share anonymous usage", kind: "switch", hint: "Once a day, sends only a random id, the Isle version, your system and chip. Nothing about what you do. Off until you turn it on" },
+    ] },
+  ] },
+];
+export const GROUPS = ALL.filter((g) => VOICE || g.id !== "voice").map((g) => (VOICE ? g : { ...g, cards: g.cards.map((c) => ({ ...c, rows: c.rows.filter((r) => r.k !== "glowVoice") })) }));
+export const rowsOf = (g: Group) => g.cards.flatMap((c) => c.rows);
+
+/** Every setting by name and the page it is on, for the command palette. */
+export function settingsIndex(): { group: string; groupName: string; label: string }[] {
+  const out: { group: string; groupName: string; label: string }[] = [];
+  for (const g of GROUPS) { out.push({ group: g.id, groupName: g.name, label: g.name }); for (const r of rowsOf(g)) if (r.label !== g.name) out.push({ group: g.id, groupName: g.name, label: r.full ?? r.label }); }
+  out.push({ group: "about", groupName: "General", label: "About and updates" });
+  return out;
+}
+/** Not by voice: a word misheard must not switch the listener off for good, or send anything anywhere. */
+const HANDS_ONLY = new Set<string>(["voice", "shareUsage", "autoUpdate"]);
+/** The options as data, for voice: what can be changed by name, and to what. */
+export function settingSpecs(): Spec[] {
+  const seen = new Set<string>();
+  return GROUPS.flatMap(rowsOf).flatMap((r): Spec[] => {
+    if (HANDS_ONLY.has(r.k) || seen.has(r.k)) return []; seen.add(r.k); const label = r.full ?? r.label;
+    if (r.kind === "choice") return [{ k: r.k, label, kind: "choice", opts: r.opts }];
+    if (r.kind === "palette") return [{ k: r.k, label, kind: "choice", opts: [...Object.entries(PALETTES).map(([id, p]) => [id, p.name] as [string, string]), ["accent", "Accent"]] }];
+    if (r.kind === "range") return [{ k: r.k, label, kind: "range", min: r.min, max: r.max }];
+    if (r.kind === "switch") return [{ k: r.k, label, kind: "switch" }];
+    return r.kind === "swatch" || r.kind === "color" ? [{ k: r.k, label, kind: "color" }] : [];
+  });
+}
+/** Rows that answer to every word typed. */
+export function findRows(q: string): { group: Group; rows: Row[] }[] {
+  const want = q.toLowerCase().split(/\s+/).filter(Boolean); if (!want.length) return [];
+  const seen = new Set<string>();
+  return GROUPS.map((group) => ({ group, rows: rowsOf(group).filter((r) => { const t = `${group.name} ${r.full ?? ""} ${r.label} ${r.find ?? ""} ${"opts" in r ? r.opts.map((o) => o[1]).join(" ") : ""}`.toLowerCase(); return want.every((w) => t.includes(w)) && !seen.has(r.k) && !!seen.add(r.k); }) })).filter((x) => x.rows.length || (want.every((w) => x.group.name.toLowerCase().includes(w)) && !x.group.cards.length));
+}
