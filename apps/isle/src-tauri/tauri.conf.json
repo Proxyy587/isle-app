@@ -54,6 +54,7 @@
     "shortDescription": "A notch for macOS, Windows and Linux",
     "linux": {},
     "macOS": {
+      "minimumSystemVersion": "10.15",
       "dmg": {
         "background": "dmg/background.tiff",
         "windowSize": {
