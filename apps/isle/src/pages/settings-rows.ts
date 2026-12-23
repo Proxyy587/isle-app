@@ -34,7 +34,7 @@ const ALL: Group[] = [
       { k: "voiceLinger", label: "Answers stay for", kind: "range", min: 2, max: 20, step: 1, fmt: (v) => `${v} s`, hint: "Longer answers stay longer" },
       { k: "glowVoice", label: "Light while you talk", full: "Glow while you talk", kind: "switch", hint: "Its colours are under Glow" },
     ] },
-    { title: "Model", when: talks, rows: [{ k: "voiceBrain", label: "Model", full: "Voice model", kind: "brain", hint: "Common requests never leave Isle. The rest go to the model you pick: your words, what is on the notch and, while it works in an app, pictures of that app. Never sound", find: "claude codex openrouter ollama ai key" }] },
+    { title: "Model", when: talks, rows: [{ k: "voiceBrain", label: "Model", full: "Voice model", kind: "brain", hint: "Common requests never leave Isle. The rest go to the model you pick: your words, what is on the notch and pictures of the app it works in. Never sound", find: "claude codex openrouter ollama ai key" }] },
     { title: "Spelling", when: talks, rows: [
       { k: "voiceVocab", label: "Names and words", kind: "text", ph: "Priya, Kubernetes, Figma", hint: "Comma separated, so they are spelled right" },
     ] },
@@ -142,7 +142,7 @@ const ALL: Group[] = [
   { id: "about", name: "General", tint: "#98989D", icon: "gear", about: "Notifications, updates and privacy", cards: [
     { title: "Notifications", rows: [
       { k: "sysNotices", label: "Notifications from other apps", kind: "switch", hint: "Lists them in the Notifications widget. They stay on this computer and are not saved" },
-      { k: "haptics", label: "Trackpad haptics", kind: "switch", hint: "A small tap when the island opens or an alarm rings" },
+      { k: "haptics", label: "Trackpad haptics", kind: "switch", hint: "A small tap when you point at the notch and it opens, or an alarm rings. Never on a click" },
     ] },
     { title: "Updates and privacy", rows: [
       { k: "autoUpdate", label: "Update automatically", kind: "switch", hint: "New versions download in the background and the notch tells you when one is ready" },

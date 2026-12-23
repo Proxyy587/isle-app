@@ -123,10 +123,13 @@ export function demoAssist(): AssistLink & { did: string[]; reply: string[]; hea
     watch: async () => { did.push("watch"); return true; }, rest: () => {}, untouched: async () => 1e6, window: async (a: string, t: string) => { await note(`window ${a} ${t}`.trim()); return a; },
     projects: async (): Promise<[string, string][]> => [["isle", "/Users/me/Developer/isle"], ["site", "/Users/me/Developer/site"]], agentStart: (a: string, f: string, p: string) => note(`agent ${a} ${f} ${p}`),
     providers: async (): Promise<Provider[]> => [
-      { id: "claude", name: "Claude Code", kind: "cli", ready: true, models: ["haiku", "sonnet", "opus"], sees: true, hint: "Uses the Claude plan you are signed in to" },
+      { id: "claude", name: "Claude Code", kind: "cli", ready: true, models: ["haiku", "sonnet", "opus"], sees: true, hint: "Uses the Claude plan you are signed in with" },
       { id: "codex", name: "Codex", kind: "cli", ready: false, models: [], hint: "Install Codex and sign in" },
-      { id: "ollama", name: "Ollama", kind: "local", ready: false, models: [], hint: "Start Ollama on this computer" },
-      { id: "openrouter", name: "OpenRouter", kind: "key", ready: false, models: ["auto"], hint: "Paste a key from openrouter.ai" },
+      { id: "gemini", name: "Gemini CLI", kind: "cli", ready: false, models: [], hint: "Install Gemini CLI and sign in" },
+      { id: "ollama", name: "Ollama", kind: "local", ready: true, models: ["llama4:8b"], hint: "Runs on this computer. Nothing leaves it" },
+      { id: "lmstudio", name: "LM Studio", kind: "local", ready: false, models: [], hint: "Open LM Studio on this computer to use it" },
+      { id: "openrouter", name: "OpenRouter", kind: "key", ready: false, models: ["anthropic/claude-haiku-5.5"], hint: "Add a key from openrouter.ai" },
+      { id: "openai", name: "OpenAI", kind: "key", ready: false, models: ["gpt-6-luna"], hint: "Add a key from platform.openai.com" },
     ],
     setKey: async () => {}, warm: () => {}, cancel: (id: string) => { dead.add(id); },
     ask: async (a: Ask) => {
