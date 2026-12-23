@@ -2,9 +2,8 @@ import { GH } from "@/lib/config";
 import { Footer, Nav } from "@/components/Chrome";
 import { Faq } from "@/components/Bits";
 import { GetIsle } from "@/components/GetIsle";
-import { Hero } from "@/components/Hero";
-import { Voice } from "@/components/Voice";
-import { Agents, Closed, Packs, Pages, Privacy, Tools } from "@/components/Landing";
+import { Day } from "@/components/Day";
+import { Privacy, Tools, Word } from "@/components/Landing";
 
 const FAQ: [string, string][] = [
   ["What is Isle?", "A small app that turns the notch, or a floating pill on a Mac without one, into a quiet control surface for your music, timers, clipboard, dropped files and coding agents (Claude Code, Codex and more), with Allow and Deny from the notch. You can also talk to it, and it does what you ask in your apps."],
@@ -24,15 +23,11 @@ export default function Home() {
     <>
       <Nav />
       <main id="top">
-        <Hero />
-        <Voice />
-        <Closed />
-        <Pages />
-        <Agents />
-        <Packs />
+        <Day />
         <Tools />
+        <Word />
         <Privacy />
-        <section id="faq"><div className="wrap split-2"><div><h2>Good questions.</h2><p className="fine">Something else? <a href={`${GH}/issues`} target="_blank" rel="noopener noreferrer">Open an issue on GitHub</a>.</p></div><Faq items={FAQ} /></div></section>
+        <section id="faq"><div className="wrap asks"><div><h2>Good questions.</h2><p className="fine">Something else? <a href={`${GH}/issues`} target="_blank" rel="noopener noreferrer">Open an issue on GitHub</a>.</p></div><Faq items={FAQ} /></div></section>
         <GetIsle />
       </main>
       <Footer coffee />
