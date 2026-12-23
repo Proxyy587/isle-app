@@ -287,6 +287,12 @@ fn belayd_connected(link: State<Arc<belayd::Link>>) -> bool {
     belayd::connected(&link)
 }
 
+/// The system's own icon shapes by name (macOS). A plain command, so it runs on the main thread as AppKit needs.
+#[tauri::command]
+fn symbols(names: Vec<String>) -> std::collections::HashMap<String, String> {
+    platform::symbols(&names)
+}
+
 #[tauri::command]
 fn haptic(kind: String) {
     platform::haptic(&kind);
@@ -401,7 +407,13 @@ fn ask_answer(id: String, allow: bool, asks: State<Arc<approvals::Asks>>) -> boo
 /// What the Agents page shows to set up Allow / Deny: whether the socket is up and the hook command to paste.
 #[tauri::command]
 fn hook_info(asks: State<Arc<approvals::Asks>>) -> serde_json::Value {
-    serde_json::json!({ "listening": approvals::listening(&asks), "command": approvals::hook_command() })
+    serde_json::json!({ "listening": approvals::listening(&asks), "connected": approvals::connected(), "command": approvals::hook_command() })
+}
+
+/// A pretend question through the real hook command, so Allow and Deny can be tried end to end without an agent.
+#[tauri::command]
+async fn hook_test() -> String {
+    tauri::async_runtime::spawn_blocking(approvals::test).await.unwrap_or("failed").to_string()
 }
 
 #[tauri::command]
@@ -518,7 +530,7 @@ pub fn run() {
             rx: 0,
             tx: 0,
         }))
-        .invoke_handler(tauri::generate_handler![capabilities, set_hit_rect, media, media_command, taskbar_lyrics, lyrics, usage_ping, stats, battery, notch, belayd_send, belayd_connected, ask_answer, hook_info, agent_scan, haptic, beat_listen, mic_active, set_screenshot_copy, in_use, notifications, volume, set_volume, glass, drop_state, drop_pair_qr, drop_pair, drop_forget, drop_answer, drop_set_policy, drop_send, quit, copy_text, reveal, open_path, updater::set_auto_update, updater::update_now, updater::check_update, updater::restart, updater::app_version, voice::voice_has_key, voice::voice_set_key, voice::voice_transcribe, voice::voice_chat, voice::voice_insert, voice::voice_press, thismac::disk, keep_awake, keep_awake_status, memos::memo_save, memos::memo_list, memos::memo_read, memos::memo_delete, disk_free, pick_colour])
+        .invoke_handler(tauri::generate_handler![capabilities, symbols, hook_test, set_hit_rect, media, media_command, taskbar_lyrics, lyrics, usage_ping, stats, battery, notch, belayd_send, belayd_connected, ask_answer, hook_info, agent_scan, haptic, beat_listen, mic_active, set_screenshot_copy, in_use, notifications, volume, set_volume, glass, drop_state, drop_pair_qr, drop_pair, drop_forget, drop_answer, drop_set_policy, drop_send, quit, copy_text, reveal, open_path, updater::set_auto_update, updater::update_now, updater::check_update, updater::restart, updater::app_version, voice::voice_has_key, voice::voice_set_key, voice::voice_transcribe, voice::voice_chat, voice::voice_insert, voice::voice_press, thismac::disk, keep_awake, keep_awake_status, memos::memo_save, memos::memo_list, memos::memo_read, memos::memo_delete, disk_free, pick_colour])
         .setup(|app| {
             platform::prepare_app(app.handle());
             if let Some(win) = app.get_webview_window("main") {

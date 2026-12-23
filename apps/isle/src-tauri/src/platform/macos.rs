@@ -32,7 +32,7 @@ pub fn configure_window(win: &WebviewWindow) {
 }
 
 pub fn capabilities() -> Capabilities {
-    Capabilities { hardware_notch: false, haptics: true, media: true, blur: true, docked: false, taskbar: false, screenshots: true, notifications: false }
+    Capabilities { hardware_notch: false, haptics: true, media: true, blur: true, docked: false, taskbar: false, screenshots: true, notifications: false, glyphs: "symbols" }
 }
 
 const PLAYERS: [&str; 2] = ["Spotify", "Music"];
@@ -445,4 +445,53 @@ pub fn pick_colour() -> Option<String> {
     let _ = std::fs::remove_file(&file);
     if !ok { return None; }
     super::bmp_first_pixel_hex(&bytes?)
+}
+
+// ---- the system's own symbols (SF Symbols), drawn by macOS on request -------------------------------------------------
+/// Each named symbol as a square PNG data URL. Nothing is bundled: the shapes come from the running system, and a name this
+/// macOS does not have is left out. Must run on the main thread.
+pub fn symbols(names: &[String]) -> std::collections::HashMap<String, String> {
+    names.iter().filter_map(|n| unsafe { symbol(n) }.map(|png| (n.clone(), format!("data:image/png;base64,{}", super::base64(&png))))).collect()
+}
+
+unsafe fn symbol(name: &str) -> Option<Vec<u8>> {
+    const SIDE: f64 = 48.0;
+    let class = |c| AnyClass::get(c);
+    let cname = std::ffi::CString::new(name).ok()?;
+    let ns: *mut AnyObject = msg_send![class(c"NSString")?, stringWithUTF8String: cname.as_ptr()];
+    let none: *mut AnyObject = std::ptr::null_mut();
+    let img: *mut AnyObject = msg_send![class(c"NSImage")?, imageWithSystemSymbolName: ns, accessibilityDescription: none];
+    if img.is_null() {
+        return None;
+    }
+    let cfg: *mut AnyObject = msg_send![class(c"NSImageSymbolConfiguration")?, configurationWithPointSize: 34.0f64, weight: 0.0f64];
+    let img: *mut AnyObject = msg_send![img, imageWithSymbolConfiguration: cfg];
+    if img.is_null() {
+        return None;
+    }
+    let size: CGSize = msg_send![img, size];
+    let k = (SIDE / size.w.max(size.h)).min(1.0);
+    let (w, h) = (size.w * k, size.h * k);
+    let alloc: *mut AnyObject = msg_send![class(c"NSImage")?, alloc];
+    let out: *mut AnyObject = msg_send![alloc, initWithSize: CGSize { w: SIDE, h: SIDE }];
+    let _: () = msg_send![out, lockFocus];
+    let _: () = msg_send![img, drawInRect: CGRect { o: CGPoint { x: (SIDE - w) / 2.0, y: (SIDE - h) / 2.0 }, s: CGSize { w, h } }];
+    let _: () = msg_send![out, unlockFocus];
+    let tiff: *mut AnyObject = msg_send![out, TIFFRepresentation];
+    let _: () = msg_send![out, release];
+    if tiff.is_null() {
+        return None;
+    }
+    let rep: *mut AnyObject = msg_send![class(c"NSBitmapImageRep")?, imageRepWithData: tiff];
+    if rep.is_null() {
+        return None;
+    }
+    let props: *mut AnyObject = msg_send![class(c"NSDictionary")?, dictionary];
+    let png: *mut AnyObject = msg_send![rep, representationUsingType: 4usize, properties: props];
+    if png.is_null() {
+        return None;
+    }
+    let len: usize = msg_send![png, length];
+    let ptr: *const std::ffi::c_void = msg_send![png, bytes];
+    (len > 0 && !ptr.is_null()).then(|| std::slice::from_raw_parts(ptr as *const u8, len).to_vec())
 }

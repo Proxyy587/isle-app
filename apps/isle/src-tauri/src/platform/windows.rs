@@ -11,7 +11,7 @@ pub fn configure_window(win: &WebviewWindow) {
 }
 
 pub fn capabilities() -> Capabilities {
-    Capabilities { hardware_notch: false, haptics: false, media: true, blur: false, docked: true, taskbar: true, screenshots: false, notifications: true }
+    Capabilities { hardware_notch: false, haptics: false, media: true, blur: false, docked: true, taskbar: true, screenshots: false, notifications: true, glyphs: "font" }
 }
 
 // ---- Lyrics on the taskbar: a small click-through window over the empty left part of the taskbar ----
@@ -617,4 +617,9 @@ pub fn disk_free_gb() -> Option<f64> {
 /// Picking a screen pixel is macOS only for now; the UI falls back to typing a colour.
 pub fn pick_colour() -> Option<String> {
     None
+}
+
+/// Only macOS hands out its symbols as pictures.
+pub fn symbols(_names: &[String]) -> std::collections::HashMap<String, String> {
+    Default::default()
 }
