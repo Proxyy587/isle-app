@@ -2,7 +2,7 @@
 // the model use the same names, and every call is checked here before it runs, whoever made it. Changes to the notch can
 // always be undone; anything that cannot be taken back asks first (`risk`).
 import { bridge } from "../platform/bridge";
-import type { AssistLink } from "../platform/assist";
+import type { AssistLink, Spot } from "../platform/assist";
 import { applyPack } from "../pages/packs";
 import { clearClipboard, lastCopied } from "../pages/clipboard";
 import { SCREEN_GLYPHS, type GlyphName } from "../shell/glyphs";
@@ -13,6 +13,7 @@ import { normalize, type Settings } from "../shell/settings";
 import { load, save } from "../shell/store";
 import { entry } from "../widgets/catalog";
 import { runIntent, type Stage as Basic } from "./actions";
+import { chess, wordle, type Said } from "./games";
 import type { Call } from "./lines";
 import { SITES, SIZE_WORDS, address, findScreenNamed, findSpec, findWidget, norm, num, settingValue, stepSize, str, type Spec } from "./names";
 import { validateIntent } from "./router";
@@ -24,7 +25,13 @@ export interface Stage extends Basic {
   screens(): Screen[];
   specs(): Spec[];
 }
-export interface Env { stage: Stage; link: AssistLink; apps: string[] }
+export interface Env {
+  stage: Stage; link: AssistLink; apps: string[];
+  /** The person's own words for this request, to tell what they asked for from what a page suggests. */
+  said?: string;
+}
+/** A question before something that cannot be taken back. With `once`, one yes counts for the rest of the job. */
+export type Risk = string | { q: string; once: string } | null;
 export interface Done {
   ok: boolean;
   /** Short, for the list of what was done. */
@@ -43,8 +50,10 @@ interface Tool {
   edits?: boolean;
   /** Only makes sense with a thinking model behind it. */
   deep?: boolean;
+  /** Acts in the app in front, so the next thing the model needs is a look at what became of it. */
+  acts?: boolean;
   /** A question to put to the person first, or null. */
-  risk?(a: Args, env: Env, tainted: boolean): string | null | Promise<string | null>;
+  risk?(a: Args, env: Env, tainted: boolean): Risk | Promise<Risk>;
   run(a: Args, env: Env): Done | Promise<Done>;
 }
 type Args = Record<string, unknown>;
@@ -58,6 +67,32 @@ const fail = (e: unknown, or: string) => no(short(String(e instanceof Error ? e.
 /** Buttons that send, pay, delete or agree. Pressing one always asks. */
 const FINAL = /\b(?:send|reply all|delete|remove|erase|trash|discard|pay|buy|purchase|order|check ?out|subscribe|unsubscribe|donate|transfer|submit|post|publish|tweet|share|confirm|accept|agree|allow|approve|authori[sz]e|grant|install|sign (?:out|up)|log ?out|deactivate|reset|format|block|report|book|apply|merge|deploy|call)\b/i;
 let lastRead = new Map<number, string>();
+/** The list from the last look, so that `press` knows the name behind a number. */
+export const looked = (l: { n: number; name: string }[]) => { lastRead = new Map(l.map((e) => [e.n, e.name])); };
+/** Commands that a yes from earlier in the job does not cover. */
+const HARSH = /\b(?:rm|sudo|dd|mkfs|shutdown|reboot|killall|kill|chmod|chown|diskutil|launchctl|defaults)\b|\bgit\s+(?:push|reset|clean)|\b(?:drop|truncate)\s+table|\|\s*(?:ba|z)?sh\b|--force|>\s*\//i;
+let lastTyped = "";
+const TERMINAL = /terminal|iterm|warp|ghostty|alacritty|kitty|wezterm|hyper|console|powershell|cmd\.exe|konsole/i;
+/** Apps and pages where Enter in a text box sends it to somebody. */
+const CHATS = /messages|whatsapp|telegram|signal|slack|discord|teams|messenger|instagram|skype|zoom|linkedin|gmail|outlook|\bmail\b|\bx\.com|twitter|\/ x$|reddit|facebook|threads|bluesky/i;
+const HELPERS = /\b(?:claude|chatgpt|codex|cursor|gemini|copilot)\b/i;
+const MESSAGE = /messag|\brepl(?:y|ies)\b|compos|\bcomment|\bpost\b|\bchat\b|what.s happening/i, LOOKUP = /search|find|filter|address|\burl\b|go to|look ?up/i;
+/** What Enter would do where the cursor is: run something, send something, or nothing that matters. */
+export function enterRisk(f: Spot | null, typed = ""): Risk {
+  if (!f) return null;
+  if (TERMINAL.test(f.app) && HARSH.test(typed)) return `Run “${short(typed.replace(/\s+/g, " "), 60)}”?`;
+  if (TERMINAL.test(f.app)) return { q: `Let Isle press Enter in ${f.app} for this? It runs what is written there`, once: `enter:${f.app}` };
+  if (f.secure) return "Press Enter to sign in?";
+  if (LOOKUP.test(f.name)) return null;
+  const typing = f.role === "field"; if (HELPERS.test(f.app) || (typing && HELPERS.test(f.title) && !CHATS.test(f.app))) return { q: `Let Isle send prompts in ${short(HELPERS.test(f.app) ? f.app : f.title, 30)} for this?`, once: `enter:${f.app}` };
+  return (typing && MESSAGE.test(f.name)) || (CHATS.test(f.app) && f.role !== "button") || (typing && CHATS.test(f.title)) ? `Send it${f.name && f.name.length < 40 ? ` (“${short(f.name, 34)}”)` : ""}?` : null;
+}
+/** Going somewhere because of something read on the screen could carry what is on it away. Fine where the person said so, or where the address is too plain to hold anything. */
+const goes = (u: string, env: Env, tainted: boolean): Risk => {
+  if (!tainted) return null; let host = u, rest = ""; try { const x = new URL(u); host = x.hostname.replace(/^www\./, ""); rest = x.pathname + x.search; } catch { return `Open ${short(u, 90)}?`; }
+  const known = Object.values(SITES).some((s) => { try { return new URL(s.url).hostname.replace(/^www\./, "") === host; } catch { return false; } }), label = host.split(".").slice(-2)[0]!, asked = label.length > 3 && norm(env.said ?? "").replace(/ /g, "").includes(label);
+  return (known || asked) && rest.length < 90 ? null : `Open ${short(u, 90)}?`;
+};
 
 // ---- helpers for the notch
 const list = () => screens.all();
@@ -194,11 +229,11 @@ export const TOOLS: Record<string, Tool> = {
   // ---- the computer
   app: { args: '{"name":""}', about: "open an app or bring it forward", async run(a, { link }) { try { return ok(`Opened ${await link.openApp(str(a.name, 80))}`); } catch (e) { return fail(e, "Could not open it"); } } },
   "app.quit": { args: '{"name":""}', about: "", risk: (a) => `Quit ${short(str(a.name, 60), 30)}?`, async run(a, { link }) { try { return ok(`Quit ${await link.quitApp(str(a.name, 80))}`); } catch (e) { return fail(e, "Could not quit it"); } } },
-  url: { args: '{"url":"https://…"}', about: "open a web page", risk: (a, _e, tainted) => (tainted ? `Open ${short(str(a.url, 2000), 90)}?` : null), async run(a, { link }) {
+  url: { args: '{"url":"https://…"}', about: "open a web page", risk: (a, e, tainted) => goes(address(str(a.url, 2000)) ?? str(a.url, 2000), e, tainted), async run(a, { link }) {
     const u = address(str(a.url, 2000)) ?? str(a.url, 2000); if (!/^https?:\/\/[^\s]+$/i.test(u)) return no("That is not a web address");
     try { await link.openUrl(u); return ok(`Opened ${short(new URL(u).hostname.replace(/^www\./, ""), 34)}`); } catch (e) { return fail(e, "Could not open it"); }
   } },
-  search: { args: '{"q":"","on":"google|youtube|github|maps|reddit|amazon|wikipedia|gmail"}', about: "", risk: (a, _e, tainted) => (tainted ? `Search ${str(a.on) || "Google"} for “${short(str(a.q), 60)}”?` : null), async run(a, { link }) {
+  search: { args: '{"q":"","on":"google|youtube|github|maps|reddit|amazon|wikipedia|gmail"}', about: "", risk: (a, e, tainted) => (tainted && str(a.q).length > 60 && !norm(e.said ?? "").includes(norm(str(a.q))) ? `Search ${str(a.on) || "Google"} for “${short(str(a.q), 60)}”?` : null), async run(a, { link }) {
     const q = str(a.q), on = norm(str(a.on)) || "google", s = SITES[on]; if (!q) return no("Search for what?"); if (!s?.search) return no(`I cannot search ${short(on, 20)}`);
     try { await link.openUrl(s.search + encodeURIComponent(q)); return ok(`${cap(on)}: ${short(q, 30)}`); } catch (e) { return fail(e, "Could not search"); }
   } },
@@ -221,35 +256,66 @@ export const TOOLS: Record<string, Tool> = {
     const f = (x: Date) => x.toISOString().replace(/[-:]|\.\d{3}/g, ""), q = `&text=${encodeURIComponent(str(a.title, 200))}&dates=${f(d)}/${f(new Date(d.getTime() + mins * 60_000))}&details=${encodeURIComponent(str(a.details, 1500))}&location=${encodeURIComponent(str(a.where, 200))}`;
     try { await link.openUrl(`https://calendar.google.com/calendar/render?action=TEMPLATE${q}`); return ok("Event ready to save"); } catch (e) { return fail(e, "Could not open the calendar"); }
   } },
-  type: { args: '{"text":""}', about: "write text where the cursor is, in the app in front", async run(a, { link }) {
+  post: { args: '{"text":"","on":"x|threads|bluesky|reddit|linkedin"}', about: "opens a finished draft of a tweet or post; the person posts it, or you press Post after they say yes", async run(a, { link }) {
+    const t = str(a.text, 5000), on = norm(str(a.on)) || "x", to: Record<string, string> = { x: "https://x.com/intent/post?text=", twitter: "https://x.com/intent/post?text=", threads: "https://www.threads.net/intent/post?text=", bluesky: "https://bsky.app/intent/compose?text=", linkedin: "https://www.linkedin.com/feed/?shareActive=true&text=", reddit: "https://www.reddit.com/submit?selftext=true&text=" };
+    if (!t) return no("Post what?"); if (!to[on]) return no(`I cannot post on ${short(on, 20)} yet`); if (/^(?:x|twitter)$/.test(on) && [...t].length > 280) return no(`That is ${[...t].length} characters, and a post has 280. Make it shorter`);
+    try { await link.openUrl(to[on]! + encodeURIComponent(t)); return ok("Post ready. You send it"); } catch (e) { return fail(e, "Could not open it"); }
+  } },
+  "claude.start": { args: '{"folder":"isle","prompt":"","agent":"claude|codex|opencode|gemini"}', about: "a new coding agent session in a terminal, working on the prompt in that project folder",
+    risk: (a, _e, tainted) => (tainted ? `Start ${cap(str(a.agent)) || "Claude"} in ${str(a.folder, 200)} with “${short(str(a.prompt, 4000), 80)}”?` : null), async run(a, { link }) {
+      const agent = /^(?:codex|opencode|gemini)$/.test(norm(str(a.agent))) ? norm(str(a.agent)) : "claude", f = findFolder(await link.projects().catch(() => []), str(a.folder, 400)); if (!f) return no(`No project folder called ${short(str(a.folder), 30)}`);
+      try { await link.agentStart(agent, f[1], str(a.prompt, 8000)); return ok(`${cap(agent)} is working in ${f[0]}`); } catch (e) { return fail(e, "Could not start it"); }
+    } },
+  "window": { args: '{"app":"Terminal","title":"isle"}', about: "bring one window of an app forward by a word of its title, for example a running Claude session. Then look, type and press enter there", async run(a, { link }) { try { return ok(short(await link.window(str(a.app, 80), str(a.title, 120)), 60)); } catch (e) { return fail(e, "Could not find that window"); } } },
+  type: { args: '{"text":""}', about: "write text where the cursor is, in the app in front", acts: true, async run(a, { link }) {
     let t = typeof a.text === "string" ? a.text.slice(0, 20_000) : ""; if (!t.trim()) return no("Type what?");
     if (await inTerminal(link)) t = t.replace(/\s*\r?\n\s*/g, " "); // a line break in a terminal runs the line
+    lastTyped = t;
     try { await link.type(t); return ok(`Typed “${short(t.replace(/\s+/g, " "), 30)}”`); } catch (e) { return fail(e, "Could not type"); }
   } },
-  keys: { args: '{"combo":"cmd+t","times":1}', about: "press keys in the app in front (cmd is Ctrl on Windows and Linux)", async risk(a, { link }) {
+  keys: { args: '{"combo":"cmd+t","times":1}', about: "press keys in the app in front (cmd is Ctrl on Windows and Linux)", acts: true, async risk(a, { link }) {
     const c = norm(str(a.combo)).replace(/ /g, "").toLowerCase();
-    if (/(?:^|\+)(?:enter|return)$/.test(c)) return (await inTerminal(link)) ? "Press Enter? It runs what is in the terminal" : "Press Enter? It may send what is written";
+    if (/(?:^|\+)(?:enter|return)$/.test(c)) return enterRisk(await link.focus().catch(() => null), lastTyped);
     return /^(?:cmd|ctrl|command|control)\+(?:shift\+)?(?:q|w|d|delete|backspace)$/.test(c) ? `Press ${str(a.combo, 30)}?` : null;
   }, async run(a, { link }) { try { await link.keys(str(a.combo, 40), Math.min(50, Math.max(1, Math.round(num(a.times) ?? 1)))); return ok(`Pressed ${str(a.combo, 24)}`); } catch (e) { return fail(e, "Could not press that"); } } },
-  scroll: { args: '{"lines":10}', about: "down is positive", async run(a, { link }) { const n = Math.round(num(a.lines) ?? 10); try { await link.scroll(n); return ok(n < 0 ? "Scrolled up" : "Scrolled down"); } catch (e) { return fail(e, "Could not scroll"); } } },
-  "screen.read": { args: "", about: "read the window in front as a numbered list; needed before press, focus and fill", deep: true, async run(_a, { link }) {
-    try {
-      const s = await link.read(); lastRead = new Map(s.elements.map((e) => [e.n, e.name]));
-      return ok(`Read ${short(s.app || "the window", 26)}`, { outside: true, data: `${s.app} | ${s.title}\n${s.selection ? `selected: ${s.selection.slice(0, 3000)}\n` : ""}${s.elements.map((e) => `#${e.n} ${e.role} ${e.name}${e.value ? ` = ${e.value.slice(0, 200)}` : ""}`).join("\n").slice(0, 14_000)}` });
-    } catch (e) { return fail(e, "Could not read the window"); }
+  scroll: { args: '{"lines":10}', about: "down is positive", acts: true, async run(a, { link }) { const n = Math.round(num(a.lines) ?? 10); try { await link.scroll(n); return ok(n < 0 ? "Scrolled up" : "Scrolled down"); } catch (e) { return fail(e, "Could not scroll"); } } },
+  look: { args: '{"all":false}', about: "see the app in front: a picture and a numbered list. all: the whole display", deep: true, run: () => ok("Looking") },
+  click: { args: '{"x":640,"y":400,"kind":"double|right","final":false}', about: "a point in the last picture. kind only when it is not a plain click. final: true when it sends, posts, pays or deletes", deep: true, acts: true, async risk(a, { link }) {
+    const x = num(a.x), y = num(a.y); if (x === null || y === null) return null; const s = await link.under(x, y).catch(() => null), n = s && s.role && s.role !== "text" && s.role !== "field" ? s.name : "";
+    return FINAL.test(n) ? `Press “${short(n, 50)}”?` : a.final === true ? `Click ${s?.name ? `“${short(s.name, 50)}”` : "that"}? It cannot be taken back` : null;
+  }, async run(a, { link }) {
+    const x = num(a.x), y = num(a.y), k = /^(?:double|right)$/.test(str(a.kind)) ? str(a.kind) : "click"; if (x === null || y === null) return no("Click where?");
+    try { await link.point(k, x, y, x, y); return ok(k === "double" ? "Double-clicked" : k === "right" ? "Right-clicked" : "Clicked"); } catch (e) { return fail(e, "Could not click"); }
   } },
-  press: { args: '{"n":3}', about: "press element #n from screen.read", deep: true, risk: (a) => { const n = lastRead.get(num(a.n) ?? -1) ?? ""; return FINAL.test(n) ? `Press “${short(n, 50)}”?` : null; }, run: (a, e) => act(e, a, "press") },
-  focus: { args: '{"n":3}', about: "", deep: true, run: (a, e) => act(e, a, "focus") },
-  fill: { args: '{"n":3,"text":""}', about: "replace the text of a field", deep: true, run: (a, e) => act(e, a, "set") },
-  wait: { args: '{"seconds":1}', about: "let a page or app load (5 at most)", deep: true, async run(a) { await new Promise((r) => setTimeout(r, Math.min(5, Math.max(0.2, num(a.seconds) ?? 1)) * 1000)); return ok("Waited"); } },
+  drag: { args: '{"x":0,"y":0,"x2":0,"y2":0}', about: "press at the first point, let go at the second", deep: true, acts: true, async run(a, { link }) {
+    const p = [a.x, a.y, a.x2, a.y2].map(num); if (p.some((v) => v === null)) return no("Drag from where to where?"); try { await link.point("drag", p[0]!, p[1]!, p[2]!, p[3]!); return ok("Dragged"); } catch (e) { return fail(e, "Could not drag"); }
+  } },
+  hover: { args: '{"x":0,"y":0}', about: "only move the pointer there", deep: true, acts: true, async run(a, { link }) { const x = num(a.x), y = num(a.y); if (x === null || y === null) return no("Where?"); try { await link.point("move", x, y, x, y); return ok("Pointed"); } catch (e) { return fail(e, "Could not move the pointer"); } } },
+  watch: { args: '{"seconds":600}', about: "wait until the screen changes: the other player's move, a download, an answer being written. Costs nothing, so wait long", deep: true, acts: true, async run(a, { link }) { return (await link.watch(Math.min(900, Math.max(2, num(a.seconds) ?? 300))).catch(() => false)) ? ok("Something changed") : ok("Nothing changed yet"); } },
+  chess: { args: '{"new":true,"me":"white","board":[left,top,size],"played":"e7e5","fen":"","drag":false}', about: "your chess player. First turn: new, me and board (the picture's pixels of the 8 by 8 squares, without the frame). After the other side moved: only played. It picks your move, makes it on the screen and waits for the answer; use fen only when a game is already under way or it lost track. drag: when clicking does not move pieces", deep: true, acts: true, async run(a, { link }) {
+    let moved = false; const r = await chess(a, async (f, t, drag) => { if (drag) await link.point("drag", f[0], f[1], t[0], t[1]); else { await link.point("click", f[0], f[1], f[0], f[1]); await new Promise((x) => setTimeout(x, 130)); await link.point("click", t[0], t[1], t[0], t[1]); } moved = true; });
+    if (moved && !/the game is over/.test(r.data)) await link.watch(30).catch(() => false); return said(r);
+  } },
+  wordle: { args: '{"rows":"crane:bygbb slate:gbbyb","ideas":"moist point ..."}', about: "checks which of your ideas still fit and which is best. Give every finished row (g green, y yellow, b grey) and 15 or more real words", deep: true, run: (a) => said(wordle(a)) },
+  press: { args: '{"n":3}', about: "press element #n from the last look; surer than a click", deep: true, acts: true, risk: (a) => { const n = lastRead.get(num(a.n) ?? -1) ?? ""; return FINAL.test(n) ? `Press “${short(n, 50)}”?` : null; }, run: (a, e) => act(e, a, "press") },
+  focus: { args: '{"n":3}', about: "", deep: true, acts: true, run: (a, e) => act(e, a, "focus") },
+  fill: { args: '{"n":3,"text":""}', about: "replace the text of a field", deep: true, acts: true, run: (a, e) => act(e, a, "set") },
+  wait: { args: '{"seconds":1}', about: "let a page or app load (5 at most)", deep: true, acts: true, async run(a) { await new Promise((r) => setTimeout(r, Math.min(5, Math.max(0.2, num(a.seconds) ?? 1)) * 1000)); return ok("Waited"); } },
 };
 
+const said = (s: Said): Done => ({ ok: s.ok, text: s.text, data: s.data });
+/** A project by its name or path, the way people say it: "my isle app" is the folder isle. */
+export function findFolder(all: [string, string][], name: string): [string, string] | null {
+  if (/^[~/]|^[a-z]:\\/i.test(name)) { const p = name.replace(/[\\/]+$/, ""); return all.find((f) => f[1] === p || f[1].endsWith(p.replace(/^~/, ""))) ?? [p.split(/[\\/]/).pop()!, p]; }
+  const tight = (s: string) => norm(s).replace(/[^a-z0-9]/g, ""), n = tight(norm(name).replace(/\b(?:my|the|project|app|folder|repo|repository|codebase)\b/g, "")) || tight(name); if (!n) return null;
+  return all.find((f) => tight(f[0]) === n) ?? all.filter((f) => tight(f[0]).startsWith(n)).sort((a, b) => a[0].length - b[0].length)[0] ?? all.filter((f) => tight(f[0]).includes(n)).sort((a, b) => a[0].length - b[0].length)[0] ?? null;
+}
 async function act({ link }: Env, a: Args, how: "press" | "focus" | "set"): Promise<Done> {
-  const n = num(a.n); if (n === null || !lastRead.has(n)) return no("Read the screen first");
+  const n = num(a.n); if (n === null || !lastRead.has(n)) return no("Look first");
   const name = short(lastRead.get(n) || "it", 28);
   try { await link.act(n, how, how === "set" ? str(a.text, 20_000) : ""); return ok(how === "press" ? `Pressed ${name}` : how === "focus" ? `In ${name}` : `Filled in ${name}`); } catch (e) { return fail(e, "That did not work"); }
 }
-async function inTerminal(link: AssistLink) { return /terminal|iterm|warp|ghostty|alacritty|kitty|wezterm|hyper|console|powershell|cmd\.exe|konsole/i.test((await link.front().catch(() => "")) ?? ""); }
+async function inTerminal(link: AssistLink) { return TERMINAL.test((await link.front().catch(() => "")) ?? ""); }
 /** Spotify opens on the results: press the first Play it shows. Gives up quietly after three seconds. */
 async function pressPlay(link: AssistLink): Promise<boolean> {
   for (let i = 0; i < 6; i++) {

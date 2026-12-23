@@ -97,6 +97,7 @@ pub fn support() -> SpeechSupport {
     SpeechSupport {
         available: any && online != Some(false),
         on_device: false, // the dictation topic is Microsoft's online recogniser
+        sharp: false,
         permission: if denied { "denied" } else if online == Some(true) { "granted" } else { "ask" },
         hint: hint.into(),
     }
@@ -126,7 +127,7 @@ fn session(app: &AppHandle, lang: &str, tx: &Sender<Msg>, rx: &Receiver<Msg>) {
     if rx.try_iter().any(|m| matches!(m, Msg::Cancel)) { end = End::Silent; }
     let last = match end {
         End::Silent => None,
-        End::Final(text) => Some(SpeechEvent::Final { text }),
+        End::Final(text) => Some(SpeechEvent::Final { text, other: String::new() }),
         End::Error(text) => Some(SpeechEvent::Error { text }),
     };
     if let Some(e) = last { let _ = app.emit("isle://speech", e); }

@@ -52,11 +52,19 @@ fn quick(id: &str, model: &str) -> (Value, bool) {
     }
 }
 
+/// Plain text, or a picture and text, the way this service wants it.
+fn content(id: &str, t: &Turn) -> Value {
+    let Some(j) = t.image.as_deref().and_then(super::pictures::get) else { return t.text.as_str().into() };
+    let data = crate::platform::base64(&j);
+    if id == "anthropic" { return json!([{ "type": "image", "source": { "type": "base64", "media_type": "image/jpeg", "data": data } }, { "type": "text", "text": t.text }]); }
+    json!([{ "type": "text", "text": t.text }, { "type": "image_url", "image_url": { "url": format!("data:image/jpeg;base64,{data}") } }])
+}
+
 /// The request body. `plain` leaves out everything optional, for models that refuse one of the extras.
 pub fn body(id: &str, model: &str, system: &str, turns: &[Turn], max: u32, plain: bool) -> Value {
     let (extra, thinks) = quick(id, model);
     let max = max.clamp(16, 16_000) + if thinks { 4_000 } else { 0 };
-    let mut msgs: Vec<Value> = turns.iter().map(|t| json!({ "role": t.role, "content": t.text })).collect();
+    let mut msgs: Vec<Value> = turns.iter().map(|t| json!({ "role": t.role, "content": content(id, t) })).collect();
     let mut b = json!({ "model": model, "stream": true });
     if id == "anthropic" {
         b["max_tokens"] = max.into();
@@ -163,6 +171,14 @@ pub fn ask(t: &Target, ask: &Ask, job: &Job, out: &mut dyn FnMut(&str)) -> Resul
             res = attempt(t, ask, job, true, out);
         }
     }
+    // A model without eyes refuses the picture: it can still work from the list of what is on the screen.
+    if let (Err(Bad::Said(r)), false, true) = (&res, any || job.stopped(), ask.turns.iter().any(|t| t.image.is_some())) {
+        let m = r.message.to_lowercase();
+        if (400..=422).contains(&r.status) && ["image", "vision", "multimodal", "content type", "must be a string"].iter().any(|w| m.contains(w)) {
+            let blind = Ask { turns: ask.turns.iter().map(|t| Turn { image: None, ..t.clone() }).collect(), ..ask.clone() };
+            res = attempt(t, &blind, job, false, out);
+        }
+    }
     res.map_err(|e| match e {
         Bad::Other(s) => s,
         Bad::Said(r) => {
@@ -214,7 +230,7 @@ pub fn probe(addr: &str, path: &str) -> Option<Vec<String>> {
 /// Have Ollama read the model and the instructions now, so the first question does not wait for the disk.
 pub fn warm_ollama(model: &str, system: &str) {
     let Ok(t) = target("ollama", &Store::default()) else { return };
-    let mut b = body("ollama", model, system, &[Turn { role: "user".into(), text: "Hi".into() }], 16, false);
+    let mut b = body("ollama", model, system, &[Turn { role: "user".into(), text: "Hi".into(), image: None }], 16, false);
     b["max_tokens"] = 1.into();
     b["stream"] = false.into();
     let Ok(f) = Temp::new("json", b.to_string().as_bytes()) else { return };
@@ -248,7 +264,7 @@ pub fn transcribe(s: &Store, wav: &[u8], lang: &str, vocab: &str) -> Result<Stri
 #[cfg(test)]
 mod tests {
     use super::*;
-    fn turns() -> Vec<Turn> { vec![Turn { role: "user".into(), text: "Hi".into() }] }
+    fn turns() -> Vec<Turn> { vec![Turn { role: "user".into(), text: "Hi".into(), image: None }] }
 
     #[test]
     fn bodies_ask_for_little_thinking() {

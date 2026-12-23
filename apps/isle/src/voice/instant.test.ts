@@ -37,7 +37,8 @@ const SAID: [string, string][] = [
   ["open YouTube", 'url {"url":"https://www.youtube.com"}'],
   ["open example dot com", 'url {"url":"https://example.com"}'],
   ["play lofi beats on YouTube", 'play {"q":"lofi beats","on":"youtube"}'],
-  ["play Bohemian Rhapsody", 'play {"q":"Bohemian Rhapsody"}'],
+  ["play the song Bohemian Rhapsody", 'play {"q":"Bohemian Rhapsody"}'],
+  ["play Bohemian Rhapsody by Queen", 'play {"q":"Bohemian Rhapsody by Queen"}'],
   ["play the music", 'music {"cmd":"play"}'],
   ["search YouTube for rust tutorials", 'search {"q":"rust tutorials","on":"youtube"}'],
   ["search for flights to Goa on Google", 'search {"q":"flights to Goa","on":"google"}'],
@@ -55,7 +56,7 @@ const SAID: [string, string][] = [
 for (const [t, want] of SAID) test(`at once: ${t}`, () => expect(go(t)).toBe(want));
 
 // These need thinking. Acting on half of one would be worse than waiting for the model.
-for (const t of ["write an email to Priya saying I will be late", "open Safari and find me a good hotel in Rome", "what is the capital of France", "make my home screen good for studying", "reply to this and say thanks", "open the file I was working on", "add a screen called Focus with a timer and tasks", "remove that", "press send", "add milk", "play something that suits rain", "delete everything", "summarise this page and add it to my notes", ""])
+for (const t of ["write an email to Priya saying I will be late", "open Safari and find me a good hotel in Rome", "what is the capital of France", "make my home screen good for studying", "reply to this and say thanks", "open the file I was working on", "add a screen called Focus with a timer and tasks", "remove that", "press send", "add milk", "play something that suits rain", "play chess", "play Wordle", "play chess until it is over", "play a game of chess against the computer", "search for flights to Rome and book the cheapest", "delete everything", "summarise this page and add it to my notes", ""])
   test(`left to the model: ${t}`, () => expect(go(t)).toBeNull());
 
 test("key names", () => { expect(combo("command s")).toBe("cmd+s"); expect(combo("the enter key")).toBe("enter"); expect(combo("send")).toBeNull(); expect(combo("command")).toBeNull(); expect(combo("a b")).toBeNull(); });

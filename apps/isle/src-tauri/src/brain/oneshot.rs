@@ -13,10 +13,11 @@ pub const OPENCODE: Tool = Tool { id: "opencode", name: "OpenCode" };
 pub const GEMINI: Tool = Tool { id: "gemini", name: "Gemini CLI" };
 
 /// Flags from `codex-rs/exec/src/cli.rs` and `core/config.schema.json` (December 2026). Not tried: Codex is not on the build computer.
-fn codex(c: &mut Command, model: &str, system: &Path) {
+fn codex(c: &mut Command, model: &str, system: &Path, picture: Option<&Path>) {
     let path = serde_json::to_string(&system.to_string_lossy()).unwrap_or_default(); // a JSON string is also a TOML one
     c.args(["exec", "--json", "--ephemeral", "--skip-git-repo-check", "--ignore-user-config", "--ignore-rules", "--sandbox", "read-only", "--color", "never"]);
     if !model.is_empty() { c.args(["--model", model]); }
+    if let Some(p) = picture { c.arg(format!("--image={}", p.to_string_lossy())); }
     for s in ["model_reasoning_effort=\"low\"", "web_search=\"disabled\"", "project_doc_max_bytes=0", "features.shell_tool=false", "features.view_image=false", "features.multi_agent=false", "features.apps=false", "features.plugins=false"] { c.args(["-c", s]); }
     c.args(["-c", &format!("model_instructions_file={path}"), "-"]);
 }
@@ -80,8 +81,10 @@ impl Reader {
 pub fn ask(tool: &Tool, ask: &Ask, job: &Job, out: &mut dyn FnMut(&str)) -> Result<(), String> {
     let program = tools::find(tool.id).ok_or_else(|| format!("{} is not installed on this computer", tool.name))?;
     let (system, errors) = (Temp::new("md", ask.system.as_bytes())?, Temp::new("err", b"")?);
+    let shown = ask.turns.last().and_then(|t| t.image.as_deref()).and_then(super::pictures::get).filter(|_| tool.id == "codex");
+    let picture = match &shown { Some(j) => Some(Temp::new("jpg", j)?), None => None }; // gone again when this returns
     let mut c = tools::command(&program, &tools::folder("cwd"));
-    match tool.id { "codex" => codex(&mut c, &ask.model, &system.0), "opencode" => opencode(&mut c, &ask.model, &ask.system), _ => gemini(&mut c, &ask.model, &system.0)? }
+    match tool.id { "codex" => codex(&mut c, &ask.model, &system.0, picture.as_ref().map(|p| p.0.as_path())), "opencode" => opencode(&mut c, &ask.model, &ask.system), _ => gemini(&mut c, &ask.model, &system.0)? }
     if let Ok(f) = private_file(&errors.0) { c.stderr(f); } // a file, not a pipe: no second thread needed to keep it empty
     let (me, mut stdin, mut pipe) = tools::spawn(c, true).map_err(|_| format!("{} could not be started", tool.name))?;
     job.stop_with(me.0.clone());

@@ -2,12 +2,15 @@
 // as `bridge.assist`; nothing else imports the native side. In a plain browser a stand-in answers, so the voice code can be
 // developed and tested without a microphone or a model.
 
-export interface SpeechSupport { available: boolean; onDevice: boolean; permission: "granted" | "denied" | "ask"; hint: string }
-export type SpeechEvent = { t: "ready" } | { t: "partial"; text: string } | { t: "final"; text: string } | { t: "level"; level: number } | { t: "error"; text: string };
-export interface ScreenItem { n: number; role: string; name: string; value?: string }
+export interface SpeechSupport { available: boolean; onDevice: boolean; sharp?: boolean; permission: "granted" | "denied" | "ask"; hint: string }
+export type SpeechEvent = { t: "ready" } | { t: "partial"; text: string } | { t: "final"; text: string; other?: string } | { t: "level"; level: number } | { t: "error"; text: string };
+export interface ScreenItem { n: number; role: string; name: string; value?: string; at?: [number, number] }
 export interface ScreenRead { app: string; title: string; selection: string; elements: ScreenItem[] }
-export interface Provider { id: string; name: string; kind: "cli" | "local" | "key"; ready: boolean; models: string[]; hint: string }
-export interface Turn { role: "user" | "assistant"; text: string }
+/** One look at the app in front: its numbered list, and the name of a picture when Isle may take one. */
+export interface Sight extends ScreenRead { image: string; width: number; height: number; changed: boolean }
+export interface Spot { app: string; title: string; role: string; name: string; secure: boolean }
+export interface Provider { id: string; name: string; kind: "cli" | "local" | "key"; ready: boolean; models: string[]; hint: string; sees?: boolean }
+export interface Turn { role: "user" | "assistant"; text: string; image?: string }
 export interface Ask { id: string; provider: string; model: string; system: string; turns: Turn[]; max_tokens: number }
 export type BrainEvent = { t: "delta"; id: string; text: string } | { t: "done"; id: string } | { t: "error"; id: string; text: string };
 
@@ -30,6 +33,23 @@ export interface AssistLink {
   read(): Promise<ScreenRead>;
   act(n: number, action: "press" | "focus" | "set", text: string): Promise<string>;
   allowed(ask: boolean): Promise<boolean>;
+  /** May Isle take pictures of the screen? */
+  sight(ask: boolean): Promise<boolean>;
+  see(picture: boolean, whole: boolean): Promise<Sight>;
+  /** click, double, right, move or drag, in the pixels of the last picture. */
+  point(kind: string, x: number, y: number, x2: number, y2: number): Promise<void>;
+  under(x: number, y: number): Promise<Spot | null>;
+  /** Where typing would go. */
+  focus(): Promise<Spot | null>;
+  /** Waits for the screen to change, with no model involved. */
+  watch(seconds: number): Promise<boolean>;
+  /** The job is over: stop waiting and forget the pictures. */
+  rest(): void;
+  /** Seconds since the person last touched the mouse or the keys. */
+  untouched(): Promise<number>;
+  window(app: string, title: string): Promise<string>;
+  projects(): Promise<[string, string][]>;
+  agentStart(agent: string, folder: string, prompt: string): Promise<void>;
   providers(): Promise<Provider[]>;
   setKey(provider: string, key: string, base: string): Promise<void>;
   warm(provider: string, model: string, system: string): void;
@@ -62,6 +82,17 @@ export const nativeAssist = (call: Call): AssistLink => ({
   read: () => call("control_read"),
   act: (n, action, text) => call("control_act", { n, action, text }),
   allowed: (ask) => call("control_allowed", { ask }),
+  sight: (ask) => call("control_sight", { ask }),
+  see: (picture, whole) => call("control_see", { picture, whole }),
+  point: (kind, x, y, x2, y2) => call("control_point", { kind, x, y, x2, y2 }),
+  under: (x, y) => call("control_under", { x, y }),
+  focus: () => call("control_focus"),
+  watch: (seconds) => call("control_watch", { seconds: Math.round(seconds) }),
+  rest: () => { void call("control_rest").catch(() => {}); },
+  untouched: () => call("control_untouched"),
+  window: (app, title) => call("control_window", { app, title }),
+  projects: () => call("projects"),
+  agentStart: (agent, folder, prompt) => call("agent_start", { agent, folder, prompt }),
   providers: () => call("brain_providers"),
   setKey: (provider, key, base) => call("brain_set_key", { provider, key, base }),
   warm: (provider, model, system) => { void call("brain_warm", { provider, model, system }).catch(() => {}); },
@@ -87,8 +118,12 @@ export function demoAssist(): AssistLink & { did: string[]; reply: string[]; hea
     openUrl: (u: string) => note(`url ${u}`), keys: (c: string, n: number) => note(`keys ${c} ${n}`), type: (t: string) => note(`type ${t}`), scroll: (n: number) => note(`scroll ${n}`),
     read: async (): Promise<ScreenRead> => ({ app: "Safari", title: "Example", selection: "", elements: [{ n: 1, role: "button", name: "Send" }, { n: 2, role: "field", name: "Message" }] }),
     act: async (n: number, a: string, t: string) => { await note(`act ${a} ${n} ${t}`.trim()); return "ok"; }, allowed: async () => true,
+    sight: async () => true, see: async (): Promise<Sight> => { did.push("see"); return { ...(await link.read()), image: `p${did.length}`, width: 1280, height: 800, changed: true }; },
+    point: (k: string, x: number, y: number, x2: number, y2: number) => note(`${k} ${x},${y}${k === "drag" ? ` ${x2},${y2}` : ""}`), under: async (): Promise<Spot | null> => null, focus: async (): Promise<Spot | null> => ({ app: "Safari", title: "Example", role: "field", name: "Search", secure: false }),
+    watch: async () => { did.push("watch"); return true; }, rest: () => {}, untouched: async () => 1e6, window: async (a: string, t: string) => { await note(`window ${a} ${t}`.trim()); return a; },
+    projects: async (): Promise<[string, string][]> => [["isle", "/Users/me/Developer/isle"], ["site", "/Users/me/Developer/site"]], agentStart: (a: string, f: string, p: string) => note(`agent ${a} ${f} ${p}`),
     providers: async (): Promise<Provider[]> => [
-      { id: "claude", name: "Claude Code", kind: "cli", ready: true, models: ["haiku", "sonnet", "opus"], hint: "Uses the Claude plan you are signed in to" },
+      { id: "claude", name: "Claude Code", kind: "cli", ready: true, models: ["haiku", "sonnet", "opus"], sees: true, hint: "Uses the Claude plan you are signed in to" },
       { id: "codex", name: "Codex", kind: "cli", ready: false, models: [], hint: "Install Codex and sign in" },
       { id: "ollama", name: "Ollama", kind: "local", ready: false, models: [], hint: "Start Ollama on this computer" },
       { id: "openrouter", name: "OpenRouter", kind: "key", ready: false, models: ["auto"], hint: "Paste a key from openrouter.ai" },

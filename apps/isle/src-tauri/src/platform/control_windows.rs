@@ -2,6 +2,7 @@
 //! UNVERIFIED: type checked only, never run on a Windows PC yet.
 use super::voice_types::*;
 use pure::{Key, best, same_app};
+use std::sync::atomic::{AtomicU32, AtomicU64, Ordering};
 use std::sync::{Mutex, Once};
 use std::time::{Duration, Instant};
 use windows::core::{w, BOOL, HSTRING, PCWSTR, PWSTR};
@@ -299,6 +300,7 @@ fn unicode(unit: u16, up: bool) -> INPUT {
 
 fn send(inputs: &[INPUT]) -> Result<(), String> {
     let n = unsafe { SendInput(inputs, std::mem::size_of::<INPUT>() as i32) };
+    OURS.store(unsafe { windows::Win32::System::SystemInformation::GetTickCount() }, Ordering::Relaxed);
     if n as usize == inputs.len() { Ok(()) } else { Err("Windows blocked the keys".into()) }
 }
 
@@ -440,13 +442,14 @@ pub fn read_screen() -> Result<Screen, String> {
     let mut items = Vec::new();
     let mut found = Vec::new();
     let selection;
+    let view = lock(&VIEW).clone().filter(|v| v.whole || v.h == w.h);
     let auto: IUIAutomation = unsafe { CoCreateInstance(&CUIAutomation8, None, CLSCTX_INPROC_SERVER) }.map_err(fail)?;
     unsafe {
         patience(&auto, 200);
         selection = selected_text(&auto, w.pid).unwrap_or_default();
         // One trip per parent brings back all its children with everything needed to judge them.
         let want = auto.CreateCacheRequest().map_err(fail)?;
-        for p in [UIA_NamePropertyId, UIA_ControlTypePropertyId, UIA_IsPasswordPropertyId, UIA_IsOffscreenPropertyId, UIA_IsEnabledPropertyId, UIA_ToggleToggleStatePropertyId, UIA_SelectionItemIsSelectedPropertyId, UIA_ValueIsReadOnlyPropertyId] { want.AddProperty(p).map_err(fail)?; }
+        for p in [UIA_NamePropertyId, UIA_ControlTypePropertyId, UIA_IsPasswordPropertyId, UIA_IsOffscreenPropertyId, UIA_IsEnabledPropertyId, UIA_ToggleToggleStatePropertyId, UIA_SelectionItemIsSelectedPropertyId, UIA_ValueIsReadOnlyPropertyId, UIA_BoundingRectanglePropertyId] { want.AddProperty(p).map_err(fail)?; }
         want.SetTreeFilter(&auto.ControlViewCondition().map_err(fail)?).map_err(fail)?;
         let any = auto.CreateTrueCondition().map_err(fail)?;
         let root = auto.ElementFromHandle(w.hwnd()).map_err(fail)?;
@@ -480,7 +483,7 @@ pub fn read_screen() -> Result<Screen, String> {
                         "tab" | "row" if chosen() => "selected".into(),
                         _ => String::new(),
                     };
-                    found.push(Element { n: found.len() as u32 + 1, role, name: name.clone(), value });
+                    found.push(Element { n: found.len() as u32 + 1, role, name: name.clone(), value, at: parent.CachedBoundingRectangle().ok().and_then(|r| view.as_ref()?.pixel((r.left + r.right) / 2, (r.top + r.bottom) / 2)) });
                     items.push(Seen { el: parent.clone(), kind, name });
                     if found.len() >= MAX_ELEMENTS { break; }
                 }
@@ -556,6 +559,286 @@ fn in_front(w: &Win) -> bool { (unsafe { GetForegroundWindow() }) == w.hwnd() ||
 
 /// True when the system lets Isle type and read other apps. Windows has no permission for this.
 pub fn allowed(_ask: bool) -> bool { true }
+
+/// Brings one window of an app forward, by a word from its title.
+pub fn raise_window(app: &str, title: &str) -> Result<String, String> {
+    let name = open_app(app)?;
+    if title.trim().is_empty() { return Ok(name); }
+    let want = title.trim().to_lowercase();
+    let until = Instant::now() + Duration::from_secs(3);
+    loop {
+        let own: Vec<Win> = windows().into_iter().filter(|w| pure::same_app(&app_of(w), &name)).collect();
+        if let Some(w) = own.iter().find(|w| w.title.to_lowercase().contains(&want)) {
+            return if raise(w) { Ok(format!("{name}, {}", w.title)) } else { Err(format!("{} could not be brought forward", w.title)) };
+        }
+        if Instant::now() > until {
+            let all = own.iter().map(|w| w.title.as_str()).take(12).collect::<Vec<_>>().join("; ");
+            return Err(format!("{name} has no window called {title}. It has: {}", if all.is_empty() { "none" } else { &all }));
+        }
+        std::thread::sleep(Duration::from_millis(120));
+    }
+}
+
+/// Opens a new console in `dir` with `program` working on `prompt`. No shell takes part, so nothing in the prompt can run by itself.
+pub fn in_terminal(dir: &std::path::Path, program: &std::path::Path, prompt: &str) -> Result<(), String> {
+    use std::os::windows::process::CommandExt;
+    const NEW_CONSOLE: u32 = 0x10;
+    // Launchers written as .cmd files cannot take a line break.
+    let script = program.extension().is_some_and(|e| e.eq_ignore_ascii_case("cmd") || e.eq_ignore_ascii_case("bat"));
+    let prompt = if script { prompt.split_whitespace().collect::<Vec<_>>().join(" ") } else { prompt.to_string() };
+    let mut c = std::process::Command::new(program);
+    c.current_dir(dir).creation_flags(NEW_CONSOLE);
+    if !prompt.is_empty() { c.arg(prompt); }
+    c.spawn().map(|_| ()).map_err(|_| "Windows could not start it in a terminal".into())
+}
+
+// ---- Eyes and pointer ----
+use windows::Win32::Graphics::Gdi::*;
+
+/// The part of the desktop that was last looked at. Points in its picture mean nothing without it.
+#[derive(Clone, Default)]
+struct View { h: isize, whole: bool, x: i32, y: i32, w: i32, t: i32, px: (i32, i32), grey: Vec<u8> }
+static VIEW: Mutex<Option<View>> = Mutex::new(None);
+const COLS: i32 = 96;
+const ROWS: i32 = 60;
+/// The longest side of a picture: every model reads this size as it is.
+const EDGE: i32 = 1280;
+const NO_PICTURE: &str = "Windows could not take a picture of the screen";
+
+impl View {
+    fn pixel(&self, x: i32, y: i32) -> Option<(i32, i32)> {
+        if self.w <= 0 || self.t <= 0 || x < self.x || y < self.y || x >= self.x + self.w || y >= self.y + self.t { return None; }
+        Some((((x - self.x) as i64 * self.px.0 as i64 / self.w as i64) as i32, ((y - self.y) as i64 * self.px.1 as i64 / self.t as i64) as i32))
+    }
+    fn point(&self, x: f64, y: f64) -> Option<(i32, i32)> {
+        (x >= 0.0 && y >= 0.0 && x <= self.px.0 as f64 && y <= self.px.1 as f64 && self.px.0 > 0 && self.px.1 > 0)
+            .then(|| (self.x + (x / self.px.0 as f64 * self.w as f64) as i32, self.y + (y / self.px.1 as f64 * self.t as f64) as i32))
+    }
+    /// This part of the screen, shrunk to `w` by `h`, as rows of blue, green, red. Password managers are painted over.
+    fn copy(&self, w: i32, h: i32) -> Option<Vec<u8>> {
+        let hide: Vec<RECT> = windows().iter().filter(|x| secret(&app_of(x))).filter_map(frame).collect();
+        let stride = ((w * 3 + 3) & !3) as usize;
+        let mut out = vec![0u8; stride * h as usize];
+        unsafe {
+            let screen = GetDC(None);
+            if screen.is_invalid() { return None; }
+            let (dc, bmp) = (CreateCompatibleDC(Some(screen)), CreateCompatibleBitmap(screen, w, h));
+            let old = SelectObject(dc, bmp.into());
+            SetStretchBltMode(dc, HALFTONE);
+            let mut ok = StretchBlt(dc, 0, 0, w, h, Some(screen), self.x, self.y, self.w, self.t, SRCCOPY).as_bool();
+            for r in hide {
+                let at = |v: i32, from: i32, size: i32, to: i32| ((v - from) as i64 * to as i64 / size as i64) as i32;
+                let (l, t) = (at(r.left, self.x, self.w, w), at(r.top, self.y, self.t, h));
+                ok &= PatBlt(dc, l, t, at(r.right, self.x, self.w, w) - l + 1, at(r.bottom, self.y, self.t, h) - t + 1, BLACKNESS).as_bool();
+            }
+            SelectObject(dc, old);
+            let mut info = BITMAPINFO { bmiHeader: BITMAPINFOHEADER { biSize: std::mem::size_of::<BITMAPINFOHEADER>() as u32, biWidth: w, biHeight: -h, biPlanes: 1, biBitCount: 24, biCompression: BI_RGB.0, ..Default::default() }, ..Default::default() };
+            ok = ok && GetDIBits(dc, bmp, 0, h as u32, Some(out.as_mut_ptr().cast()), &mut info, DIB_RGB_COLORS) == h;
+            let _ = DeleteObject(bmp.into());
+            let _ = DeleteDC(dc);
+            ReleaseDC(None, screen);
+            ok.then_some(out)
+        }
+    }
+    fn glance(&self) -> Option<Vec<u8>> {
+        let (b, stride) = (self.copy(COLS, ROWS)?, ((COLS * 3 + 3) & !3) as usize);
+        Some((0..ROWS as usize).flat_map(|y| (0..COLS as usize).map(move |x| (y, x))).map(|(y, x)| { let i = y * stride + x * 3; ((b[i] as u32 * 29 + b[i + 1] as u32 * 150 + b[i + 2] as u32 * 77) >> 8) as u8 }).collect())
+    }
+}
+
+fn secret(app: &str) -> bool { let a = app.to_lowercase(); ["1password", "bitwarden", "keepass", "lastpass", "dashlane", "proton pass", "nordpass", "enpass"].iter().any(|s| a.contains(s)) }
+
+/// The window as it is drawn, without its invisible border.
+fn frame(w: &Win) -> Option<RECT> {
+    use windows::Win32::Graphics::Dwm::{DwmGetWindowAttribute, DWMWA_EXTENDED_FRAME_BOUNDS};
+    let mut r = RECT::default();
+    unsafe { DwmGetWindowAttribute(w.hwnd(), DWMWA_EXTENDED_FRAME_BOUNDS, &mut r as *mut RECT as *mut _, std::mem::size_of::<RECT>() as u32) }.ok()?;
+    Some(r)
+}
+
+/// Pixels as a JPEG, by the encoder that comes with Windows.
+fn jpeg(b: &[u8], w: i32, h: i32) -> windows::core::Result<Vec<u8>> {
+    use windows::Win32::Graphics::Imaging::*;
+    use windows::Win32::System::Com::{StructuredStorage::{CreateStreamOnHGlobal, IPropertyBag2, PROPBAG2}, STREAM_SEEK_END, STREAM_SEEK_SET};
+    use windows::Win32::System::Variant::VARIANT;
+    unsafe {
+        let make: IWICImagingFactory = CoCreateInstance(&CLSID_WICImagingFactory, None, CLSCTX_INPROC_SERVER)?;
+        let stream = CreateStreamOnHGlobal(Default::default(), true)?;
+        let enc = make.CreateEncoder(&GUID_ContainerFormatJpeg, std::ptr::null())?;
+        enc.Initialize(&stream, WICBitmapEncoderNoCache)?;
+        let (mut f, mut bag): (Option<IWICBitmapFrameEncode>, Option<IPropertyBag2>) = (None, None);
+        enc.CreateNewFrame(&mut f, &mut bag)?;
+        let f = f.ok_or_else(windows::core::Error::empty)?;
+        if let Some(bag) = &bag {
+            let mut name: Vec<u16> = "ImageQuality\0".encode_utf16().collect();
+            let _ = bag.Write(1, &PROPBAG2 { pstrName: PWSTR(name.as_mut_ptr()), ..Default::default() }, &VARIANT::from(0.65f32));
+        }
+        f.Initialize(bag.as_ref())?;
+        f.SetSize(w as u32, h as u32)?;
+        let mut format = GUID_WICPixelFormat24bppBGR;
+        f.SetPixelFormat(&mut format)?;
+        f.WritePixels(h as u32, ((w * 3 + 3) & !3) as u32, b)?;
+        f.Commit()?;
+        enc.Commit()?;
+        let mut size = 0u64;
+        stream.Seek(0, STREAM_SEEK_END, Some(&mut size))?;
+        stream.Seek(0, STREAM_SEEK_SET, None)?;
+        let (mut out, mut got) = (vec![0u8; size as usize], 0u32);
+        stream.Read(out.as_mut_ptr().cast(), out.len() as u32, Some(&mut got)).ok()?;
+        out.truncate(got as usize);
+        Ok(out)
+    }
+}
+
+/// Windows has no permission for this.
+pub fn sight_allowed(_ask: bool) -> bool { true }
+
+/// A picture of the window in front (or of the whole display), taken once it has stopped moving.
+pub fn shot(whole: bool) -> Result<Shot, String> {
+    let w = front().ok_or("No app is in front")?;
+    if secret(&app_of(&w)) { return Err(format!("Isle does not look at {}", app_of(&w))); }
+    mta();
+    let mut info = MONITORINFO { cbSize: std::mem::size_of::<MONITORINFO>() as u32, ..Default::default() };
+    if !unsafe { GetMonitorInfoW(MonitorFromWindow(w.hwnd(), MONITOR_DEFAULTTONEAREST), &mut info) }.as_bool() { return Err(NO_PICTURE.into()); }
+    let m = info.rcMonitor;
+    let r = if whole { m } else { frame(&w).map_or(m, |r| RECT { left: r.left.max(m.left), top: r.top.max(m.top), right: r.right.min(m.right), bottom: r.bottom.min(m.bottom) }) };
+    let (rw, rh) = (r.right - r.left, r.bottom - r.top);
+    if rw < 8 || rh < 8 { return Err("Its window is minimised or off the screen".into()); }
+    let k = (EDGE as f64 / rw.max(rh) as f64).min(1.0);
+    let before = lock(&VIEW).take();
+    let mut v = View { h: w.h, whole, x: r.left, y: r.top, w: rw, t: rh, px: (((rw as f64 * k) as i32).max(1), ((rh as f64 * k) as i32).max(1)), grey: vec![] };
+    let until = Instant::now() + Duration::from_millis(1300);
+    v.grey = v.glance().ok_or(NO_PICTURE)?;
+    while Instant::now() < until {
+        std::thread::sleep(Duration::from_millis(90));
+        let now = v.glance().ok_or(NO_PICTURE)?;
+        let still = differ(&v.grey, &now) == 0;
+        v.grey = now;
+        if still { break; }
+    }
+    let (width, height) = v.px;
+    let picture = v.copy(width, height).and_then(|b| jpeg(&b, width, height).ok()).ok_or(NO_PICTURE)?;
+    let changed = before.is_none_or(|b| b.h != v.h || (b.x, b.y, b.w, b.t) != (v.x, v.y, v.w, v.t) || differ(&b.grey, &v.grey) > 0);
+    *lock(&VIEW) = Some(v);
+    Ok(Shot { jpeg: picture, width, height, changed })
+}
+
+/// Goes up when nobody waits for a change any more.
+static WATCH: AtomicU64 = AtomicU64::new(0);
+pub fn unwatch() { WATCH.fetch_add(1, Ordering::Relaxed); }
+
+/// Waits until what was last looked at changes, without a model in the loop. True when it did.
+pub fn watch(most: Duration) -> bool {
+    let me = WATCH.fetch_add(1, Ordering::Relaxed) + 1;
+    let Some(mut v) = lock(&VIEW).clone() else { std::thread::sleep(Duration::from_millis(500)); return false };
+    let mut until = Instant::now() + most;
+    // What Isle did itself just before does not count: let that come to rest and wait for the next change. That one may
+    // already have come and gone, so then the wait is short and a new look tells.
+    std::thread::sleep(Duration::from_millis(120));
+    if v.glance().is_some_and(|g| differ(&v.grey, &g) > 0) {
+        until = Instant::now() + most.min(Duration::from_secs(6));
+        let mut last = vec![];
+        for _ in 0..12 { let Some(g) = v.glance() else { break }; let still = differ(&last, &g) == 0; last = g; if still { break; } std::thread::sleep(Duration::from_millis(90)); }
+        v.grey = last;
+    }
+    while Instant::now() < until && WATCH.load(Ordering::Relaxed) == me {
+        if v.glance().is_some_and(|g| differ(&v.grey, &g) > 0) { return true; }
+        std::thread::sleep(Duration::from_millis(450));
+    }
+    false
+}
+
+/// When Isle last sent keys or clicks: Windows counts those as input too, so they have to be told apart.
+static OURS: AtomicU32 = AtomicU32::new(0);
+/// Seconds since the person last touched the keyboard or mouse.
+pub fn untouched() -> f64 {
+    let mut i = LASTINPUTINFO { cbSize: std::mem::size_of::<LASTINPUTINFO>() as u32, dwTime: 0 };
+    if !unsafe { GetLastInputInfo(&mut i) }.as_bool() { return 1e6; }
+    let (now, ours) = (unsafe { windows::Win32::System::SystemInformation::GetTickCount() }, OURS.load(Ordering::Relaxed));
+    if ours != 0 && i.dwTime.wrapping_sub(ours.wrapping_sub(60)) < u32::MAX / 2 && i.dwTime.wrapping_sub(ours) as i32 <= 120 { return 1e6; }
+    now.wrapping_sub(i.dwTime) as f64 / 1000.0
+}
+
+fn spot(el: &IUIAutomationElement) -> Option<Spot> {
+    unsafe {
+        let kind = el.CurrentControlType().ok()?.0;
+        let role = pure::role(kind).0;
+        Some(Spot { role: if kind == UIA_DocumentControlTypeId.0 { "field" } else { role }, name: pure::tidy(&el.CurrentName().map(|n| n.to_string()).unwrap_or_default(), 120), secure: el.CurrentIsPassword().map(|b| b.as_bool()).unwrap_or(false), ..Default::default() })
+    }
+}
+
+/// Where typing would go now.
+pub fn focus_spot() -> Option<Spot> {
+    let w = front()?;
+    mta();
+    let auto: IUIAutomation = unsafe { CoCreateInstance(&CUIAutomation8, None, CLSCTX_INPROC_SERVER) }.ok()?;
+    patience(&auto, 300);
+    let s = unsafe { auto.GetFocusedElement() }.ok().filter(|e| unsafe { e.CurrentProcessId() }.is_ok_and(|p| p as u32 == w.pid)).and_then(|e| spot(&e)).unwrap_or_default();
+    Some(Spot { app: app_of(&w), title: w.title, ..s })
+}
+
+/// What a click at a point of the picture would hit: the nearest thing that can be pressed, or what is there.
+pub fn under(x: f64, y: f64) -> Option<Spot> {
+    let (px, py) = lock(&VIEW).clone()?.point(x, y)?;
+    mta();
+    unsafe {
+        let auto: IUIAutomation = CoCreateInstance(&CUIAutomation8, None, CLSCTX_INPROC_SERVER).ok()?;
+        patience(&auto, 300);
+        let up = auto.ControlViewWalker().ok()?;
+        let mut el = auto.ElementFromPoint(POINT { x: px, y: py }).ok()?;
+        let mut best: Option<Spot> = None;
+        for _ in 0..5 {
+            if let Some(s) = spot(&el) {
+                if !matches!(s.role, "" | "text" | "row") { return Some(s); }
+                if best.is_none() && !s.name.is_empty() { best = Some(s); }
+            }
+            match up.GetParentElement(&el) { Ok(p) => el = p, Err(_) => break }
+        }
+        best
+    }
+}
+
+/// "click", "double", "right", "move" or "drag" (from the first point to the second), in the pixels of the last picture.
+pub fn pointer(kind: &str, from: (f64, f64), to: (f64, f64)) -> Result<(), String> {
+    let v = lock(&VIEW).clone().ok_or("Look at the screen first")?;
+    let w = target()?;
+    if !v.whole && w.h != v.h { return Err("The window changed, so Isle left it alone".into()); }
+    let outside = || "That point is outside the picture".to_string();
+    let (a, b) = (v.point(from.0, from.1).ok_or_else(outside)?, v.point(to.0, to.1).ok_or_else(outside)?);
+    let mouse = |flags: MOUSE_EVENT_FLAGS, dx: i32, dy: i32| send(&[INPUT { r#type: INPUT_MOUSE, Anonymous: INPUT_0 { mi: MOUSEINPUT { dx, dy, dwFlags: flags, ..Default::default() } } }]);
+    let (vx, vy, vw, vh) = unsafe { (GetSystemMetrics(SM_XVIRTUALSCREEN), GetSystemMetrics(SM_YVIRTUALSCREEN), GetSystemMetrics(SM_CXVIRTUALSCREEN).max(2), GetSystemMetrics(SM_CYVIRTUALSCREEN).max(2)) };
+    let put = |x: i32, y: i32| mouse(MOUSEEVENTF_MOVE | MOUSEEVENTF_ABSOLUTE | MOUSEEVENTF_VIRTUALDESK, (((x - vx) as i64 * 65536 + 32768) / vw as i64) as i32, (((y - vy) as i64 * 65536 + 32768) / vh as i64) as i32);
+    // A short glide: people can follow it, and pages that react to the pointer see it arrive.
+    let glide = |a: (i32, i32), b: (i32, i32), steps: i32| -> Result<(), String> {
+        for i in 1..=steps {
+            let k = i as f64 / steps as f64;
+            let k = k * k * (3.0 - 2.0 * k);
+            put(a.0 + ((b.0 - a.0) as f64 * k) as i32, a.1 + ((b.1 - a.1) as f64 * k) as i32)?;
+            std::thread::sleep(Duration::from_millis(9));
+        }
+        Ok(())
+    };
+    let mut now = POINT::default();
+    let now = if unsafe { GetCursorPos(&mut now) }.is_ok() { (now.x, now.y) } else { a };
+    release_held();
+    glide(now, a, 10)?;
+    std::thread::sleep(Duration::from_millis(25));
+    let hold = Duration::from_millis(28);
+    match kind {
+        "move" => {}
+        "right" => { mouse(MOUSEEVENTF_RIGHTDOWN, 0, 0)?; std::thread::sleep(hold); mouse(MOUSEEVENTF_RIGHTUP, 0, 0)?; }
+        "drag" => {
+            mouse(MOUSEEVENTF_LEFTDOWN, 0, 0)?;
+            std::thread::sleep(Duration::from_millis(90));
+            let moved = glide(a, b, 22);
+            std::thread::sleep(Duration::from_millis(70));
+            mouse(MOUSEEVENTF_LEFTUP, 0, 0)?; // let go whatever happened on the way
+            moved?;
+        }
+        _ => for _ in 0..(if kind == "double" { 2 } else { 1 }) { mouse(MOUSEEVENTF_LEFTDOWN, 0, 0)?; std::thread::sleep(hold); mouse(MOUSEEVENTF_LEFTUP, 0, 0)?; std::thread::sleep(hold); }
+    }
+    Ok(())
+}
 
 /// Everything that can be tested without Windows.
 mod pure {

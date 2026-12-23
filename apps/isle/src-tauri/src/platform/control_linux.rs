@@ -222,6 +222,143 @@ pub fn act(_n: u32, _action: &str, _text: &str) -> Result<String, String> { Err(
 /// True when the system lets Isle type and read other apps: here, when a helper that sends keys is installed.
 pub fn allowed(_ask: bool) -> bool { if wayland() { has("wtype") || has("ydotool") } else { has("xdotool") } }
 
+/// Brings one window of an app forward, by a word from its title.
+pub fn raise_window(app: &str, title: &str) -> Result<String, String> {
+    let name = open_app(app)?;
+    if title.trim().is_empty() { return Ok(name); }
+    if wayland() || !has("xdotool") { return Err("Choosing one window of an app needs X11 and xdotool".into()); }
+    let id = super::run("xdotool", &["search", "--onlyvisible", "--name", &pure::literal(title.trim())]).and_then(|ids| ids.lines().last().map(String::from)).filter(|i| !i.is_empty()).ok_or_else(|| format!("No window is called {title}"))?;
+    super::run("xdotool", &["windowactivate", "--sync", &id]).map(|_| format!("{name}, {title}")).ok_or_else(|| "That window could not be brought forward".into())
+}
+
+/// Opens a terminal in `dir` with `program` working on `prompt`. Arguments go over one by one, so no shell reads the prompt.
+pub fn in_terminal(dir: &Path, program: &Path, prompt: &str) -> Result<(), String> {
+    for (t, e) in [("x-terminal-emulator", "-e"), ("gnome-terminal", "--"), ("ptyxis", "--"), ("konsole", "-e"), ("kitty", ""), ("ghostty", "-e"), ("alacritty", "-e"), ("foot", ""), ("xfce4-terminal", "-x"), ("xterm", "-e")] {
+        if !has(t) { continue; }
+        let argv: Vec<String> = [t, e].into_iter().filter(|a| !a.is_empty()).map(String::from).chain([program.to_string_lossy().to_string()]).chain((!prompt.is_empty()).then(|| prompt.to_string())).collect();
+        if start(&argv, Some(&dir.to_string_lossy())) { return Ok(()); }
+    }
+    Err("No terminal was found".into())
+}
+
+// ---- Eyes and pointer: X11 with xdotool and ImageMagick. Wayland gives no app a picture without asking every time. ----
+
+/// The part of the screen that was last looked at. Points in its picture mean nothing without it.
+#[derive(Clone, Default, PartialEq)]
+struct View { id: String, x: i32, y: i32, w: i32, h: i32, px: (i32, i32), grey: Vec<u8> }
+static VIEW: Mutex<Option<View>> = Mutex::new(None);
+const NO_PICTURE: &str = "The screen could not be captured";
+
+/// What a helper writes, as it is.
+fn bytes(program: &str, args: &[&str]) -> Option<Vec<u8>> {
+    let mut c = Command::new(program);
+    c.args(args).stdin(Stdio::null()).stderr(Stdio::null());
+    clean(&mut c);
+    c.output().ok().filter(|o| o.status.success() && !o.stdout.is_empty()).map(|o| o.stdout)
+}
+
+impl View {
+    fn crop(&self) -> String { format!("{}x{}+{}+{}", self.w, self.h, self.x, self.y) }
+    fn glance(&self) -> Option<Vec<u8>> { bytes("import", &["-silent", "-window", "root", "-crop", &self.crop(), "+repage", "-resize", "96x60!", "-colorspace", "Gray", "-depth", "8", "gray:-"]).filter(|g| g.len() == 96 * 60) }
+    fn point(&self, x: f64, y: f64) -> Option<(i32, i32)> {
+        (x >= 0.0 && y >= 0.0 && x <= self.px.0 as f64 && y <= self.px.1 as f64 && self.px.0 > 0 && self.px.1 > 0)
+            .then(|| (self.x + (x / self.px.0 as f64 * self.w as f64) as i32, self.y + (y / self.px.1 as f64 * self.h as f64) as i32))
+    }
+}
+
+pub fn sight_allowed(_ask: bool) -> bool { !wayland() && has("xdotool") && has("import") }
+
+/// Where a window is, or the whole screen without one.
+fn place(id: Option<&str>) -> Option<(i32, i32, i32, i32)> {
+    let (sw, sh) = { let s = super::run("xdotool", &["getdisplaygeometry"])?; let mut n = s.split_whitespace().filter_map(|v| v.parse::<i32>().ok()); (n.next()?, n.next()?) };
+    let Some(id) = id else { return Some((0, 0, sw, sh)) };
+    let g = super::run("xdotool", &["getwindowgeometry", "--shell", id])?;
+    let of = |k: &str| g.lines().find_map(|l| l.strip_prefix(k)?.strip_prefix('=')?.trim().parse::<i32>().ok());
+    let (x, y, w, h) = (of("X")?, of("Y")?, of("WIDTH")?, of("HEIGHT")?);
+    let (l, t) = (x.max(0), y.max(0));
+    Some((l, t, (x + w).min(sw) - l, (y + h).min(sh) - t)).filter(|r| r.2 > 8 && r.3 > 8)
+}
+
+/// A picture of the window in front (or of the whole screen), taken once it has stopped moving.
+pub fn shot(whole: bool) -> Result<Shot, String> {
+    if !sight_allowed(false) { return Err("Seeing the screen needs X11 with xdotool and ImageMagick".into()); }
+    let app = front_app().unwrap_or_default().to_lowercase();
+    if ["1password", "bitwarden", "keepass", "seahorse", "kwalletmanager", "enpass"].iter().any(|s| app.contains(s)) { return Err("Isle does not look at password managers".into()); }
+    let id = super::run("xdotool", &["getactivewindow"]).filter(|i| !i.is_empty()).ok_or("No app is in front")?;
+    let (x, y, w, h) = place((!whole).then_some(id.as_str())).ok_or(NO_PICTURE)?;
+    let before = lock(&VIEW).take();
+    let k = (1280.0 / w.max(h) as f64).min(1.0);
+    let mut v = View { id: if whole { String::new() } else { id }, x, y, w, h, px: (((w as f64 * k) as i32).max(1), ((h as f64 * k) as i32).max(1)), grey: vec![] };
+    let until = Instant::now() + Duration::from_millis(1300);
+    v.grey = v.glance().ok_or(NO_PICTURE)?;
+    while Instant::now() < until {
+        std::thread::sleep(Duration::from_millis(60));
+        let now = v.glance().ok_or(NO_PICTURE)?;
+        let still = differ(&v.grey, &now) == 0;
+        v.grey = now;
+        if still { break; }
+    }
+    let (width, height) = v.px;
+    let jpeg = bytes("import", &["-silent", "-window", "root", "-crop", &v.crop(), "+repage", "-resize", &format!("{width}x{height}!"), "-quality", "65", "jpeg:-"]).ok_or(NO_PICTURE)?;
+    let changed = before.is_none_or(|b| b.id != v.id || b.crop() != v.crop() || differ(&b.grey, &v.grey) > 0);
+    *lock(&VIEW) = Some(v);
+    Ok(Shot { jpeg, width, height, changed })
+}
+
+/// Goes up when nobody waits for a change any more.
+static WATCH: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+pub fn unwatch() { WATCH.fetch_add(1, std::sync::atomic::Ordering::Relaxed); }
+
+/// Waits until what was last looked at changes, without a model in the loop. True when it did.
+pub fn watch(most: Duration) -> bool {
+    let me = WATCH.fetch_add(1, std::sync::atomic::Ordering::Relaxed) + 1;
+    let Some(mut v) = lock(&VIEW).clone() else { std::thread::sleep(Duration::from_millis(500)); return false };
+    let mut until = Instant::now() + most;
+    // What Isle did itself just before does not count: let that come to rest and wait for the next change. That one may
+    // already have come and gone, so then the wait is short and a new look tells.
+    std::thread::sleep(Duration::from_millis(120));
+    if v.glance().is_some_and(|g| differ(&v.grey, &g) > 0) {
+        until = Instant::now() + most.min(Duration::from_secs(6));
+        let mut last = vec![];
+        for _ in 0..12 { let Some(g) = v.glance() else { break }; let still = differ(&last, &g) == 0; last = g; if still { break; } std::thread::sleep(Duration::from_millis(90)); }
+        v.grey = last;
+    }
+    while Instant::now() < until && WATCH.load(std::sync::atomic::Ordering::Relaxed) == me {
+        if v.glance().is_some_and(|g| differ(&v.grey, &g) > 0) { return true; }
+        std::thread::sleep(Duration::from_millis(900));
+    }
+    false
+}
+
+/// X11 cannot tell the person's input from Isle's own, so this never makes Isle wait.
+pub fn untouched() -> f64 { 1e6 }
+
+/// The window that has the keys. What kind of place the cursor is in is not known here, so it counts as a text box: better one question too many.
+pub fn focus_spot() -> Option<Spot> {
+    let title = if wayland() { None } else { super::run("xdotool", &["getactivewindow", "getwindowname"]) }?;
+    Some(Spot { app: front_app().unwrap_or_default(), title, role: "field", ..Default::default() })
+}
+pub fn under(_x: f64, _y: f64) -> Option<Spot> { None }
+
+/// "click", "double", "right", "move" or "drag" (from the first point to the second), in the pixels of the last picture.
+pub fn pointer(kind: &str, from: (f64, f64), to: (f64, f64)) -> Result<(), String> {
+    let v = lock(&VIEW).clone().ok_or("Look at the screen first")?;
+    if !v.id.is_empty() && super::run("xdotool", &["getactivewindow"]).as_deref() != Some(v.id.as_str()) { return Err("The window changed, so Isle left it alone".into()); }
+    let outside = || "That point is outside the picture".to_string();
+    let (a, b) = (v.point(from.0, from.1).ok_or_else(outside)?, v.point(to.0, to.1).ok_or_else(outside)?);
+    let s = |n: i32| n.to_string();
+    let (ax, ay, mx, my, bx, by) = (s(a.0), s(a.1), s((a.0 + b.0) / 2), s((a.1 + b.1) / 2), s(b.0), s(b.1));
+    let mut args = vec!["mousemove", &ax, &ay, "sleep", "0.03"];
+    match kind {
+        "move" => {}
+        "right" => args.extend(["click", "3"]),
+        "double" => args.extend(["click", "--repeat", "2", "--delay", "60", "1"]),
+        "drag" => args.extend(["mousedown", "1", "sleep", "0.09", "mousemove", &mx, &my, "sleep", "0.06", "mousemove", &bx, &by, "sleep", "0.08", "mouseup", "1"]),
+        _ => args.extend(["click", "1"]),
+    }
+    super::run("xdotool", &args).map(|_| ()).ok_or_else(|| "The pointer could not be moved".into())
+}
+
 /// Everything that can be tested without Linux.
 mod pure {
     // ---- .desktop files ----

@@ -78,9 +78,9 @@ function single(raw: string, k: Known, now: Date): Call[] | null {
   // Searching and playing
   const sites = Object.keys(SITES).filter((x) => SITES[x]!.search).join("|");
   if ((m = said.match(new RegExp(`^(?:search|look)(?: up)?(?: for)?\\s+(.+?)\\s+(?:on|in)\\s+(${sites})$`, "i")) ?? said.match(new RegExp(`^(?:search\\s+)(${sites})\\s+for\\s+(.+)$`, "i")))) { const site = norm(m[2]!) in SITES ? 2 : 1; return one("search", { q: m[3 - site]!, on: norm(m[site]!) }); }
-  if ((m = said.match(/^(?:google|search (?:the web |online )?for|search the web for|look up)\s+(.+)$/i))) return one("search", { q: m[1]!, on: "google" });
+  if ((m = said.match(/^(?:google|search (?:the web |online )?for|search the web for|look up)\s+(.+)$/i)) && !MORE.test(m[1]!)) return one("search", { q: m[1]!, on: "google" });
   if ((m = said.match(/^play\s+(.+?)\s+on\s+(spotify|youtube|apple music)$/i))) return one("play", { q: m[1]!, on: norm(m[2]!) === "apple music" ? "music" : norm(m[2]!) });
-  if ((m = said.match(/^(?:play|put on)\s+(?:some\s+|the song\s+|me\s+)?(.{2,80})$/i)) && !/^(?:it|this|that|something|the (?:first|next|last))\b/i.test(m[1]!)) return one("play", { q: m[1]! });
+  if ((m = said.match(/^(?:play|put on)\s+(?:some\s+|the song\s+|me\s+)?(.{2,80})$/i)) && MUSIC.test(said) && !/^(?:it|this|that|something|the (?:first|next|last))\b/i.test(m[1]!)) return one("play", { q: m[1]! });
 
   // Opening: a screen by its name, an app by its exact name, a widget, a site
   if ((m = said.match(/^(?:open|launch|start|show(?: me)?|go to|switch to|bring up|take me to|pull up)\s+(?:up\s+)?(.+)$/i))) {
@@ -95,6 +95,10 @@ function single(raw: string, k: Known, now: Date): Call[] | null {
   return null;
 }
 
+/** "Play chess" is not a song: only what is clearly music goes straight to the player, the model decides about the rest. */
+const MUSIC = /\b(?:songs?|music|albums?|playlists?|artists?|tracks?|radio|soundtrack|beats|tunes?|podcasts?|by|lo-?fi|jazz|rock|pop|hip ?hop|classical|remix|acoustic|live version)\b/i;
+/** More than one thing was asked for, which a single search does not cover. */
+const MORE = /\b(?:and|then)\s+(?:then\s+)?(?:open|click|tell|find|send|write|book|buy|order|play|summari|compare|read|give|show|make|add|put|reply|email|pick|choose|download|sign|fill|type|post)/i;
 /** What to do, or null when a model has to think about it. Several things in one breath work when every part is clear. */
 export function instant(text: string, k: Known, now = new Date()): Call[] | null {
   const t = text.split(/\s+/).filter((w) => !FILLERS.has(w.toLowerCase().replace(/[^a-z]/g, ""))).join(" ").trim();

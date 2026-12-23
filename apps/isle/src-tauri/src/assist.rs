@@ -46,6 +46,74 @@ pub async fn control_read() -> Result<Screen, String> { off(control::read_screen
 pub async fn control_act(n: u32, action: String, text: String) -> Result<String, String> { off(move || control::act(n, &action, &text)).await }
 #[tauri::command]
 pub async fn control_allowed(ask: bool) -> bool { off(move || Ok(control::allowed(ask))).await.unwrap_or(false) }
+/// Look at the app in front: what it says about itself and, with `picture`, how it looks. Games and drawings only have the second.
+#[tauri::command]
+pub async fn control_see(picture: bool, whole: bool) -> Result<Sight, String> {
+    off(move || {
+        let shot = if picture { Some(control::shot(whole)?) } else { None };
+        let screen = match control::read_screen() { Ok(s) => s, Err(_) if shot.is_some() => Screen { app: control::front_app().unwrap_or_default(), ..Default::default() }, Err(e) => return Err(e) };
+        Ok(match shot { Some(s) => Sight { screen, image: crate::brain::pictures::put(s.jpeg), width: s.width, height: s.height, changed: s.changed }, None => Sight { screen, changed: true, ..Default::default() } })
+    }).await
+}
+#[tauri::command]
+pub async fn control_point(kind: String, x: f64, y: f64, x2: f64, y2: f64) -> Result<(), String> { off(move || control::pointer(&kind, (x, y), (x2, y2))).await }
+#[tauri::command]
+pub async fn control_under(x: f64, y: f64) -> Option<Spot> { off(move || Ok(control::under(x, y))).await.unwrap_or_default() }
+#[tauri::command]
+pub async fn control_focus() -> Option<Spot> { off(|| Ok(control::focus_spot())).await.unwrap_or_default() }
+#[tauri::command]
+pub async fn control_watch(seconds: u64) -> bool { off(move || Ok(control::watch(std::time::Duration::from_secs(seconds.clamp(1, 900))))).await.unwrap_or(false) }
+/// The job ended or was stopped: nobody waits for the screen, and no picture of it is kept.
+#[tauri::command]
+pub fn control_rest() { control::unwatch(); crate::brain::pictures::clear(); }
+#[tauri::command]
+pub async fn control_sight(ask: bool) -> bool { off(move || Ok(control::sight_allowed(ask))).await.unwrap_or(false) }
+#[tauri::command]
+pub async fn control_untouched() -> f64 { off(|| Ok(control::untouched())).await.unwrap_or(1e6) }
+#[tauri::command]
+pub async fn control_window(app: String, title: String) -> Result<String, String> { off(move || control::raise_window(&app, &title)).await }
+
+/// Folders with code in them, by name: the usual places, a few levels deep. Documents and Desktop are left alone, because
+/// looking there makes macOS ask.
+#[tauri::command]
+pub async fn projects() -> Vec<(String, String)> {
+    off(|| {
+        let Some(home) = std::env::var_os("HOME").or_else(|| std::env::var_os("USERPROFILE")).map(std::path::PathBuf::from) else { return Ok(vec![]) };
+        let until = std::time::Instant::now() + std::time::Duration::from_millis(500);
+        let mut out = vec![];
+        let mut next: std::collections::VecDeque<_> = ["Developer", "Projects", "projects", "Code", "code", "dev", "src", "repos", "work", "workspace", "git"].iter().map(|d| (home.join(d), 0)).collect();
+        let mut been = std::collections::HashSet::new();
+        while let Some((dir, depth)) = next.pop_front() {
+            if out.len() >= 300 || std::time::Instant::now() > until { break; }
+            // "Code" and "code" are one folder on most Macs.
+            if !std::fs::canonicalize(&dir).is_ok_and(|d| been.insert(d)) { continue; }
+            for e in std::fs::read_dir(&dir).into_iter().flatten().flatten() {
+                let (p, name) = (e.path(), e.file_name().to_string_lossy().to_string());
+                if name.starts_with('.') || matches!(name.as_str(), "node_modules" | "target" | "dist" | "build" | "vendor") || !e.file_type().is_ok_and(|t| t.is_dir()) { continue; }
+                let own = p.join(".git").exists();
+                out.push((name, p.to_string_lossy().to_string()));
+                if depth < 2 && !own { next.push_back((p, depth + 1)); }
+            }
+        }
+        Ok(out)
+    }).await.unwrap_or_default()
+}
+
+/// Opens a terminal where the coding agent starts on `prompt` in `folder`. The person sees everything it does there, and
+/// it asks for its own permissions as always. Isle reads and writes none of its files.
+#[tauri::command]
+pub async fn agent_start(agent: String, folder: String, prompt: String) -> Result<(), String> {
+    off(move || {
+        let agent = match agent.as_str() { "codex" => "codex", "opencode" => "opencode", "gemini" => "gemini", _ => "claude" };
+        let program = crate::brain::program(agent).ok_or_else(|| format!("{agent} is not installed on this computer"))?;
+        let dir = std::path::PathBuf::from(&folder);
+        if !dir.is_dir() { return Err("That folder is not there".into()); }
+        let prompt: String = prompt.chars().filter(|c| !c.is_control() || *c == '\n').take(8000).collect();
+        let prompt = prompt.trim_start_matches(|c: char| c == '-' || c.is_whitespace()).trim_end(); // never read as an option
+        control::in_terminal(&dir, &program, prompt)
+    }).await
+}
+
 /// Take Escape as a "stop" key from every app while voice is busy, and give it back after.
 #[tauri::command]
 pub fn voice_escape(app: tauri::AppHandle, on: bool) { crate::platform::escape_hotkey(&app, on) }
