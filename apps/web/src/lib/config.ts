@@ -21,6 +21,7 @@ export const THEMES: Record<ThemeId, { name: string; swatch: string; scene: Scen
 };
 /** The demo app. Hosts that drop ".html" (Vercel) only serve the folder URL; the dev server only serves the file. */
 export const APP = process.env.NODE_ENV === "production" ? "/app/" : "/app/index.html";
+export const embedSrc = (page: string, extra = "", theme = "midnight") => `${APP}?demo&embed&fill&notch&theme=${theme}&page=${page}${extra}`;
 /** Post a message to every embedded Isle on the page. */
 export function sendAll(m: { isle: string; id: string }, only?: string) {
   document.querySelectorAll<HTMLIFrameElement>("iframe[data-isle]").forEach((f) => { if (!only || f.id === only) try { f.contentWindow?.postMessage(m, "*"); } catch {} });

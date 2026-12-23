@@ -5,7 +5,7 @@
 .sx li{border-top:1px solid var(--line)}.sx li:last-child{border-bottom:1px solid var(--line)}
 .sx-step{width:100%;display:flex;gap:18px;padding:18px 0}
 .sx-n{flex:none;width:30px;height:30px;border-radius:50%;display:grid;place-items:center;font-size:15px;font-weight:600;background:var(--card);transition:background .3s,color .3s}.sx li.on .sx-n{background:var(--ink);color:var(--paper)}
-.sx-b{flex:1;min-width:0}.sx-b>b{display:block;font:var(--head-w) 24px/1.15 var(--display);letter-spacing:-.03em}
+.sx-b{flex:1;min-width:0}.sx-b>b{display:block;font:400 28px/1.1 var(--serif)}
 .sx-more{display:grid;grid-template-rows:0fr;transition:grid-template-rows .4s var(--ease)}.sx-more>span{overflow:hidden;display:block;visibility:hidden}
 .sx li.on .sx-more{grid-template-rows:1fr}.sx li.on .sx-more>span{visibility:visible}
 .sx-p{display:block;margin-top:8px;color:var(--ink2)}.sx-note{display:block;margin-top:8px;font-size:15px;color:var(--ink3)}.sx-more .btn{margin:16px 0 4px}

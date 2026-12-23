@@ -7,7 +7,7 @@ Format: `- **Area:** what you can do now.` Use Added / Changed / Fixed. No inter
 ## Unreleased
 
 ### Changed
-- **Website:** the front page is one day by the sea. Scroll, and the sun crosses while the real app shows what it does at each hour: voice in the morning, the clipboard, the shelf, a question from an agent you can answer, a timer, and Packs and themes at night.
+- **Website:** a shorter, simpler front page. The real app at the top, voice, six pages, five Packs with every theme, and that is nearly all of it.
 - **Website:** the "Buy me a coffee" pop-up now opens only after a download, never by itself. The floating reminder is gone.
 
 ## 0.1.20 - 2026-12-23

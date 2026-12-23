@@ -10,8 +10,8 @@ bun run start     # serves ./out on :5173
 ```
 
 - Pages: `src/app/` (`/`, `/setup`, `/download`, `/pricing`). Shared pieces: `src/components/`.
-- The look: centred pages with the island hanging from the top edge. `src/app/globals.css` holds the tokens, header, footer and inner pages, which follow the visitor's light or dark setting. `src/app/landing.css` holds the front page, which is always one sky. Tailwind is loaded for its theme and utilities only.
-- The front page is one day. `Day.tsx` turns the scroll into a time, `src/lib/day.ts` says where the sun is and which colours show at that time, `Sky.tsx` draws it, and `src/lib/island.ts` drives the one embedded app through what each hour is about. The voice samples are worded as in `apps/isle/src/voice/tools.ts`; nothing is sent from the page. `Scene.tsx` is the still wallpaper on the setup page.
+- The look: quiet, centred pages with the island hanging from the top of an illustrated screen. Dark by default, light when the visitor's system is. `src/app/globals.css` holds the tokens, header, footer and inner pages; `src/app/landing.css` holds the landing sections. Tailwind is loaded for its theme and utilities only.
+- `Scene.tsx` is the wallpaper behind each demo; `THEMES` in `src/lib/config.ts` says which one goes with each app theme. The hero, pages and Packs embed the real app. `Voice.tsx` is a drawn sample, because voice is off in the embedded app; its wording follows `apps/isle/src/voice/tools.ts`.
 - The live demos embed the Isle build from `public/app`. Refresh it with `bun run build` in `apps/isle`, then copy `apps/isle/dist` over `public/app`.
 - `public/downloads/Isle-mac.zip` is not committed; add it to make the Download button work.
 - Set `COFFEE_URL` in `src/lib/config.ts` to your own Buy Me a Coffee page.
