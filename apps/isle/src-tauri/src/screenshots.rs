@@ -1,6 +1,6 @@
 //! macOS: put every new screenshot on the clipboard by itself, so it can be pasted straight away instead of opening the
 //! thumbnail and pressing Copy. macOS saves screenshots as files (Desktop, or the folder set in Screenshot options); this
-//! watches that folder once a second and copies a new screenshot as soon as the file is complete. Isle's clipboard history
+//! looks once a second whether that folder changed and copies a new screenshot as soon as the file is complete. Isle's clipboard history
 //! then picks it up like any other copied image. Off when the person turns it off in settings. Nothing is read except
 //! files named like screenshots, and nothing leaves the computer.
 use std::collections::HashSet;
@@ -32,7 +32,7 @@ pub fn is_screenshot(name: &str, custom: Option<&str>) -> bool {
 }
 
 fn defaults(key: &str) -> Option<String> {
-    crate::platform::run("defaults", &["read", "com.apple.screencapture", key]).filter(|v| !v.is_empty())
+    crate::platform::preference("com.apple.screencapture", key)
 }
 
 /// Where macOS saves screenshots.
@@ -61,20 +61,29 @@ pub fn spawn(app: AppHandle) {
         // thumbnail can hold the file back for a few seconds.
         let mut sizes: std::collections::HashMap<PathBuf, u64> = std::collections::HashMap::new();
         let (mut dir, mut custom, mut checked) = (None::<PathBuf>, None::<String>, std::time::Instant::now() - Duration::from_secs(60));
+        // The folder's own change time moves whenever a file appears in it: its contents are read only then, or while a
+        // new screenshot is still being written.
+        let mut changed = None::<SystemTime>;
         loop {
             std::thread::sleep(Duration::from_millis(900));
             if !ON.load(Ordering::Relaxed) {
                 sizes.clear();
+                changed = None;
                 started = SystemTime::now(); // shots taken while it is off are never copied later
                 continue;
             }
             if checked.elapsed() > Duration::from_secs(30) {
-                dir = folder();
-                custom = defaults("name");
+                let now = (folder(), defaults("name"));
+                if (&now.0, &now.1) != (&dir, &custom) { changed = None; }
+                (dir, custom) = now;
                 checked = std::time::Instant::now();
             }
             let Some(d) = dir.as_ref() else { continue };
+            let at = std::fs::metadata(d).and_then(|m| m.modified()).ok();
+            if sizes.is_empty() && at.is_some() && at == changed { continue; }
             let Ok(entries) = std::fs::read_dir(d) else { continue };
+            changed = at;
+            sizes.retain(|p, _| p.exists()); // one that was deleted half way must not keep us reading
             for e in entries.flatten() {
                 let path = e.path();
                 let Some(name) = path.file_name().and_then(|n| n.to_str()) else { continue };

@@ -11,7 +11,7 @@ const provider = pickProvider();
 let started = false, connected = false, usage: UsageSummary | null = null, scanOk = false;
 let onWaitingCb: (n: number, running: number) => void = () => {};
 let getOpen: () => boolean = () => true;
-let scanOn = true;
+let scanOn = true, lastScan = "";
 const busyAt = new Map<number, number>();
 
 const base = (p: string) => p.replace(/[\\/]+$/, "").split(/[\\/]/).pop() ?? "";
@@ -28,10 +28,8 @@ export const onAgentAsk = (f: (a: AgentAsk) => void) => { askSubs.add(f); };
 const doneSubs = new Set<(id: string) => void>();
 /** A permission question was answered or went away (in the terminal, or by timeout). */
 export const onAgentAskDone = (f: (id: string) => void) => { doneSubs.add(f); };
-export const hookSeen = () => { try { return localStorage.getItem("isle.hookSeen") === "1"; } catch { return false; } };
 
 function addAsk(a: AgentAsk) {
-  try { localStorage.setItem("isle.hookSeen", "1"); } catch { /* private mode */ }
   const key = `a:${a.id}`;
   rows = new Map(rows).set(key, {
     key, agent: { id: "claude", name: "Claude Code", caps: { list: false, resume: false, subagents: false } }, source: "hook",
@@ -70,7 +68,11 @@ function applyScan(list: AgentProc[]) {
     });
   }
   for (const k of [...next.keys()]) if (k.startsWith("p:") && !seen.has(k)) next.delete(k);
-  rows = next; scanOk = true; changed();
+  rows = next;
+  // Nearly every scan finds the same as the last one: redraw only when something on screen would differ.
+  const look = visibleRows().map((r) => [r.key, r.state, r.title, r.cwd, r.now].join("|")).join("\n");
+  if (scanOk && look === lastScan) return;
+  scanOk = true; lastScan = look; changed();
 }
 
 export function startAgents(onWaiting: (waiting: number, running: number) => void, isOpen: () => boolean = () => true) {

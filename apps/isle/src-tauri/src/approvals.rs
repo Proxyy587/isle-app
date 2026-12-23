@@ -39,6 +39,44 @@ fn info_path() -> std::path::PathBuf {
     crate::platform::app_data_dir().join("hook.json")
 }
 
+/// Exists once a real agent has asked through Isle: the setup is done, so the UI stops explaining it.
+fn seen_path() -> std::path::PathBuf {
+    crate::platform::app_data_dir().join("hook-seen")
+}
+pub fn connected() -> bool {
+    seen_path().exists()
+}
+/// The session name of the "Try it" question.
+const TEST: &str = "isle-test";
+
+/// Tools whose prompt is a question or a plan to read. Allow or Deny here would answer something the person has not seen.
+fn needs_terminal(tool: &str) -> bool {
+    matches!(tool, "AskUserQuestion" | "ExitPlanMode")
+}
+
+/// Written whole and then renamed, so a hook never reads half a file.
+fn write_info(path: &std::path::Path, body: &str) -> std::io::Result<()> {
+    let tmp = path.with_extension("tmp");
+    std::fs::write(&tmp, body)?;
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        std::fs::set_permissions(&tmp, std::fs::Permissions::from_mode(0o600))?;
+    }
+    std::fs::rename(&tmp, path)
+}
+/// The file points hooks at one running Isle. A second copy (an update, a build being tried) takes it over when it starts;
+/// when that copy quits, the file would lead nowhere and every question would silently go back to the terminal. So the
+/// copy still running puts itself back whenever the file is missing, broken, or names a port nobody answers.
+fn info_is_stale(path: &std::path::Path, own: u16) -> bool {
+    let port = std::fs::read_to_string(path).ok().and_then(|s| serde_json::from_str::<Value>(&s).ok()).and_then(|v| v["port"].as_u64());
+    match port {
+        Some(p) if p == own as u64 => false,
+        Some(p) => u16::try_from(p).map_or(true, |p| TcpStream::connect_timeout(&([127, 0, 0, 1], p).into(), Duration::from_millis(300)).is_err()),
+        None => true,
+    }
+}
+
 fn token() -> String {
     // Not a secret that protects data: it only stops other programs from queuing fake questions. Unpredictable enough.
     let mut b = [0u8; 16];
@@ -57,14 +95,25 @@ pub fn spawn(app: AppHandle, asks: Arc<Asks>) {
     let dir = crate::platform::app_data_dir();
     let _ = std::fs::create_dir_all(&dir);
     let body = serde_json::json!({ "port": addr.port(), "token": tok }).to_string();
-    if std::fs::write(info_path(), body).is_err() {
+    if write_info(&info_path(), &body).is_err() {
         return;
     }
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::PermissionsExt;
-        let _ = std::fs::set_permissions(info_path(), std::fs::Permissions::from_mode(0o600));
-    }
+    let port = addr.port();
+    std::thread::spawn(move || {
+        // While the file is ours and untouched, a look at its change time is enough.
+        let path = info_path();
+        let stamp = || std::fs::metadata(&path).and_then(|m| m.modified()).ok();
+        let mut ours = None;
+        loop {
+            std::thread::sleep(Duration::from_secs(5));
+            let now = stamp();
+            if now.is_some() && now == ours { continue; }
+            if info_is_stale(&path, port) && write_info(&path, &body).is_err() { continue; }
+            let now = stamp();
+            let mine = std::fs::read_to_string(&path).is_ok_and(|s| s == body);
+            ours = if mine { now } else { None };
+        }
+    });
     *asks.live.lock().unwrap() = true;
     std::thread::spawn(move || {
         let mut n = 0u64;
@@ -89,6 +138,9 @@ fn serve(conn: TcpStream, app: AppHandle, asks: Arc<Asks>, tok: String, n: u64) 
         return;
     }
     let s = |k: &str| v[k].as_str().unwrap_or("").chars().take(300).collect::<String>();
+    if s("session") != TEST {
+        let _ = std::fs::write(seen_path(), "");
+    }
     let id = format!("h:{}:{n}", std::process::id());
     let (tx, rx) = channel();
     asks.pending.lock().unwrap().insert(id.clone(), tx);
@@ -132,6 +184,25 @@ pub fn hook_command() -> String {
     format!("\"{exe}\" --isle-hook")
 }
 
+/// Runs the hook command itself with a pretend request and reports what the agent would have been told.
+pub fn test() -> &'static str {
+    use std::process::{Command, Stdio};
+    let Ok(exe) = std::env::current_exe() else { return "failed" };
+    let Ok(mut child) = Command::new(exe).arg("--isle-hook").stdin(Stdio::piped()).stdout(Stdio::piped()).spawn() else { return "failed" };
+    let req = serde_json::json!({ "session_id": TEST, "cwd": "Test question", "tool_name": "Bash", "tool_input": { "command": "echo hello from Isle" } });
+    let start = Instant::now();
+    if let Some(mut i) = child.stdin.take() {
+        let _ = i.write_all(req.to_string().as_bytes());
+    }
+    let Ok(out) = child.wait_with_output() else { return "failed" };
+    match serde_json::from_slice::<Value>(&out.stdout).ok().and_then(|v| v["hookSpecificOutput"]["decision"]["behavior"].as_str().map(|s| s == "allow")) {
+        Some(true) => "allow",
+        Some(false) => "deny",
+        None if start.elapsed() < Duration::from_secs(2) => "failed", // came straight back: it never reached Isle
+        None => "none",
+    }
+}
+
 /// A short, honest line about what the tool will do.
 pub fn summarize(tool: &str, input: &Value) -> String {
     let pick = |k: &str| input[k].as_str().map(|s| s.to_string());
@@ -152,6 +223,9 @@ pub fn run_hook() {
     let mut raw = String::new();
     let _ = std::io::stdin().take(1 << 20).read_to_string(&mut raw);
     let Ok(v) = serde_json::from_str::<Value>(&raw) else { return };
+    if needs_terminal(v["tool_name"].as_str().unwrap_or("")) {
+        return;
+    }
     let Ok(info) = std::fs::read_to_string(info_path()) else { return };
     let Ok(info) = serde_json::from_str::<Value>(&info) else { return };
     let (Some(port), Some(tok)) = (info["port"].as_u64(), info["token"].as_str()) else { return };
@@ -187,6 +261,26 @@ mod tests {
         assert_eq!(summarize("Edit", &serde_json::json!({"file_path": "/a/b.ts"})), "/a/b.ts");
         assert_eq!(summarize("Bash", &serde_json::json!({"command": "x".repeat(500)})).len(), 160);
         assert_eq!(summarize("Mystery", &serde_json::json!({})), "");
+    }
+    #[test]
+    fn a_dead_address_is_replaced_and_a_live_one_is_left_alone() {
+        let path = std::env::temp_dir().join(format!("isle-hook-{}.json", std::process::id()));
+        let _ = std::fs::remove_file(&path);
+        assert!(info_is_stale(&path, 1));
+        let other = TcpListener::bind("127.0.0.1:0").unwrap();
+        let port = other.local_addr().unwrap().port();
+        write_info(&path, &serde_json::json!({ "port": port, "token": "t" }).to_string()).unwrap();
+        assert!(!info_is_stale(&path, port), "our own address");
+        assert!(!info_is_stale(&path, 1), "another Isle that is still running keeps it");
+        drop(other);
+        // A test running beside this one starts a program, which can hold a copy of the closed port for a moment. Look again, as the app does.
+        assert!((0..40).any(|_| info_is_stale(&path, 1) || { std::thread::sleep(Duration::from_millis(50)); false }), "that Isle has quit");
+        let _ = std::fs::remove_file(&path);
+    }
+    #[test]
+    fn questions_and_plans_stay_in_the_terminal() {
+        assert!(needs_terminal("AskUserQuestion") && needs_terminal("ExitPlanMode"));
+        assert!(!needs_terminal("Bash"));
     }
     #[test]
     fn only_a_press_answers() {

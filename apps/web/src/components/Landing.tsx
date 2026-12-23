@@ -183,6 +183,8 @@ const LEDGER: [string, string, string, "stay" | "off" | "on"][] = [
   ["Clipboard, shelf, notes, tasks", "Stays in Isle’s folder on your computer", "Never sent", "stay"],
   ["Your coding agents", "Isle reads process names, never their files or logins", "Never sent", "stay"],
   ["Allow and Deny", "Answered over a local connection with a random token", "Never sent", "stay"],
+  ["Voice and AI models", "Your words and what is on screen go to the model you pick", "Off until you pick one", "off"],
+  ["Album covers", "For streamed Apple Music songs, title, artist and album go to Apple", "On, only for Apple Music", "on"],
   ["Lyrics", "Song title, artist and length go to lrclib.net", "Off until you say yes", "off"],
   ["Anonymous usage", "A random id, the version and your system, once a day", "Off until you turn it on", "off"],
   ["Updates", "Asks GitHub for the newest version", "On, and you can turn it off", "on"],

@@ -20,7 +20,7 @@ export default function Setup() {
         <header className="phead"><h1>Isle in five minutes.</h1><p>Five steps from download to your first agent. Only the first three are required.</p></header>
         <SetupStepper />
         <section><div className="head"><h2>Good to know.</h2></div>
-          <Ruled items={[["One shortcut", "On a Mac, Control Option Space shows or hides Isle. On Windows and Linux, point at the top centre."], ["Out of the Dock", "No Dock icon and no window. Quit it from the menu bar or tray."], ["Stays local", "No account. Everything stays on your computer unless you turn on lyrics or anonymous usage."], ["No notch? Fine.", "It floats at the top as a small pill and opens the same way."]]} /></section>
+          <Ruled items={[["One shortcut", "On a Mac, Control Option Space shows or hides Isle. On Windows and Linux, point at the top centre."], ["Out of the Dock", "No Dock icon and no window. Quit it from the menu bar or tray."], ["Stays local", "No account. What leaves your computer, and when, is listed on the privacy page."], ["No notch? Fine.", "It floats at the top as a small pill and opens the same way."]]} /></section>
         <section className="split-2"><h2>Learn each part.</h2>
           <div className="rlist">{LEARN.map(([k, b, d]) => <Link key={b} className="rl" href="/#pages"><span className="bi">{icons[k]}</span><div><b>{b}</b><span>{d}</span></div><em className="bi">{icons.arrow}</em></Link>)}</div></section>
         <section className="split-2"><div><h2>If something is off.</h2><p className="fine">Still stuck? <a href={`${GH}/issues`} target="_blank" rel="noopener noreferrer">Open an issue on GitHub</a>.</p></div>

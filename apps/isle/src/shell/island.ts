@@ -14,12 +14,21 @@ import { packPage } from "../pages/packs";
 import { dock, tabForKey, type Dock } from "./dock";
 import { springCurve } from "./spring";
 import { DOCK_H, DOCK_GAP, layoutMetrics } from "./layout";
-import { BOARD_PAGES, CUSTOMISE_EVENT, REMEASURE_EVENT } from "./board";
+import { OPEN_TOOL_EVENT, REMEASURE_EVENT } from "./events";
+import { glyph, useSystemGlyphs } from "./glyphs";
+import { esc } from "./ui";
+import { findScreen } from "./screens";
+import { screens } from "./screenstore";
+import { screenPage, widgetPage } from "../pages/screen";
+import { editorPage, editScreen } from "../pages/editor";
+import { entry } from "../widgets/catalog";
 import { beat } from "./beat";
 import { moveSel, rank, type Entry } from "./palette";
 import { settingsIndex, showSettingsGroup } from "../pages/settings";
 import { allWidgets } from "../widgets/registry";
 import { riskHtml } from "../widgets/agents/risk";
+import type { View } from "../voice/session";
+import { glowColours, mask, ring, snapUnit } from "./glow";
 import { visibleRows, subscribeAgents, answerAsk } from "../widgets/agents/store";
 import { hue, mark } from "../widgets/agents/view";
 
@@ -27,6 +36,9 @@ const HEAD_H = 34;
 const COMPACT = { w: 250, h: 34 };
 const SLIVER = { w: 96, h: 4 };
 const EAR = 22, WING = 54, SIDE = 150;
+/** The words of a voice request, by Settings > Voice > Panel size. */
+const VOICE_W = { small: 286, regular: 340, large: 410 };
+const ASK_W = 440; // the content of an agent's question when it comes down alone
 /** The floating dock hangs this far below the open island (its own height, then the gap). */
 type Kind = "voice" | "clip" | "music" | "timer" | "agents";
 const DOCK = { h: DOCK_H, gap: DOCK_GAP };
@@ -45,7 +57,7 @@ export class Island {
   /** The floating dock: a sibling of the island (the island is clipped to its own shape), so it can hang just below it. */
   private dockWrap = document.createElement("div");
   private glowEl = document.createElement("div");
-  /** An app is recording from the microphone (macOS): the closed island glows green while it does. */
+  /** An app is recording from the microphone: the closed island glows while it does. */
   private mic = false;
   private hasHaptics = false;
   private hasBlur = false;
@@ -68,6 +80,7 @@ export class Island {
   private leftCell = document.createElement("div"); private midCell = document.createElement("div"); private rightCell = document.createElement("div"); private headEl = document.createElement("div");
   private raf = 0; private last = 0;
   private cur: { page: Page; el: HTMLElement; dispose: () => void } | null = null;
+  /** The pages that are not screens: settings, intro, packs, the editor. */
   private all = new Map<string, Page>();
   private live = new Map<string, string>();
   private openSize = { w: 560, h: 200 };
@@ -78,15 +91,17 @@ export class Island {
   private pointerInside = false;
   readonly ctx: PageCtx;
 
-  constructor(private stage: HTMLElement, pages: Page[], private settings: Settings, private settingsPage: Page) {
-    for (const p of [...pages, settingsPage, introPage, packPage]) this.all.set(p.id, p);
+  constructor(private stage: HTMLElement, private settings: Settings, settingsPage: Page) {
+    for (const p of [settingsPage, introPage, packPage, editorPage]) this.all.set(p.id, p);
+    settings.pages = screens.ids(); screens.subscribe(() => this.onScreens());
     this.ctx = {
       settings, update: (patch) => this.update(patch),
       toast: (t) => this.toast(t), alert: (t) => this.alert(t), hold: () => this.pageHold(), isOpen: () => this.machine.state === "open",
       live: (src, on, text, art) => this.setLive(src, on, text, art),
-      haptic: () => {}, // clicks inside the island never buzz; only opening and alerts do
+      glowPreview: (on) => this.showGlow(on),
+      haptic: () => {}, // a click never buzzes, the trackpad has its own; only opening by hover, alerts and swipes do
       expanded: () => this.expandedOn,
-      goto: (id) => this.goto(id),
+      goto: (id) => this.find(id), edit: (id) => this.edit(id),
       expandable: (on) => { this.canExpand = on; this.syncExpandBtn(); },
       onExpand: (cb) => { this.expandSubs.add(cb); return () => this.expandSubs.delete(cb); },
     };
@@ -97,7 +112,8 @@ export class Island {
     subscribeAgents(() => { if (this.pill() === "agents") this.drawCompact(); });
     bridge.capabilities().then((c) => { this.hasHaptics = c.haptics; this.hasBlur = c.blur; if (c.docked !== this.docked) { this.docked = c.docked; this.layoutHead(); this.drawCompact(); this.measure(); this.kick(); } this.applyLook(); }).catch(() => {});
     this.applyLook();
-    this.goto(this.settings.pages[0] ?? "home", false);
+    this.goto(this.first(), false);
+    void useSystemGlyphs(bridge).catch(() => {});
     // The native side measures the notch shortly after placing the window; ask again a few times so a late answer is never missed.
     for (const ms of [0, 400, 1200, 3000]) setTimeout(() => bridge.notch().then((n) => this.setNotch(n)), ms);
     bridge.onNotch((n) => this.setNotch(n));
@@ -128,17 +144,16 @@ export class Island {
     this.pagesEl.className = "pages"; this.pagesEl.style.marginTop = "2px";
     this.sheet.append(head, this.pagesEl);
     this.root.append(this.compactEl, this.sheet);
-    this.wrap.className = "float"; this.shadowEl.className = "ishadow"; this.glowEl.className = "glow"; this.dockWrap.className = "dockwrap"; this.wrap.append(this.shadowEl, this.glowEl, this.root, this.dockWrap);
+    this.wrap.className = "float"; this.shadowEl.className = "ishadow"; this.glowEl.className = "aura"; this.glowEl.innerHTML = "<div><i></i></div>"; this.dockWrap.className = "dockwrap"; this.wrap.append(this.shadowEl, this.glowEl, this.root, this.dockWrap);
     this.stage.append(this.wrap);
     this.root.addEventListener("click", () => this.machine.click());
     this.installSwipe(); this.installPaletteKeys();
-    // Right-click always does the same thing, wherever it lands: open the customise panel (on Home if the open page has none).
+    // Right-click always does the same thing, wherever it lands: open the editor on the screen you are on (the first one from Settings).
     this.root.addEventListener("contextmenu", (e) => {
       if ((e.target as HTMLElement).closest("input, textarea")) return; // keep the normal text menu in fields
       e.preventDefault();
       this.machine.openNow();
-      if (!BOARD_PAGES.includes(this.cur?.page.id ?? "")) this.goto(BOARD_PAGES.find((id) => this.all.has(id)) ?? "home", false);
-      setTimeout(() => window.dispatchEvent(new Event(CUSTOMISE_EVENT)), 0); // after a page switch has mounted its board
+      this.edit();
     });
     this.ro.observe(this.sheet);
     window.addEventListener(REMEASURE_EVENT, () => this.measure());
@@ -149,14 +164,15 @@ export class Island {
   }
 
   private drawTabs() {
-    const items = this.settings.pages.filter((id) => this.all.has(id)).map((id) => { const p = this.all.get(id)!; return { id, icon: icons[p.icon], title: p.name }; });
+    const items = screens.visible().map((s) => ({ id: s.id, icon: glyph(s.icon), title: s.name.replace(/[<&>]/g, "") }));
     const curId = this.cur?.page.id ?? null;
     this.dock = dock(items, curId && items.some((i) => i.id === curId) ? curId : null, (id) => this.goto(id));
+    this.dock.el.dataset.labels = this.settings.dockLabels;
     this.applySpringCurve(); this.placeDock();
   }
   private cmdRow = document.createElement("div");
   private railEl = document.createElement("div");
-  private get lay() { return layoutMetrics(this.settings.layout); }
+  private get lay() { const m = layoutMetrics(this.settings.layout); return this.cur?.page.alone || this.askOnly ? { ...m, below: 0, rail: 0 } : m; }
   /** One dock, three homes: floating under the island, a row above the page (with search), or a rail on the left. */
   private placeDock() {
     if (!this.dock) return;
@@ -192,6 +208,8 @@ export class Island {
   /** Something is happening (a track, a timer, an agent): tell the pill. Text changes re-run "show briefly" for music. */
   private setLive(src: string, on: boolean, text?: string, art?: string) {
     const was = this.live.get(src);
+    if (!on && was === undefined) return;
+    if (on && src !== "voice" && was === (text ?? "") && (src !== "music" || (art ?? "") === this.liveArt)) return; // nothing new to draw
     on ? this.live.set(src, text ?? "") : this.live.delete(src);
     if (src === "agents" && on && was !== text) { // a new or changed agent: show the badge briefly, then tuck it away (waiting stays)
       this.agentsSince = performance.now(); clearTimeout(this.agentsTimer);
@@ -238,7 +256,7 @@ export class Island {
   /** Bars are on screen in the closed pill, or on Home while open: tell the beat sensor so it listens only then. */
   private syncBeat() {
     const open = this.machine.state === "open";
-    const on = this.settings.musicBars && this.live.has("music") && (open ? this.cur?.page.id === "home" : this.pill() === "music");
+    const on = this.settings.musicBars && this.live.has("music") && (open ? !!this.cur?.el.querySelector(".player") : this.pill() === "music");
     beat.visible(on);
     if (on) beat.poke();
   }
@@ -262,9 +280,7 @@ export class Island {
     let left = "", right = "";
     if (kind === "music") { left = art; right = bars ? eq : `<span class="cpause"></span>`; }
     else if (kind === "voice") {
-      const v = this.voice;
-      left = `<span class="cglyph${v.k === "listening" ? " rec" : ""}">${icons.mic}</span>`;
-      right = v.k === "listening" ? `<span class="vbars"><s></s><s></s><s></s><s></s></span>` : `<span class="tnum clabel${v.ok ? "" : " bad"}">${v.k === "thinking" ? "…" : v.text.replace(/[&<>"]/g, "")}</span>`;
+      left = `<span class="vorb"></span>`; right = `<span class="vwave"><s></s><s></s><s></s><s></s></span>`;
     }
     else if (kind === "clip") { left = `<span class="cglyph">${icons.check}</span>`; right = `<span class="tnum clabel">${(this.live.get("clip") ?? "").replace(/[&<>"]/g, "")}</span>`; }
     else if (kind === "timer") { left = `<span class="cglyph">${icons.timer}</span>`; right = `<span class="tnum clabel">${(this.live.get("timer") ?? "").replace(/</g, "&lt;")}</span>`; }
@@ -291,7 +307,7 @@ export class Island {
   /** Hardware notch: tabs left of the camera, status right of it, both inside the notch-height band. Otherwise date, tabs, status. */
   private layoutHead() {
     const notch = this.shape() === "notch";
-    this.sheet.classList.toggle("notch-layout", notch);
+    this.sheet.classList.toggle("notch-layout", notch); this.sheet.style.setProperty("--nh", `${this.notch.height}px`);
     this.leftCell.replaceChildren(this.dateEl);
     if (notch) { this.midCell.style.width = `${this.notch.width}px`; this.headEl.style.height = `${this.notch.height}px`; }
     else { this.midCell.style.width = ""; this.headEl.style.height = ""; }
@@ -300,8 +316,11 @@ export class Island {
   /** Side room inside the body. Away from a pill the top corners curl in by the ear, so the content starts past it: header and page share this edge. */
   private padX() { return this.shape() !== "pill" ? 18 + Math.round(this.ear()) : 18; }
   private sheetWidth(): number {
-    const pg = this.cur?.page, editing = !!this.cur && (this.cur.el.matches(".bhost.editing") || !!this.cur.el.querySelector(".bhost.editing")); // the widget editor needs room for its rail and slots
-    const base = Math.max(editing ? 540 : 0, (this.expandedOn && pg?.xl ? pg.xl : pg?.width ?? 560) * (this.settings.widthPct / 100));
+    if (this.askOnly) { // only as wide as a question needs, and never narrower than the camera housing
+      const s = this.shape() === "notch" ? 1 : this.settings.scale, w = (this.asks.length ? ASK_W : VOICE_W[this.settings.voiceSize]) + 2 * this.padX();
+      return Math.min(Math.floor((STAGE.w - 24) / s), this.shape() === "notch" ? Math.max(w, this.notch.width + 2 * EAR) : w);
+    }
+    const pg = this.cur?.page, base = (this.expandedOn && pg?.xl ? pg.xl : pg?.width ?? 560) * (this.settings.widthPct / 100);
     const s = this.shape() === "notch" ? 1 : this.settings.scale, room = Math.floor((STAGE.w - 24) / s); // never wider than the window
     // The header (date, tabs, battery, clock, buttons) needs room whatever the page: a wider font needs more.
     const minW = (this.settings.face === "pixel" ? 500 : this.settings.face === "mono" ? 470 : 440) + (this.shape() === "pill" ? 0 : 2 * Math.round(this.ear()) - 36);
@@ -313,7 +332,7 @@ export class Island {
   haptic(kind: "tick" | "snap" | "success") { if (this.hasHaptics && this.settings.haptics) bridge.haptic(kind); }
 
   /** Tray menu or global shortcut: open if closed, close if open. */
-  toggle() { this.machine.toggle(); }
+  toggle() { if (this.askOnly && this.machine.state === "open") { this.endAskOnly(); return; } this.machine.toggle(); }
   toggleExpand() { this.setExpanded(!this.expandedOn); }
   setExpanded(on: boolean) {
     if (on === this.expandedOn) return;
@@ -321,7 +340,6 @@ export class Island {
     this.expandedOn = on;
     this.expandBtn.innerHTML = on ? icons.collapse : icons.expand; this.expandBtn.title = on ? "Collapse" : "Expand"; this.expandBtn.setAttribute("aria-label", this.expandBtn.title);
     this.pagesEl.classList.toggle("xl", on);
-    this.haptic("snap");
     this.expandSubs.forEach((f) => f(on));
     this.measure();
   }
@@ -335,12 +353,12 @@ export class Island {
   }
   private dropPageHolds() { for (const end of [...this.pageHolds]) end(); }
 
-  reveal(pageId?: string) { this.machine.openNow(); if (pageId) this.goto(pageId); }
+  reveal(pageId?: string) { this.machine.openNow(); if (pageId) this.find(pageId); }
   /** No haptics on most PCs, so attention is visual: the island opens, shakes twice (3 px) and toasts (docs/isle/common-and-motion.md). */
   alert(text: string) {
     notices.add(text);
     this.machine.openNow(); this.toast(text);
-    this.haptic("success"); setTimeout(() => this.haptic("success"), 160);
+    this.haptic("success");
     if (this.motion() !== "none") this.root.animate([{ translate: "0 0" }, { translate: "-5px 0" }, { translate: "4px 0" }, { translate: "-3px 0" }, { translate: "1.5px 0" }, { translate: "0 0" }], { duration: 440, easing: "ease-out" });
   }
 
@@ -354,7 +372,7 @@ export class Island {
     this.goto("intro", false);
     this.machine.openNow();
     const release = this.machine.hold();
-    setTimeout(() => { release(); this.introOn = false; this.goto(this.settings.pages[0] ?? "home", false); this.machine.escape(); }, 2000);
+    setTimeout(() => { release(); this.introOn = false; this.goto(this.first(), false); this.machine.escape(); }, 2000);
   }
   private introOn = false;
   private openingT = 0;
@@ -406,7 +424,7 @@ export class Island {
     if (!el.isConnected) this.sheet.append(el);
     this.measure();
     this.upHold?.(); this.upHold = null;
-    if (major) { this.upHold = this.machine.hold(); this.machine.openNow(); return; } // a pop-up stays until it is answered
+    if (major) { this.endAskOnly(); this.upHold = this.machine.hold(); this.machine.openNow(); return; } // a pop-up stays until it is answered
     if (this.machine.state !== "open") { // an alert shows once, then the island rests again
       this.upHold = this.machine.hold(); this.machine.openNow();
       setTimeout(() => { this.upHold?.(); this.upHold = null; }, 7000);
@@ -418,46 +436,97 @@ export class Island {
   /** A coding agent wants permission: a bar with Allow and Deny comes up in the island, whatever page is open. The island stays until it is answered. */
   showAsk(a: { id: string; tool: string; summary: string; cwd?: string }) {
     if (!this.asks.some((x) => x.id === a.id)) this.asks.push({ id: a.id, tool: a.tool, summary: a.summary, who: (a.cwd ?? "").replace(/[\\/]+$/, "").split(/[\\/]/).pop() || "Agent" });
+    if (this.machine.state !== "open") { clearTimeout(this.askEndT); this.askOnly = true; this.sheet.classList.add("asking"); }
     this.drawAsk();
     if (!this.askHold) this.askHold = this.machine.hold();
-    this.machine.openNow(); this.haptic("success");
+    this.asking = true; this.machine.openNow(); this.asking = false; this.haptic("success");
     if (this.motion() !== "none") this.askEl.animate([{ transform: "translateY(-8px) scale(.96)", opacity: 0 }, { transform: "translateY(0) scale(1.02)", opacity: 1, offset: 0.6 }, { transform: "none" }], { duration: 420, easing: "cubic-bezier(.3,1,.4,1)" });
+  }
+  /** The closed island came down for a question alone: no header, page or dock. If the island was already open, the question joins what is there. */
+  private askOnly = false;
+  private askEndT = 0;
+  private asking = false; // showAsk is the one opening the island right now
+  /** Back to the whole island. */
+  private endAskOnly() {
+    clearTimeout(this.askEndT);
+    if (!this.askOnly) return;
+    this.askOnly = false; this.sheet.classList.remove("asking");
+    if (!this.asks.length) this.askEl.remove();
+    if (!this.talking) this.voiceEl.remove();
+    this.syncAsk(); this.measure(); this.kick();
   }
   askDone(id: string) { this.asks = this.asks.filter((x) => x.id !== id); this.drawAsk(); }
   private drawAsk() {
     const e = this.askEl, a = this.asks[0];
+    if (!a && this.askOnly && !this.talking) { // answered: go straight back up, with the question still in place while it fades
+      e.onclick = null; this.askHold?.(); this.askHold = null;
+      if (this.machine.held) this.endAskOnly(); else this.machine.escape();
+      return;
+    }
     if (!a) { e.remove(); this.askHold?.(); this.askHold = null; this.measure(); return; }
-    const x = (v: string) => v.replace(/[<>&"]/g, "");
-    e.className = "upbar askbar"; e.hidden = this.cur?.page.id === "home"; // Home shows the same question in its Now list
-    e.innerHTML = `<span class="updot"></span><span class="uptxt"><b>${x(a.who)}</b> asks to use <b>${x(a.tool)}</b> ${riskHtml(a.tool)}${a.summary ? `<span class="asum"> ${x(a.summary)}</span>` : ""}${this.asks.length > 1 ? ` <span class="dim">+${this.asks.length - 1} more</span>` : ""}</span><button class="chip sm pri" data-a="allow">Allow</button><button class="chip sm" data-a="deny">Deny</button>`;
+    const x = esc; // the command must read exactly as it will run
+    e.className = "upbar askbar"; // on every screen, Settings and the editor included: an agent is stopped until it is answered
+    e.innerHTML = `<span class="updot"></span><span class="uptxt"><b>${x(a.who)}</b> asks to use <b>${x(a.tool)}</b> ${riskHtml(a.tool)}${a.summary ? `<span class="asum" title="${x(a.summary)}">${x(a.summary)}</span>` : ""}</span>${this.asks.length > 1 ? `<span class="dim">+${this.asks.length - 1} more</span>` : ""}<button class="chip sm pri" data-a="allow">Allow</button><button class="chip sm" data-a="deny">Deny</button>`;
     e.onclick = (ev) => { const b = (ev.target as HTMLElement).closest<HTMLElement>("[data-a]"); if (!b) return; ev.stopPropagation(); const id = a.id; answerAsk(id, b.dataset.a as "allow" | "deny"); this.askDone(id); };
     if (!e.isConnected) this.sheet.append(e);
-    this.measure();
+    this.measure(); setTimeout(() => this.syncAsk(), 0); // after the list below has drawn it
   }
-  // ---- voice: the pill while closed, a bar while open (docs: voice) ----
-  private voice: { k: "idle" | "listening" | "thinking" | "done"; text: string; ok: boolean } = { k: "idle", text: "", ok: true };
+  /** The Agents page already shows the question in its list, with the same buttons: once is enough. */
+  private syncAsk() {
+    const a = this.asks[0], twice = !!a && !this.askOnly && [...(this.cur?.el.querySelectorAll<HTMLElement>(".shost.solo .agp-list [data-rid]") ?? [])].some((b) => b.dataset.rid === a.id);
+    if (this.askEl.hidden !== twice) { this.askEl.hidden = twice; this.measure(); }
+  }
+  // ---- voice: comes down alone from the closed notch, and joins the bottom of the island when that is open
+  private voice: View = { k: "idle", rest: false, dictate: false, handsFree: false, heard: "", say: "", acts: [], ask: null, ok: true, job: false, tell: false };
   private voiceEl = document.createElement("div");
-  private voiceHold: (() => void) | null = null;
-  /** What the voice session is doing. Answers (`say`) open the island so they can be read; everything else stays in the pill. */
-  setVoice(p: { k: "idle" } | { k: "listening" } | { k: "thinking"; text: string } | { k: "done"; text: string; say: boolean; ok: boolean }) {
-    this.voice = { k: p.k, text: "text" in p ? p.text : "", ok: "ok" in p ? p.ok : true };
-    this.setLive("voice", p.k !== "idle", p.k);
-    if (p.k === "done" && p.say) { this.machine.openNow(); this.haptic("tick"); }
+  private voiceHold: (() => void) | null = null; private voiceT = 0;
+  onVoice: ((a: "yes" | "no" | "stop") => void) | null = null;
+  /** Something to show below the notch. Resting between requests, voice is only an orb beside the camera. */
+  private get talking() { return this.voice.k !== "idle" && !this.voice.rest; }
+  setVoice(v: View) {
+    const was = this.voice, shown = this.talking; this.voice = v;
+    if ((was.k === "idle") !== (v.k === "idle")) this.setLive("voice", v.k !== "idle", v.k);
+    if (!this.talking) {
+      if (!shown) { if (was.k !== v.k) this.kick(); return; }
+      const drop = () => { this.voiceHold?.(); this.voiceHold = null; };
+      if (this.askOnly && !this.asks.length) { drop(); if (this.machine.held) this.endAskOnly(); else this.machine.escape(); this.kick(); return; } // straight back up, with the words still there while they fade
+      this.voiceEl.remove(); this.measure(); this.kick(); clearTimeout(this.voiceT); this.voiceT = setTimeout(drop, this.askOnly ? 0 : 1800) as unknown as number; // what changed stays in view a moment
+      return;
+    }
+    clearTimeout(this.voiceT);
+    if (this.machine.state !== "open") { clearTimeout(this.askEndT); this.askOnly = true; this.sheet.classList.add("asking"); }
     this.drawVoice();
+    if (!this.voiceHold) this.voiceHold = this.machine.hold();
+    if (this.machine.state !== "open") { this.asking = true; this.machine.openNow(); this.asking = false; this.haptic("tick"); }
+    if (was.k !== v.k) { this.drawCompact(); if (v.k === "confirm") this.haptic("success"); this.kick(); }
   }
-  /** Mic level 0..1 while listening; bars in the pill and the bar follow it. */
+  /** Mic level 0..1 while listening: the light and the orb follow it. */
   setVoiceLevel(l: number) { this.wrap.style.setProperty("--lv", l.toFixed(2)); }
   private drawVoice() {
     const v = this.voice, e = this.voiceEl;
-    if (v.k === "idle") { e.remove(); if (this.voiceHold) { this.voiceHold(); this.voiceHold = null; } this.measure(); return; }
-    // While listening the island stays where it is: the pill is the signal. When open, this bar shows the same thing in words.
-    e.className = "upbar voicebar";
-    const label = v.k === "listening" ? "Listening…" : v.k === "thinking" ? "One moment…" : v.text.replace(/[&<>"]/g, "");
-    e.innerHTML = `<span class="cglyph${v.k === "listening" ? " rec" : ""}">${icons.mic}</span><span class="uptxt${v.ok ? "" : " bad"}">${label}</span>${v.k === "listening" ? '<span class="vbars"><s></s><s></s><s></s><s></s></span>' : ""}`;
+    if (!e.firstChild) { // built once: only the words change while someone is speaking
+      e.className = "voicebar"; for (const t of ["mouseenter", "mouseleave"]) e.addEventListener(t, () => { if (e.classList.contains("mini")) requestAnimationFrame(() => this.measure()); }); e.setAttribute("role", "status"); e.setAttribute("aria-live", "polite");
+      e.innerHTML = `<span class="vorb"></span><div class="vmain"><p class="vheard"></p><div class="vacts"></div><p class="vsay"></p><div class="vask"><span></span><div><button class="chip sm" data-v="no"></button><button class="chip sm pri" data-v="yes"></button></div></div></div><span class="vend"><span class="vwave"><s></s><s></s><s></s><s></s></span><button class="ibtn" data-v="stop" aria-label="Stop" title="Stop (Esc)">${icons.x}</button></span>`;
+      e.addEventListener("click", (ev) => { const b = (ev.target as HTMLElement).closest<HTMLElement>("[data-v]"); if (!b) return; ev.stopPropagation(); this.onVoice?.(b.dataset.v as "yes" | "no" | "stop"); });
+    }
+    const q = (c: string) => e.querySelector<HTMLElement>(c)!, put = (el: HTMLElement, t: string) => { if (el.textContent !== t) el.textContent = t; };
+    e.dataset.k = v.k; e.dataset.size = this.settings.voiceSize; e.classList.toggle("bad", !v.ok);
+    // At work in another app it keeps to the notch itself, so it never covers what it is working on. Pointing at it shows more.
+    e.classList.toggle("mini", v.job && !v.ask && !v.tell && v.ok && (v.k === "thinking" || v.k === "working"));
+    // While it listens on after an answer, the answer stays until the next words arrive.
+    const heard = q(".vheard"), wait = v.say || v.acts.length || v.ask ? "" : v.k === "listening" ? (v.dictate ? "Say it, Isle types it" : "Listening…") : "One moment…";
+    put(heard, v.heard || wait); heard.classList.toggle("ph", !v.heard); heard.hidden = !v.heard && !wait; heard.scrollTop = heard.scrollHeight;
+    const say = q(".vsay"); put(say, v.say); say.hidden = !v.say; say.scrollTop = say.scrollHeight;
+    // Once there is an answer in words, a list of what went well only repeats it.
+    const list = v.say && (v.k === "done" || v.k === "listening") ? [] : v.acts.filter((a) => a.text !== v.say);
+    const acts = q(".vacts"), html = list.map((a) => `<span class="vact ${a.state}"><i></i><span>${esc(a.text)}</span></span>`).join(""); if (acts.dataset.h !== html) { acts.dataset.h = html; acts.innerHTML = html; } acts.hidden = !html;
+    const ask = q(".vask"); ask.hidden = !v.ask; if (v.ask) { put(ask.children[0] as HTMLElement, v.ask.text); const [no, yes] = ask.querySelectorAll("button"); put(no!, v.ask.no); put(yes!, v.ask.yes); }
     if (!e.isConnected) this.sheet.append(e);
-    if (v.k === "done" && !this.voiceHold && this.machine.state === "open") this.voiceHold = this.machine.hold();
     this.measure();
   }
+  private lastScreen = "";
+  /** The screen in front, or the last one that was (Settings and the editor are not screens). */
+  screenId(): string { const id = this.cur?.page.id ?? ""; if (screens.get(id)) this.lastScreen = id; return screens.get(this.lastScreen) ? this.lastScreen : screens.ids()[0]!; }
   /** Escape or a voice command closes the island. */
   close() { this.machine.escape(); }
   // ---- command palette: Cmd/Ctrl+K searches pages, tools and settings ----
@@ -467,17 +536,19 @@ export class Island {
   get paletteOpen() { return this.palEl.isConnected; }
   private paletteEntries(): Entry[] {
     const mac = /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent), out: Entry[] = [];
-    this.settings.pages.filter((id) => this.all.has(id)).forEach((id, i) => out.push({ id: `page:${id}`, label: this.all.get(id)!.name, kind: "page", hint: `${mac ? "⌥" : "Alt+"}${i + 1}` }));
+    screens.visible().forEach((s, i) => out.push({ id: `page:${s.id}`, label: s.name, kind: "page", hint: i < 9 ? `${mac ? "⌥" : "Alt+"}${i + 1}` : "" }));
+    out.push({ id: "page:edit", label: "Edit screens", kind: "page", keywords: ["widgets", "layout", "customise", "customize", "add"] });
     out.push({ id: "page:settings", label: "Settings", kind: "page", keywords: ["preferences", "options"] });
-    for (const w of allWidgets()) out.push({ id: `tool:${w.id}`, label: `${w.name} widget`, kind: "tool", hint: "Tools", keywords: [w.name] });
+    for (const w of allWidgets()) if (!w.auto) out.push({ id: `tool:${w.id}`, label: w.name, kind: "tool", hint: findScreen(screens.all(), w.id)?.name ?? "Widget", keywords: w.words });
     for (const x of settingsIndex()) out.push({ id: `set:${x.group}:${x.label}`, label: x.label, kind: "setting", hint: x.groupName === x.label ? "Settings" : x.groupName });
     return out;
   }
   openPalette() {
+    this.endAskOnly();
     if (this.paletteOpen || this.machine.state !== "open") return;
     const entries = this.paletteEntries();
     this.palEl.className = "palette"; this.palEl.setAttribute("role", "dialog"); this.palEl.setAttribute("aria-label", "Search Isle");
-    this.palEl.innerHTML = `<label class="pal-in"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4 4"/></svg><input type="text" placeholder="Search pages, tools and settings" spellcheck="false" autocomplete="off" aria-label="Search"><kbd>esc</kbd></label><div class="pal-list" role="listbox"></div>`;
+    this.palEl.innerHTML = `<label class="pal-in"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4 4"/></svg><input type="text" placeholder="Search screens, widgets and settings" spellcheck="false" autocomplete="off" aria-label="Search"><kbd>esc</kbd></label><div class="pal-list" role="listbox"></div>`;
     const input = this.palEl.querySelector("input")!, list = this.palEl.querySelector<HTMLElement>(".pal-list")!;
     const draw = () => {
       this.palList = rank(entries, input.value, 7); this.palSel = Math.min(this.palSel, Math.max(0, this.palList.length - 1));
@@ -501,8 +572,8 @@ export class Island {
     if (!e) return;
     this.closePalette();
     const [kind, a, b] = e.id.split(":") as [string, string, string];
-    if (kind === "page") this.goto(a);
-    else if (kind === "tool") this.goto("tools");
+    if (kind === "page") a === "edit" ? this.edit() : this.goto(a);
+    else if (kind === "tool") this.openWidget(a);
     else if (kind === "set") { showSettingsGroup(a); this.goto("settings"); void b; }
   }
   /** Keys for the palette, in the capture phase so Escape closes only the palette and arrows never reach the page behind it. */
@@ -529,6 +600,7 @@ export class Island {
   // ---- pages ----
   /** Step to the next or previous page in tab order. */
   step(dir: 1 | -1, fromX = 0) {
+    if (this.cur?.page.alone) return false;
     const order = this.settings.pages, i = this.cur ? order.indexOf(this.cur.page.id) : -1;
     const n = i < 0 ? 0 : i + dir;
     if (n < 0 || n >= order.length) return false;
@@ -546,7 +618,7 @@ export class Island {
     let st: St = "idle", acc = 0, shownX = 0, lastT = 0, lastAbs = 0, dec = 0, lockUntil = 0, quiet: ReturnType<typeof setTimeout> | undefined;
     const samples: [number, number][] = [];
     const reach = () => (this.pagesEl.clientWidth || 400);
-    const neighbour = (dir: 1 | -1) => { const o = this.settings.pages, i = this.cur ? o.indexOf(this.cur.page.id) : -1; return i >= 0 && !!o[i + dir]; };
+    const neighbour = (dir: 1 | -1) => { if (this.cur?.page.alone) return false; const o = this.settings.pages, i = this.cur ? o.indexOf(this.cur.page.id) : -1; return i >= 0 && !!o[i + dir]; };
     const rubber = (x: number, d: number) => d * (1 - 1 / ((x * 0.55) / d + 1)); // never reaches d
     const follow = (x: number) => { const el = this.cur?.el; if (!el) return; shownX = x; el.style.transition = "none"; el.style.transform = x ? `translate3d(${x}px,0,0)` : ""; el.style.opacity = String(1 - Math.min(0.4, Math.abs(x) / reach() * 0.7)); };
     const settle = () => { // not enough to turn the page: spring back with a small overshoot
@@ -593,14 +665,45 @@ export class Island {
       if (Math.abs(dx) > 60 && Math.abs(dx) > Math.abs(dy) * 1.8) this.step(dx < 0 ? 1 : -1);
     });
     window.addEventListener("keydown", (e) => {
-      if (this.machine.state !== "open" || e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement || e.metaKey || e.ctrlKey) return;
+      if (this.machine.state !== "open" || this.cur?.page.alone || e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement || e.metaKey || e.ctrlKey) return;
       if (e.key === "ArrowRight" && e.altKey) this.step(1); else if (e.key === "ArrowLeft" && e.altKey) this.step(-1);
-      else if (e.altKey && /^Digit[1-9]$/.test(e.code)) { const n = tabForKey(e.code.slice(5), this.settings.pages.length), id = this.settings.pages[n]; if (id && this.all.has(id)) { e.preventDefault(); this.goto(id); } }
+      else if (e.altKey && /^Digit[1-9]$/.test(e.code)) { const n = tabForKey(e.code.slice(5), this.settings.pages.length), id = this.settings.pages[n]; if (id) { e.preventDefault(); this.goto(id); } }
     });
   }
 
+  private first() { return screens.ids()[0]!; }
+  /** Go to a screen, or to wherever a widget is: its own screen, any screen that has it, or by itself if none does. */
+  find(id: string) {
+    if (this.all.has(id)) { this.goto(id); return; }
+    const s = findScreen(screens.all(), id);
+    this.goto(s?.id ?? (screens.get(id) && !entry(id) ? id : entry(id) ? `w:${id}` : this.first()));
+  }
+  /** From search: go to a widget, bring it into view and say which one it is. A tool opens straight away. */
+  private openWidget(w: string) {
+    this.find(w); if (this.cur?.page.xl && !this.cur.el.querySelector(`[data-w="${w}"]`)) this.setExpanded(true); // below the fold of a screen that starts small
+    const c = this.cur?.el.querySelector<HTMLElement>(`[data-w="${w}"]`); if (!c) return;
+    if (c.classList.contains("ttile")) { window.dispatchEvent(new CustomEvent(OPEN_TOOL_EVENT, { detail: w })); return; }
+    c.scrollIntoView({ block: "nearest" });
+    if (this.motion() !== "none" && !c.classList.contains("flush")) c.animate([{ outline: "2px solid var(--accent)", outlineOffset: "-2px" }, { outline: "2px solid transparent", outlineOffset: "-2px" }], { duration: 1100, easing: "ease-in" });
+  }
+  /** Open the editor on a screen (the one showing when left out). */
+  edit(id?: string) {
+    if (this.introOn || this.cur?.page.id === "edit") return;
+    const at = id ?? this.cur?.page.id ?? "";
+    editScreen(screens.get(at) ? at : this.first()); if (this.expandedOn) this.setExpanded(false);
+    this.machine.openNow(); this.goto("edit");
+  }
+  /** The screens changed (editor, a pack, Settings): new tabs, and never a page that no longer exists. */
+  private onScreens() {
+    this.settings.pages = screens.ids(); saveSettings(this.settings); this.drawTabs();
+    const id = this.cur?.page.id; if (!id) return;
+    if (!this.all.has(id) && !id.startsWith("w:") && !screens.get(id)) this.goto(this.first(), false);
+    this.syncBeat(); this.measure();
+  }
+
   goto(id: string, animate = true, fromX = 0) {
-    const page = this.all.get(id); if (!page || this.cur?.page.id === id) return;
+    this.endAskOnly(); // going somewhere needs the whole island
+    const page = this.all.get(id) ?? (screens.get(id) ? screenPage(id) : id.startsWith("w:") && entry(id.slice(2)) ? widgetPage(id.slice(2)) : null); if (!page || this.cur?.page.id === id) return;
     this.dropPageHolds();
     this.machine.settle(1600);
     const order = this.settings.pages, from = this.cur ? order.indexOf(this.cur.page.id) : -1, to = order.indexOf(id);
@@ -627,6 +730,7 @@ export class Island {
     this.canExpand = true;
     const dispose = page.mount(el, this.ctx);
     this.cur = { page, el, dispose };
+    this.sheet.classList.toggle("alone", !!page.alone);
     this.sheet.style.width = `${this.sheetWidth()}px`;
     if (old) { old.dispose(); if (fast) old.el.remove(); }
     this.dock?.set(this.settings.pages.includes(id) ? id : null);
@@ -639,7 +743,7 @@ export class Island {
   private measure() {
     if (!this.cur) return;
     const pw = this.sheetWidth();
-    this.sheet.style.width = `${pw}px`; this.sheet.style.paddingInline = `${this.padX()}px`; this.cur.el.style.setProperty("--pw", `${pw - 2 * this.padX() - this.lay.rail}px`);
+    this.sheet.style.width = `${pw}px`; this.sheet.style.paddingInline = `${this.padX()}px`; this.sheet.style.setProperty("--px", `${this.padX()}px`); this.cur.el.style.setProperty("--pw", `${pw - 2 * this.padX() - this.lay.rail}px`);
     const s = this.shape() === "notch" ? 1 : this.settings.scale; // the band must line up with the real camera housing
     this.fitScroller(s);
     const h = Math.ceil(this.sheet.offsetHeight) || 200;
@@ -649,11 +753,13 @@ export class Island {
 
   /** The window is 470 px tall. When lyrics or a bar make the sheet taller, its scrolling part gives up the difference; otherwise its end is cut off and unreachable. */
   private fitScroller(s: number) {
-    const el = this.cur!.el.querySelector<HTMLElement>(".bmore, .clip-list, .agp-list, .shelf"); if (!el) return;
-    const at = el.scrollTop; el.style.maxHeight = "";
-    const over = this.sheet.offsetHeight - ((STAGE.h - (this.shape() === "pill" ? 14 : 8)) / s - this.lay.below); // a floating dock needs the strip under the island
-    if (over > 0) el.style.maxHeight = `${Math.max(96, Math.floor(el.offsetHeight - over))}px`;
-    if (el.scrollTop !== at) el.scrollTop = at;
+    const root = this.cur!.el, q = (sel: string) => [...root.querySelectorAll<HTMLElement>(sel)].find((x) => x.offsetParent !== null) ?? null;
+    // An open tool's body; else the inner list of a page that is a single widget; then the whole screen. Settings and the editor are fixed boxes that shrink.
+    const list = [q(".tpanel > .tp-body") ?? q(".shost.solo :is(.clip-list, .agp-list, .shelf)"), q(".sscroll"), q(".settings"), q(".ed"), q(".packpage")].filter((x): x is HTMLElement => !!x);
+    const tops = list.map((x) => x.scrollTop); for (const x of list) x.style.maxHeight = "";
+    const room = (STAGE.h - (this.shape() === "pill" ? 14 : 8)) / s - this.lay.below; // a floating dock needs the strip under the island
+    for (const x of list) { const over = this.sheet.offsetHeight - room; if (over > 0) x.style.maxHeight = `${Math.max(96, Math.floor(x.offsetHeight - over))}px`; }
+    list.forEach((x, i) => { if (x.scrollTop !== tops[i]) x.scrollTop = tops[i]!; });
   }
 
   // ---- state and motion ----
@@ -692,8 +798,10 @@ export class Island {
 
   private onState(next: IslandState, from: IslandState) {
     this.syncBeat();
+    if (this.askOnly && next !== "open") { clearTimeout(this.askEndT); this.askEndT = setTimeout(() => this.endAskOnly(), 400) as unknown as number; }
+    if (next === "open" && !this.asking) this.endAskOnly(); // opened by hand while the last question was still fading
     if (next === "open") {
-      this.startClock(); this.root.setAttribute("data-open", ""); if (from !== "open") this.haptic("snap");
+      this.startClock(); this.root.setAttribute("data-open", ""); if (from !== "open" && this.machine.hovered) this.haptic("snap");
       if (from !== "open") { // Staggering, but frequency of use wins: after the 40th open the rise-in is skipped, the island is simply there.
         let n = 0; try { n = (parseInt(localStorage.getItem("isle.opens") ?? "0", 10) || 0) + 1; localStorage.setItem("isle.opens", String(n)); } catch { /* ignore */ }
         if (n <= 40 && this.motion() !== "none") { this.root.classList.add("opening"); clearTimeout(this.openingT); this.openingT = setTimeout(() => this.root.classList.remove("opening"), 700) as unknown as number; }
@@ -778,7 +886,7 @@ export class Island {
     const lag = this.machine.state === "open" && this.motion() !== "none" ? -(1 - this.p.value) * 10 : 0;
     this.sheet.style.transform = `translateX(-50%) translateY(${top + lag}px) scale(${s})`; this.sheet.style.transformOrigin = "50% 0";
     // The dock follows the island's bottom edge (same springs), fades in with the content and takes the window's lower edge as its limit.
-    const dockOn = !hidden && open > 0.01 && this.lay.dock === "float", dy = Math.min(top + h + DOCK.gap * s, STAGE.h - DOCK.h * s - 2);
+    const dockOn = !hidden && open > 0.01 && this.lay.dock === "float" && !this.cur?.page.alone && !this.askOnly, dy = Math.min(top + h + DOCK.gap * s, STAGE.h - DOCK.h * s - 2);
     const dk = this.dockWrap.style; dk.visibility = dockOn ? "visible" : "hidden"; dk.opacity = String(open);
     dk.transform = `translate(${STAGE.w / 2}px, ${dy}px) translateX(-50%) scale(${s})`;
     this.compactEl.style.opacity = String(comp);
@@ -788,20 +896,32 @@ export class Island {
     this.nat = { hidden, L, top, w, h, hit: h + (dockOn ? DOCK.gap * s + DOCK.h * s : 0), r, inset: shape !== "pill" ? Math.min(this.ea.value, w / 4, h / 2) : 0, pill: shape === "pill" };
     this.flushNative(false);
   }
-  /** A soft light under the closed island, only while something is going on (music, a timer, an agent). */
+  private auraKey = ""; private auraBox = "";
+  /** Settings shows the light around the open island while it is being changed. */
+  private glowShow = false;
+  showGlow(on: boolean) { if (on !== this.glowShow) { this.glowShow = on; this.kick(); } }
+  /** The light around the island: while you talk to it, and while something goes on (Settings > Glow). */
   private drawGlow(L: number, top: number, w: number, h: number) {
-    const st = this.settings, kind = this.pill();
-    const src = kind === "voice" ? true : kind === "music" ? st.glowMusic : kind === "timer" ? st.glowTimer : kind === "agents" ? st.glowAgents : false;
-    const mic = this.mic && st.glowMic && kind !== "music";
-    const on = st.glow !== "off" && (src || mic) && this.machine.state !== "open" && w > 1.5 && this.p.value < 0.2;
-    const g = this.glowEl.style, cl = this.glowEl.classList;
-    cl.toggle("on", on); cl.toggle("beat", on && kind === "music" && st.musicBars); cl.toggle("mic", on && mic);
+    const st = this.settings, open = this.machine.state === "open", talk = this.voice.k !== "idle" && st.glowVoice, show = this.glowShow && open;
+    const has = (k: string) => this.live.has(k), why = this.mic && st.glowMic ? "mic" : has("music") && st.glowMusic ? "music" : has("agents") && st.glowAgents ? "agents" : has("timer") && st.glowTimer ? "timer" : "";
+    const on = w > 1.5 && (talk || (st.glow !== "off" && (show || ((!!why || st.glowAlways) && (st.glowOpen || (!open && this.p.value < 0.2))))));
+    const motion = this.motion() === "none" ? "still" : st.glowMotion, k = Math.min(1, st.glowStrength * (st.glow === "full" ? 1.6 : 1)), beat = st.glowReact && !talk && why === "music" && this.pill() === "music" && st.musicBars;
+    const key = [on, talk, beat, k, motion, st.glowReact, st.glowSpeed, st.glowColor, st.glowPalette, st.glowMix, st.accent].join(), e = this.glowEl, g = e.style;
+    if (key !== this.auraKey) {
+      this.auraKey = key; const cl = e.classList, pace = st.glowSpeed * (talk ? 1.7 : 1);
+      cl.toggle("on", on); cl.toggle("talk", talk); cl.toggle("beat", beat); cl.toggle("react", st.glowReact); cl.toggle("flow", motion === "flow"); cl.toggle("breathe", motion === "breathe");
+      g.setProperty("--gk", String(k)); g.setProperty("--turn", `${(11 / pace).toFixed(2)}s`); g.setProperty("--swell", `${(4.4 / pace).toFixed(2)}s`);
+      this.wrap.style.setProperty("--ring", ring(glowColours(st)));
+    }
     if (!on) return;
-    const k = st.glowStrength * (st.glow === "full" ? 2 : 1);
-    g.setProperty("--gk", String(Math.min(1, k)));
-    g.setProperty("--gc", st.glowColor || (mic || kind === "agents" || kind === "voice" ? "var(--live)" : "var(--accent)"));
-    g.setProperty("--gb", `${Math.round(11 * st.glowSize)}px`); g.height = `${Math.round(12 * st.glowSize)}px`;
-    g.width = `${Math.max(40, w - 28 + 20 * (st.glowSize - 1))}px`; g.transform = `translate(${L + 14 - 10 * (st.glowSize - 1)}px,${top + h - 12 - 2 * (st.glowSize - 1)}px)`;
+    const pill = this.shape() === "pill", inset = pill ? 0 : Math.min(this.ea.value, w / 4, h / 2), u = snapUnit(devicePixelRatio), near = (n: number) => Math.round(n / u) * u, reach = near((talk ? 40 : 28) * st.glowSize), up = pill ? reach : 0;
+    const x0 = near(L + inset), bw = Math.max(0, near(L + w - inset) - x0), bh = near(h), rad = near(this.r.value);
+    g.transform = `translate(${x0 - reach}px,${top - up}px)`;
+    const box = `${bw},${bh},${reach},${rad},${st.glowSoft},${st.glowPlace},${pill}`; if (box === this.auraBox) return; this.auraBox = box;
+    const W = bw + 2 * reach, H = bh + reach + up, m = mask(bw, bh, reach, rad, st.glowSoft, st.glowPlace, pill);
+    g.width = `${W}px`; g.height = `${H}px`; g.setProperty("-webkit-mask", m); g.setProperty("mask", m);
+    // A small turning square stretched over the whole light: cheap to keep, and its colours move evenly along a wide shape.
+    (e.firstElementChild as HTMLElement).style.transform = `translate(${W / 2}px,${up + bh / 2}px) scale(${(W * 1.5) / 128},${((bh / 2 + reach) * 3) / 128})`;
   }
   private nat = { hidden: true, L: 0, top: 0, w: 0, h: 0, hit: 0, r: 0, inset: 0, pill: false };
   private lastNat = 0;
@@ -839,8 +959,9 @@ export class Island {
   private startClock() {
     const tick = () => {
       const d = new Date();
-      this.dateEl.textContent = d.toLocaleDateString(undefined, { weekday: "short", day: "numeric", month: "short" });
-      this.clockEl.textContent = d.toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit", hour12: this.settings.hour12 }).toLowerCase();
+      const day = d.toLocaleDateString(undefined, { weekday: "short", day: "numeric", month: "short" }), time = d.toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit", hour12: this.settings.hour12 }).toLowerCase();
+      if (this.dateEl.textContent !== day) this.dateEl.textContent = day;
+      if (this.clockEl.textContent !== time) this.clockEl.textContent = time;
     };
     tick(); clearInterval(this.clockTimer); this.clockTimer = setInterval(tick, 1000) as unknown as number;
     bridge.battery().then((b) => this.drawBattery(b));
@@ -856,8 +977,11 @@ export class Island {
   private update(patch: Partial<Settings>) {
     // The taskbar strip is a lyrics view: turning it on opts in to lyrics, turning lyrics off turns it off.
     if (patch.taskbarLyrics && this.settings.lyrics !== "on") patch = { ...patch, lyrics: "on" };
+    if (patch.glowMix && patch.glowPalette === undefined) patch = { ...patch, glowPalette: "mix" };
+    if (patch.glowPalette && patch.glowColor === undefined) patch = { ...patch, glowColor: "" }; // the one chosen colour gives way to the palette
     if (patch.lyrics && patch.lyrics !== "on" && this.settings.taskbarLyrics && patch.taskbarLyrics === undefined) patch = { ...patch, taskbarLyrics: false };
     const strip = patch.taskbarLyrics;
+    if (patch.pages) { const { pages, ...rest } = patch; patch = rest; screens.order(pages); } // which screens have tabs lives with the screens; the site and older callers still say it this way
     Object.assign(this.settings, patch);
     if (strip !== undefined) bridge.taskbarLyrics(strip).then((on) => { if (on !== strip) { this.settings.taskbarLyrics = on; saveSettings(this.settings); } });
     else if ("lyrics" in patch && patch.taskbarLyrics === false) void bridge.taskbarLyrics(false);
@@ -865,7 +989,8 @@ export class Island {
     this.machine.cfg = this.settings;
     if ("pinned" in patch) { this.pinRelease?.(); this.pinRelease = this.settings.pinned ? this.machine.hold() : null; }
     this.applyLook();
-    if ("pages" in patch) this.drawTabs(); else if ("layout" in patch) this.placeDock();
+    if ("shape" in patch || "theme" in patch) { this.layoutHead(); this.drawCompact(); }
+    if ("dockLabels" in patch) this.drawTabs(); else if ("layout" in patch) this.placeDock();
     if ("feel" in patch || "speed" in patch || "reduceMotion" in patch) this.applySpringCurve();
     this.measure();
     if (this.machine.state !== "open") this.aim("rest", true);

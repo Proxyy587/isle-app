@@ -5,7 +5,9 @@
   <key>NSAudioCaptureUsageDescription</key>
   <string>Isle listens to the music player's sound only to make the bars in the island move with the beat. Nothing is recorded or sent anywhere.</string>
   <key>NSMicrophoneUsageDescription</key>
-  <string>Isle listens only while you hold the voice key, press Talk, or have the Tuner open. The Tuner works out the note on your device and keeps and sends nothing. If you turn Voice on and add your OpenAI key, the recording is sent to OpenAI to be turned into text and is not kept by Isle.</string>
+  <string>Isle listens only while you hold the voice key, press Talk, or have the Tuner open. Your speech is turned into text on this Mac when macOS can do that, and the sound is not kept. If you add your own key for a speech service and choose it, the recording is sent there to be turned into text and Isle does not keep it.</string>
+  <key>NSSpeechRecognitionUsageDescription</key>
+  <string>Isle turns what you say into text so you can dictate and ask for things. It happens on this Mac when macOS can do that for your language; otherwise macOS sends the sound to Apple to do it. Isle keeps no recording.</string>
   <key>NSCameraUsageDescription</key>
   <string>Isle shows a mirror and takes a snapshot only when you open the Camera card. Nothing is recorded or sent anywhere.</string>
   <key>NSAppleEventsUsageDescription</key>
