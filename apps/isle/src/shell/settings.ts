@@ -10,12 +10,13 @@ export type MusicActivity = "keep" | "brief" | "off";
 export type HomeSlot = string; // "none" or a widget id (system, clock, agents, focus, tasks, notes)
 export type LyricsMode = "off" | "ask" | "on";
 export type Glow = "off" | "subtle" | "full";
-/** The six pages Isle ships with. Anything else in a saved list is dropped. */
+/** The six screens Isle ships with (shell/screens.ts has what is on them). */
 export const PAGE_IDS = ["home", "clipboard", "shelf", "timer", "agents", "tools"];
 export type Feel = "snappy" | "balanced" | "soft";
 export type ThemeId = "midnight" | "graphite" | "dusk" | "moss" | "smoke" | "soft" | "terminal" | "pixel";
 export type Surface = "solid" | "glass";
 export type Density = "compact" | "regular" | "comfortable";
+export type DockLabels = "active" | "all" | "none";
 export type VoiceModeSetting = "commands" | "dictate";
 export type Face = "system" | "mono" | "pixel";
 import { DEFAULT_LAYOUT, normalizeLayout, type LayoutMode } from "./layout";
@@ -91,7 +92,10 @@ export interface Settings {
   reduceMotion: "system" | "on" | "off";
   pinned: boolean;
   hour12: boolean;
+  /** The screens that have a tab, in order. A copy of what shell/screenstore.ts holds, kept for older versions and the website. */
   pages: string[];
+  /** Names in the dock: only the open tab, every tab, or none. */
+  dockLabels: DockLabels;
   /** Pages the user has already been offered, so a page added later appears once and can then be removed. */
   pagesSeen: string[];
   /** macOS: a new screenshot is copied to the clipboard by itself. */
@@ -154,6 +158,7 @@ export const DEFAULTS: Settings = {
   pinned: false,
   hour12: SYSTEM_HOUR12,
   pages: [...PAGE_IDS],
+  dockLabels: "active",
   pagesSeen: [],
   screenshotCopy: true,
   clipboardMax: 50,
@@ -195,8 +200,9 @@ export function normalize(raw: unknown): Settings {
   n.clipboardMax = clamp(n.clipboardMax, 10, 500);
   n.clipboardKeepHours = clamp(n.clipboardKeepHours, 0, 24 * 90);
   if (!["off", "subtle", "full"].includes(n.glow)) n.glow = "subtle";
-  // Only the shipped pages, in the saved order; a page missing from an old list stays hidden on purpose.
-  n.pages = n.pages.filter((id) => PAGE_IDS.includes(id));
+  // Ids only: whether a screen exists is up to the saved screens. A page missing from an old list stays hidden on purpose.
+  n.pages = [...new Set(n.pages.filter((id) => typeof id === "string" && /^[a-z0-9-]{1,32}$/.test(id) && !["drop", "widgets"].includes(id)))];
+  if (!["active", "all", "none"].includes(n.dockLabels)) n.dockLabels = "active";
   if (!n.pages.length) n.pages = [...PAGE_IDS];
   if (!(o.pagesSeen as string[] | undefined)?.includes?.("v10") && !n.pages.includes("tools")) n.pages.push("tools");
   // v13: one hover delay for opening and closing, default none. Older saved delays are reset once.

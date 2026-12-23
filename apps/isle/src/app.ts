@@ -3,15 +3,14 @@ import "./style.css";
 import { Island } from "./shell/island";
 import { loadSettings, presetPatch, type ThemeId } from "./shell/settings";
 import { STAGE, bridge } from "./platform/bridge";
-import { home } from "./pages/home";
-import { timer, startAlarm, startTimerLive } from "./pages/timer";
-import { clipboard, startClipboard } from "./pages/clipboard";
-import { shelf, startShelf, setShelfDrag } from "./pages/shelf";
+import { startAlarm, startTimerLive } from "./pages/timer";
+import { startClipboard } from "./pages/clipboard";
+import { startShelf, setShelfDrag } from "./pages/shelf";
 import "./widgets/core";
 import { startAgents } from "./widgets/agents/widget";
 import { startMusic } from "./shell/music";
-import { agents } from "./pages/agents";
-import { tools } from "./pages/tools";
+import { findScreen } from "./shell/screens";
+import { screens } from "./shell/screenstore";
 import { setScanning, onAgentAsk, onAgentAskDone } from "./widgets/agents/store";
 import { PACK_ASKED_KEY } from "./pages/packs";
 import { settingsPage } from "./pages/settings";
@@ -31,8 +30,8 @@ if (embed) {
 stage.style.width = `${STAGE.w}px`; stage.style.height = `${STAGE.h}px`;
 
 const settings = loadSettings();
-const all = [home, clipboard, shelf, timer, agents, tools];
-const island = new Island(stage, all, settings, settingsPage);
+screens.start(settings.pages, !embed); // the demo on the website always starts from the shipped layout and saves nothing
+const island = new Island(stage, settings, settingsPage);
 (window as unknown as { isle: Island }).isle = island;
 
 startClipboard({ max: settings.clipboardMax, keepMs: settings.clipboardKeepHours * 3600_000 }, (t) => island.toast(t), (l) => island.copied(l));
@@ -43,7 +42,9 @@ startPing(() => island.ctx.settings.shareUsage === true);
 bridge.onScreenshot(() => island.toast("Screenshot copied"));
 if (settings.taskbarLyrics && settings.lyrics === "on") void bridge.taskbarLyrics(true); // bring the taskbar strip back after a restart
 bridge.onUpdate((u) => island.showUpdate(u));
-startShelf((n) => island.toast(n === 1 ? "Added to shelf" : `${n} files added`));
+/** Files can be dropped only while a Shelf is on one of the screens. */
+const hasShelf = () => !!findScreen(screens.all(), "shelf");
+startShelf((n) => island.toast(n === 1 ? "Added to shelf" : `${n} files added`), hasShelf);
 startAgents((waiting, running) => { const n = running + waiting; island.ctx.live("agents", n > 0, waiting ? `${waiting} waiting` : `${running} working`); }, () => island.ctx.isOpen());
 setScanning(settings.agentScan);
 onAgentAsk((a) => island.showAsk(a));
@@ -74,4 +75,4 @@ if (embed) {
   // First run: once the intro has played, offer a pack (never again; Settings keeps it).
   if (!localStorage.getItem(`isle.${PACK_ASKED_KEY}`) && (bridge.native || query.has("packs"))) setTimeout(() => island.reveal("pack"), 2600);
 }
-bridge.onDrag((over) => { if (over) island.reveal("shelf"); setShelfDrag(over); });
+bridge.onDrag((over) => { if (over && hasShelf()) island.reveal("shelf"); setShelfDrag(over); });

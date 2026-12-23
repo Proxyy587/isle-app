@@ -1,0 +1,102 @@
+// Now playing: cover, title, a scrubber and the controls. Medium and Full draw straight on the island; Small is a card.
+import { icons } from "../shell/icons";
+import { glyph } from "../shell/glyphs";
+import { music } from "../shell/music";
+import { load, save } from "../shell/store";
+import { esc } from "../shell/ui";
+import { follow, lyricsView, type LyricsView } from "./lyrics-view";
+import { register } from "./registry";
+
+const fmt = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}`;
+const NOTE = glyph("music");
+const SRC_NAME: Record<string, string> = { Spotify: "Spotify", Music: "Apple Music" };
+
+// A bright version of the cover's average colour, used flat on the progress bar and the wave. Cheap: an 8x8 canvas.
+function tint(img: HTMLImageElement): string | null {
+  try {
+    const c = document.createElement("canvas"); c.width = c.height = 8;
+    const g = c.getContext("2d", { willReadFrequently: true })!; g.drawImage(img, 0, 0, 8, 8);
+    const d = g.getImageData(0, 0, 8, 8).data; let r = 0, gg = 0, b = 0;
+    for (let i = 0; i < d.length; i += 4) { r += d[i]!; gg += d[i + 1]!; b += d[i + 2]!; }
+    const n = d.length / 4, mix = (v: number) => Math.round(Math.min(255, v / n + (255 - v / n) * 0.38));
+    return `rgb(${mix(r)}, ${mix(gg)}, ${mix(b)})`;
+  } catch { return null; }
+}
+
+register({
+  id: "player",
+  mount(el, ctx, size) {
+    const small = size === "s";
+    el.innerHTML = `<div class="player${small ? " psmall" : ""}" data-player><div class="prow">
+          <div class="art" data-art>${NOTE}</div>
+          <div class="meta"><b data-title></b><span data-artist></span></div>
+          <span class="bars" data-bars><s></s><s></s><s></s><s></s></span>
+        </div>
+        <div class="seek" data-seek hidden><span class="tnum" data-pos>0:00</span><div class="track" data-track><i></i></div><span class="tnum" data-dur>0:00</span></div>
+        <div class="ctl" data-ctl hidden>
+          <span class="lcell"><button class="ibtn lbtn" data-lbtn aria-label="Lyrics" title="Lyrics" aria-pressed="false" hidden>${glyph("lyrics")}</button><span class="src" data-src></span></span>
+          <div class="mid">
+            <button class="ibtn" data-c="prev" aria-label="Previous">${icons.prev}</button>
+            <button class="ibtn pp" data-c="playpause" aria-label="Play or pause" data-pp>${icons.pause}</button>
+            <button class="ibtn" data-c="next" aria-label="Next">${icons.next}</button>
+          </div>
+          <span class="rem tnum" data-rem></span>
+        </div></div>`;
+    const $ = <T extends HTMLElement>(s: string) => el.querySelector<T>(s)!;
+    const player = $("[data-player]"), track = $("[data-track]"), lbtn = $("[data-lbtn]");
+    let dragging = false, release: (() => void) | null = null, artSrc = "";
+    // Lyrics under the controls, from the button in the row. A screen with its own Lyrics widget does not need them twice.
+    let lyrOn = load<boolean>("lyrics.on", false), lyr: LyricsView | null = null;
+    const placeLyrics = () => {
+      const can = !small && !ctx.preview && !!music.get() && ctx.settings.lyrics !== "off" && !el.parentElement?.querySelector('[data-w="lyrics"]');
+      lbtn.hidden = !can; lbtn.setAttribute("aria-pressed", String(lyrOn));
+      if (can && lyrOn) { if (!lyr) { lyr = lyricsView(ctx, () => { lyrOn = false; save("lyrics.on", false); placeLyrics(); }); el.append(lyr.el); lyr.refresh(true); } else lyr.refresh(); }
+      else { lyr?.dispose(); lyr = null; }
+      el.classList.toggle("haslyr", !!lyr);
+    };
+    const setP = (pos: number, dur: number) => {
+      track.style.setProperty("--p", String(dur ? Math.min(1, pos / dur) : 0));
+      $("[data-pos]").textContent = fmt(pos); $("[data-dur]").textContent = fmt(dur); $("[data-rem]").textContent = dur ? `-${fmt(Math.max(0, dur - pos))}` : "";
+    };
+    const render = () => {
+      const m = music.get();
+      $("[data-title]").textContent = m?.title ?? "Nothing playing";
+      $("[data-artist]").textContent = m ? m.artist : "Play something in any media app";
+      const a = $("[data-art]"), src = music.art();
+      if (src) {
+        if (artSrc !== src) {
+          artSrc = src; a.innerHTML = `<img alt="" src="${esc(src)}">`;
+          const img = a.querySelector("img")!; img.onload = () => {
+            const c = tint(img); if (c) player.style.setProperty("--art", c);
+            if (document.documentElement.dataset.theme === "pixel") { // chunky 28 px mosaic of the cover
+              const cv = document.createElement("canvas"); cv.width = cv.height = 28; cv.getContext("2d")!.drawImage(img, 0, 0, 28, 28);
+              img.onload = null; img.src = cv.toDataURL();
+            }
+          };
+        }
+      } else { artSrc = ""; a.innerHTML = NOTE; player.style.removeProperty("--art"); }
+      $("[data-bars]").classList.toggle("on", !!m?.playing && ctx.settings.musicBars);
+      $("[data-seek]").hidden = !m; $("[data-ctl]").hidden = !m;
+      $("[data-pp]").innerHTML = m?.playing ? icons.pause : icons.play;
+      $("[data-src]").textContent = m?.app ? SRC_NAME[m.app] ?? m.app : "";
+      if (m && !dragging) setP(music.position(), m.duration);
+      placeLyrics();
+    };
+    const seekTo = (e: PointerEvent) => {
+      const m = music.get(); if (!m) return;
+      const r = track.getBoundingClientRect(), t = Math.min(1, Math.max(0, (e.clientX - r.left) / r.width)) * m.duration;
+      setP(t, m.duration); return t;
+    };
+    const drop = () => { dragging = false; track.classList.remove("drag"); player.classList.remove("dragging"); release?.(); release = null; };
+    track.addEventListener("pointerdown", (e) => { if (!music.get()) return; dragging = true; release = ctx.hold(); track.classList.add("drag"); player.classList.add("dragging"); track.setPointerCapture(e.pointerId); seekTo(e); });
+    track.addEventListener("pointermove", (e) => { if (dragging) seekTo(e); });
+    track.addEventListener("pointerup", (e) => { if (!dragging) return; const t = seekTo(e); drop(); if (t !== undefined) { music.command({ seek: t }); music.seekedTo(t); } });
+    track.addEventListener("lostpointercapture", drop); // the system can take the pointer away mid-drag
+    el.querySelectorAll<HTMLButtonElement>("[data-c]").forEach((b) => b.addEventListener("click", () => music.command(b.dataset.c as "playpause" | "next" | "prev")));
+    lbtn.addEventListener("click", () => { lyrOn = !lyrOn; save("lyrics.on", lyrOn); ctx.haptic("tick"); placeLyrics(); });
+    render();
+    const off = music.subscribe(render), stop = follow(ctx, () => { const m = music.get(); if (m && !dragging) setP(music.position(), m.duration); lyr?.sync(); });
+    queueMicrotask(placeLyrics); // once its neighbours are on the grid
+    return () => { off(); stop(); lyr?.dispose(); release?.(); };
+  },
+});

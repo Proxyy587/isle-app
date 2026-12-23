@@ -1,15 +1,14 @@
 import { bridge } from "../platform/bridge";
 import { load, save } from "../shell/store";
 import { BLACK, WHITE, contrast, grade, parseColour, pushRecent, shades, toHex, toHslString, toRgbString, type RGB } from "./colour-model";
-import { copyText, defineTool, svg } from "./kit";
+import { copyText, defineTool } from "./kit";
 
 declare global { interface Window { EyeDropper?: new () => { open(): Promise<{ sRGBHex: string }> } } }
 
 // Colour: pick from the screen (macOS, via the system's own tools; or the browser's eye dropper), type a colour, copy it
 // as hex / rgb / hsl, check contrast and keep the last picks.
 defineTool({
-  id: "colour", name: "Colour", tint: "#8a3a6a", sub: "Pick, copy and check contrast",
-  icon: svg('<path d="M14.5 5.5l4 4-8.2 8.2H6.3v-4z"/><path d="M13 7l4 4"/>'),
+  id: "colour",
   open({ body, ctx }) {
     let recent = load<string[]>("colour.recent", []);
     let cur: RGB = parseColour(recent[0] ?? "") ?? { r: 90, g: 120, b: 220 };

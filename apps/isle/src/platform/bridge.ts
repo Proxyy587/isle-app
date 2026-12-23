@@ -11,7 +11,7 @@ export interface Battery { percent: number; charging: boolean; /** Share of desi
 export interface AwakeState { on: boolean; untilMs: number | null; supported: boolean }
 export interface Disk { total: number; free: number }
 export interface Notch { has: boolean; width: number; height: number }
-export interface Capabilities { hardwareNotch: boolean; haptics: boolean; media: boolean; blur: boolean; /** Windows and Linux: no notch, so the island hangs from the top edge and uses the middle. */ docked: boolean; /** Can show lyrics in the taskbar (Windows). */ taskbar: boolean; /** Can copy new screenshots to the clipboard by itself (macOS). */ screenshots: boolean; /** Can read other apps' notifications and name the app using the mic or camera (Windows). */ notifications: boolean }
+export interface Capabilities { hardwareNotch: boolean; haptics: boolean; media: boolean; blur: boolean; /** Windows and Linux: no notch, so the island hangs from the top edge and uses the middle. */ docked: boolean; /** Can show lyrics in the taskbar (Windows). */ taskbar: boolean; /** Can copy new screenshots to the clipboard by itself (macOS). */ screenshots: boolean; /** Can read other apps' notifications and name the app using the mic or camera (Windows). */ notifications: boolean; /** Where icon shapes come from: the system's symbols (macOS), its icon font (Windows), or Isle's own drawings. */ glyphs: "symbols" | "font" | "own" }
 export interface SysNotice { id: number; app: string; title: string; text: string; at: number }
 export interface MemoFile { name: string; size: number; /** Seconds since the epoch. */ at: number }
 export interface InUse { mic: string | null; camera: string | null }
@@ -33,7 +33,10 @@ export interface AskLink {
   /** The question is over (answered, timed out, or answered in the terminal). */
   onDone(cb: (id: string) => void): void;
   answer(id: string, allow: boolean): void;
-  info(): Promise<{ listening: boolean; command: string }>;
+  /** `connected`: an agent has asked through this copy of Isle before. `command`: what goes in the agent's own settings. */
+  info(): Promise<{ listening: boolean; connected: boolean; command: string }>;
+  /** Sends a pretend question through the real hook and gives back the answer. */
+  test(): Promise<"allow" | "deny" | "none" | "failed">;
 }
 
 /** An update event. `kind`: "major" gets a pop-up with the notes, "minor" a quiet alert. */
@@ -62,6 +65,8 @@ export interface Bridge {
   belayd: Belayd | null;
   native: boolean;
   capabilities(): Promise<Capabilities>;
+  /** The system's own symbol pictures by name, as PNG data URLs (macOS). Names it does not have are left out. */
+  symbols(names: string[]): Promise<Record<string, string>>;
   onPointer(cb: (p: Pointer) => void): void;
   setHitRect(r: { x: number; y: number; w: number; h: number } | null): void;
   media(): Promise<Media | null>;
@@ -163,6 +168,7 @@ let demoAwake: AwakeState = { on: false, untilMs: null, supported: true };
 function browserBridge(): Bridge {
   let pos = 23, playing = true, last = performance.now();
   const askCbs: Array<(a: AgentAsk) => void> = [], doneCbs: Array<(id: string) => void> = [];
+  const answers = new Map<string, (a: "allow" | "deny") => void>();
   if (demo) setTimeout(() => askCbs.forEach((f) => f({ id: "h:demo:1", session: "demo", cwd: "~/Developer/isle", tool: "Bash", summary: "bun test src && git push origin main" })), 9000);
   const demoWords = ["start a timer for 5 minutes", "what's playing", "set the volume to 30", "add a task buy milk", "pause the music"];
   let demoAt = 0;
@@ -178,12 +184,14 @@ function browserBridge(): Bridge {
     },
     asks: {
       onAsk: (f) => askCbs.push(f), onDone: (f) => doneCbs.push(f),
-      answer: (id) => doneCbs.forEach((f) => f(id)),
-      info: async () => ({ listening: true, command: '"/Applications/Isle.app/Contents/MacOS/isle" --isle-hook' }),
+      answer: (id, allow) => { doneCbs.forEach((f) => f(id)); answers.get(id)?.(allow ? "allow" : "deny"); answers.delete(id); },
+      test: () => new Promise((res) => { const id = `h:demo:${Date.now()}`; answers.set(id, res); askCbs.forEach((f) => f({ id, session: "test", cwd: "Test question", tool: "Bash", summary: "echo hello from Isle" })); }),
+      info: async () => ({ listening: true, connected: false, command: '"/Applications/Isle.app/Contents/MacOS/isle" --isle-hook' }),
     },
     belayd: null,
     native: false,
-    capabilities: async () => ({ hardwareNotch: false, haptics: false, media: demo, blur: false, docked: new URLSearchParams(location.search).has("docked"), taskbar: false, screenshots: demo, notifications: demo }),
+    capabilities: async () => ({ hardwareNotch: false, haptics: false, media: demo, blur: false, docked: new URLSearchParams(location.search).has("docked"), taskbar: false, screenshots: demo, notifications: demo, glyphs: "own" }),
+    symbols: async () => ({}),
     taskbarLyrics: async () => false,
     onPointer(cb) {
       const stage = document.getElementById("stage")!;
@@ -288,6 +296,7 @@ function tauriBridge(): Bridge {
       onDone: (f) => { import("@tauri-apps/api/event").then(({ listen }) => listen<string>("isle://ask-done", (e) => f(e.payload))); },
       answer: (id, allow) => { call("ask_answer", { id, allow }).catch(() => {}); },
       info: () => call("hook_info"),
+      test: () => call("hook_test"),
     },
     belayd: {
       send: (type, data = {}) => { call("belayd_send", { line: JSON.stringify({ v: 1, id: `i${++n}`, type, data }) }).catch(() => {}); },
@@ -296,6 +305,7 @@ function tauriBridge(): Bridge {
     },
     native: true,
     capabilities: () => call("capabilities"),
+    symbols: (names) => call("symbols", { names }),
     onPointer(cb) {
       import("@tauri-apps/api/event").then(({ listen }) => listen<Pointer>("isle://pointer", (e) => cb(e.payload)));
     },

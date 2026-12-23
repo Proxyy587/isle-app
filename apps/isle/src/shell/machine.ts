@@ -30,6 +30,9 @@ export class Machine {
     private onChange: (s: IslandState, from: IslandState) => void,
   ) {}
 
+  /** Something is keeping the island open (typing, a pop-up, a pin). */
+  get held() { return this.holds > 0; }
+
   private rest(): IslandState { return this.live ? "compact" : "hidden"; }
 
   private go(next: IslandState) {

@@ -1,50 +1,55 @@
-import { icons, type IconName } from "../shell/icons";
+import { entry } from "../widgets/catalog";
+import { glyph } from "../shell/glyphs";
 import { load, save } from "../shell/store";
-import { PACKS, packById, packChanges, type Pack } from "../shell/packs";
+import { PACKS, packById, packPatch, packScreens, type Pack } from "../shell/packs";
+import { migrateScreens, type Screen } from "../shell/screens";
+import { screens } from "../shell/screenstore";
 import { esc } from "../shell/ui";
 import type { Page, PageCtx } from "./types";
 
-/** Raised after a pack (or its undo) rewrote the saved layouts, so a mounted board redraws from storage. */
-export const LAYOUT_EVENT = "isle:layout";
 export const PACK_ASKED_KEY = "pack.asked";
 
-interface Undo { patch: Record<string, unknown>; home: unknown; tools: unknown; from: string }
+/** `home` and `tools` are only in an undo kept by an older Isle, which had two boards instead of screens. */
+interface Undo { patch: Record<string, unknown>; screens?: Screen[]; home?: unknown; tools?: unknown; from: string }
 
 /** Switch to a pack. The state it replaces is kept once, so "Undo" can put it back. */
 export function applyPack(ctx: PageCtx, p: Pack) {
-  const c = packChanges(p), cur = ctx.settings as unknown as Record<string, unknown>;
-  save<Undo>("pack.undo", { patch: Object.fromEntries(Object.keys(c.patch).map((k) => [k, cur[k]])), home: load<unknown>("board.home", null), tools: load<unknown>("board.tools", null), from: ctx.settings.pack });
-  save("board.home", c.home); save("board.tools", c.tools);
-  ctx.update(c.patch);
-  window.dispatchEvent(new Event(LAYOUT_EVENT));
+  const patch = packPatch(p), cur = ctx.settings as unknown as Record<string, unknown>;
+  save<Undo>("pack.undo", { patch: Object.fromEntries(Object.keys(patch).map((k) => [k, cur[k]])), screens: screens.all(), from: ctx.settings.pack });
+  ctx.update(patch); screens.set(packScreens(p));
 }
 export const canUndoPack = () => load<Undo | null>("pack.undo", null) !== null;
 export function undoPack(ctx: PageCtx): boolean {
   const u = load<Undo | null>("pack.undo", null);
   if (!u) return false;
-  ctx.update(u.patch as Partial<typeof ctx.settings>);
-  save("board.home", u.home); save("board.tools", u.tools);
+  const { pages, ...patch } = u.patch;
+  ctx.update(patch as Partial<typeof ctx.settings>);
+  screens.set(u.screens ?? migrateScreens({ pages, home: u.home, tools: u.tools }));
   try { localStorage.removeItem("isle.pack.undo"); } catch { /* ignore */ }
-  window.dispatchEvent(new Event(LAYOUT_EVENT));
   return true;
 }
 
-/** The cards: a colour dot, the name, one line, and the tabs it sets up in order. */
+const SPAN = { s: "", m: "m", l: "l", f: "f" } as const;
+/** A tiny drawing of a screen: its blocks in their real sizes and order. */
+const miniMap = (s: Screen) => `<span class="pk-s" title="${esc(s.name)}: ${esc(s.items.filter((i) => !entry(i.w)?.auto).map((i) => entry(i.w)!.name).join(", "))}"><i class="pk-map">${s.items.filter((i) => !entry(i.w)?.auto).slice(0, 7).map((i) => `<u class="${SPAN[i.s]}${s.items.length === 1 ? " one" : ""}"></u>`).join("")}</i><em>${glyph(s.icon)}</em></span>`;
+
+/** The cards: name, one line, and a small picture of every screen it sets up, in order. */
 export function packCards(current: string): string {
-  return `<div class="packs" role="radiogroup" aria-label="Packs">${PACKS.map((p) => `<button class="pack" role="radio" data-pack="${p.id}" aria-checked="${p.id === current}" style="--pa:${p.accent}"><span class="pk-top"><i class="pk-dot"></i><b>${esc(p.name)}</b></span><span class="pk-blurb">${esc(p.blurb)}</span><span class="pk-tabs">${p.pages.map((id) => `<em title="${id}">${icons[id as IconName] ?? ""}</em>`).join("")}</span></button>`).join("")}</div>`;
+  return `<div class="packs" role="radiogroup" aria-label="Packs">${PACKS.map((p) => `<button class="pack" role="radio" data-pack="${p.id}" aria-checked="${p.id === current}" style="--pa:${p.accent}"><span class="pk-top"><i class="pk-dot"></i><b>${esc(p.name)}</b></span><span class="pk-blurb">${esc(p.blurb)}</span><span class="pk-tabs">${p.screens.map(miniMap).join("")}</span></button>`).join("")}</div>`;
 }
 
 /** Shown once after the intro on a first run; Settings has the same cards any time. */
 export const packPage: Page = {
-  id: "pack", name: "Pick a pack", icon: "home", width: 560,
+  id: "pack", name: "Pick a pack", icon: "home", width: 760,
   mount(el, ctx) {
     try { localStorage.setItem(`isle.${PACK_ASKED_KEY}`, "1"); } catch { /* ignore */ }
     const release = ctx.hold(); // stays open until you choose
-    el.innerHTML = `<div class="packpage"><h3>How do you use your computer?</h3><p class="dim">Pick a pack. It sets your tabs, widgets and colour. You can change anything later in Settings.</p>${packCards(ctx.settings.pack)}<div class="packfoot"><button class="chip sm" data-skip>Keep the default</button></div></div>`;
+    el.innerHTML = `<div class="packpage"><h3>How do you use your computer?</h3><p class="dim">Pick a pack. It sets your screens, widgets and colour. Right-click the island any time to change them.</p>${packCards(ctx.settings.pack)}<div class="packfoot"><button class="chip sm" data-skip>Keep the default</button></div></div>`;
     el.addEventListener("click", (e) => {
       const t = e.target as HTMLElement, b = t.closest<HTMLElement>("[data-pack]");
-      if (b) { const p = packById(b.dataset.pack!); if (p) { applyPack(ctx, p); ctx.toast(`${p.name} pack`); release(); setTimeout(() => ctx.goto(ctx.settings.pages[0] ?? "home"), 350); } }
-      else if (t.closest("[data-skip]")) { release(); ctx.goto(ctx.settings.pages[0] ?? "home"); }
+      const go = () => ctx.goto(screens.ids()[0]!);
+      if (b) { const p = packById(b.dataset.pack!); if (p) { applyPack(ctx, p); ctx.toast(`${p.name} pack`); release(); setTimeout(go, 350); } }
+      else if (t.closest("[data-skip]")) { release(); go(); }
     });
     return () => release();
   },

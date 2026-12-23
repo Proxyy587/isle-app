@@ -2,6 +2,7 @@ import { bridge } from "../platform/bridge";
 import { icons } from "../shell/icons";
 import { esc } from "../shell/ui";
 import { load, save } from "../shell/store";
+import { register } from "../widgets/registry";
 import type { Page } from "./types";
 
 interface Entry { path: string; name: string; at: number }
@@ -12,8 +13,10 @@ export function setShelfDrag(on: boolean) { if (on === over) return; over = on; 
 const nameOf = (p: string) => p.split(/[\\/]/).filter(Boolean).pop() ?? p;
 
 export const shelfCount = () => entries.length;
-export function startShelf(onDropped: (n: number) => void) {
+/** `ready` says whether a Shelf is on any screen: without one a drop has nowhere to go, so it is left alone. */
+export function startShelf(onDropped: (n: number) => void, ready: () => boolean) {
   bridge.onDrop((paths) => {
+    if (!ready()) return;
     const fresh = paths.filter((p) => !entries.some((e) => e.path === p)).map((p) => ({ path: p, name: nameOf(p), at: Date.now() }));
     if (!fresh.length) return;
     entries = [...fresh, ...entries].slice(0, 60); save("shelf", entries); subs.forEach((f) => f()); onDropped(fresh.length);
@@ -47,3 +50,19 @@ export const shelf: Page = {
     return () => { subs.delete(sub); };
   },
 };
+
+const hueOf = (n: string) => (Array.from(ext(n)).reduce((a, c) => a + c.charCodeAt(0), 0) * 47) % 360;
+/** The smaller sizes: a plain list of the files, click to open. */
+function mini(el: HTMLElement): () => void {
+  const draw = () => {
+    el.classList.toggle("over", over);
+    el.innerHTML = `<div class="w-top"><span class="w-head">Shelf</span><span class="wlink tnum">${entries.length || ""}</span></div><div class="w-body">${entries.length ? entries.slice(0, 20).map((e, i) => `<div class="mrow" data-i="${i}" role="button" tabindex="0" title="Open ${esc(e.name)}"><span class="k fk" style="--h:${hueOf(e.name)}">${esc(ext(e.name).slice(0, 3))}</span><span class="mt">${esc(e.name)}</span><button class="ibtn" data-rm aria-label="Remove">${icons.x}</button></div>`).join("") : `<div class="mdrop">${icons.shelf}<span>Drop files here</span></div>`}</div>`;
+  };
+  const click = (e: Event) => {
+    const t = e.target as HTMLElement, en = entries[Number(t.closest<HTMLElement>("[data-i]")?.dataset.i ?? -1)]; if (!en) return;
+    if (t.closest("[data-rm]")) { entries = entries.filter((x) => x !== en); save("shelf", entries); subs.forEach((f) => f()); } else bridge.open(en.path);
+  };
+  el.addEventListener("click", click); subs.add(draw); draw();
+  return () => { subs.delete(draw); el.removeEventListener("click", click); };
+}
+register({ id: "shelf", mount: (el, ctx, size) => (size === "f" ? shelf.mount(el, ctx) : mini(el)) });
