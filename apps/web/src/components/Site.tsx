@@ -4,7 +4,6 @@ import { usePathname } from "next/navigation";
 import { COFFEE_URL, GH, STATS } from "@/lib/config";
 import { LABEL, RELEASES, detect, mb, useRelease, type Platform } from "@/lib/release";
 import { icons } from "./Icons";
-import { Pet } from "./Pets";
 import { Button } from "./ui/button";
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogTitle } from "./ui/dialog";
 
@@ -12,11 +11,10 @@ type Ctx = { openDownload: () => void; macClicked: () => void };
 const SiteCtx = createContext<Ctx>({ openDownload() {}, macClicked() {} });
 export const useSite = () => useContext(SiteCtx);
 
-/** Provides the download and coffee dialogs, the coffee buddy and the scroll reveals to every page. */
+/** Provides the download and coffee dialogs and the scroll reveals to every page. The coffee dialog opens once, and only after a download. */
 export function SiteProvider({ children }: { children: ReactNode }) {
   const [dl, setDl] = useState(false);
   const [coffee, setCoffee] = useState(false);
-  const [buddy, setBuddy] = useState<"hidden" | "show" | "gone">("hidden");
   const path = usePathname();
   /** Only the landing, pricing, setup and download pages ask for a coffee. Never the changelog, privacy or terms. */
   const asks = path === "/" || path === "/pricing" || path === "/setup" || path === "/download";
@@ -28,18 +26,6 @@ export function SiteProvider({ children }: { children: ReactNode }) {
     setCoffee(true);
   }, [asks]);
   const macClicked = useCallback(() => { setTimeout(() => { setDl(false); setTimeout(ask, 900); }, 400); }, [ask]);
-
-  useEffect(() => {
-    if (!asks) { setBuddy("hidden"); return; }
-    try { if (sessionStorage.getItem("buddy-x")) { setBuddy("gone"); return; } } catch {}
-    const show = () => setBuddy((b) => (b === "hidden" ? "show" : b));
-    const t = setTimeout(show, 9000);
-    const onScroll = () => { if (scrollY > innerHeight * 1.2) show(); };
-    addEventListener("scroll", onScroll, { passive: true });
-    return () => { clearTimeout(t); removeEventListener("scroll", onScroll); };
-  }, [asks]);
-
-  useEffect(() => { const t = setTimeout(ask, 60000); return () => clearTimeout(t); }, [ask]);
 
   // page views: one small request per page, to our own stats app. No cookies, no address stored.
   useEffect(() => {
@@ -60,11 +46,6 @@ export function SiteProvider({ children }: { children: ReactNode }) {
   return (
     <SiteCtx.Provider value={{ openDownload: () => setDl(true), macClicked }}>
       {children}
-      {asks && (      <aside className={`buddy${buddy === "show" ? " show" : ""}`} hidden={buddy === "hidden"} aria-label="Support Isle">
-        <span className="bpet"><Pet kind="puffin" /></span>
-        <a className="bub" href={COFFEE_URL} target="_blank" rel="noopener noreferrer"><b>Psst.</b><span>Isle is free. If it helps, a coffee keeps it going.</span><u>Buy me a coffee &rarr;</u></a>
-        <button className="bx-close" aria-label="Dismiss" onClick={() => { setBuddy("gone"); try { sessionStorage.setItem("buddy-x", "1"); } catch {} }}>×</button>
-      </aside>)}
       <Dialog open={dl} onOpenChange={setDl}>
         <DialogContent aria-describedby={undefined}>
           <div className="dlg-in">
@@ -102,7 +83,7 @@ export function SplitButton() {
   const url = release ? release.url[p] : undefined;
   return (
     <div className="split">
-      <a className="btn" href={url ?? RELEASES} {...(url ? { download: true, onClick: macClicked } : { target: "_blank", rel: "noopener noreferrer" })}><span className="bi" style={{ display: "inline-flex", marginRight: 8, verticalAlign: "-3px" }}>{p === "win" ? icons.win : p === "linux" ? icons.lin : icons.mac}</span>Download for {LABEL[p].replace(" (Intel)", "")}</a>
+      <a className="btn" href={url ?? RELEASES} {...(url ? { download: true, onClick: macClicked } : { target: "_blank", rel: "noopener noreferrer" })}><span className="bi">{p === "win" ? icons.win : p === "linux" ? icons.lin : icons.mac}</span>Download for {LABEL[p].replace(" (Intel)", "")}</a>
       <button className="btn chev" aria-label="Other downloads" aria-haspopup="dialog" onClick={openDownload}>{icons.chev}</button>
     </div>
   );

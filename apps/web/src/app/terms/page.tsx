@@ -9,7 +9,7 @@ export default function Terms() {
     <>
       <Nav />
       <main id="top"><div className="wrap">
-        <header className="hero2" style={{ paddingBottom: 0 }}><h1 style={{ maxWidth: "14ch" }}>Terms.</h1><p className="lead">Isle is free and open source. These are the plain terms for using it and this website.</p><p className="small">Last updated {UPDATED}</p></header>
+        <header className="phead"><h1>Terms.</h1><p>Isle is free and open source. These are the plain terms for using it and this website.</p><p className="fine">Last updated {UPDATED}</p></header>
         <article className="legal-doc">
           <section className="ld"><h2>Using Isle</h2><p>Isle is free, open source software released under the MIT License. The full text is in the <a href={`${GH}/blob/main/LICENSE`} target="_blank" rel="noopener noreferrer">LICENSE file</a>. You may use, copy, change and share it under those terms, and these terms do not take away any right the license gives you.</p></section>
           <section className="ld"><h2>No warranty</h2><p>Isle is provided &ldquo;as is&rdquo;, without warranty of any kind. It is early software. It runs on your computer, reads the clipboard, the process list and files you drop on it, and it can fail. Keep backups of anything you cannot lose, and do not rely on it for critical work.</p></section>

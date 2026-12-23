@@ -1,201 +1,197 @@
 "use client";
-import { useEffect, useRef, useState, type ReactNode } from "react";
-import { embedSrc, sendAll } from "@/lib/config";
-import { icons } from "./Icons";
+import { useEffect, useRef, useState, type CSSProperties } from "react";
+import { THEMES, embedSrc, sendAll, type ThemeId } from "@/lib/config";
+import { MARKS } from "@/lib/marks";
+import { icons, type IconName } from "./Icons";
+import { MoodView, useCountdown, type Mood } from "./Mood";
+import { Scene, type SceneId } from "./Scene";
 
-/* Every mock on this page is drawn with sample data and says so. The pages tour uses the real app. */
+type IsleWin = Window & { isle?: { ctx: { update(p: object): void } } };
 
-const Eq = () => <span className="eq" aria-hidden="true"><i /><i /><i /><i /></span>;
-
-/** Closed island: one pill in the notch, chosen the way the app chooses (music, then timer, then agents). Cycles by itself until you pick. */
-const MOODS: [string, string, string][] = [["music", "Music", "A song starts: the notch shows it for a moment, then tucks it away."], ["timer", "Timer", "A timer keeps counting in the notch, and rings when it is done."], ["agents", "Agent", "A coding agent is waiting for you. One glance, no hunting for the terminal."], ["clip", "Copy", "You copy something. The notch says so, and how much for long text."]];
-export function Glance() {
-  const [mood, setMood] = useState("music");
-  const [auto, setAuto] = useState(true);
-  const [left, setLeft] = useState(1498);
+/** Loads an embedded Isle only once it is close to the screen. */
+function useNear<T extends HTMLElement>() {
+  const ref = useRef<T>(null);
+  const [near, setNear] = useState(false);
   useEffect(() => {
-    if (matchMedia("(prefers-reduced-motion: reduce)").matches) return;
-    const iv = setInterval(() => setLeft((s) => (s <= 1 ? 1500 : s - 1)), 1000);
-    return () => clearInterval(iv);
-  }, []);
-  useEffect(() => {
-    if (!auto || matchMedia("(prefers-reduced-motion: reduce)").matches) return;
-    const iv = setInterval(() => setMood((m) => MOODS[(MOODS.findIndex((x) => x[0] === m) + 1) % MOODS.length][0]), 3200);
-    return () => clearInterval(iv);
-  }, [auto]);
-  const mm = String(Math.floor(left / 60)).padStart(2, "0"), ss = String(left % 60).padStart(2, "0");
-  const cur = MOODS.find((x) => x[0] === mood)!;
-  return (
-    <section id="glance"><div className="wrap">
-      <div className="sec-head rv"><h2>Closed, it still tells you things.</h2><p className="lead">The notch shows what matters right now, then gets out of the way.</p></div>
-      <div className="desk rv" role="group" aria-label="Closed island, sample">
-        <div className="mbar" aria-hidden="true"><span><b>&#63743;</b> Finder</span><span>File</span><span>Edit</span><span className="mb-r"><i className="mb-bat" />Mon 9:41</span></div>
-        <div className="glance-bar" aria-hidden="true">
-          <div key={mood} className={`gnotch on g-${mood}`}>
-            {mood === "timer" ? <><i className="gring" /><b className="tnum">{mm}:{ss}</b></> : mood === "music" ? <><span className="gart" /><Eq /></> : mood === "agents" ? <><i className="gdot" /><b>1 waiting</b></> : <><svg className="gchk" viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5" /></svg><b>Copied &middot; 38 lines</b></>}
-          </div>
-        </div>
-        <p className="g-say" aria-live="polite" key={`s-${mood}`}>{cur[2]}</p>
-      </div>
-      <div className="sw-row center" role="group" aria-label="What is happening">
-        {MOODS.map(([k, n]) => <button key={k} className="tog gt" aria-pressed={mood === k} onClick={() => { setAuto(false); setMood(k); }}>{n}</button>)}
-      </div>
-      <p className="small center">On a Mac without a notch, the island shows the same single pill.</p>
-    </div></section>
-  );
-}
-
-const TABS: [string, string][] = [["home", "Home"], ["clipboard", "Clipboard"], ["shelf", "Shelf"], ["timer", "Timer"], ["agents", "Agents"], ["tools", "Tools"]];
-const BLURB: Record<string, string> = {
-  home: "Music, system stats, tasks, notes and the time, on cards you can rearrange.",
-  clipboard: "Everything you copy, searchable and ready to paste. Pin what you reuse. Password manager copies are never saved.",
-  shelf: "Drag a file onto the island and it waits here until you drop it somewhere else.",
-  timer: "Timers, a stopwatch and alarms. It sits in the closed notch and opens when it rings.",
-  agents: "Which AI coding agent is running and which one is waiting for you.",
-  tools: "Small utilities in two slots a row: audio, camera, notifications and more.",
-};
-
-/** One real Isle in an iframe, driven by the tabs. It loads when scrolled near, not on page load. */
-export function PagesTour() {
-  const [tab, setTab] = useState("home");
-  const [src, setSrc] = useState<string | null>(null);
-  const wrap = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    const el = wrap.current; if (!el) return;
-    const io = new IntersectionObserver((es) => { if (es[0].isIntersecting) { setSrc(embedSrc("home")); io.disconnect(); } }, { rootMargin: "400px" });
+    const el = ref.current; if (!el) return;
+    const io = new IntersectionObserver((es) => { if (es[0].isIntersecting) { setNear(true); io.disconnect(); } }, { rootMargin: "500px" });
     io.observe(el); return () => io.disconnect();
   }, []);
-  const go = (id: string) => { setTab(id); sendAll({ isle: "page", id }, "tour-f"); };
+  return [ref, near] as const;
+}
+
+/* Closed: the notch up close, on the edge of a real screen. */
+const MOODS: { id: Mood; name: string; text: string; scene: SceneId }[] = [
+  { id: "music", name: "A song starts", text: "Cover and levels, for as long as it plays.", scene: "ridge" },
+  { id: "timer", name: "A timer runs", text: "It keeps counting there, and rings when it is done.", scene: "dusk" },
+  { id: "agent", name: "An agent waits", text: "One amber dot, so you never hunt for the terminal.", scene: "dunes" },
+  { id: "copied", name: "You copy something", text: "A short nod that it worked, then it is gone.", scene: "dawn" },
+];
+export function Closed() {
+  const [i, setI] = useState(0);
+  const [auto, setAuto] = useState(false);
+  const left = useCountdown();
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    const io = new IntersectionObserver((es) => setAuto(es[0].isIntersecting), { threshold: 0.4 });
+    io.observe(ref.current!); return () => io.disconnect();
+  }, []);
+  useEffect(() => { if (!auto) return; const t = setTimeout(() => setI((x) => (x + 1) % MOODS.length), 4200); return () => clearTimeout(t); }, [auto, i]);
+  const m = MOODS[i];
+  return (
+    <section id="closed"><div className="wrap" ref={ref}>
+      <div className="head"><h2>Closed, it still tells you things.</h2><p>The notch shows the one thing that matters right now, then gets out of the way.</p></div>
+      <div className="lid"><Scene scene={m.scene} className="lid-sea"><div className="macro" data-mood={m.id} aria-hidden="true"><span key={m.id}><MoodView mood={m.id} left={left} /></span></div></Scene></div>
+      <div className="moods" role="group" aria-label="What is happening">
+        {MOODS.map((x, k) => <button key={x.id} type="button" aria-pressed={k === i} className={auto ? "auto" : ""} onClick={() => setI(k)}><b>{x.name}</b><span>{x.text}</span></button>)}
+      </div>
+    </div></section>
+  );
+}
+
+/* Open: one real Isle, driven by the list. */
+const PAGES: { id: string; name: string; icon: IconName; scene: SceneId; text: string }[] = [
+  { id: "home", name: "Home", icon: "home", scene: "dawn", text: "What is playing, what is waiting, and cards you arrange yourself: tasks, notes, the time." },
+  { id: "clipboard", name: "Clipboard", icon: "clip", scene: "dusk", text: "Everything you copied, searchable. Pin what you reuse. Password manager copies are never saved." },
+  { id: "shelf", name: "Shelf", icon: "shelf", scene: "day", text: "Drag a file onto the island and it waits there until you drop it somewhere else." },
+  { id: "timer", name: "Timer", icon: "timer", scene: "night", text: "Timers, a stopwatch and alarms. It counts in the closed notch and opens when it rings." },
+  { id: "agents", name: "Agents", icon: "agent", scene: "dunes", text: "Which coding agent is working, and which one is waiting for you." },
+  { id: "tools", name: "Tools", icon: "tools", scene: "ridge", text: "Audio, camera, colours, keep awake and more, two to a row, in your order." },
+];
+export function Pages() {
+  const [page, setPage] = useState("home");
+  const [ref, near] = useNear<HTMLDivElement>();
+  const frame = useRef<HTMLIFrameElement>(null);
+  const go = (id: string) => { setPage(id); sendAll({ isle: "page", id }, "tour-f"); };
+  // The island has its own dock: when someone uses that, the list follows.
+  const follow = () => {
+    try {
+      const d = frame.current?.contentDocument;
+      d?.addEventListener("click", () => setTimeout(() => { const id = d.querySelector<HTMLElement>('[role=tab][data-id][aria-selected="true"]')?.dataset.id; if (id && PAGES.some((p) => p.id === id)) setPage(id); }, 60));
+    } catch {}
+  };
   return (
     <section id="pages"><div className="wrap">
-      <div className="sec-head rv"><h2>Six pages. One notch.</h2><p className="lead">This is the real app running in the page. Pick a tab.</p></div>
-      <div className="tour rv">
-        <div className="tabs" role="tablist" aria-label="Pages">
-          {TABS.map(([id, n]) => <button key={id} role="tab" id={`tab-${id}`} aria-selected={tab === id} aria-controls="tour-panel" onClick={() => go(id)}>{n}</button>)}
-        </div>
-        <div className="scene s-dusk tour-scene" id="tour-panel" role="tabpanel" aria-labelledby={`tab-${tab}`} ref={wrap}>
-          {src ? <iframe id="tour-f" data-isle title="Isle, running live" src={src} /> : null}
-        </div>
-        <p className="tour-blurb" aria-live="polite"><b>{TABS.find(([id]) => id === tab)![1]}.</b> {BLURB[tab]}</p>
+      <div className="head"><h2>Six pages, one notch.</h2><p>This is the real app, running here with sample data. Go ahead and use it.</p></div>
+      <div className="tour" ref={ref}>
+        <ul className="plist">
+          {PAGES.map((p) => <li key={p.id} className={p.id === page ? "on" : ""}><button type="button" aria-expanded={p.id === page} onClick={() => go(p.id)}><span className="bi">{icons[p.icon]}</span>{p.name}</button><div><p>{p.text}</p></div></li>)}
+        </ul>
+        <Scene scene={PAGES.find((p) => p.id === page)!.scene} className="tour-sea">{near && <iframe ref={frame} onLoad={follow} id="tour-f" data-isle title="Isle, running live with sample data" src={embedSrc("home")} />}</Scene>
       </div>
     </div></section>
   );
 }
 
-/** Same data as the app's packs (apps/isle/src/shell/packs.ts): name, blurb, theme, accent and tab order. */
-const PACKS = [
-  { id: "everyday", widgets: ["Player", "Tasks", "Clock"], name: "Everyday", blurb: "A bit of everything. Music, clipboard, shelf, timer.", theme: "Midnight", accent: "#2F7BF2", pages: ["Home", "Clipboard", "Shelf", "Timer", "Agents", "Tools"], bg: "#000" },
-  { id: "builder", widgets: ["Agents", "Clipboard", "This Mac"], name: "Builder", blurb: "Coding agents and the clipboard come first. Allow or deny without leaving your editor.", theme: "Graphite", accent: "#30D158", pages: ["Agents", "Home", "Clipboard", "Timer", "Tools"], bg: "#121315" },
-  { id: "scholar", widgets: ["Timer", "Tasks", "Notepad"], name: "Scholar", blurb: "Timer, tasks and a notepad. Quiet, for long stretches of work.", theme: "Dusk", accent: "#FF9F0A", pages: ["Timer", "Home", "Clipboard", "Tools"], bg: "#17120f" },
-  { id: "studio", widgets: ["Shelf", "Clipboard", "Colour"], name: "Studio", blurb: "Shelf and clipboard up front for moving images and files around. Glass look.", theme: "Smoke", accent: "#BF5AF2", pages: ["Shelf", "Clipboard", "Home", "Tools", "Timer"], bg: "#3b4350" },
-  { id: "listener", widgets: ["Player", "Clock"], name: "Listener", blurb: "The player and a clock. Nothing else in the way.", theme: "Soft", accent: "#FF375F", pages: ["Home", "Timer", "Tools"], bg: "#7d7090" },
-];
+/* Agents: the wallpaper is the state. Amber while it waits, green once you allow it. Nothing here runs a command. */
+const STATE = { ask: "dunes", allow: "dawn", deny: "night" } as const;
+export function Agents() {
+  const [s, setS] = useState<keyof typeof STATE>("ask");
+  const claude = MARKS[0];
+  return (
+    <section id="agents">
+      <div className="wrap"><div className="head"><h2>Your agent asks. You answer from the notch.</h2><p>When Claude Code needs permission, the question comes to you. Press Allow or Deny and stay in your editor.</p></div></div>
+      <Scene scene={STATE[s]} className={`ask-sea s-${s}`}>
+        <div className="ask" role="group" aria-label="Permission request, sample">
+          <div className="ask-top"><span>Agents</span><span className={`ask-state s-${s}`}>{s === "ask" ? "Needs you" : s === "allow" ? "Working" : "Stopped"}</span></div>
+          <div className={`ask-row s-${s}`}>
+            <span className="ask-mark"><svg viewBox="0 0 24 24" aria-hidden="true"><path d={claude.d} /></svg></span>
+            <div><b>Claude Code <em>isle</em></b><p><i>Runs a command</i><code>bun test && git push</code></p></div>
+            {s === "ask" ? <div className="ask-btns"><button type="button" className="btn light sm" onClick={() => setS("allow")}>Allow</button><button type="button" className="btn dim sm" onClick={() => setS("deny")}>Deny</button></div>
+              : <button type="button" className="btn dim sm" onClick={() => setS("ask")}>Ask again</button>}
+          </div>
+        </div>
+        <div className="term">
+          <div className="term-bar" aria-hidden="true"><i /><i /><i /><span>isle</span></div>
+          <pre aria-live="polite"><span className="t-you">&gt; run the tests, then push</span>{"\n\n"}<span className="t-dot">●</span> Bash(bun test && git push){"\n"}{s === "ask" ? <span className="t-wait">  Waiting for your answer<span className="t-dots" /></span> : s === "allow" ? <><span className="t-ok">  Allowed from Isle</span>{"\n"}  Running tests, then pushing</> : <span className="t-no">  Denied from Isle. Nothing was run.</span>}</pre>
+        </div>
+        <span className="sample">A sample. Nothing is run.</span>
+      </Scene>
+      <div className="wrap">
+        <div className="facts">
+          <div><h3>Only a press can answer</h3><p>Nothing written inside a request can approve it. It takes your click in the island.</p></div>
+          <div><h3>It fails safe</h3><p>If Isle is closed or slow, Claude Code asks in the terminal, the way it always did.</p></div>
+          <div><h3>You add it yourself</h3><p>One snippet, pasted by you into <code>~/.claude/settings.json</code>. Isle never edits your agent&rsquo;s files.</p></div>
+        </div>
+        <div className="marks"><p>Isle also spots these while they run.</p><ul>{MARKS.slice(1).map((m) => <li key={m.id}><svg viewBox="0 0 24 24" aria-hidden="true"><path d={m.d} fillRule={m.rule} /></svg>{m.name}</li>)}</ul></div>
+      </div>
+    </section>
+  );
+}
 
+/* Packs: same data as the app (apps/isle/src/shell/packs.ts). Opening one really applies it to the island above it. */
+const PACKS: { name: string; blurb: string; theme: ThemeId; accent: string; pages: string[] }[] = [
+  { name: "Everyday", blurb: "A bit of everything. Music, clipboard, shelf, timer.", theme: "midnight", accent: "#2F7BF2", pages: ["home", "clipboard", "shelf", "timer", "agents", "tools"] },
+  { name: "Builder", blurb: "Coding agents and the clipboard come first.", theme: "graphite", accent: "#30D158", pages: ["agents", "home", "clipboard", "timer", "tools"] },
+  { name: "Scholar", blurb: "Timer, tasks and a notepad. Quiet, for long stretches of work.", theme: "dusk", accent: "#FF9F0A", pages: ["timer", "home", "clipboard", "tools"] },
+  { name: "Studio", blurb: "Shelf and clipboard up front, for moving images and files around.", theme: "smoke", accent: "#BF5AF2", pages: ["shelf", "clipboard", "home", "tools", "timer"] },
+  { name: "Listener", blurb: "The player and a clock. Nothing else in the way.", theme: "soft", accent: "#FF375F", pages: ["home", "timer", "tools"] },
+];
 export function Packs() {
-  const [id, setId] = useState("everyday");
-  const p = PACKS.find((x) => x.id === id)!;
+  const [i, setI] = useState(0);
+  const [ref, near] = useNear<HTMLDivElement>();
+  const frame = useRef<HTMLIFrameElement>(null);
+  const apply = (k: number) => {
+    setI(k); const p = PACKS[k];
+    sendAll({ isle: "theme", id: p.theme }, "pack-f");
+    try { (frame.current?.contentWindow as IsleWin | null)?.isle?.ctx.update({ accent: p.accent, pages: p.pages }); } catch {}
+    sendAll({ isle: "page", id: p.pages[0] }, "pack-f");
+  };
   return (
     <section id="packs"><div className="wrap">
-      <div className="sec-head rv"><h2>Pick a pack. Start there.</h2><p className="lead">One choice sets your tabs, widgets, theme and accent. Offered once after first launch. Change or undo it any time in Settings &gt; Packs.</p></div>
-      <div className="packs-demo rv" style={{ ["--pa" as string]: p.accent, ["--pbg" as string]: p.bg }}>
-        <div className="pk-list" role="radiogroup" aria-label="Packs">
-          {PACKS.map((x) => (
-            <button key={x.id} role="radio" aria-checked={x.id === id} className="pk" style={{ ["--pa" as string]: x.accent }} onClick={() => setId(x.id)}>
-              <i className="pk-dot" /><span><b>{x.name}</b><small>{x.blurb}</small></span>
-            </button>
-          ))}
-        </div>
-        <div className="pk-view" aria-live="polite">
-          <div className="pk-island" aria-hidden="true">
-            <div className="pk-tabs">{p.pages.map((n, i) => <span key={n} className={i === 0 ? "on" : ""}>{n}</span>)}</div><div className="pk-now"><i className="pk-bar" /><i className="pk-bar s" /></div>
-            <div className="pk-widgets">{p.widgets.map((w) => <span key={w} className="pk-w"><i />{w}</span>)}</div>
-          </div>
-          <p className="pk-meta"><b>{p.name}</b> opens on <b>{p.pages[0]}</b> with the <b>{p.theme}</b> look. Tabs, in order: {p.pages.join(", ")}.</p>
-        </div>
+      <div className="head"><h2>Pick a pack. Start there.</h2><p>One choice sets your tabs, widgets, theme and accent. Isle offers it once, and you can change or undo it in Settings.</p></div>
+      <div className="packs" ref={ref} style={{ "--i": i, "--n": PACKS.length } as CSSProperties}>
+        {PACKS.map((p, k) => (
+          <button key={p.name} type="button" className={`pack${k === i ? " on" : ""}`} aria-pressed={k === i} onClick={() => apply(k)}>
+            <Scene scene={THEMES[p.theme].scene} className="pack-sea"><span className="pack-nub" /><span className="pack-name">{p.name}</span><span className="pack-text"><b>{p.name}</b><span>{p.blurb}</span></span></Scene>
+          </button>
+        ))}
+        <div className="pack-app">{near && <iframe ref={frame} id="pack-f" data-isle title="Isle with the chosen pack" src={embedSrc("home")} />}</div>
       </div>
     </div></section>
   );
 }
 
-/** Allow or Deny from the notch. A sample: nothing here runs a command. */
-export function Approve() {
-  const [state, setState] = useState<"ask" | "allow" | "deny">("ask");
-  const [n, setN] = useState(0);
-  const again = () => { setState("ask"); setN((x) => x + 1); };
+/* Tools: every one, with the icon it has in the app. */
+const TOOLS: [string, [string, IconName, string][]][] = [
+  ["Focus", [["Timer", "timer", "Timers, a stopwatch and alarms."], ["Keep awake", "awake", "Stops your computer sleeping for as long as you say."], ["Prompter", "prompter", "Your script, right under the camera."], ["Ready check", "ready", "Camera, mic and light, before a call."]]],
+  ["Make", [["Colour", "colour", "Pick one and copy it as hex, RGB or HSL."], ["Voice memo", "mic", "Record a thought and keep it on your computer."], ["Notepad", "list", "Plain text, one click away."], ["Tasks", "check", "A short list you can finish from the notch."]]],
+  ["Text", [["Transform", "transform", "Tidy JSON, decode a token, convert a date."], ["Generate", "generate", "A UUID, a password, a timestamp or filler."], ["Clipboard", "clip", "Everything you copied, searchable."]]],
+  ["Music", [["Now playing", "music", "Play, skip and scrub. Lyrics if you want them."], ["Metronome", "metronome", "30 to 300, with tap tempo."], ["Tuner", "tuner", "The note you play, and how far off it is."]]],
+  ["System", [["This Mac", "thismac", "Disk, battery, and live CPU and memory."], ["Agents", "agent", "Who is running, who is waiting."], ["Shelf", "shelf", "Set files aside, then drag them out."]]],
+];
+const COUNT = TOOLS.reduce((n, [, t]) => n + t.length, 0);
+export function Tools() {
+  const [q, setQ] = useState("");
+  const s = q.trim().toLowerCase();
+  const hit = (kind: string, n: string, d: string) => !s || `${n} ${d} ${kind}`.toLowerCase().includes(s);
+  const hits = TOOLS.reduce((n, [k, ts]) => n + ts.filter(([a, , b]) => hit(k, a, b)).length, 0);
   return (
-    <section id="agents"><div className="wrap two">
-      <div className="rv"><h2>Approve from the notch.</h2>
-        <p className="lead">When Claude Code needs permission, the question appears in the island. Press Allow or Deny and carry on in your editor.</p>
-        <ul className="ticks">
-          <li>One snippet, pasted by you into <code>~/.claude/settings.json</code>. Isle never edits your agent's files.</li>
-          <li>Only a press in the island can answer. Nothing in the request text can.</li>
-          <li>If Isle is closed or slow, Claude Code asks in the terminal as it always did.</li>
-          <li>Claude Code, Codex, Gemini CLI, opencode and others show up as running or waiting from the process list.</li>
-        </ul></div>
-      <div className="rv approve" key={n}>
-        <div className="ask" role="group" aria-label="Approval request, sample">
-          <div className="ask-top"><span className="ask-mark">C</span><b>Claude Code</b><span className="ask-tag">wants to run</span></div>
-          <code className="ask-cmd">npm test -- --watch=false</code>
-          {state === "ask" ? <div className="ask-btns"><button className="btn sm ghost" onClick={() => setState("deny")}>Deny</button><button className="btn sm" onClick={() => setState("allow")}>Allow</button></div>
-            : <div className="ask-done" role="status"><span className={state}>{state === "allow" ? "Allowed" : "Denied"}</span><button className="link" onClick={again}>Show again</button></div>}
-        </div>
-        <p className="stage-note">Sample request. Nothing is run.</p>
+    <section id="tools"><div className="wrap">
+      <div className="head"><h2>{COUNT} tools, one search.</h2>
+        <label className="find"><span className="bi">{icons.search}</span><input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Try “password”" aria-label="Search tools" /><span className="find-n" aria-live="polite">{s ? (hits ? `${hits} found` : "None") : <kbd>⌘K</kbd>}</span></label></div>
+      <div className="kinds">
+        {TOOLS.map(([kind, ts]) => <div key={kind}><h3>{kind}</h3><ul>{ts.map(([n, ic, d]) => <li key={n} className={hit(kind, n, d) ? (s ? "hit" : "") : "miss"}><span className="bi">{icons[ic]}</span><div><b>{n}</b><p>{d}</p></div></li>)}</ul></div>)}
       </div>
     </div></section>
   );
 }
 
-const P: [string, string][] = [
-  ["No account, no analytics", "There is nothing to sign in to and Isle sends no usage data."],
-  ["Agents: names, not files", "Isle reads the process list to see which agents run. It never opens their sessions or credentials."],
-  ["Approvals stay on your machine", "The hook talks to Isle over a local socket with a random token. Nothing goes out."],
-  ["Clipboard stays local", "History lives on your computer. Copies from password managers are never saved."],
-  ["Lyrics are opt-in", "Only if you turn them on, the song title and artist go to lrclib.net, and Isle asks first."],
-  ["Updates", "When online, Isle fetches new versions from GitHub in the background. You can turn that off."],
+/* Privacy: a plain ledger, in line with /privacy. */
+const LEDGER: [string, string, string, "stay" | "off" | "on"][] = [
+  ["Clipboard, shelf, notes, tasks", "Stays in Isle’s folder on your computer", "Never sent", "stay"],
+  ["Your coding agents", "Isle reads process names, never their files or logins", "Never sent", "stay"],
+  ["Allow and Deny", "Answered over a local connection with a random token", "Never sent", "stay"],
+  ["Lyrics", "Song title, artist and length go to lrclib.net", "Off until you say yes", "off"],
+  ["Anonymous usage", "A random id, the version and your system, once a day", "Off until you turn it on", "off"],
+  ["Updates", "Asks GitHub for the newest version", "On, and you can turn it off", "on"],
 ];
 export function Privacy() {
   return (
     <section id="privacy"><div className="wrap">
-      <div className="sec-head rv"><h2>Quiet about your data.</h2><p className="lead">What Isle does, and what it does not.</p></div>
-      <div className="small4 priv">{P.map(([t, d]) => <div className="rv" key={t}><h4>{t}</h4><p>{d}</p></div>)}</div>
-      <p className="small center">The source is on GitHub, so every line above can be checked.</p>
-    </div></section>
-  );
-}
-
-export const Center = ({ children }: { children: ReactNode }) => <div className="center">{children}</div>;
-export { icons };
-
-const TOOLS: Record<string, [string, string][]> = {
-  Focus: [["Timer", "Timers, a stopwatch and alarms. Rings in the closed notch."], ["Keep awake", "Stops your computer sleeping for 15 minutes, an hour or until you turn it off."], ["Prompter", "Your script under the camera, with a speed you set."], ["Ready check", "Camera, microphone and a glance at yourself before a call."]],
-  Make: [["Colour", "Pick a colour and copy it as hex, RGB or HSL."], ["Voice memo", "Record from the microphone and keep it on your computer."], ["Notepad", "A plain-text scratchpad, one click away."], ["Tasks", "A short list you can finish from the notch."]],
-  Text: [["Transform", "Turn what you copied into pretty JSON, a decoded token, a date and more."], ["Generate", "A new UUID, a timestamp, a password or filler text, copied for you."], ["Clipboard", "Everything you copied, searchable. Pin what you reuse."]],
-  Music: [["Now playing", "Play, pause, skip and scrub. Lyrics when you want them."], ["Metronome", "Tempo from 30 to 300, tap tempo and a beat at the notch."], ["Tuner", "The note you play and how far off it is."]],
-  System: [["This Mac", "Disk space, battery and live CPU and memory."], ["Agents", "Which coding agent is running, and which is waiting on you."], ["Shelf", "Set files aside, then drag them out where they go."]],
-};
-
-/** Every tool, searchable and browsable by kind. Same idea as the app's Tools page. */
-export function ToolsExplorer() {
-  const kinds = ["All", ...Object.keys(TOOLS)];
-  const [k, setK] = useState("All");
-  const [q, setQ] = useState("");
-  const all = Object.entries(TOOLS).flatMap(([kind, ts]) => ts.map(([n, d]) => ({ kind, n, d })));
-  const shown = all.filter((t) => (k === "All" || t.kind === k) && (!q.trim() || `${t.n} ${t.d} ${t.kind}`.toLowerCase().includes(q.trim().toLowerCase())));
-  return (
-    <section id="tools"><div className="wrap">
-      <div className="sec-head rv"><h2>{all.length} tools. One search.</h2><p className="lead">Press Command K on any page and type what you need. Try it here.</p></div>
-      <div className="tw rv">
-        <div className="tw-top"><span className="tw-dots" aria-hidden="true"><i /><i /><i /></span>
-          <label className="tw-search"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5" /><path d="M20 20l-4-4" /></svg><input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search tools" aria-label="Search tools" /><kbd>&#8984;K</kbd></label></div>
-        <div className="tw-kinds" role="tablist" aria-label="Kinds of tool">
-          {kinds.map((x) => <button key={x} role="tab" aria-selected={x === k} onClick={() => setK(x)}>{x}</button>)}
-        </div>
-        <div className="tw-list" role="tabpanel">
-          {shown.map((t) => <article key={t.n} className="tw-row"><span className="tw-ic" data-k={t.kind} aria-hidden="true">{t.n[0]}</span><div><h3>{t.n}<small>{t.kind}</small></h3><p>{t.d}</p></div></article>)}
-          {!shown.length && <p className="tw-none">Nothing called that yet.</p>}
-        </div>
-      </div>
-      <p className="small center">One app instead of a clipboard manager, a keep-awake app, a colour picker and a teleprompter.</p>
+      <div className="head"><h2>Quiet about your data.</h2><p>No account and nothing to sign in to. This is everything Isle could send, and when. <a href="/privacy">Read the full policy</a>.</p></div>
+      <ul className="ledger">{LEDGER.map(([a, b, c, k]) => <li key={a}><b>{a}</b><span>{b}</span><em className={k}>{c}</em></li>)}</ul>
     </div></section>
   );
 }

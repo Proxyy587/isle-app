@@ -4,6 +4,7 @@ import Link from "next/link";
 import { icons } from "@/components/Icons";
 import { APP, sendAll } from "@/lib/config";
 import { detect } from "@/lib/release";
+import { Scene as Wall } from "./Scene";
 
 type Os = "mac" | "win" | "linux";
 const OSES: [Os, string][] = [["mac", "macOS"], ["win", "Windows"], ["linux", "Linux"]];
@@ -27,7 +28,7 @@ function Scene({ step, os }: { step: number; os: Os }) {
   const [name, file] = FILE[os];
   if (step === 0) return (
     <div className="sxa">
-      <div className="sxa-split"><span className="sxa-glyph"><Glyph os={os} /></span><b>Download for {name}</b><i className="sxa-caret" aria-hidden>v</i></div>
+      <div className="sxa-split"><span className="sxa-glyph"><Glyph os={os} /></span><b>Download for {name}</b><i className="sxa-caret" aria-hidden>{icons.chev}</i></div>
       <div className="sxa-file"><div className="sxa-fi">{os === "mac" ? "DMG" : os === "win" ? "EXE" : "APP"}</div>
         <div className="sxa-fm"><span>{file}</span><small>8 MB</small><div className="sxa-bar"><i /></div></div>
         <svg className="sxa-ok" viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" strokeWidth="2.500" strokeLinecap="round" strokeLinejoin="round" aria-hidden><circle cx="12" cy="12" r="10" strokeWidth="1.800"/><path d="M7.500 12.500l3 3 6-6.500"/></svg>
@@ -36,7 +37,7 @@ function Scene({ step, os }: { step: number; os: Os }) {
   if (os === "mac") return (
     <div className="sxa sxa-row">
       <div className="sxa-win"><div className="sxa-tl"><i /><i /><i /></div>
-        <div className="sxa-drag"><div className="sxa-app"><span>I</span><small>Isle</small></div>
+        <div className="sxa-drag"><div className="sxa-app"><img src="/assets/icon.png" alt="" /><small>Isle</small></div>
           <svg viewBox="0 0 60 20" width="60" height="20" aria-hidden><path d="M2 10h52m-8-7l8 7-8 7" fill="none" stroke="#889" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"/></svg>
           <div className="sxa-folder"><svg viewBox="0 0 48 40" width="48" height="40" aria-hidden><path d="M2 8a4 4 0 014-4h12l4 5h20a4 4 0 014 4v21a4 4 0 01-4 4H6a4 4 0 01-4-4z" fill="#5b9cf6"/></svg><small>Applications</small></div></div></div>
       <div className="ctxmenu sxa-menu"><div>Get Info</div><div>Move to Trash</div><hr /><div className="sel">Open</div></div>
@@ -90,10 +91,10 @@ export function SetupStepper() {
           ))}
         </ol>
       </div>
-      <div className="sx-stage" aria-hidden={!page}>
-                <div className="sx-art" style={{ opacity: page ? 0 : 1 }}>{!page && <Scene key={`${cur}${os}`} step={cur} os={os} />}</div>
-        <iframe id="st-f" key={os} data-isle title="Isle, running live" style={{ opacity: page ? 1 : 0 }} src={`${APP}?demo&embed&fill&${os === "mac" ? "notch" : "docked"}&theme=midnight&page=home`} />
-      </div>
+      <Wall scene={page === "agents" ? "dunes" : page === "settings" ? "ridge" : "day"} className="sx-stage">
+        <div className="sx-art" style={{ opacity: page ? 0 : 1 }}>{!page && <Scene key={`${cur}${os}`} step={cur} os={os} />}</div>
+        <iframe id="st-f" key={os} data-isle title="Isle, running live with sample data" inert={!page} style={{ opacity: page ? 1 : 0 }} src={`${APP}?demo&embed&fill&${os === "mac" ? "notch" : "docked"}&theme=midnight&page=home`} />
+      </Wall>
     </div>
   );
 }
