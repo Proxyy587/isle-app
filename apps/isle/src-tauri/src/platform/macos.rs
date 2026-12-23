@@ -7,6 +7,9 @@ use tauri::{AppHandle, WebviewWindow};
 #[path = "beat_macos.rs"]
 mod beat;
 
+#[path = "covers_macos.rs"]
+mod covers;
+
 #[path = "watch_macos.rs"]
 mod watch;
 
@@ -81,41 +84,44 @@ fn art_for(app: &'static str, key: String) -> Option<String> {
             let Ok(mut c) = ART.lock() else { return };
             if c.key != key { return; } // the track changed meanwhile
             c.busy = false;
-            c.data = art;
+            match art { Ok(a) => { c.data = a; if c.data.is_none() { c.tries = 3; } } Err(()) => {} } // offline or not loaded yet: asked again
             if c.data.is_some() { watch::emit("isle://media", ()); }
         });
     }
     None
 }
 
-fn fetch_art(app: &str) -> Option<String> {
+/// `Ok(None)`: this track has no cover. `Err`: it could not be had just now.
+fn fetch_art(app: &str) -> Result<Option<String>, ()> {
     let dir = std::env::temp_dir();
     let raw = dir.join("isle-art-raw");
     let small = dir.join("isle-art.jpg");
-    let (raw_s, small_s) = (raw.to_str()?, small.to_str()?);
+    let (raw_s, small_s) = (raw.to_str().ok_or(())?, small.to_str().ok_or(())?);
     let _ = std::fs::remove_file(&raw);
+    let get = |url: &str| run("curl", &["-sfL", "--proto", "=https", "--proto-redir", "=https", "--max-time", "6", "--max-filesize", "8000000", url, "-o", raw_s]).map(|_| ()).ok_or(());
     if app == "Spotify" {
-        let url = run("osascript", &["-e", "tell application \"Spotify\" to return artwork url of current track"])?;
+        let url = run("osascript", &["-e", "tell application \"Spotify\" to return artwork url of current track"]).ok_or(())?;
         if !url.starts_with("https://") {
-            return None;
+            return Ok(None);
         }
-        run("curl", &["-sfL", "--max-time", "4", &url, "-o", raw_s])?;
+        get(&url)?;
     } else {
         let script = format!(
             "tell application \"Music\"\nif (count of artworks of current track) is 0 then return \"none\"\nset d to raw data of artwork 1 of current track\nset f to open for access POSIX file \"{raw_s}\" with write permission\nset eof f to 0\nwrite d to f\nclose access f\nreturn \"ok\"\nend tell"
         );
-        if run("osascript", &["-e", &script])? != "ok" {
-            return None;
+        // Music hands over the covers of songs in your own files. For streamed songs it refuses, so Apple is asked for the picture.
+        if run("osascript", &["-e", &script]).as_deref() != Some("ok") {
+            let song = run("osascript", &["-e", "tell application \"Music\" to return (name of current track) & \"\\n\" & (artist of current track) & \"\\n\" & (album of current track) & \"\\n\" & ((duration of current track) as string)"]).ok_or(())?;
+            let l: Vec<&str> = song.lines().collect();
+            if l.len() < 4 { return Ok(None); }
+            match covers::find(&covers::Song { title: l[0], artist: l[1], album: l[2], secs: l[3].replace(',', ".").parse().unwrap_or(0.0) })? { Some(url) => get(&url)?, None => return Ok(None) }
         }
     }
     // Shrink to a 256 px JPEG with the system's own `sips`; fall back to the original bytes.
-    let bytes = if run("sips", &["-s", "format", "jpeg", "-Z", "256", raw_s, "--out", small_s]).is_some() { std::fs::read(&small).ok()? } else { std::fs::read(&raw).ok()? };
+    let bytes = if run("sips", &["-s", "format", "jpeg", "-Z", "256", raw_s, "--out", small_s]).is_some() { std::fs::read(&small) } else { std::fs::read(&raw) }.map_err(|_| ())?;
     let _ = std::fs::remove_file(&raw);
     let _ = std::fs::remove_file(&small);
-    if bytes.is_empty() {
-        return None;
-    }
-    Some(super::image_data_url(&bytes))
+    Ok(if bytes.is_empty() { None } else { Some(super::image_data_url(&bytes)) })
 }
 
 pub fn media(_want_art: bool) -> Option<Media> {
