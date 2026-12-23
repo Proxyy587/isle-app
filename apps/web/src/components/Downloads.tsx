@@ -32,12 +32,6 @@ function useCommand() {
   return { os, setOs, copied, setCopied, cmd, how, copy };
 }
 
-/** Just the command for this visitor's system, click to copy. */
-export function InstallLine() {
-  const { cmd, copy, copied } = useCommand();
-  return <button type="button" className="iline" onClick={copy} aria-label={`Copy the install command: ${cmd}`}><code>{cmd}</code><span className="bi">{copied ? icons.check : icons.copy}</span><span className="sr" role="status">{copied ? "Copied" : ""}</span></button>;
-}
-
 /** The easiest way in: one command, and no "unverified app" warning, because the file does not come through a browser. */
 export function QuickInstall() {
   const { os, setOs, copied, setCopied, cmd, how, copy } = useCommand();

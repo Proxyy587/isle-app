@@ -1,4 +1,4 @@
-import { InstallLine, Version } from "./Downloads";
+import { Version } from "./Downloads";
 import { Scene } from "./Scene";
 import { SplitButton } from "./Site";
 
@@ -11,7 +11,6 @@ export function GetIsle() {
         <h2>Put an island on your screen.</h2>
         <p className="fine">Free for Mac, Windows and Linux. <Version />.</p>
         <SplitButton />
-        <InstallLine />
       </Scene>
     </section>
   );

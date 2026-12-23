@@ -7,7 +7,7 @@ Format: `- **Area:** what you can do now.` Use Added / Changed / Fixed. No inter
 ## Unreleased
 
 ### Changed
-- **Website:** a shorter, simpler front page. The real app at the top, voice, six pages, five Packs with every theme, and that is nearly all of it.
+- **Website:** a shorter, simpler front page. The real app at the top, voice, six pages, five Packs, and that is nearly all of it.
 - **Website:** the "Buy me a coffee" pop-up now opens only after a download, never by itself. The floating reminder is gone.
 
 ## 0.1.20 - 2026-12-23

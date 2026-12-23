@@ -1,23 +1,23 @@
 /* Hallmark · redesign: the owner's earlier look, kept and cut down · centred, quiet, the real app on a wallpaper */
-/* hero, pages and packs share one shape: words, then the real app on a screen */
-.hero{padding-top:clamp(48px,5.6vw,84px);text-align:center}
+/* voice, pages and packs share one shape: words, a row of choices, the display, one line */
+.hero{padding-top:clamp(44px,4.6vw,68px);text-align:center}
 .hero .wrap{display:grid;justify-items:center}
-.hero h1{max-width:12.5ch}
-.hero-line{margin:24px 0 32px;max-width:28em;font-size:clamp(18px,1.6vw,21px);line-height:1.5;color:var(--ink2);text-wrap:balance}
+.hero h1{max-width:12.5ch;font-size:clamp(48px,6.6vw,96px)}
+.hero-line{margin:22px 0 28px;max-width:28em;font-size:clamp(18px,1.5vw,20px);line-height:1.5;color:var(--ink2);text-wrap:balance}
 .hero .fine{margin-top:16px;color:var(--ink3)}
-.hero .lid{margin-top:clamp(44px,5vw,72px)}
-.lid{width:100%;border:solid #000;border-width:clamp(8px,1.1vw,14px) clamp(8px,1.1vw,14px) 0;border-radius:clamp(22px,2.6vw,34px) clamp(22px,2.6vw,34px) 0 0;overflow:hidden;background:#000;box-shadow:0 0 0 1px var(--line)}
-.screen{aspect-ratio:16/8.4;border-radius:clamp(14px,1.8vw,22px) clamp(14px,1.8vw,22px) 0 0}
+.hero .lid{margin-top:clamp(40px,4vw,56px)}
+.head h2{max-width:none}.head:has(+.row){margin-bottom:28px}
+/* a whole display: the same edge all the way round, and the island grows out of it */
+.lid{width:100%;max-width:1060px;margin-inline:auto;padding:clamp(7px,.9vw,12px);border-radius:clamp(20px,2.4vw,32px);background:var(--edge,#000);box-shadow:0 0 0 1px var(--line);transition:background .5s var(--ease)}
+.screen{aspect-ratio:16/8.6;border-radius:clamp(13px,1.6vw,21px)}
 .screen iframe{position:absolute;top:0;left:8%;width:84%;height:100%}
-.row{display:flex;flex-wrap:wrap;justify-content:center;gap:4px;margin-bottom:32px}
+/* the sun and the moon stand clear of the island */
+.screen .walls i:is([style*=scene-day],[style*=scene-night]){transform:scale(1.13);transform-origin:0 100%}
+.row{display:flex;flex-wrap:wrap;justify-content:center;gap:4px;margin-bottom:28px}
 .row button{min-height:44px;padding:0 18px;border-radius:99px;font-size:17px;font-weight:500;color:var(--ink2);transition:color .2s,background .2s}
 .row button:hover{color:var(--ink)}.row button[aria-pressed=true]{background:var(--ink);color:var(--paper)}
-.under{margin-top:28px;text-align:center;font-size:18px;color:var(--ink2);text-wrap:balance}#voice .under{max-width:44em}
-.themes{display:flex;flex-wrap:wrap;justify-content:center;align-items:center;gap:12px;margin-top:20px;font-size:16px}.themes b{font-weight:500;min-width:4.6em;text-align:left;margin-left:4px}
-.themes button{position:relative;width:22px;height:22px;border-radius:50%;box-shadow:inset 0 0 0 1px rgba(255,255,255,.32),0 0 0 1px var(--line)}
-.themes button::after{content:"";position:absolute;inset:-6px}
-.themes button[aria-pressed=true]{box-shadow:inset 0 0 0 1px rgba(255,255,255,.32),0 0 0 2.5px var(--paper),0 0 0 4px var(--ink)}
-@media(max-width:700px){.screen{aspect-ratio:1/.86}.screen iframe{width:150%;left:-25%}.row{margin-bottom:24px}.row button{padding:0 14px;font-size:16px}}
+.under{margin:24px auto 0;max-width:40em;text-align:center;font-size:17px;color:var(--ink2);text-wrap:balance}
+@media(max-width:700px){.screen{aspect-ratio:1/.86}.screen iframe{width:150%;left:-25%}.row{margin:0 auto 22px;max-width:300px}.row button{padding:0 13px;font-size:16px}}
 
 /* voice: the island listens, does it, answers */
 .orb{position:relative;display:inline-block;flex:none;width:1em;height:1em;border-radius:50%;overflow:hidden}.orb i{position:absolute;inset:-25%;background:var(--ring);animation:turn 2.4s linear infinite}
@@ -25,8 +25,7 @@
 @keyframes turn{to{transform:rotate(1turn)}}
 #voice{--ring:conic-gradient(#ff3d8b,#8e5cff,#1e9bff,#19e0c0,#ff9e3d,#ff3d8b)}
 #voice kbd{display:inline-block;padding:0 .45em;border-radius:.4em;background:var(--card);font:inherit;font-size:.88em;line-height:1.6;color:var(--ink)}
-.say-sea{height:clamp(500px,42vw,580px);border-top:12px solid #000}
-.say-at{position:absolute;top:0;left:50%;width:min(560px,100vw - 64px);transform:translateX(-50%)}
+.say-at{position:absolute;top:0;left:50%;width:min(500px,100% - 40px);transform:translateX(-50%)}
 .say-glow{position:absolute;inset:-40px -16px -16px;border-radius:44px;overflow:hidden;filter:blur(17px);opacity:.92}
 .say-glow i{position:absolute;left:50%;top:50%;width:760px;height:760px;margin:-380px;background:var(--ring);animation:turn 11s linear infinite}
 .say-at:not(.live) i{animation-play-state:paused}
@@ -36,15 +35,10 @@
 .say-wave{display:flex;align-items:center;gap:3px;height:16px;transition:opacity .3s}.say-wave.off{opacity:0}
 .say-wave i{width:3px;height:100%;border-radius:3px;background:#fff;animation:level .7s ease-in-out infinite alternate}.say-wave i:nth-child(2){animation-delay:-.5s;animation-duration:.55s}.say-wave i:nth-child(3){animation-delay:-.2s;animation-duration:.8s}.say-wave i:nth-child(4){animation-delay:-.6s}
 .say-q{margin-top:10px;font-size:clamp(20px,1.9vw,24px);font-weight:560;line-height:1.35;letter-spacing:-.02em;transition:color .4s}.say-q.sent{color:#a4acb1}
-.say-q span{opacity:0;transition:opacity .25s}.say-q .in{opacity:1}
+.say-q span{animation:heard .25s ease-out}@keyframes heard{from{opacity:0}}
 .say ul{display:grid;gap:7px;margin-top:14px;font-size:16.5px}.say li{display:flex;align-items:center;gap:10px;animation:moodin .4s var(--ease)}.say li::before{content:"";width:7px;height:7px;border-radius:50%;background:var(--green)}
 .say-a{margin-top:14px;font-size:18px;font-weight:560;letter-spacing:-.01em;animation:moodin .4s var(--ease)}
-.phrases{position:absolute;left:50%;bottom:56px;transform:translateX(-50%);display:flex;flex-wrap:wrap;justify-content:center;gap:10px;width:min(980px,100vw - 48px)}
-.phrases button{padding:11px 18px;border-radius:99px;background:rgba(8,10,18,.56);color:#fff;font-size:16px;font-weight:500;letter-spacing:-.01em;transition:background .25s,color .25s}
-.phrases button:hover{background:rgba(8,10,18,.78)}.phrases button[aria-pressed=true]{background:#fff;color:#121212}
-.sample{position:absolute;inset:auto 0 16px;text-align:center;font-size:14px;font-weight:500;color:#fff}
-@media(max-width:620px){.say-sea{height:640px}.say-at{width:calc(100vw - 48px)}.say-in{padding:10px 20px 20px}.phrases{gap:8px;bottom:50px;width:calc(100vw - 32px)}.phrases button{padding:9px 14px;font-size:14.5px}}
-
+@media(max-width:700px){.say-sea{aspect-ratio:auto;height:390px}.say-at{width:calc(100% - 40px)}.say-in{padding:8px 18px 20px}.say-q{font-size:18px}.say ul{font-size:15.5px;margin-top:12px}.say-a{font-size:16px;margin-top:12px}}
 /* tools: just their names */
 .names{display:flex;flex-wrap:wrap;justify-content:center;gap:22px 36px;max-width:920px;margin-inline:auto}
 .names li{display:flex;align-items:center;gap:10px;font-size:18px;font-weight:500}.names svg{width:21px;height:21px;color:var(--ink3)}
