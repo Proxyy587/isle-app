@@ -21,7 +21,7 @@ pub(crate) fn valid_name(n: &str) -> bool {
     !stamp.is_empty() && stamp.bytes().all(|b| b.is_ascii_digit()) && matches!(ext, "webm" | "mp4" | "ogg" | "m4a" | "wav")
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn memo_save(ext: String, bytes: Vec<u8>) -> Result<String, String> {
     let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_millis()).unwrap_or(0);
     let name = format!("memo-{now}.{ext}");
@@ -33,7 +33,7 @@ pub fn memo_save(ext: String, bytes: Vec<u8>) -> Result<String, String> {
     Ok(name)
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn memo_list() -> Vec<Memo> {
     let mut out: Vec<Memo> = std::fs::read_dir(dir())
         .into_iter()
@@ -53,7 +53,7 @@ pub fn memo_list() -> Vec<Memo> {
     out
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn memo_read(name: String) -> Option<Vec<u8>> {
     if !valid_name(&name) {
         return None;
@@ -61,7 +61,7 @@ pub fn memo_read(name: String) -> Option<Vec<u8>> {
     std::fs::read(dir().join(name)).ok()
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn memo_delete(name: String) -> bool {
     valid_name(&name) && std::fs::remove_file(dir().join(name)).is_ok()
 }

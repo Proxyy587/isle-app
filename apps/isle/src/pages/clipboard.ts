@@ -4,7 +4,8 @@ import { esc, holdWhileTyping, seg } from "../shell/ui";
 import { load, save } from "../shell/store";
 import { add, addImage, ago, expire, remove, togglePin, view, type Filter, type Item } from "./clipboard-model";
 import { copyLabel } from "../shell/copyglance";
-import type { Page } from "./types";
+import { register } from "../widgets/registry";
+import type { Page, PageCtx } from "./types";
 
 // History lives at module level and starts listening at boot (startClipboard), so items copied while the island is
 // closed are still there when it opens.
@@ -30,6 +31,8 @@ export function startClipboard(opts: { max: number; keepMs: number }, toast: (t:
   bridge.onClipboardImage((url) => { if (Date.now() - ownImageAt < 2500) return; glance?.("Copied image"); void shrink(url).then((img) => { items = addImage(items, img, max); persist(); subs.forEach((f) => f()); }); });
 }
 export function clearClipboard() { items = items.filter((i) => i.pinned); persist(); subs.forEach((f) => f()); }
+/** The text copied last (voice). */
+export const lastCopied = () => items.reduce<Item | null>((a, i) => (i.text && (!a || i.at > a.at) ? i : a), null)?.text ?? "";
 export const clipCount = () => items.length;
 export function configureClipboard(m: number) { max = m; items = add(items.slice(), "", m); }
 
@@ -146,3 +149,20 @@ export const clipboard: Page = {
     return () => { subs.delete(sub); off(); window.removeEventListener("keydown", onKey, true); release(); };
   },
 };
+
+/** The smaller sizes: the latest things you copied, one click to copy again. */
+function mini(el: HTMLElement, ctx: PageCtx): () => void {
+  el.innerHTML = `<div class="w-top"><span class="w-head">Clipboard</span><button class="wlink tnum" data-all></button></div><div class="w-body mclip" data-l></div>`;
+  const l = el.querySelector<HTMLElement>("[data-l]")!, all = el.querySelector<HTMLElement>("[data-all]")!;
+  const draw = () => {
+    const rows = view(items, "all", "").slice(0, 20); all.textContent = items.length ? String(items.length) : ""; all.title = "Open Clipboard";
+    l.innerHTML = rows.length ? rows.map((i) => `<button class="mrow" data-id="${i.id}" title="Copy again">${i.img ? `<img alt="" src="${i.img}">` : i.kind === "color" ? `<i class="sw-c" style="background:${esc(i.text.trim())}"></i>` : `<span class="k k-${i.kind}">${i.kind === "link" ? "↗" : i.kind === "code" ? "{}" : "Aa"}</span>`}<span class="mt">${i.img ? "Image" : esc(i.text.trim().split("\n")[0]!.slice(0, 90))}</span></button>`).join("") : `<span class="w-empty">Copy something and it lands here</span>`;
+  };
+  l.addEventListener("click", (e) => {
+    const it = items.find((i) => i.id === (e.target as HTMLElement).closest<HTMLElement>("[data-id]")?.dataset.id); if (!it) return;
+    if (it.img) void copyImage(it.img).then((ok) => ctx.toast(ok ? "Copied" : "Could not copy the image")); else { bridge.copy(it.text); ctx.toast("Copied"); }
+  });
+  all.addEventListener("click", () => ctx.goto("clipboard"));
+  subs.add(draw); draw(); return () => { subs.delete(draw); };
+}
+register({ id: "clipboard", mount: (el, ctx, size) => (size === "f" ? clipboard.mount(el, ctx) : mini(el, ctx)) });

@@ -127,27 +127,6 @@ const lrc = parseLrc("[ar:Someone]\n[00:04.00]one\n[00:13.5]two\n\n[01:02.250]th
 test("lyrics: parses timed lines and skips tags", () => { expect(lrc.map((l) => l.s)).toEqual(["one", "two", "three"]); expect(lrc[2]!.t).toBeCloseTo(62.25); });
 test("lyrics: finds the active line", () => { expect(activeIndex(lrc, 1)).toBe(-1); expect(activeIndex(lrc, 4)).toBe(0); expect(activeIndex(lrc, 40)).toBe(1); expect(activeIndex(lrc, 999)).toBe(2); });
 
-import { addRow, clear, firstEmpty, normalizeLayout, place, removeRow, trim } from "./boardmodel";
-describe("widget board", () => {
-  const known = (id: string) => ["a", "b", "c"].includes(id);
-  test("normalize drops unknown and duplicate widgets and fits the row sizes", () => {
-    expect(normalizeLayout([["a", "a", "x"], ["b", "zz"]], true, [], known)).toEqual([["a"], ["b", ""]]);
-    expect(normalizeLayout(null, false, [["a", "b"]], known)).toEqual([["a", "b"]]);
-  });
-  test("place moves a widget and swaps when the slot was taken", () => {
-    expect(place([["a", "b"]], "a", 0, 1)).toEqual([["b", "a"]]);
-    expect(place([["a", ""], ["", ""]], "a", 1, 0)).toEqual([["", ""], ["a", ""]]);
-  });
-  test("clear, firstEmpty, rows", () => {
-    expect(clear([["a", "b"]], 0, 0)).toEqual([["", "b"]]);
-    expect(firstEmpty([["a", "b"], ["c", ""]])).toEqual([1, 1]);
-    expect(firstEmpty([["a", "b"]])).toBeNull();
-    expect(addRow([["a", "b"]]).length).toBe(2);
-    expect(removeRow([["a", "b"]], 0).length).toBe(1);
-    expect(trim([["a", ""], ["", ""], ["", ""]])).toEqual([["a", ""]]);
-  });
-});
-
 describe("the island never stays open by accident", () => {
   test("opened by itself with nobody pointing, it closes again", () => {
     const { m, advance } = rig(); m.openNow(); expect(m.state).toBe("open");

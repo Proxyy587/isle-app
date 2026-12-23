@@ -17,7 +17,7 @@ const CHECK = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4.4 8.3l2.5
 // One list, no tabs: ticking a task fills its circle, strikes it through and dims it where it is, then it slides below the
 // open ones. Ticking again brings it back.
 register({
-  id: "tasks", name: "Tasks", tint: "#27479f", size: "small",
+  id: "tasks",
   mount(el, ctx) {
     let tasks = load<Task[]>("tasks", []), timer = 0;
     el.classList.add("tasks");

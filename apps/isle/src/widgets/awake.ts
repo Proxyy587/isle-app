@@ -4,10 +4,9 @@ import { register } from "./registry";
 import "./tools-extra.css";
 
 // Keep awake: 15 min, 1 hour, or until switched off. The hold itself is owned by the native app and released on quit.
-const ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 9.5h9.5v4a4 4 0 0 1-4 4h-1.5a4 4 0 0 1-4-4z"/><path d="M16.5 10.5h1.2a2 2 0 0 1 0 4h-1.2M9.5 4.5v2M12.5 4.5v2"/></svg>';
 
 register({
-  id: "awake", name: "Keep awake", tint: "#9a6a12", size: "small", icon: ICON,
+  id: "awake",
   mount(el, ctx) {
     el.innerHTML = `<div class="w-top"><span class="w-head">Keep awake</span><i class="live-dot" data-dot hidden title="Keeping your computer awake"></i></div><div class="w-sub" data-s>…</div><div class="awk" data-c></div>`;
     const s = el.querySelector<HTMLElement>("[data-s]")!, dot = el.querySelector<HTMLElement>("[data-dot]")!, c = el.querySelector<HTMLElement>("[data-c]")!;

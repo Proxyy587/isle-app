@@ -40,6 +40,10 @@ pub struct Capabilities {
     pub screenshots: bool,
     /// Can read other apps' notifications and say which app uses the microphone or camera (Windows).
     pub notifications: bool,
+    /// Where the UI's icon shapes come from: "symbols" (macOS), "font" (Windows' own icon font) or "own" (Isle's drawings).
+    pub glyphs: &'static str,
+    /// The OS layer says when the music or the microphone changes (`isle://media`, `isle://mic`), so the page need not keep asking.
+    pub push: bool,
 }
 
 /// The hardware notch of the screen the window is on (logical points). `has: false` means draw a pill instead.
@@ -51,6 +55,15 @@ pub struct Notch {
 }
 
 pub mod keepawake;
+pub mod voice_types;
+#[cfg_attr(target_os = "macos", path = "speech_macos.rs")]
+#[cfg_attr(target_os = "windows", path = "speech_windows.rs")]
+#[cfg_attr(all(unix, not(target_os = "macos")), path = "speech_linux.rs")]
+pub mod speech;
+#[cfg_attr(target_os = "macos", path = "control_macos.rs")]
+#[cfg_attr(target_os = "windows", path = "control_windows.rs")]
+#[cfg_attr(all(unix, not(target_os = "macos")), path = "control_linux.rs")]
+pub mod control;
 
 #[cfg(target_os = "macos")]
 mod macos;
@@ -105,22 +118,6 @@ pub(crate) fn run(program: &str, args: &[&str]) -> Option<String> {
     if !out.status.success() {
         return None;
     }
-    Some(String::from_utf8_lossy(&out.stdout).trim().to_string())
-}
-
-/// Like `run`, with bytes written to the program's stdin (used to hand curl a secret without putting it in the process list).
-pub(crate) fn run_stdin(program: &str, args: &[&str], input: &[u8]) -> Option<String> {
-    use std::io::Write;
-    let mut cmd = std::process::Command::new(program);
-    cmd.args(args).stdin(std::process::Stdio::piped()).stdout(std::process::Stdio::piped()).stderr(std::process::Stdio::null());
-    #[cfg(windows)]
-    {
-        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
-        std::os::windows::process::CommandExt::creation_flags(&mut cmd, CREATE_NO_WINDOW);
-    }
-    let mut child = cmd.spawn().ok()?;
-    child.stdin.take()?.write_all(input).ok()?; // dropped here: closes stdin
-    let out = child.wait_with_output().ok()?;
     Some(String::from_utf8_lossy(&out.stdout).trim().to_string())
 }
 
