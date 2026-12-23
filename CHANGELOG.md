@@ -13,15 +13,17 @@ Format: `- **Area:** what you can do now.` Use Added / Changed / Fixed. No inter
 - **Voice works in your other apps:** open apps and sites, search, play music, press keys, write text where your cursor is, prepare an email or a calendar event, read the window in front. It asks before it sends, pays, deletes or quits anything, and Esc stops it.
 - **Voice uses what you already have:** Claude Code, Codex, Gemini CLI or OpenCode signed in as you, Ollama or LM Studio on your computer, or a key for OpenRouter, Anthropic, OpenAI, Google, Groq or any compatible server. Nothing is sent to one until you say yes. Settings > Voice.
 - **Dictation:** hold Control+Option+D and Isle types what you say, where your cursor is. "Scratch that" takes it back.
-- **Glow:** a light in moving colours around the notch while you talk, and a softer one while music plays, a timer runs or an agent works. Settings > Glow and Settings > Voice turn either off.
+- **Voice stays with you:** after an answer it listens a little longer for the next request. "Shut down" or "stop" only folds it away. Choose Close, Listen on or Stay on in Settings > Voice; with Stay on it waits for "Hey Isle" after a pause, and "stop listening" ends it.
+- **Glow:** colours that travel around the notch while you talk, while music plays, a timer runs or an agent works. Pick a palette, one colour or your own mix, and set whether it flows, breathes or stays still, its speed, strength, size, softness and when it shows. It lights up as you change it. Settings > Glow.
 - **Screens:** build your own. Add up to nine, name them, give them an icon, reorder, hide or delete them, and put any widget on any of them.
 - **Widgets:** everything is a widget now. Clipboard, Shelf, Timer, Stopwatch, Alarm, Agents, Agents today, Now playing and Lyrics can sit on any screen, most in several sizes from Small to Full.
 - **Editor:** right-click the island to arrange your screens. The gallery shows the real widgets, live, instead of names. Click or drag one in, drag to reorder, drop it on a tab to move it to that screen, pick its size, and undo any step. Nothing is saved until Done.
 - **Start over:** remove everything down to an empty Home, or restore the default layout, from the editor or Settings > Screens.
-- **Dock:** show the name of the open tab, of every tab, or none (Settings > Screens).
+- **Dock:** show the name of the open tab, of every tab, or none (Settings > Layout).
 - **Agents:** Try it (Agents, or Settings > Agents) sends a pretend question the same way Claude Code does, so you can check that Allow and Deny work.
 
 ### Changed
+- **Settings** are grouped into cards under clear pages, with search, a Reset for each page that can be undone, and only the options that do something right now.
 - **Lighter:** an idle Isle uses about half the processor time it did. It waits to be told that the music changed instead of asking, and looks for agents and the pointer far more cheaply.
 - **Lyrics** are part of the player again: under it in the small view, beside it across the full width when the island is expanded.
 - **Your layout moves over by itself:** tabs, their order, and every widget on Home and Tools are kept.

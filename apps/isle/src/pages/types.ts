@@ -20,6 +20,8 @@ export interface PageCtx {
   goto(id: string): void;
   /** Open the editor on a screen (the one showing, when left out). */
   edit(screen?: string): void;
+  /** Settings > Glow: show the light around the open island while it is being changed. */
+  glowPreview?(on: boolean): void;
   /** Set for pictures of widgets in the editor: live data, but nothing they do counts. */
   preview?: boolean;
   /** Something needs you now (alarm, timer done): opens the island, toasts, and nudges it. */
