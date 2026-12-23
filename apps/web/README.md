@@ -10,7 +10,8 @@ bun run start     # serves ./out on :5173
 ```
 
 - Pages: `src/app/` (`/`, `/setup`, `/download`, `/pricing`). Shared pieces: `src/components/`.
-- The styling is the original hand-written stylesheet, kept in `src/app/globals.css` and loaded through Tailwind's theme and utilities layers (Tailwind's preflight reset is left out on purpose, so the page renders exactly as before). New work can use Tailwind utilities alongside it.
-- The live-app tiles embed the Isle build from `public/app`. Refresh it with `bun run build` in `apps/isle`, then copy `apps/isle/dist` over `public/app`.
+- The look: quiet, centred pages with the island hanging from the top of an illustrated screen. Dark by default, light when the visitor's system is. `src/app/globals.css` holds the tokens, header, footer and inner pages; `src/app/landing.css` holds the landing sections. Tailwind is loaded for its theme and utilities only.
+- `Scene.tsx` is the wallpaper behind each demo; `THEMES` in `src/lib/config.ts` says which one goes with each app theme. `Mood.tsx` draws what the closed notch shows.
+- The live demos embed the Isle build from `public/app`. Refresh it with `bun run build` in `apps/isle`, then copy `apps/isle/dist` over `public/app`.
 - `public/downloads/Isle-mac.zip` is not committed; add it to make the Download button work.
 - Set `COFFEE_URL` in `src/lib/config.ts` to your own Buy Me a Coffee page.
