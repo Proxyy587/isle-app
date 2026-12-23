@@ -7,6 +7,7 @@ Format: `- **Area:** what you can do now.` Use Added / Changed / Fixed. No inter
 ## Unreleased
 
 ### Changed
+- **Website:** voice has its own place on the front page. Pick a request and see how the notch hears it, does it and answers. The live demo is the current app.
 - **Website:** a cleaner version of the same look. The wallpaper changes with the theme you try, and you can try all five Packs and answer a sample agent request.
 - **Website:** the "Buy me a coffee" pop-up now opens only after a download, never by itself. The floating reminder is gone.
 

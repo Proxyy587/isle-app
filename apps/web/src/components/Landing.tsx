@@ -68,7 +68,8 @@ export function Pages() {
   const follow = () => {
     try {
       const d = frame.current?.contentDocument;
-      d?.addEventListener("click", () => setTimeout(() => { const id = d.querySelector<HTMLElement>('[role=tab][data-id][aria-selected="true"]')?.dataset.id; if (id && PAGES.some((p) => p.id === id)) setPage(id); }, 60));
+      // Captured, because the dock keeps its clicks to itself. Pages can hold tabs of their own; the dock comes last.
+      d?.addEventListener("click", () => setTimeout(() => { const id = [...d.querySelectorAll<HTMLElement>('[role=tab][data-id][aria-selected="true"]')].map((e) => e.dataset.id).filter((x) => PAGES.some((p) => p.id === x)).pop(); if (id) setPage(id); }, 60), true);
     } catch {}
   };
   return (

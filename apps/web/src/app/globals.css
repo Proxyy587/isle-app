@@ -87,8 +87,8 @@ section[id]{scroll-margin-top:calc(var(--bar) + 44px - var(--gap))}#get{scroll-m
 @media(max-width:700px){.links a:not(.ico):not(.go){display:none}.links a.go{margin-left:6px}}
 
 /* the notch cut into a wallpaper */
-.macro::before,.macro::after,.ask::before,.ask::after,.pack-nub::before,.pack-nub::after,.nub::before,.nub::after{content:"";position:absolute;top:0;width:var(--ear);height:var(--ear);background:radial-gradient(circle at var(--ex) 100%,transparent calc(var(--ear) - .5px),#000 var(--ear))}
-.macro::before,.ask::before,.pack-nub::before,.nub::before{right:calc(100% - .5px);--ex:0%}.macro::after,.ask::after,.pack-nub::after,.nub::after{left:calc(100% - .5px);--ex:100%}
+.macro::before,.macro::after,.say::before,.say::after,.ask::before,.ask::after,.pack-nub::before,.pack-nub::after,.nub::before,.nub::after{content:"";position:absolute;top:0;width:var(--ear);height:var(--ear);background:radial-gradient(circle at var(--ex) 100%,transparent calc(var(--ear) - .5px),#000 var(--ear))}
+.macro::before,.say::before,.ask::before,.pack-nub::before,.nub::before{right:calc(100% - .5px);--ex:0%}.macro::after,.say::after,.ask::after,.pack-nub::after,.nub::after{left:calc(100% - .5px);--ex:100%}
 @keyframes moodin{from{opacity:0;filter:blur(5px);transform:scale(.94)}}
 .cover{width:1.55em;height:1.55em;border-radius:.4em}
 .m-ring{width:1em;height:1em;border-radius:50%;background:conic-gradient(var(--amber) 72%,rgba(255,255,255,.22) 0);-webkit-mask:radial-gradient(circle,transparent 55%,#000 58%);mask:radial-gradient(circle,transparent 55%,#000 58%)}
