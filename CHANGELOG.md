@@ -6,6 +6,8 @@ Format: `- **Area:** what you can do now.` Use Added / Changed / Fixed. No inter
 
 ## Unreleased
 
+## 0.1.20 - 2026-12-23
+
 ### Added
 - **Isle uses your computer for you:** say what you want done and it works through any app by itself: it looks at the screen, clicks, types, checks what happened and goes on until it is finished. "Play chess until you win", "do today's Wordle", "write a post about the release", "find that invoice and rename it". There is no limit on steps. It stops when you say stop or press Esc, takes in what you add while it works, and waits when you use the mouse or keyboard yourself.
 - **It stays out of the way:** while it works, only a small light and a stop button show inside the notch.
@@ -28,6 +30,10 @@ Format: `- **Area:** what you can do now.` Use Added / Changed / Fixed. No inter
 - **Agents:** Try it (Agents, or Settings > Agents) sends a pretend question the same way Claude Code does, so you can check that Allow and Deny work.
 
 ### Changed
+- **Models, tidied up:** Settings > Voice shows only what is ready to use, with a menu each for Fast and Normal. Everything else waits under "Set up another", sorted by a plan you already have, a model on this computer, or your own key.
+- **Haptics:** one small tap when you point at the notch and it opens. Clicks and alarms no longer tap twice.
+- **Updates on a Mac keep your permissions:** from this version on, releases carry the same signature, so macOS should not ask you to allow Isle again each time.
+- **Oldest macOS:** Isle now needs macOS 10.15 or newer.
 - **Hearing (macOS 26):** Isle listens with Apple's new speech engine and a second one beside it, so it mishears clearly less, also in a noisy room. It no longer cuts you off while you are still talking, and it knows the names of your apps, screens and widgets.
 - **"Play chess" plays chess:** asking to play something that is not music no longer opens a music search.
 - **Settings order:** what matters most comes first: Voice, then how Isle looks and opens, then its parts. Packs and General are last.
@@ -42,6 +48,7 @@ Format: `- **Area:** what you can do now.` Use Added / Changed / Fixed. No inter
 - **Shelf:** dropping files on the notch opens the Shelf only if one of your screens has it.
 
 ### Fixed
+- **Album covers in Apple Music:** streamed songs show their cover again. Apple Music no longer gives it to other apps, so Isle looks it up at Apple by title, artist and album. On Linux, covers now show too.
 - **Packs:** the small pictures no longer run out of their card in Settings.
 - **Agents:** Allow and Deny stopped working after a second copy of Isle had run and quit, for example after an update; questions silently went back to the terminal. Isle now notices within a few seconds and reconnects.
 - **Agents:** the command in a question no longer loses characters such as & and >.
