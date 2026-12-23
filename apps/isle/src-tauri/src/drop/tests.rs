@@ -116,6 +116,7 @@ async fn http(port: u16, method: &str, path: &str, token: Option<&str>, body: &[
     if let Some(r) = range { head += &format!("Range: bytes={r}\r\n"); }
     s.write_all(format!("{head}\r\n").as_bytes()).await.unwrap();
     s.write_all(body).await.unwrap();
+    s.flush().await.unwrap(); // the last encrypted bytes may still wait in the client
     let mut r = BufReader::new(s);
     let mut line = String::new();
     r.read_line(&mut line).await.unwrap();
