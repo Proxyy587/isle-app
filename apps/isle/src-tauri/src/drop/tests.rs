@@ -8,6 +8,12 @@ fn tmp(tag: &str) -> PathBuf {
     p
 }
 
+/// Takes the test's folders away again, also when it fails: one run writes half a gigabyte.
+struct Tidy(&'static [&'static str]);
+impl std::ops::Drop for Tidy {
+    fn drop(&mut self) { for tag in self.0 { let _ = std::fs::remove_dir_all(std::env::temp_dir().join(format!("isle-drop-test-{tag}-{}", std::process::id()))); } }
+}
+
 async fn node(tag: &str, done: Arc<AtomicUsize>) -> (Arc<Drop>, PathBuf) {
     let root = tmp(tag);
     let emit: Emit = Arc::new(move |p| { if p.state == "done" { done.fetch_add(1, Ordering::SeqCst); } if p.state == "failed" { panic!("transfer failed: {:?}", p.why); } });
@@ -36,6 +42,7 @@ async fn wait(n: &AtomicUsize, want: usize) { for _ in 0..600 { if n.load(Orderi
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn pair_send_and_verify() {
+    let _tidy = Tidy(&["a", "b", "src"]);
     let (got_a, got_b) = (Arc::new(AtomicUsize::new(0)), Arc::new(AtomicUsize::new(0)));
     let (a, _ra) = node("a", got_a.clone()).await;
     let (b, rb) = node("b", got_b.clone()).await;
@@ -147,6 +154,7 @@ async fn phone_pair(port: u16, secret: &str) -> Result<String, String> {
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn phone_pairs_uploads_and_downloads() {
+    let _tidy = Tidy(&["phone-host", "phone-src"]);
     let (got_a, got_p) = (Arc::new(AtomicUsize::new(0)), Arc::new(AtomicUsize::new(0)));
     let _ = got_p;
     let (a, ra) = node("phone-host", got_a.clone()).await;
@@ -226,6 +234,7 @@ async fn phone_pairs_uploads_and_downloads() {
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 #[ignore]
 async fn serve_manual() {
+    let _tidy = Tidy(&["manual", "manual-src"]);
     let (a, ra) = node("manual", Arc::new(AtomicUsize::new(0))).await;
     let tcp = a.tcp_port.load(Ordering::Relaxed);
     let (url, _) = a.pair_link().unwrap_or_else(|_| (format!("http://0.0.0.0:{tcp}/p/{}?f=x&u=1&n=x", "0".repeat(64)), String::new()));
@@ -246,6 +255,7 @@ async fn serve_manual() {
 // ---------------- accept prompt and limits ----------------
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn accept_prompt_and_limits() {
+    let _tidy = Tidy(&["ask", "ask-b", "ask-src"]);
     let root = tmp("ask");
     let (etx, mut erx) = tokio::sync::mpsc::unbounded_channel::<xfer::Progress>();
     let emit: Emit = Arc::new(move |p| { let _ = etx.send(p); });
