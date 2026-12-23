@@ -1,7 +1,8 @@
 import { icons } from "../shell/icons";
 import { load, save } from "../shell/store";
 import { seg } from "../shell/ui";
-import type { Page } from "./types";
+import { register } from "../widgets/registry";
+import type { Page, PageCtx } from "./types";
 
 // Timer, stopwatch and alarm. Their state lives at module level so a running timer keeps counting (and keeps the pill
 // live) while you are on another tab. One 250 ms interval exists only while something runs; the alarm check (15 s)
@@ -25,7 +26,9 @@ class Counter {
 const timerC = new Counter(true), stopC = new Counter(false);
 const alarm = load<{ time: string; on: boolean; firedOn: string }>("alarm", { time: "07:00", on: false, firedOn: "" });
 let handle: number | undefined, alarmHandle: number | undefined;
-let notify: (() => void) | null = null, liveCb: ((on: boolean, text: string) => void) | null = null, fire: ((t: string) => void) | null = null;
+const views = new Set<() => void>(); // every timer, stopwatch and alarm on screen
+const notify = () => views.forEach((f) => f());
+let liveCb: ((on: boolean, text: string) => void) | null = null, fire: ((t: string) => void) | null = null;
 
 const fmt = (s: number, ms = false) => {
   const t = ms ? Math.floor(s) : Math.ceil(s), h = Math.floor(t / 3600), m = Math.floor((t % 3600) / 60), sec = t % 60;
@@ -39,11 +42,11 @@ function pump() {
   const any = timerC.running || stopC.running;
   if (any && handle === undefined) handle = setInterval(tickAll, 250) as unknown as number;
   if (!any && handle !== undefined) { clearInterval(handle); handle = undefined; }
-  notify?.(); liveCb?.(any, timerSummary());
+  notify(); liveCb?.(any, timerSummary());
 }
 function tickAll() {
   if (timerC.running && timerC.value() <= 0) { timerC.running = false; timerC.left = 0; fire?.("Timer done"); pump(); return; }
-  notify?.(); liveCb?.(timerC.running || stopC.running, timerSummary());
+  notify(); liveCb?.(timerC.running || stopC.running, timerSummary());
 }
 function armAlarm() {
   clearInterval(alarmHandle); alarmHandle = undefined; save("alarm", alarm);
@@ -66,8 +69,8 @@ export const timerControl = {
   add(seconds: number) { if (timerC.running) timerC.base += seconds; else timerC.set(timerC.left + seconds); pump(); },
   left(): { running: boolean; seconds: number } { return { running: timerC.running, seconds: timerC.value() }; },
   stopwatch(cmd: "start" | "stop" | "reset") { if (cmd === "reset") stopC.reset(); else if ((cmd === "start") !== stopC.running) stopC.toggle(); pump(); },
-  setAlarm(time: string) { alarm.time = time; alarm.on = true; alarm.firedOn = ""; armAlarm(); notify?.(); },
-  alarmOff() { alarm.on = false; armAlarm(); notify?.(); },
+  setAlarm(time: string) { alarm.time = time; alarm.on = true; alarm.firedOn = ""; armAlarm(); notify(); },
+  alarmOff() { alarm.on = false; armAlarm(); notify(); },
 };
 export function startAlarm(f: (t: string) => void) { fire = f; armAlarm(); }
 
@@ -116,7 +119,7 @@ export const timer: Page = {
       el.querySelector("[data-anote]")!.textContent = alarm.on ? `Rings daily, ${untilRing()}` : "Off";
       all("[data-s]").forEach((b) => b.setAttribute("aria-pressed", String(!timerC.running && Number(b.dataset.s) === timerC.len)));
     };
-    notify = draw; liveCb = (on, text) => ctx.live("timer", on, text); draw();
+    views.add(draw); draw();
     const off = ctx.onExpand(() => { draw(); modeSeg.place(); });
     el.addEventListener("click", (e) => {
       const b = (e.target as HTMLElement).closest<HTMLElement>("button"); if (!b) return;
@@ -128,6 +131,45 @@ export const timer: Page = {
       else if (d.a) { shiftAlarm(Number(d.a)); ctx.haptic("tick"); draw(); }
       else if ("sw" in d) { alarm.on = !alarm.on; alarm.firedOn = ""; armAlarm(); ctx.haptic("snap"); draw(); }
     });
-    return () => { notify = null; off(); };
+    return () => { views.delete(draw); off(); };
   },
 };
+
+/** The small cards. Timer medium adds the presets beside the ring. */
+function miniCounter(el: HTMLElement, ctx: PageCtx, c: Counter, name: string, wide: boolean): () => void {
+  const steps = [[60, "1m"], [300, "5m"], [600, "10m"], [1500, "25m"]];
+  el.classList.add("mtimer"); if (wide) el.classList.add("wide");
+  el.innerHTML = `<div class="w-top"><span class="w-head">${name}</span><span class="rsub" data-sub></span></div><div class="mt-face"><b class="tnum" data-t></b>${wide ? `<div class="steps">${steps.map(([s, l]) => `<button class="chip sm" data-s="${s}">${l}</button>`).join("")}<button class="chip sm" data-add>+1m</button></div>` : ""}</div><div class="mt-bar"><i></i></div><div class="mt-ctl"><button class="chip sm" data-reset>Reset</button>${c.down && !wide ? `<button class="chip sm" data-next title="Change the length">+5m</button>` : ""}<button class="play" data-go></button></div>`;
+  const q = <T extends HTMLElement>(s: string) => el.querySelector<T>(s)!, go = q("[data-go]"); let icon = "";
+  const draw = () => {
+    const v = c.value(); q("[data-t]").textContent = fmt(v, !c.down);
+    q("[data-sub]").textContent = c.running ? (c.down ? "left" : "running") : c.down ? (v <= 0 ? "done" : v < c.len ? "paused" : "") : v > 0 ? "paused" : "";
+    q(".mt-bar i").style.width = `${c.down ? (c.len ? (v / c.len) * 100 : 0) : ((v % 60) / 60) * 100}%`;
+    const next = c.running ? icons.pause : icons.play; if (next !== icon) { icon = next; go.innerHTML = next; go.setAttribute("aria-label", `${c.running ? "Pause" : "Start"} ${name.toLowerCase()}`); }
+    el.querySelectorAll<HTMLElement>("[data-s]").forEach((b) => b.setAttribute("aria-pressed", String(!c.running && Number(b.dataset.s) === c.len)));
+  };
+  const click = (e: Event) => {
+    const b = (e.target as HTMLElement).closest<HTMLElement>("button"); if (!b) return; const d = b.dataset;
+    if ("go" in d) { c.toggle(); ctx.haptic("snap"); } else if ("reset" in d) c.reset();
+    else if (d.s) { if (!c.running) c.set(Number(d.s)); } else if ("add" in d || "next" in d) { const n = "add" in d ? 60 : 300; if (c.running) c.base += n; else c.set(c.left + n); }
+    pump();
+  };
+  el.addEventListener("click", click); views.add(draw); draw();
+  return () => { views.delete(draw); el.removeEventListener("click", click); };
+}
+function miniAlarm(el: HTMLElement, ctx: PageCtx): () => void {
+  el.classList.add("mtimer");
+  el.innerHTML = `<div class="w-top"><span class="w-head">Alarm</span><button class="sw" role="switch" data-sw aria-label="Alarm on"></button></div><div class="mt-face"><b class="tnum" data-t></b><span class="w-sub" data-n></span></div><div class="mt-ctl"><button class="chip sm" data-a="-60">−1h</button><button class="chip sm" data-a="60">+1h</button><button class="chip sm" data-a="5">+5m</button></div>`;
+  const q = <T extends HTMLElement>(s: string) => el.querySelector<T>(s)!;
+  const draw = () => { q("[data-t]").textContent = showTime(alarm.time, ctx.settings.hour12); q("[data-n]").textContent = alarm.on ? `Rings ${untilRing()}` : "Off"; q("[data-sw]").setAttribute("aria-checked", String(alarm.on)); };
+  const click = (e: Event) => {
+    const b = (e.target as HTMLElement).closest<HTMLElement>("button"); if (!b) return;
+    if (b.dataset.a) shiftAlarm(Number(b.dataset.a)); else { alarm.on = !alarm.on; alarm.firedOn = ""; armAlarm(); }
+    ctx.haptic("tick"); notify();
+  };
+  el.addEventListener("click", click); views.add(draw); draw(); const id = setInterval(() => { if (ctx.isOpen()) draw(); }, 30_000);
+  return () => { views.delete(draw); clearInterval(id); el.removeEventListener("click", click); };
+}
+register({ id: "timer", mount: (el, ctx, size) => (size === "f" ? timer.mount(el, ctx) : miniCounter(el, ctx, timerC, "Timer", size === "m")) });
+register({ id: "stopwatch", mount: (el, ctx) => miniCounter(el, ctx, stopC, "Stopwatch", false) });
+register({ id: "alarm", mount: (el, ctx) => miniAlarm(el, ctx) });

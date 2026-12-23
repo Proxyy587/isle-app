@@ -9,15 +9,21 @@ export type Intro = "first-run" | "always" | "never";
 export type MusicActivity = "keep" | "brief" | "off";
 export type HomeSlot = string; // "none" or a widget id (system, clock, agents, focus, tasks, notes)
 export type LyricsMode = "off" | "ask" | "on";
+export type GlowMotion = "flow" | "breathe" | "still";
+/** once: one request, then it goes. follow: it listens a little longer after each answer. always: until you close it. */
+export type VoiceStay = "once" | "follow" | "always";
 export type Glow = "off" | "subtle" | "full";
-/** The six pages Isle ships with. Anything else in a saved list is dropped. */
+/** The six screens Isle ships with (shell/screens.ts has what is on them). */
 export const PAGE_IDS = ["home", "clipboard", "shelf", "timer", "agents", "tools"];
 export type Feel = "snappy" | "balanced" | "soft";
 export type ThemeId = "midnight" | "graphite" | "dusk" | "moss" | "smoke" | "soft" | "terminal" | "pixel";
 export type Surface = "solid" | "glass";
 export type Density = "compact" | "regular" | "comfortable";
-export type VoiceModeSetting = "commands" | "dictate";
+export type DockLabels = "active" | "all" | "none";
+/** fast: act at once, short answers. normal: think, use several steps, check the result. */
+export type VoiceModeSetting = "fast" | "normal";
 export type Face = "system" | "mono" | "pixel";
+import { PALETTE_IDS, parseMix, type PaletteId } from "./glow";
 import { DEFAULT_LAYOUT, normalizeLayout, type LayoutMode } from "./layout";
 /** The look-and-feel fields a theme sets in one go (Belay's Theme.swift presets, same names and numbers). */
 export interface Look { bgColor: string; ink: string; accent: string; live: string; surface: Surface; glassTint: number; shadow: number; roundness: number; widthPct: number; density: Density; speed: number; blur: number; bounce: number; scale: number; statusUpper: boolean; face: Face }
@@ -58,6 +64,20 @@ export interface Settings {
   glowColor: string;
   glowStrength: number; // 0.1..1
   glowSize: number; // 0.5..2, how wide and tall the light spreads
+  /** shell/glow.ts: a named set of colours, the accent, or the person's own mix. `glowColor`, when set, wins. */
+  glowPalette: PaletteId;
+  /** Up to six colours, comma separated, for the palette "mix". */
+  glowMix: string;
+  /** flow: the colours travel round the notch. breathe: they stay and swell. still: nothing moves. */
+  glowMotion: GlowMotion;
+  glowSpeed: number; // 0.25..3
+  glowSoft: number; // 0..1, crisp rim to wide haze
+  glowPlace: "around" | "below";
+  /** Brighter with the voice or the beat. */
+  glowReact: boolean;
+  /** Also with nothing going on, and also while the island is open. */
+  glowAlways: boolean;
+  glowOpen: boolean;
   glowMusic: boolean;
   glowTimer: boolean;
   glowAgents: boolean;
@@ -91,25 +111,39 @@ export interface Settings {
   reduceMotion: "system" | "on" | "off";
   pinned: boolean;
   hour12: boolean;
+  /** The screens that have a tab, in order. A copy of what shell/screenstore.ts holds, kept for older versions and the website. */
   pages: string[];
+  /** Names in the dock: only the open tab, every tab, or none. */
+  dockLabels: DockLabels;
   /** Pages the user has already been offered, so a page added later appears once and can then be removed. */
   pagesSeen: string[];
   /** macOS: a new screenshot is copied to the clipboard by itself. */
   screenshotCopy: boolean;
   clipboardMax: number;
   clipboardKeepHours: number;
-  /** Voice is off until the owner turns it on: the recording goes to OpenAI with their own key (docs: voice). */
   /** The pack last chosen (shell/packs.ts); empty when none. Only a label: every setting it touched stays editable. */
   pack: string;
+  /** Talk to Isle with the voice keys. The microphone opens only while a key is held or a request is being heard. */
   voice: boolean;
-  /** commands: talk to the island, never types anywhere. dictate: also types what you say into the app in front. */
   voiceMode: VoiceModeSetting;
-  /** Let "Isle, ..." questions and unclear requests go to an OpenAI chat model. Sends the words, not audio. */
-  voiceAssist: boolean;
-  /** Names and jargon, comma separated: the speech model is told to spell them like this. */
+  /** Which model answers what the built-in commands cannot: a provider id (brain.rs), "none", or "" until the person has said yes to one. */
+  voiceBrain: string;
+  /** Model names for each mode; empty takes the provider's own fast and strong ones. */
+  voiceFastModel: string;
+  voiceNormalModel: string;
+  /** Read answers aloud. */
+  voiceSpeak: boolean;
+  /** May read the window in front when a request needs it. */
+  voiceScreen: boolean;
+  /** "" follows the system, else a language tag such as en-GB. */
+  voiceLang: string;
+  /** Names and jargon, comma separated, so they are spelled right. */
   voiceVocab: string;
-  voiceModel: string;
-  voiceAssistModel: string;
+  voiceStay: VoiceStay;
+  voiceLinger: number; // 2..20 s an answer stays in view
+  voiceSize: "small" | "regular" | "large";
+  /** The coloured light around the notch while it listens and works. */
+  glowVoice: boolean;
 }
 
 /** Default hover delay: long enough that brushing past the edge never opens it, short enough to feel instant. */
@@ -136,8 +170,17 @@ export const DEFAULTS: Settings = {
   sysNotices: false,
   glow: "subtle",
   glowColor: "",
-  glowStrength: 0.3,
+  glowStrength: 0.6,
   glowSize: 1,
+  glowPalette: "spectrum",
+  glowMix: "",
+  glowMotion: "flow",
+  glowSpeed: 1,
+  glowSoft: 0.5,
+  glowPlace: "around",
+  glowReact: true,
+  glowAlways: false,
+  glowOpen: false,
   glowMusic: true,
   glowTimer: true,
   glowAgents: true,
@@ -154,17 +197,25 @@ export const DEFAULTS: Settings = {
   pinned: false,
   hour12: SYSTEM_HOUR12,
   pages: [...PAGE_IDS],
+  dockLabels: "active",
   pagesSeen: [],
   screenshotCopy: true,
   clipboardMax: 50,
   clipboardKeepHours: 168,
   pack: "",
-  voice: false,
-  voiceMode: "commands",
-  voiceAssist: false,
+  voice: true,
+  voiceMode: "fast",
+  voiceBrain: "",
+  voiceFastModel: "",
+  voiceNormalModel: "",
+  voiceSpeak: false,
+  voiceScreen: true,
+  voiceLang: "",
   voiceVocab: "",
-  voiceModel: "gpt-4o-mini-transcribe",
-  voiceAssistModel: "gpt-4o-mini",
+  voiceStay: "follow",
+  voiceLinger: 5,
+  voiceSize: "small",
+  glowVoice: true,
 };
 
 export function normalize(raw: unknown): Settings {
@@ -195,8 +246,9 @@ export function normalize(raw: unknown): Settings {
   n.clipboardMax = clamp(n.clipboardMax, 10, 500);
   n.clipboardKeepHours = clamp(n.clipboardKeepHours, 0, 24 * 90);
   if (!["off", "subtle", "full"].includes(n.glow)) n.glow = "subtle";
-  // Only the shipped pages, in the saved order; a page missing from an old list stays hidden on purpose.
-  n.pages = n.pages.filter((id) => PAGE_IDS.includes(id));
+  // Ids only: whether a screen exists is up to the saved screens. A page missing from an old list stays hidden on purpose.
+  n.pages = [...new Set(n.pages.filter((id) => typeof id === "string" && /^[a-z0-9-]{1,32}$/.test(id) && !["drop", "widgets"].includes(id)))];
+  if (!["active", "all", "none"].includes(n.dockLabels)) n.dockLabels = "active";
   if (!n.pages.length) n.pages = [...PAGE_IDS];
   if (!(o.pagesSeen as string[] | undefined)?.includes?.("v10") && !n.pages.includes("tools")) n.pages.push("tools");
   // v13: one hover delay for opening and closing, default none. Older saved delays are reset once.
@@ -207,13 +259,25 @@ export function normalize(raw: unknown): Settings {
   if (n.lyrics !== "on") n.taskbarLyrics = false; // the strip is a lyrics view: it cannot outlive the opt-in
   n.glowStrength = clamp(n.glowStrength, 0.1, 1);
   n.glowSize = clamp(n.glowSize, 0.5, 2);
+  if (!PALETTE_IDS.includes(n.glowPalette)) n.glowPalette = "spectrum";
+  n.glowMix = parseMix(n.glowMix).join(",");
+  if (!["flow", "breathe", "still"].includes(n.glowMotion)) n.glowMotion = "flow";
+  n.glowSpeed = clamp(n.glowSpeed, 0.25, 3);
+  n.glowSoft = clamp(n.glowSoft, 0, 1);
+  if (!["around", "below"].includes(n.glowPlace)) n.glowPlace = "around";
+  if (!["once", "follow", "always"].includes(n.voiceStay)) n.voiceStay = "follow";
+  n.voiceLinger = clamp(n.voiceLinger, 2, 20);
+  if (!["small", "regular", "large"].includes(n.voiceSize)) n.voiceSize = "small";
   if (n.glowColor && !/^#[0-9a-f]{6}$/i.test(n.glowColor)) n.glowColor = "";
-  if (!["commands", "dictate"].includes(n.voiceMode)) n.voiceMode = "commands";
+  if (!["fast", "normal"].includes(n.voiceMode)) n.voiceMode = "fast";
+  // v15: voice arrived, and the glow became one you can see. The old stored values were defaults nobody had chosen on a page.
+  if (!(o.pagesSeen as string[] | undefined)?.includes?.("v15")) { n.voice = true; if (n.glowStrength === 0.3) n.glowStrength = DEFAULTS.glowStrength; }
+  if (!/^[a-z]{0,20}$/.test(n.voiceBrain)) n.voiceBrain = "";
+  for (const k of ["voiceFastModel", "voiceNormalModel"] as const) if (!/^[\w./:@+-]{0,120}$/.test(n[k])) n[k] = "";
+  if (!/^[A-Za-z-]{0,12}$/.test(n.voiceLang)) n.voiceLang = "";
   n.pack = n.pack.slice(0, 24);
   n.voiceVocab = n.voiceVocab.slice(0, 400);
-  if (!/^[A-Za-z0-9._:-]{1,64}$/.test(n.voiceModel)) n.voiceModel = DEFAULTS.voiceModel;
-  if (!/^[A-Za-z0-9._:-]{1,64}$/.test(n.voiceAssistModel)) n.voiceAssistModel = DEFAULTS.voiceAssistModel;
-  n.pagesSeen = ["v10", "v13", "v14"];
+  n.pagesSeen = ["v10", "v13", "v14", "v15"];
   return n;
 }
 

@@ -49,9 +49,12 @@ strip = true
 
 # Windows media (System Media Transport Controls: Spotify, browsers, the Media app). Already compiled as part of tauri/wry.
 [target.'cfg(target_os = "windows")'.dependencies]
-windows = { version = "0.61", features = ["Media_Control", "Foundation", "Storage_Streams", "Win32_System_WinRT", "Win32_UI_Input_KeyboardAndMouse", "Win32_Foundation", "Win32_UI_WindowsAndMessaging", "Win32_UI_Shell", "Win32_System_DataExchange", "Win32_System_Memory", "Win32_System_Com", "Win32_System_Com_StructuredStorage", "Win32_System_Variant", "Win32_System_Registry", "Win32_Media_Audio", "Win32_Media_Audio_Endpoints", "UI_Notifications", "UI_Notifications_Management", "ApplicationModel", "Foundation_Collections"] }
+windows = { version = "0.61", features = ["Media_Control", "Foundation", "Storage_Streams", "Win32_System_WinRT", "Win32_UI_Input_KeyboardAndMouse", "Win32_Foundation", "Win32_UI_WindowsAndMessaging", "Win32_UI_Shell", "Win32_System_DataExchange", "Win32_System_Memory", "Win32_System_Com", "Win32_System_Com_StructuredStorage", "Win32_System_Variant", "Win32_System_Registry", "Win32_Media_Audio", "Win32_Media_Audio_Endpoints", "UI_Notifications", "UI_Notifications_Management", "ApplicationModel", "Foundation_Collections", "Globalization", "Media_SpeechRecognition", "Win32_Media_Speech", "Win32_UI_Accessibility", "Win32_System_Threading", "Win32_System_Ole", "Win32_Security", "Win32_Storage_FileSystem", "Win32_Graphics_Dwm", "Win32_Graphics_Gdi", "Win32_Graphics_Imaging", "Win32_System_SystemInformation"] }
 
 # Already compiled as part of tauri/wry; used directly only to lift the window above the menu bar.
 [target.'cfg(target_os = "macos")'.dependencies]
 objc2 = "0.6"
 objc2-app-kit = { version = "0.3", features = ["NSWindow", "NSResponder", "NSEvent", "NSPasteboard", "NSScreen", "NSHapticFeedback"] }
+# Callbacks for the system's speech recogniser, and a guard for the few audio calls that can raise. Both already compiled as part of tauri/arboard.
+block2 = "0.6"
+objc2-exception-helper = "0.1"

@@ -1,5 +1,5 @@
 import { load } from "../shell/store";
-import { copyText, defineTool, svg } from "./kit";
+import { copyText, defineTool } from "./kit";
 import { TRANSFORMS } from "./transform-model";
 
 interface ClipItem { text: string; kind?: string; img?: string }
@@ -7,8 +7,7 @@ const SAMPLE = '{"name":"Isle","tags":["notch","tools"],"open":true}';
 
 // Transform: take clipboard text, pick a transform, copy the result with one tap. Local only; JWTs are decoded, never verified.
 defineTool({
-  id: "transform", name: "Transform", tint: "#5b2aa6", sub: "Clean up what you copied",
-  icon: svg('<path d="M5 8h11M13 5l3 3-3 3M19 16H8M11 13l-3 3 3 3"/>'),
+  id: "transform",
   open({ body, ctx }) {
     const last = load<ClipItem[]>("clipboard", []).find((i) => !i.img && i.text?.trim())?.text ?? "";
     body.innerHTML = `

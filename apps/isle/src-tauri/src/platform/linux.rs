@@ -11,7 +11,56 @@ pub fn configure_window(win: &WebviewWindow) {
 }
 
 pub fn capabilities() -> Capabilities {
-    Capabilities { hardware_notch: false, haptics: false, media: run("playerctl", &["--version"]).is_some(), blur: false, docked: true, taskbar: false, screenshots: false, notifications: false }
+    Capabilities { hardware_notch: false, haptics: false, media: run("playerctl", &["--version"]).is_some(), blur: false, docked: true, taskbar: false, screenshots: false, notifications: false, glyphs: "own", push: false }
+}
+
+/// The cover the player names, fetched beside the answer and handed to the page once per picture; the next look picks it up.
+struct Art { url: String, data: Option<String>, sent: bool }
+static ART: std::sync::Mutex<Art> = std::sync::Mutex::new(Art { url: String::new(), data: None, sent: false });
+
+fn art_for(url: &str) -> Option<String> {
+    let mut c = ART.lock().ok()?;
+    if c.url != url {
+        *c = Art { url: url.into(), data: None, sent: false };
+        let url = url.to_string();
+        if !url.is_empty() {
+            std::thread::spawn(move || {
+                let data = fetch_art(&url);
+                if let Ok(mut c) = ART.lock() { if c.url == url { c.data = data; } }
+            });
+        }
+        return None;
+    }
+    if c.sent { return None; }
+    let d = c.data.clone();
+    c.sent = d.is_some();
+    d
+}
+
+/// A picture from the player: a file it wrote, or a web address. Anything that is not a picture is left alone.
+fn fetch_art(url: &str) -> Option<String> {
+    const MOST: u64 = 8_000_000;
+    let bytes = if let Some(p) = url.strip_prefix("file://") {
+        let p = std::path::PathBuf::from(unescape(p)?);
+        let m = std::fs::metadata(&p).ok()?;
+        if !m.is_file() || m.len() > MOST { return None; }
+        std::fs::read(p).ok()?
+    } else if url.starts_with("https://") {
+        let out = std::process::Command::new("curl").args(["-sfL", "--proto", "=https", "--proto-redir", "=https", "--max-time", "6", "--max-filesize", "8000000", "--", url]).output().ok()?;
+        if !out.status.success() { return None; }
+        out.stdout
+    } else { return None };
+    let picture = bytes.starts_with(&[0xFF, 0xD8, 0xFF]) || bytes.starts_with(&[0x89, 0x50, 0x4E, 0x47]);
+    picture.then(|| super::image_data_url(&bytes))
+}
+
+/// "%20" -> " ", as players write file addresses.
+fn unescape(s: &str) -> Option<String> {
+    let (b, mut out, mut i) = (s.as_bytes(), Vec::new(), 0);
+    while i < b.len() {
+        if b[i] == b'%' { out.push(u8::from_str_radix(s.get(i + 1..i + 3)?, 16).ok()?); i += 3; } else { out.push(b[i]); i += 1; }
+    }
+    String::from_utf8(out).ok()
 }
 
 pub fn media(_want_art: bool) -> Option<Media> {
@@ -28,7 +77,7 @@ pub fn media(_want_art: bool) -> Option<Media> {
         playing: l[3] == "Playing",
         position: micros(l[4]),
         duration: micros(l[5]),
-        art: None, // file:// art needs a read-through command; Phase 2
+        art: art_for(l.get(6).copied().unwrap_or("")),
         app: l.get(7).map(|s| s.to_string()),
     })
 }
@@ -44,6 +93,16 @@ pub fn media_command(c: MediaCommand) {
 
 pub fn pointer_down() -> bool {
     false // UNVERIFIED stub: X11 button-state query not written yet, so file drops need the island to be open first
+}
+
+/// Only macOS tells us; elsewhere the pointer watch simply keeps its slow pace.
+pub fn screen_off() -> bool {
+    false
+}
+
+/// Every process id, from the names in /proc.
+pub fn pids() -> Option<Vec<u32>> {
+    Some(std::fs::read_dir("/proc").ok()?.flatten().filter_map(|e| e.file_name().to_str()?.parse().ok()).collect())
 }
 
 pub fn clipboard_change_token() -> Option<i64> {
@@ -88,8 +147,13 @@ pub fn beat_listen(_app: &AppHandle, _player: Option<&str>) -> bool {
 /// No native blur here; the page draws a translucent surface instead.
 pub fn glass_main(_win: &WebviewWindow, _rect: Option<(f64, f64, f64, f64)>, _radius: f64, _round_top: bool, _stage_h: f64) {}
 
-/// No global shortcut yet on this OS (macOS only); the tray menu and the other open modes work.
+/// No global shortcuts here. X11 needs key grabs whose errors end the whole program unless GTK's own error handling is
+/// replaced, and Wayland only offers them through a D-Bus portal: both need a library Isle does not have. The tray's Toggle and
+/// Talk items do the same things.
 pub fn register_hotkey(_app: &AppHandle) {}
+
+/// Escape as a global key while voice is listening: macOS and Windows only.
+pub fn escape_hotkey(_app: &AppHandle, _on: bool) {}
 
 /// Per-app microphone and camera use is Windows only for now.
 pub fn in_use() -> super::InUse {
@@ -113,20 +177,6 @@ pub fn volume() -> Option<super::Volume> {
 
 pub fn set_volume(_level: u8, _muted: bool) {}
 
-/// Paste into the app in front. Needs `xdotool` (X11). UNVERIFIED; Wayland has no portable way.
-pub fn paste() -> bool {
-    run("xdotool", &["key", "--clearmodifiers", "ctrl+v"]).is_some()
-}
-
-pub fn press(key: &str, times: u32) -> bool {
-    let k = match key { "enter" => "Return", "tab" => "Tab", "escape" => "Escape", "backspace" => "BackSpace", _ => return false };
-    run("xdotool", &["key", "--clearmodifiers", "--repeat", &times.to_string(), k]).is_some()
-}
-
-pub fn keys_hint() -> &'static str {
-    "Typing into other apps needs xdotool (X11)"
-}
-
 /// Free space on the system drive in GB, when the OS tool can say.
 pub fn disk_free_gb() -> Option<f64> {
     run("df", &["-k", "/"]).and_then(|o| super::parse_df_free_gb(&o))
@@ -135,4 +185,9 @@ pub fn disk_free_gb() -> Option<f64> {
 /// Picking a screen pixel is macOS only for now; the UI falls back to typing a colour.
 pub fn pick_colour() -> Option<String> {
     None
+}
+
+/// Only macOS hands out its symbols as pictures.
+pub fn symbols(_names: &[String]) -> std::collections::HashMap<String, String> {
+    Default::default()
 }

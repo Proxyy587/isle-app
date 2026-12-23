@@ -5,11 +5,10 @@ import "./tools-extra.css";
 
 // Metronome: a WebAudio click scheduled ahead on the audio clock (so it does not drift with the page's timers),
 // a louder, higher click on beat 1, and tap tempo. Only the tempo and beats per bar are remembered.
-const ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 20h6l-1.6-14h-2.8z"/><path d="M12 15.5L16 8"/></svg>';
 const BARS = [2, 3, 4, 6];
 
 register({
-  id: "metronome", name: "Metronome", tint: "#4a4a9a", size: "wide", icon: ICON,
+  id: "metronome",
   mount(el, ctx) {
     let bpm = clampBpm(load<number>("metronome.bpm", 100)), perBar = BARS.includes(load<number>("metronome.bar", 4)) ? load<number>("metronome.bar", 4) : 4;
     el.innerHTML = `<div class="w-top"><span class="w-head">Metronome</span><button class="wlink" data-bar title="Beats per bar"></button></div>

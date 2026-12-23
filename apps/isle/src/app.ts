@@ -3,18 +3,17 @@ import "./style.css";
 import { Island } from "./shell/island";
 import { loadSettings, presetPatch, type ThemeId } from "./shell/settings";
 import { STAGE, bridge } from "./platform/bridge";
-import { home } from "./pages/home";
-import { timer, startAlarm, startTimerLive } from "./pages/timer";
-import { clipboard, startClipboard } from "./pages/clipboard";
-import { shelf, startShelf, setShelfDrag } from "./pages/shelf";
+import { startAlarm, startTimerLive } from "./pages/timer";
+import { startClipboard } from "./pages/clipboard";
+import { startShelf, setShelfDrag } from "./pages/shelf";
 import "./widgets/core";
 import { startAgents } from "./widgets/agents/widget";
 import { startMusic } from "./shell/music";
-import { agents } from "./pages/agents";
-import { tools } from "./pages/tools";
+import { findScreen } from "./shell/screens";
+import { screens } from "./shell/screenstore";
 import { setScanning, onAgentAsk, onAgentAskDone } from "./widgets/agents/store";
 import { PACK_ASKED_KEY } from "./pages/packs";
-import { settingsPage } from "./pages/settings";
+import { settingSpecs, settingsPage } from "./pages/settings";
 import { VoiceSession } from "./voice/session";
 import { VOICE } from "./voice/flag";
 
@@ -31,8 +30,8 @@ if (embed) {
 stage.style.width = `${STAGE.w}px`; stage.style.height = `${STAGE.h}px`;
 
 const settings = loadSettings();
-const all = [home, clipboard, shelf, timer, agents, tools];
-const island = new Island(stage, all, settings, settingsPage);
+screens.start(settings.pages, !embed); // the demo on the website always starts from the shipped layout and saves nothing
+const island = new Island(stage, settings, settingsPage);
 (window as unknown as { isle: Island }).isle = island;
 
 startClipboard({ max: settings.clipboardMax, keepMs: settings.clipboardKeepHours * 3600_000 }, (t) => island.toast(t), (l) => island.copied(l));
@@ -43,7 +42,9 @@ startPing(() => island.ctx.settings.shareUsage === true);
 bridge.onScreenshot(() => island.toast("Screenshot copied"));
 if (settings.taskbarLyrics && settings.lyrics === "on") void bridge.taskbarLyrics(true); // bring the taskbar strip back after a restart
 bridge.onUpdate((u) => island.showUpdate(u));
-startShelf((n) => island.toast(n === 1 ? "Added to shelf" : `${n} files added`));
+/** Files can be dropped only while a Shelf is on one of the screens. */
+const hasShelf = () => !!findScreen(screens.all(), "shelf");
+startShelf((n) => island.toast(n === 1 ? "Added to shelf" : `${n} files added`), hasShelf);
 startAgents((waiting, running) => { const n = running + waiting; island.ctx.live("agents", n > 0, waiting ? `${waiting} waiting` : `${running} working`); }, () => island.ctx.isOpen());
 setScanning(settings.agentScan);
 onAgentAsk((a) => island.showAsk(a));
@@ -51,12 +52,15 @@ onAgentAskDone((id) => island.askDone(id));
 startMusic(() => island.ctx.isOpen(), (on, text, art) => island.ctx.live("music", on, text, art));
 startAlarm((t) => island.ctx.alert(t));
 startTimerLive((on, text) => island.ctx.live("timer", on, text));
-if (VOICE) {
-  // Voice: always built, does nothing until the owner turns it on (it never opens the microphone before then).
-  const voice = new VoiceSession({ get settings() { return island.ctx.settings; }, update: (p) => island.ctx.update(p), reveal: (id) => island.reveal(id), close: () => island.close(), expand: (on) => island.setExpanded(on) }, () => island.ctx.settings);
-  voice.onPhase((p) => island.setVoice(p));
-  voice.onLevel((l) => island.setVoiceLevel(l));
-  window.addEventListener("keydown", (e) => { if (e.key === "Escape") voice.cancel(); });
+if (VOICE && !embed) {
+  // Voice does nothing until one of its keys is pressed: no microphone, no model, no timer before then.
+  const voice = new VoiceSession({
+    get settings() { return island.ctx.settings; }, update: (p) => island.ctx.update(p), reveal: (id) => island.reveal(id), close: () => island.close(), expand: (on) => island.setExpanded(on),
+    current: () => island.screenId(), edit: (id) => island.ctx.edit(id ?? island.screenId()), screens: () => screens.all(), specs: settingSpecs,
+  }, bridge.assist);
+  bridge.onVoiceKey((k) => voice.key(k));
+  voice.onView((v) => island.setVoice(v)); voice.onLevel((l) => island.setVoiceLevel(l)); island.onVoice = (a) => voice.press(a);
+  window.addEventListener("keydown", (e) => { if (e.key === "Escape" && voice.view.k !== "idle") { e.stopImmediatePropagation(); voice.cancel(); } }, true);
   (window as unknown as { isleVoice: VoiceSession }).isleVoice = voice; // the browser demo and hand tests drive it with isleVoice.handle("...")
 }
 if (embed) {
@@ -74,4 +78,4 @@ if (embed) {
   // First run: once the intro has played, offer a pack (never again; Settings keeps it).
   if (!localStorage.getItem(`isle.${PACK_ASKED_KEY}`) && (bridge.native || query.has("packs"))) setTimeout(() => island.reveal("pack"), 2600);
 }
-bridge.onDrag((over) => { if (over) island.reveal("shelf"); setShelfDrag(over); });
+bridge.onDrag((over) => { if (over && hasShelf()) island.reveal("shelf"); setShelfDrag(over); });

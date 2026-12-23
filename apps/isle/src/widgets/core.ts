@@ -3,32 +3,19 @@ import { notices } from "../shell/notices";
 import { esc } from "../shell/ui";
 import { load, save } from "../shell/store";
 import { timerSummary } from "../pages/timer";
-import { register, widget } from "./registry";
-import "./tasks"; import "./notes"; import "./clock"; import "./agents/widget"; import "./thismac"; import "./awake"; import "./metronome"; import "./tuner";
+import { glyph } from "../shell/glyphs";
+import { register } from "./registry";
+import "./tasks"; import "./notes"; import "./clock"; import "./thismac"; import "./awake"; import "./metronome"; import "./tuner";
 
 // The built-in widgets beyond Tasks, Notepad, Clock and Agents: System, Time, Focus, Audio, Camera, Notifications.
 // Each one is a small live view that only works while the island is open.
-const s = (d: string) => `<svg viewBox="0 0 24 24" aria-hidden="true">${d}</svg>`;
-const ICON = {
-  system: s('<rect x="4" y="5" width="16" height="11" rx="2.4"/><path d="M9 20h6M12 16v4"/>'),
-  time: s('<circle cx="12" cy="12" r="8"/><path d="M12 7.5V12l3 2"/>'),
-  focus: s('<circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3.2"/>'),
-  audio: s('<path d="M4 9.5h3.2L12 5.5v13l-4.8-4H4z"/><path d="M15.4 9a4 4 0 0 1 0 6M17.8 6.6a7.4 7.4 0 0 1 0 10.8"/>'),
-  mic: s('<rect x="9" y="3.8" width="6" height="10.4" rx="3"/><path d="M5.8 11.6a6.2 6.2 0 0 0 12.4 0M12 17.8v2.6"/>'),
-  muted: s('<path d="M4 9.5h3.2L12 5.5v13l-4.8-4H4z"/><path d="M16 9.5l5 5M21 9.5l-5 5"/>'),
-  camera: s('<path d="M4 8.2a2 2 0 0 1 2-2h1.6l1.2-1.6h6.4l1.2 1.6H18a2 2 0 0 1 2 2V17a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2z"/><circle cx="12" cy="12.4" r="3.4"/>'),
-  bell: s('<path d="M6 16.5V11a6 6 0 0 1 12 0v5.5l1.6 1.7H4.4zM10 20.2h4"/>'),
-  tasks: s('<path d="M5 7.5l1.6 1.6L9.5 6M5 15.5l1.6 1.6 2.9-3M13 8h6M13 16h6"/>'),
-  notes: s('<path d="M6 4.5h9l3 3V19.5H6z"/><path d="M9 11h6M9 15h4"/>'),
-  clock: s('<circle cx="12" cy="12" r="8"/><path d="M12 7v5l-3 2"/>'),
-  agents: s('<rect x="4.4" y="8" width="15.2" height="11" rx="3.4"/><path d="M12 8V4.8"/><circle cx="9.4" cy="13.4" r=".9"/><circle cx="14.6" cy="13.4" r=".9"/>'),
-};
+const ICON = { audio: glyph("volume"), mic: glyph("mic"), muted: glyph("muted") };
 /** Run now and every `ms` while the island is open (a closed island does no work). Returns stop. */
 const whileOpen = (isOpen: () => boolean, ms: number, f: () => void) => { f(); const id = setInterval(() => { if (isOpen()) f(); }, ms); return () => clearInterval(id); };
 const rate = (b: number) => (b > 1e6 ? `${(b / 1e6).toFixed(1)} MB/s` : `${(b / 1e3).toFixed(0)} KB/s`);
 
 register({
-  id: "system", name: "System", tint: "#2f6b57", icon: ICON.system,
+  id: "system",
   mount(el, ctx) {
     el.innerHTML = `<div class="w-head">System</div><div class="w-body" data-b></div>`;
     const b = el.querySelector<HTMLElement>("[data-b]")!; let alive = true, t = 0;
@@ -41,7 +28,7 @@ register({
 });
 
 register({
-  id: "time", name: "Time", tint: "#5b2aa6", icon: ICON.time,
+  id: "time",
   mount(el, ctx) {
     el.innerHTML = `<div class="w-head">Time</div><div class="bigtime"><b class="tnum" data-t></b><span class="dim" data-d></span></div>`;
     const t = el.querySelector<HTMLElement>("[data-t]")!, d = el.querySelector<HTMLElement>("[data-d]")!;
@@ -56,7 +43,7 @@ register({
 });
 
 register({
-  id: "focus", name: "Focus", tint: "#9a6a12", icon: ICON.focus,
+  id: "focus",
   mount(el, ctx) {
     el.innerHTML = `<div class="w-head">Focus</div><div class="bigtime"><b class="tnum" data-t></b><span class="dim" data-d></span></div><button class="chip sm" data-go>Open timer</button>`;
     const t = el.querySelector<HTMLElement>("[data-t]")!, d = el.querySelector<HTMLElement>("[data-d]")!;
@@ -68,7 +55,7 @@ register({
 });
 
 register({
-  id: "audio", name: "Audio", tint: "#2a6a9a", icon: ICON.audio,
+  id: "audio",
   mount(el, ctx) {
     el.innerHTML = `<div class="w-head">Audio</div><div class="w-sub" data-vv>Output volume</div><div class="trow2"><button class="ibtn" data-mute aria-label="Mute"></button><input type="range" min="0" max="100" data-vol aria-label="Volume"></div><div class="microw" data-mic hidden></div>`;
     const q = <T extends HTMLElement>(x: string) => el.querySelector<T>(x)!, vr = q<HTMLInputElement>("[data-vol]");
@@ -88,7 +75,7 @@ register({
 });
 
 register({
-  id: "camera", name: "Camera", tint: "#7a3a5a", icon: ICON.camera,
+  id: "camera",
   mount(el, ctx) {
     el.innerHTML = `<div class="w-head">Camera</div><div class="w-sub" data-cs>Mirror and snapshot</div><video class="camv" muted playsinline hidden></video><div class="camb"><button class="chip sm" data-open>Open</button><button class="chip sm" data-snap hidden>Copy photo</button></div>`;
     const q = <T extends HTMLElement>(x: string) => el.querySelector<T>(x)!, video = q<HTMLVideoElement>("video"), open = q("[data-open]"), snap = q("[data-snap]"), st = q("[data-cs]");
@@ -117,7 +104,7 @@ register({
 
 const ago = (t: number) => { const m = Math.round((Date.now() - t) / 60000); return m < 1 ? "now" : m < 60 ? `${m} min` : `${Math.round(m / 60)} h`; };
 register({
-  id: "notifications", name: "Notifications", tint: "#a04a2a", icon: ICON.bell,
+  id: "notifications",
   mount(el, ctx) {
     el.innerHTML = `<div class="w-top"><span class="w-head">Notifications</span><button class="wlink" data-clear hidden>Clear</button></div><div class="w-body" data-l></div>`;
     const l = el.querySelector<HTMLElement>("[data-l]")!, clr = el.querySelector<HTMLElement>("[data-clear]")!;
@@ -140,7 +127,6 @@ register({
   },
 });
 
-for (const id of ["tasks", "notes", "clock", "agents"] as const) { const w = widget(id); if (w) w.icon = ICON[id]; }
-
+import "./player"; import "./lyrics"; import "./now"; import "../pages/clipboard"; import "../pages/shelf"; import "../pages/timer"; import "../pages/agents"; import "./today";
 // Tools beyond the basics (src/tools): Prompter, Ready check, Colour, Voice memo, Transform, Generate.
 import "../tools";

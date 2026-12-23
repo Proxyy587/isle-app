@@ -6,8 +6,58 @@ Format: `- **Area:** what you can do now.` Use Added / Changed / Fixed. No inter
 
 ## Unreleased
 
-### Not yet released
-- Voice control is built but switched off for v1.
+## 0.1.20 - 2026-12-23
+
+### Added
+- **Isle uses your computer for you:** say what you want done and it works through any app by itself: it looks at the screen, clicks, types, checks what happened and goes on until it is finished. "Play chess until you win", "do today's Wordle", "write a post about the release", "find that invoice and rename it". There is no limit on steps. It stops when you say stop or press Esc, takes in what you add while it works, and waits when you use the mouse or keyboard yourself.
+- **It stays out of the way:** while it works, only a small light and a stop button show inside the notch.
+- **Claude sessions by voice:** "ask Claude to fix the login page in my shop project" opens a session in your terminal on that task. It can also bring a running session forward, write the next prompt and wait for the answer.
+- **It really plays:** chess with its own engine that knows the rules and looks ahead, and Wordle with a check of every guess.
+- **Posts:** "write a tweet about this" opens a finished draft on X, Threads, Bluesky, LinkedIn or Reddit.
+- **Voice:** talk to your notch. Hold Control+Option+V (Ctrl+Alt+V on a PC), say what you want and let go, or tap it and just talk. The words appear in the notch as you say them.
+- **Voice, Fast and Normal:** Fast does common things the moment they are clear, without asking any model. Normal takes several steps, looks at the result and carries on.
+- **Voice runs the whole notch:** "add lyrics to Home", "make me a study screen with a timer and my tasks", "make the player bigger", "accent orange", "undo that".
+- **Voice works in your other apps:** open apps and sites, search, play music, press keys, write text where your cursor is, prepare an email or a calendar event, read the window in front. It asks before it sends, pays, deletes or quits anything, and Esc stops it.
+- **Voice uses what you already have:** Claude Code, Codex, Gemini CLI or OpenCode signed in as you, Ollama or LM Studio on your computer, or a key for OpenRouter, Anthropic, OpenAI, Google, Groq or any compatible server. Nothing is sent to one until you say yes. Settings > Voice.
+- **Dictation:** hold Control+Option+D and Isle types what you say, where your cursor is. "Scratch that" takes it back.
+- **Voice stays with you:** after an answer it listens a little longer for the next request. "Shut down" or "stop" only folds it away. Choose Close, Listen on or Stay on in Settings > Voice; with Stay on it waits for "Hey Isle" after a pause, and "stop listening" ends it.
+- **Glow:** colours that travel around the notch while you talk, while music plays, a timer runs or an agent works. Pick a palette, one colour or your own mix, and set whether it flows, breathes or stays still, its speed, strength, size, softness and when it shows. It lights up as you change it. Settings > Glow.
+- **Screens:** build your own. Add up to nine, name them, give them an icon, reorder, hide or delete them, and put any widget on any of them.
+- **Widgets:** everything is a widget now. Clipboard, Shelf, Timer, Stopwatch, Alarm, Agents, Agents today, Now playing and Lyrics can sit on any screen, most in several sizes from Small to Full.
+- **Editor:** right-click the island to arrange your screens. The gallery shows the real widgets, live, instead of names. Click or drag one in, drag to reorder, drop it on a tab to move it to that screen, pick its size, and undo any step. Nothing is saved until Done.
+- **Start over:** remove everything down to an empty Home, or restore the default layout, from the editor or Settings > Screens.
+- **Dock:** show the name of the open tab, of every tab, or none (Settings > Layout).
+- **Agents:** Try it (Agents, or Settings > Agents) sends a pretend question the same way Claude Code does, so you can check that Allow and Deny work.
+
+### Changed
+- **Models, tidied up:** Settings > Voice shows only what is ready to use, with a menu each for Fast and Normal. Everything else waits under "Set up another", sorted by a plan you already have, a model on this computer, or your own key.
+- **Haptics:** one small tap when you point at the notch and it opens. Clicks and alarms no longer tap twice.
+- **Updates on a Mac keep your permissions:** from this version on, releases carry the same signature, so macOS should not ask you to allow Isle again each time.
+- **Oldest macOS:** Isle now needs macOS 10.15 or newer.
+- **Hearing (macOS 26):** Isle listens with Apple's new speech engine and a second one beside it, so it mishears clearly less, also in a noisy room. It no longer cuts you off while you are still talking, and it knows the names of your apps, screens and widgets.
+- **"Play chess" plays chess:** asking to play something that is not music no longer opens a music search.
+- **Settings order:** what matters most comes first: Voice, then how Isle looks and opens, then its parts. Packs and General are last.
+- **Settings** are grouped into cards under clear pages, with search, a Reset for each page that can be undone, and only the options that do something right now.
+- **Lighter:** an idle Isle uses about half the processor time it did. It waits to be told that the music changed instead of asking, and looks for agents and the pointer far more cheaply.
+- **Lyrics** are part of the player again: under it in the small view, beside it across the full width when the island is expanded.
+- **Your layout moves over by itself:** tabs, their order, and every widget on Home and Tools are kept.
+- **Packs** set up whole screens, not only tabs, and show a small picture of each one. Undo brings your own layout back.
+- **Icons** are your system's own: Apple's symbols on a Mac, Windows' icon set on Windows, and Isle's drawings on Linux.
+- **Agents:** when an agent asks for permission, only the question comes down, with Allow and Deny, and it goes back up when you answer. If the island is already open, the question joins the screen you are on.
+- **Agents:** a question shows the exact command, on two lines when it is long.
+- **Shelf:** dropping files on the notch opens the Shelf only if one of your screens has it.
+
+### Fixed
+- **Album covers in Apple Music:** streamed songs show their cover again. Apple Music no longer gives it to other apps, so Isle looks it up at Apple by title, artist and album. On Linux, covers now show too.
+- **Packs:** the small pictures no longer run out of their card in Settings.
+- **Agents:** Allow and Deny stopped working after a second copy of Isle had run and quit, for example after an update; questions silently went back to the terminal. Isle now notices within a few seconds and reconnects.
+- **Agents:** the command in a question no longer loses characters such as & and >.
+- **Agents:** Claude Code's own multiple-choice questions and plans stay in the terminal, where you can read them.
+- **Home** scrolls as one page; the music player no longer stays fixed at the top.
+- **Tools** scroll to the end. In Generate, all of the filler text can be read.
+- **Voice memo:** leaving the tool while recording keeps the recording.
+- **Prompter:** the island stays open while your script is scrolling.
+- **Sliders** in tools fill up to the handle.
 
 ## 0.1.19 - 2026-12-22
 

@@ -27,7 +27,7 @@ pub fn pick(vols: &[Vol]) -> Option<Disk> {
     Some(Disk { total: v.total as f64 / g, free: v.free.min(v.total) as f64 / g })
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn disk() -> Option<Disk> {
     let disks = sysinfo::Disks::new_with_refreshed_list();
     let vols: Vec<Vol> = disks.iter().map(|d| Vol { mount: d.mount_point().to_string_lossy().into_owned(), total: d.total_space(), free: d.available_space() }).collect();

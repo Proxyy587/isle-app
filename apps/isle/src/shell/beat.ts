@@ -25,6 +25,8 @@ function targets(now: number): number[] {
 }
 
 function frame(now: number) {
+  // The closed pill's bars are 14 px tall and the levels arrive 30 times a second: drawing them more often shows nothing new.
+  if (now - last < 28 && !document.querySelector(".island[data-open]")) { raf = requestAnimationFrame(frame); return; }
   const dt = Math.min(0.05, Math.max(0.004, (now - last) / 1000)); last = now;
   const tg = playing ? targets(now) : [0.22, 0.22, 0.22, 0.22];
   let moving = false;
@@ -34,12 +36,12 @@ function frame(now: number) {
     if (Math.abs(next - shown[i]!) > 0.002) moving = true;
     shown[i] = next;
   }
-  const tl = real && playing ? pulse : 0; pulse *= 0.86;
+  const tl = real && playing ? pulse : 0; pulse *= 0.86 ** (dt * 60);
   lift += (tl - lift) * Math.min(1, 24 * dt);
   const k = 1 + 0.14 * lift;
   // the glow under the closed island breathes with the same levels: one number, written as a CSS variable
   const lvl = Math.min(1, ((shown[0]! + shown[1]! + shown[2]! + shown[3]!) / 4) * k * (playing ? 1.15 : 0.6));
-  document.querySelectorAll<HTMLElement>(".glow.beat").forEach((g) => g.style.setProperty("--lvl", lvl.toFixed(3)));
+  document.querySelectorAll<HTMLElement>(".aura.beat").forEach((g) => g.style.setProperty("--lvl", lvl.toFixed(3)));
   const els = document.querySelectorAll<HTMLElement>(".bars.on");
   els.forEach((el) => { const s = el.children; for (let i = 0; i < N && i < s.length; i++) (s[i] as HTMLElement).style.transform = `scaleY(${Math.min(1, shown[i]! * k).toFixed(3)})`; });
   raf = playing && wantBars || moving ? requestAnimationFrame(frame) : 0;

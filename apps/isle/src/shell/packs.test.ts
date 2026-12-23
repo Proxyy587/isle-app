@@ -1,35 +1,29 @@
 import { expect, test } from "bun:test";
-import { PACKS, packById, packChanges } from "./packs";
-import { PAGE_IDS, PRESETS, normalize } from "./settings";
-import { normalizeLayout } from "./boardmodel";
+import { PACKS, packById, packPatch, packScreens } from "./packs";
+import { PRESETS, normalize } from "./settings";
+import { normalizeScreens, visible } from "./screens";
 
-const widgets = new Set(["system", "time", "focus", "audio", "camera", "notifications", "clock", "notes", "tasks", "agents"]);
-
-test("every pack uses only real tabs, themes and widgets", () => {
+test("every pack is made of real screens and widgets, and nothing in it is dropped or resized", () => {
   for (const p of PACKS) {
-    expect(p.pages.length).toBeGreaterThan(0);
-    expect(new Set(p.pages).size).toBe(p.pages.length);
-    for (const id of p.pages) expect(PAGE_IDS).toContain(id);
+    expect(visible(p.screens).length).toBeGreaterThan(1);
+    expect(normalizeScreens(JSON.parse(JSON.stringify(p.screens)))).toEqual(p.screens);
+    for (const s of p.screens) expect(s.items.length).toBeGreaterThan(0);
     expect(PRESETS[p.theme]).toBeDefined();
     expect(p.accent).toMatch(/^#[0-9A-Fa-f]{6}$/);
-    for (const row of [...p.home, ...p.tools]) for (const id of row) if (id) expect(widgets.has(id)).toBe(true);
   }
 });
 
-test("a pack's layouts survive normalising unchanged", () => {
-  for (const p of PACKS) {
-    expect(normalizeLayout(p.home, true, [], (id) => widgets.has(id))).toEqual(p.home.map((r, i) => (i === 0 ? r.slice(0, 1) : r)));
-    expect(normalizeLayout(p.tools, false, [], (id) => widgets.has(id))).toEqual(p.tools);
-  }
+test("the packs differ from each other, and ids are unique", () => {
+  expect(new Set(PACKS.map((p) => p.id)).size).toBe(PACKS.length);
+  expect(new Set(PACKS.map((p) => JSON.stringify(p.screens))).size).toBe(PACKS.length);
 });
 
-test("choosing a pack changes tabs, look and accent, and survives normalize", () => {
-  const c = packChanges(packById("builder")!);
-  const s = normalize({ ...c.patch });
-  expect(s.pages).toEqual(["agents", "home", "clipboard", "timer", "tools"]);
-  expect(s.theme).toBe("graphite");
-  expect(s.accent).toBe("#30D158");
-  expect(s.pack).toBe("builder");
+test("choosing a pack sets look, accent and pack, and survives normalize", () => {
+  const s = normalize({ ...packPatch(packById("builder")!) });
+  expect([s.theme, s.accent, s.pack]).toEqual(["graphite", "#30D158", "builder"]);
 });
 
-test("pack ids are unique", () => { expect(new Set(PACKS.map((p) => p.id)).size).toBe(PACKS.length); });
+test("a chosen pack is a copy: editing it never changes the pack", () => {
+  const p = packById("studio")!, mine = packScreens(p); mine[0]!.items.pop(); mine[0]!.name = "Mine";
+  expect(packScreens(p)[0]).not.toEqual(mine[0]);
+});
