@@ -1,0 +1,265 @@
+// Everything Isle can do when asked, in one table: the notch itself, and the computer around it. The instant router and
+// the model use the same names, and every call is checked here before it runs, whoever made it. Changes to the notch can
+// always be undone; anything that cannot be taken back asks first (`risk`).
+import { bridge } from "../platform/bridge";
+import type { AssistLink } from "../platform/assist";
+import { applyPack } from "../pages/packs";
+import { clearClipboard, lastCopied } from "../pages/clipboard";
+import { SCREEN_GLYPHS, type GlyphName } from "../shell/glyphs";
+import { PACKS } from "../shell/packs";
+import { addItem, addScreen, items, moveItem, moveScreen, patchScreen, removeItem, removeScreen, resizeItem, type Screen } from "../shell/screens";
+import { screens } from "../shell/screenstore";
+import { normalize, type Settings } from "../shell/settings";
+import { load, save } from "../shell/store";
+import { entry } from "../widgets/catalog";
+import { runIntent, type Stage as Basic } from "./actions";
+import type { Call } from "./lines";
+import { SITES, SIZE_WORDS, address, findScreenNamed, findSpec, findWidget, norm, num, settingValue, stepSize, str, type Spec } from "./names";
+import { validateIntent } from "./router";
+
+export interface Stage extends Basic {
+  /** The screen in front (or the last one that was). */
+  current(): string;
+  edit(id?: string): void;
+  screens(): Screen[];
+  specs(): Spec[];
+}
+export interface Env { stage: Stage; link: AssistLink; apps: string[] }
+export interface Done {
+  ok: boolean;
+  /** Short, for the list of what was done. */
+  text: string;
+  /** Something the person asked to know. */
+  say?: string;
+  /** For the model only. Text from other apps is marked as such when it is passed on. */
+  data?: string;
+  outside?: boolean;
+  /** A screen that changed: worth showing. */
+  show?: string;
+}
+interface Tool {
+  args: string; about: string;
+  /** Changes the notch, so a snapshot is kept for undo. */
+  edits?: boolean;
+  /** Only makes sense with a thinking model behind it. */
+  deep?: boolean;
+  /** A question to put to the person first, or null. */
+  risk?(a: Args, env: Env, tainted: boolean): string | null | Promise<string | null>;
+  run(a: Args, env: Env): Done | Promise<Done>;
+}
+type Args = Record<string, unknown>;
+
+const ok = (text: string, more: Partial<Done> = {}): Done => ({ ok: true, text, ...more });
+const no = (text: string): Done => ({ ok: false, text });
+const cap = (s: string) => (s ? s[0]!.toUpperCase() + s.slice(1) : s);
+const short = (s: string, n = 44) => (s.length > n ? `${s.slice(0, n - 1)}…` : s);
+const fail = (e: unknown, or: string) => no(short(String(e instanceof Error ? e.message : e) || or, 140));
+
+/** Buttons that send, pay, delete or agree. Pressing one always asks. */
+const FINAL = /\b(?:send|reply all|delete|remove|erase|trash|discard|pay|buy|purchase|order|check ?out|subscribe|unsubscribe|donate|transfer|submit|post|publish|tweet|share|confirm|accept|agree|allow|approve|authori[sz]e|grant|install|sign (?:out|up)|log ?out|deactivate|reset|format|block|report|book|apply|merge|deploy|call)\b/i;
+let lastRead = new Map<number, string>();
+
+// ---- helpers for the notch
+const list = () => screens.all();
+const set = (next: Screen[], text: string, show: string): Done => (next === list() ? no("That did not change anything") : (screens.set(next), ok(text, { show })));
+function sizeOf(v: unknown) { const t = norm(str(v)); return SIZE_WORDS[t] ?? null; }
+/** Where a widget is: the named screen, else the one in front, else anywhere. */
+function holder(id: string, name: unknown, cur: string): Screen | null {
+  if (str(name)) { const s = findScreenNamed(list(), str(name), cur); return s?.items.some((i) => i.w === id) ? s : null; }
+  const has = (s: Screen) => s.items.some((i) => i.w === id);
+  return list().find((s) => s.id === cur && has(s)) ?? list().find((s) => !s.hidden && has(s)) ?? list().find(has) ?? null;
+}
+function place(v: unknown, n: number): number | undefined {
+  const t = norm(str(v)); if (!t) return undefined;
+  if (/^(?:top|first|start|beginning|front|left)$/.test(t)) return 0; if (/^(?:bottom|last|end|right)$/.test(t)) return n;
+  const k = num(v); return k === null ? undefined : Math.max(0, Math.round(k) - 1);
+}
+const icon = (v: unknown, name: string): GlyphName => { const g = str(v) as GlyphName; if (SCREEN_GLYPHS.includes(g)) return g; const n = norm(name), hit = SCREEN_GLYPHS.find((x) => n.includes(x)); return hit ?? (/work|office|desk/.test(n) ? "computer" : /study|read|school/.test(n) ? "book" : /game|fun/.test(n) ? "star" : /dev|code|build/.test(n) ? "code" : "layout"); };
+const widgetsOf = (v: unknown): string => (Array.isArray(v) ? v.map(String).join(" ") : str(v, 1000)).replace(/,/g, " ").split(/\s+/).map((x) => { const [w, s] = x.split(":"), e = w ? findWidget(w) : null; return e ? `${e.id}:${sizeOf(s) ?? e.size}` : ""; }).filter(Boolean).join(" ");
+
+// ---- undo
+interface Snap { screens: Screen[]; settings: Partial<Settings>; tasks: unknown; note: unknown }
+const snaps: Snap[] = [];
+const SKIP = new Set(["pages", "pagesSeen", "version"]);
+export function snapshot(st: Stage) {
+  snaps.push({ screens: list(), settings: Object.fromEntries(Object.entries(st.settings).filter(([k]) => !SKIP.has(k))) as Partial<Settings>, tasks: load("tasks", []), note: load("note", "") });
+  if (snaps.length > 12) snaps.shift();
+}
+export const canUndo = () => snaps.length > 0;
+function undo(st: Stage): Done {
+  const s = snaps.pop(); if (!s) return no("Nothing to undo");
+  const cur = st.settings as unknown as Record<string, unknown>, back = Object.fromEntries(Object.entries(s.settings).filter(([k, v]) => cur[k] !== v));
+  if (Object.keys(back).length) st.update(back as Partial<Settings>);
+  if (JSON.stringify(s.screens) !== JSON.stringify(list())) screens.set(s.screens);
+  if (JSON.stringify(s.tasks) !== JSON.stringify(load("tasks", []))) { save("tasks", s.tasks); window.dispatchEvent(new Event("isle:tasks")); }
+  if (s.note !== load("note", "")) { save("note", s.note); window.dispatchEvent(new Event("isle:note")); }
+  return ok("Put back", { show: st.current() });
+}
+
+const INTENTS: Record<string, [string, string]> = {
+  "timer.start": ['{"seconds":300}', "start a countdown (no seconds: resume)"], "timer.pause": ["", ""], "timer.reset": ["", ""], "timer.add": ['{"seconds":60}', ""],
+  stopwatch: ['{"cmd":"start|stop|reset"}', ""], "alarm.set": ['{"time":"07:30"}', "24-hour"], "alarm.off": ["", ""], music: ['{"cmd":"play|pause|next|prev"}', "the player that is running"],
+  "volume.set": ['{"level":0-100}', ""], "volume.step": ['{"delta":-100..100}', ""], "volume.mute": ['{"muted":true}', ""], island: ['{"cmd":"open|close|expand|collapse"}', "the notch itself"],
+  "task.add": ['{"text":""}', ""], "note.add": ['{"text":""}', "add a line to the notepad"], theme: ['{"id":"midnight|graphite|dusk|moss|smoke|soft|terminal|pixel"}', ""], ask: ['{"what":"nowplaying|time|timer"}', ""],
+};
+const EDITS = new Set(["theme", "task.add", "note.add"]);
+
+export const TOOLS: Record<string, Tool> = {
+  ...Object.fromEntries(Object.entries(INTENTS).map(([t, [args, about]]) => [t, {
+    args, about, edits: EDITS.has(t),
+    async run(a: Args, env: Env) { const i = validateIntent({ ...a, t }); if (!i) return no("Not something I can do"); const o = await runIntent(i, env.stage); return ok(o.text, o.say ? { say: o.text, data: o.text } : {}); },
+  } satisfies Tool])),
+
+  // ---- the notch
+  open: { args: '{"page":""}', about: "show a screen, any widget, or settings in the notch", run(a, { stage }) {
+    const n = str(a.page), s = findScreenNamed(list(), n, "\u0000") ?? null, w = findWidget(n);
+    if (/^(?:isle )?settings$/.test(norm(n))) { stage.reveal("settings"); return ok("Settings"); }
+    if (n && s && norm(n) !== "") { if (s.hidden) screens.set(patchScreen(list(), s.id, { hidden: false })); stage.reveal(s.id); return ok(s.name); }
+    if (w) { stage.reveal(w.id); return ok(w.name); }
+    return no(`No screen called ${short(n, 24)}`);
+  } },
+  "widget.add": { args: '{"widget":"","screen":"","size":"s|m|l|f","at":1}', about: "screen, size and at are optional", edits: true, run(a, { stage }) {
+    const w = findWidget(str(a.widget)), s = findScreenNamed(list(), str(a.screen), stage.current());
+    if (!w) return no(`No widget called ${short(str(a.widget), 24)}`); if (!s) return no(`No screen called ${short(str(a.screen), 24)}`);
+    if (s.items.some((i) => i.w === w.id)) return ok(`${w.name} is already on ${s.name}`, { show: s.id });
+    return set(addItem(list(), s.id, w.id, place(a.at, s.items.length), sizeOf(a.size) ?? w.size), `${w.name} on ${s.name}`, s.id);
+  } },
+  "widget.remove": { args: '{"widget":"","screen":""}', about: "", edits: true, run(a, { stage }) {
+    const w = findWidget(str(a.widget)); if (!w) return no(`No widget called ${short(str(a.widget), 24)}`);
+    const s = holder(w.id, a.screen, stage.current()); return s ? set(removeItem(list(), s.id, w.id), `Removed ${w.name}`, s.id) : no(`${w.name} is not on ${str(a.screen) || "any screen"}`);
+  } },
+  "widget.move": { args: '{"widget":"","from":"","to":"","at":1}', about: "to another screen, or to a place on the same one (at: 1 is first, or top/bottom)", edits: true, run(a, { stage }) {
+    const w = findWidget(str(a.widget)); if (!w) return no(`No widget called ${short(str(a.widget), 24)}`);
+    const from = holder(w.id, a.from, stage.current()); if (!from) return no(`${w.name} is not on any screen`);
+    const to = str(a.to) ? findScreenNamed(list(), str(a.to), stage.current()) : from; if (!to) return no(`No screen called ${short(str(a.to), 24)}`);
+    if (to === from && !str(a.at)) return no("Move it where?");
+    return set(moveItem(list(), from.id, w.id, to.id, place(a.at, to.items.length)), to === from ? `Moved ${w.name}` : `${w.name} to ${to.name}`, to.id);
+  } },
+  "widget.size": { args: '{"widget":"","size":"s|m|l|f|bigger|smaller","screen":""}', about: "", edits: true, run(a, { stage }) {
+    const w = findWidget(str(a.widget)); if (!w) return no(`No widget called ${short(str(a.widget), 24)}`);
+    const s = holder(w.id, a.screen, stage.current()); if (!s) return no(`${w.name} is not on any screen`);
+    const now = s.items.find((i) => i.w === w.id)!.s, t = norm(str(a.size)), up = /^(?:bigger|larger|up|wider)$/.test(t), dn = /^(?:smaller|down|narrower)$/.test(t);
+    const z = up || dn ? stepSize(w.id, now, up) : sizeOf(a.size); if (!z || !w.sizes.includes(z)) return no(`${w.name} has no ${up ? "bigger" : dn ? "smaller" : "such"} size`);
+    return z === now ? ok(`${w.name} is already that size`, { show: s.id }) : set(resizeItem(list(), s.id, w.id, z), `${w.name} resized`, s.id);
+  } },
+  "screen.add": { args: '{"name":"","icon":"","widgets":"player:m timer:s"}', about: `icon: ${SCREEN_GLYPHS.join(" ")}`, edits: true, run(a) {
+    const name = cap(str(a.name, 18)) || "Screen", r = addScreen(list(), name, icon(a.icon, name)); if (!r.id) return no("Nine screens is the most");
+    screens.set(r.list.map((s) => (s.id === r.id ? { ...s, items: items(widgetsOf(a.widgets)) } : s))); return ok(`New screen ${name}`, { show: r.id });
+  } },
+  "screen.set": { args: '{"screen":"","widgets":"player:m timer:s"}', about: "replace everything on a screen, in reading order", edits: true, run(a, { stage }) {
+    const s = findScreenNamed(list(), str(a.screen), stage.current()), w = widgetsOf(a.widgets); if (!s) return no("No such screen"); if (!w) return no("No widgets I know in that list");
+    return set(list().map((x) => (x.id === s.id ? { ...x, items: items(w) } : x)), `Arranged ${s.name}`, s.id);
+  } },
+  "screen.remove": { args: '{"screen":""}', about: "", edits: true, run(a, { stage }) {
+    const s = findScreenNamed(list(), str(a.screen), stage.current()); if (!s) return no(`No screen called ${short(str(a.screen), 24)}`);
+    const next = removeScreen(list(), s.id); if (next === list()) return no("The last screen has to stay"); screens.set(next); return ok(`Removed ${s.name}`, { show: screens.ids()[0] });
+  } },
+  "screen.rename": { args: '{"screen":"","name":"","icon":""}', about: "", edits: true, run(a, { stage }) {
+    const s = findScreenNamed(list(), str(a.screen), stage.current()), name = cap(str(a.name, 18)); if (!s) return no(`No screen called ${short(str(a.screen), 24)}`); if (!name && !str(a.icon)) return no("What should it be called?");
+    return set(patchScreen(list(), s.id, { ...(name ? { name } : {}), ...(str(a.icon) ? { icon: icon(a.icon, name || s.name) } : {}) }), `Renamed to ${name || s.name}`, s.id);
+  } },
+  "screen.move": { args: '{"screen":"","at":1}', about: "order of the tabs", edits: true, run(a, { stage }) {
+    const s = findScreenNamed(list(), str(a.screen), stage.current()), at = place(a.at, list().length); if (!s || at === undefined) return no("Which screen, and where?");
+    return set(moveScreen(list(), s.id, at), `Moved ${s.name}`, s.id);
+  } },
+  "screen.show": { args: '{"screen":"","on":true}', about: "show or hide a tab", edits: true, run(a, { stage }) {
+    const s = findScreenNamed(list(), str(a.screen), stage.current()); if (!s) return no("No such screen"); const on = a.on !== false;
+    const next = patchScreen(list(), s.id, { hidden: !on }); if (next === list()) return no("Keep at least one tab"); screens.set(next); return ok(`${s.name} ${on ? "shown" : "hidden"}`, { show: on ? s.id : screens.ids()[0] });
+  } },
+  pack: { args: `{"id":"${PACKS.map((p) => p.id).join("|")}"}`, about: "a whole ready-made setup", edits: true, run(a, { stage }) {
+    const p = PACKS.find((x) => x.id === norm(str(a.id)) || norm(x.name) === norm(str(a.id))); if (!p) return no("No such pack");
+    applyPack({ settings: stage.settings, update: (x: Partial<Settings>) => stage.update(x) } as Parameters<typeof applyPack>[0], p); return ok(`${p.name} pack`, { show: screens.ids()[0] });
+  } },
+  set: { args: '{"key":"","value":""}', about: "change one setting from the list below", edits: true, run(a, { stage }) {
+    const s = findSpec(stage.specs(), str(a.key)); if (!s) return no(`No setting called ${short(str(a.key), 24)}`);
+    const cur = (stage.settings as unknown as Record<string, unknown>)[s.k], v = settingValue(s, a.value, cur); if (v === null || v === undefined) return no(`${s.label} cannot be ${short(str(a.value), 20) || "that"}`);
+    const patch: Record<string, unknown> = { [s.k]: v }; if (s.k === "hoverInMs") patch.hoverOutMs = v;
+    const kept = normalize({ ...stage.settings, ...patch }) as unknown as Record<string, unknown>; if (kept[s.k] !== v) return no(`${s.label} cannot be that`);
+    stage.update(patch as Partial<Settings>);
+    const word = s.kind === "switch" ? (v ? "on" : "off") : s.kind === "choice" ? s.opts!.find(([id]) => id === v)![1].toLowerCase() : s.kind === "color" ? str(a.value) || "auto" : typeof v === "number" && s.max! <= 2 ? `${Math.round(v * 100)}%` : String(Math.round(v as number));
+    return ok(`${s.label}: ${word}`);
+  } },
+  edit: { args: '{"screen":""}', about: "open the drag-and-drop editor", run(a, { stage }) { const s = findScreenNamed(list(), str(a.screen), stage.current()); stage.edit(s?.id); return ok("Editing"); } },
+  undo: { args: "", about: "take back the last change to the notch", run: (_a, { stage }) => undo(stage) },
+  "tasks.read": { args: "", about: "", deep: true, run() { const t = load<{ text: string; done: boolean }[]>("tasks", []); return ok("Read your tasks", { data: t.length ? t.map((x) => `${x.done ? "[x]" : "[ ]"} ${x.text}`).join("\n") : "no tasks" }); } },
+  "tasks.done": { args: '{"text":"","done":true}', about: "tick a task that contains the text", edits: true, run(a) {
+    const l = load<{ id: number; text: string; done: boolean }[]>("tasks", []), n = norm(str(a.text)), t = n ? l.find((x) => norm(x.text) === n) ?? l.find((x) => norm(x.text).includes(n)) : null; if (!t) return no("No such task");
+    save("tasks", l.map((x) => (x === t ? { ...x, done: a.done !== false } : x))); window.dispatchEvent(new Event("isle:tasks")); return ok(`Done: ${short(t.text, 30)}`);
+  } },
+  "note.read": { args: "", about: "", deep: true, run() { return ok("Read your notepad", { data: load<string>("note", "").slice(-4000) || "empty" }); } },
+  "clipboard.read": { args: "", about: "the text you copied last", deep: true, run() { const t = lastCopied(); return t ? ok("Read the clipboard", { data: t.slice(0, 6000), outside: true }) : no("No text on the clipboard"); } },
+  "clipboard.write": { args: '{"text":""}', about: "", run(a) { const t = str(a.text, 20_000); if (!t) return no("Nothing to copy"); bridge.copy(t); return ok("Copied"); } },
+  "clipboard.clear": { args: "", about: "", risk: () => "Clear your clipboard history?", run() { clearClipboard(); return ok("Clipboard cleared"); } },
+
+  // ---- the computer
+  app: { args: '{"name":""}', about: "open an app or bring it forward", async run(a, { link }) { try { return ok(`Opened ${await link.openApp(str(a.name, 80))}`); } catch (e) { return fail(e, "Could not open it"); } } },
+  "app.quit": { args: '{"name":""}', about: "", risk: (a) => `Quit ${short(str(a.name, 60), 30)}?`, async run(a, { link }) { try { return ok(`Quit ${await link.quitApp(str(a.name, 80))}`); } catch (e) { return fail(e, "Could not quit it"); } } },
+  url: { args: '{"url":"https://…"}', about: "open a web page", risk: (a, _e, tainted) => (tainted ? `Open ${short(str(a.url, 2000), 90)}?` : null), async run(a, { link }) {
+    const u = address(str(a.url, 2000)) ?? str(a.url, 2000); if (!/^https?:\/\/[^\s]+$/i.test(u)) return no("That is not a web address");
+    try { await link.openUrl(u); return ok(`Opened ${short(new URL(u).hostname.replace(/^www\./, ""), 34)}`); } catch (e) { return fail(e, "Could not open it"); }
+  } },
+  search: { args: '{"q":"","on":"google|youtube|github|maps|reddit|amazon|wikipedia|gmail"}', about: "", risk: (a, _e, tainted) => (tainted ? `Search ${str(a.on) || "Google"} for “${short(str(a.q), 60)}”?` : null), async run(a, { link }) {
+    const q = str(a.q), on = norm(str(a.on)) || "google", s = SITES[on]; if (!q) return no("Search for what?"); if (!s?.search) return no(`I cannot search ${short(on, 20)}`);
+    try { await link.openUrl(s.search + encodeURIComponent(q)); return ok(`${cap(on)}: ${short(q, 30)}`); } catch (e) { return fail(e, "Could not search"); }
+  } },
+  play: { args: '{"q":"","on":"spotify|youtube|music"}', about: "find a song, artist or playlist and play it", async run(a, env) {
+    const { link, apps } = env, q = str(a.q), on = norm(str(a.on)), has = apps.some((x) => norm(x) === "spotify"); if (!q) return no("Play what?");
+    try {
+      if (on === "youtube" || (!has && on !== "spotify" && on !== "music")) { await link.openUrl(SITES.youtube!.search + encodeURIComponent(q)); return ok(`YouTube: ${short(q, 30)}`); }
+      if (on === "music" || on === "apple music") { await link.openUrl(`https://music.apple.com/search?term=${encodeURIComponent(q)}`); return ok(`Apple Music: ${short(q, 26)}`); }
+      await link.openUrl(`spotify:search:${encodeURIComponent(q)}`);
+      return (await link.allowed(false).catch(() => false)) && (await pressPlay(link)) ? ok(`Playing ${short(q, 32)}`) : ok(`Spotify: ${short(q, 30)}`);
+    } catch (e) { return fail(e, "Could not play it"); }
+  } },
+  email: { args: '{"to":"","subject":"","body":"","in":"mail|gmail"}', about: "opens a finished draft; the person sends it", async run(a, { link }) {
+    const to = str(a.to, 300).replace(/\s/g, ""), sub = encodeURIComponent(str(a.subject, 300)), body = encodeURIComponent(str(a.body, 2200).replace(/\r?\n/g, "\r\n"));
+    if (to && !/^[^\s@,?&]+@[^\s@,?&]+\.[a-z]{2,}(?:,[^\s@,?&]+@[^\s@,?&]+\.[a-z]{2,})*$/i.test(to)) return no("That email address does not look right");
+    try { await link.openUrl(norm(str(a.in)) === "gmail" ? `https://mail.google.com/mail/?view=cm&fs=1&to=${encodeURIComponent(to)}&su=${sub}&body=${body}` : `mailto:${to}?subject=${sub}&body=${body}`); return ok("Draft ready. You send it"); } catch (e) { return fail(e, "Could not open your mail"); }
+  } },
+  event: { args: '{"title":"","start":"2026-01-31T15:00","minutes":30,"details":"","where":""}', about: "opens a filled-in Google Calendar event; the person saves it", async run(a, { link }) {
+    const d = new Date(str(a.start)), mins = Math.min(1440, Math.max(5, num(a.minutes) ?? 60)); if (Number.isNaN(d.getTime()) || !str(a.title)) return no("When is it, and what is it called?");
+    const f = (x: Date) => x.toISOString().replace(/[-:]|\.\d{3}/g, ""), q = `&text=${encodeURIComponent(str(a.title, 200))}&dates=${f(d)}/${f(new Date(d.getTime() + mins * 60_000))}&details=${encodeURIComponent(str(a.details, 1500))}&location=${encodeURIComponent(str(a.where, 200))}`;
+    try { await link.openUrl(`https://calendar.google.com/calendar/render?action=TEMPLATE${q}`); return ok("Event ready to save"); } catch (e) { return fail(e, "Could not open the calendar"); }
+  } },
+  type: { args: '{"text":""}', about: "write text where the cursor is, in the app in front", async run(a, { link }) {
+    let t = typeof a.text === "string" ? a.text.slice(0, 20_000) : ""; if (!t.trim()) return no("Type what?");
+    if (await inTerminal(link)) t = t.replace(/\s*\r?\n\s*/g, " "); // a line break in a terminal runs the line
+    try { await link.type(t); return ok(`Typed “${short(t.replace(/\s+/g, " "), 30)}”`); } catch (e) { return fail(e, "Could not type"); }
+  } },
+  keys: { args: '{"combo":"cmd+t","times":1}', about: "press keys in the app in front (cmd is Ctrl on Windows and Linux)", async risk(a, { link }) {
+    const c = norm(str(a.combo)).replace(/ /g, "").toLowerCase();
+    if (/(?:^|\+)(?:enter|return)$/.test(c)) return (await inTerminal(link)) ? "Press Enter? It runs what is in the terminal" : "Press Enter? It may send what is written";
+    return /^(?:cmd|ctrl|command|control)\+(?:shift\+)?(?:q|w|d|delete|backspace)$/.test(c) ? `Press ${str(a.combo, 30)}?` : null;
+  }, async run(a, { link }) { try { await link.keys(str(a.combo, 40), Math.min(50, Math.max(1, Math.round(num(a.times) ?? 1)))); return ok(`Pressed ${str(a.combo, 24)}`); } catch (e) { return fail(e, "Could not press that"); } } },
+  scroll: { args: '{"lines":10}', about: "down is positive", async run(a, { link }) { const n = Math.round(num(a.lines) ?? 10); try { await link.scroll(n); return ok(n < 0 ? "Scrolled up" : "Scrolled down"); } catch (e) { return fail(e, "Could not scroll"); } } },
+  "screen.read": { args: "", about: "read the window in front as a numbered list; needed before press, focus and fill", deep: true, async run(_a, { link }) {
+    try {
+      const s = await link.read(); lastRead = new Map(s.elements.map((e) => [e.n, e.name]));
+      return ok(`Read ${short(s.app || "the window", 26)}`, { outside: true, data: `${s.app} | ${s.title}\n${s.selection ? `selected: ${s.selection.slice(0, 3000)}\n` : ""}${s.elements.map((e) => `#${e.n} ${e.role} ${e.name}${e.value ? ` = ${e.value.slice(0, 200)}` : ""}`).join("\n").slice(0, 14_000)}` });
+    } catch (e) { return fail(e, "Could not read the window"); }
+  } },
+  press: { args: '{"n":3}', about: "press element #n from screen.read", deep: true, risk: (a) => { const n = lastRead.get(num(a.n) ?? -1) ?? ""; return FINAL.test(n) ? `Press “${short(n, 50)}”?` : null; }, run: (a, e) => act(e, a, "press") },
+  focus: { args: '{"n":3}', about: "", deep: true, run: (a, e) => act(e, a, "focus") },
+  fill: { args: '{"n":3,"text":""}', about: "replace the text of a field", deep: true, run: (a, e) => act(e, a, "set") },
+  wait: { args: '{"seconds":1}', about: "let a page or app load (5 at most)", deep: true, async run(a) { await new Promise((r) => setTimeout(r, Math.min(5, Math.max(0.2, num(a.seconds) ?? 1)) * 1000)); return ok("Waited"); } },
+};
+
+async function act({ link }: Env, a: Args, how: "press" | "focus" | "set"): Promise<Done> {
+  const n = num(a.n); if (n === null || !lastRead.has(n)) return no("Read the screen first");
+  const name = short(lastRead.get(n) || "it", 28);
+  try { await link.act(n, how, how === "set" ? str(a.text, 20_000) : ""); return ok(how === "press" ? `Pressed ${name}` : how === "focus" ? `In ${name}` : `Filled in ${name}`); } catch (e) { return fail(e, "That did not work"); }
+}
+async function inTerminal(link: AssistLink) { return /terminal|iterm|warp|ghostty|alacritty|kitty|wezterm|hyper|console|powershell|cmd\.exe|konsole/i.test((await link.front().catch(() => "")) ?? ""); }
+/** Spotify opens on the results: press the first Play it shows. Gives up quietly after three seconds. */
+async function pressPlay(link: AssistLink): Promise<boolean> {
+  for (let i = 0; i < 6; i++) {
+    await new Promise((r) => setTimeout(r, 500));
+    const s = await link.read().catch(() => null); if (!s || !/spotify/i.test(s.app)) continue;
+    const b = s.elements.find((e) => e.role === "button" && /^play\s+\S/i.test(e.name)); if (b) return link.act(b.n, "press", "").then(() => true, () => false);
+  }
+  return false;
+}
+
+export const isTool = (n: string) => Object.prototype.hasOwnProperty.call(TOOLS, n);
+export const calls = (...c: [string, Args?][]): Call[] => c.map(([t, a]) => ({ t, a: a ?? {} }));
+export const sizeNames = (w: string) => entry(w)?.sizes ?? [];

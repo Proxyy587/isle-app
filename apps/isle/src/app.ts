@@ -13,7 +13,7 @@ import { findScreen } from "./shell/screens";
 import { screens } from "./shell/screenstore";
 import { setScanning, onAgentAsk, onAgentAskDone } from "./widgets/agents/store";
 import { PACK_ASKED_KEY } from "./pages/packs";
-import { settingsPage } from "./pages/settings";
+import { settingSpecs, settingsPage } from "./pages/settings";
 import { VoiceSession } from "./voice/session";
 import { VOICE } from "./voice/flag";
 
@@ -52,12 +52,15 @@ onAgentAskDone((id) => island.askDone(id));
 startMusic(() => island.ctx.isOpen(), (on, text, art) => island.ctx.live("music", on, text, art));
 startAlarm((t) => island.ctx.alert(t));
 startTimerLive((on, text) => island.ctx.live("timer", on, text));
-if (VOICE) {
-  // Voice: always built, does nothing until the owner turns it on (it never opens the microphone before then).
-  const voice = new VoiceSession({ get settings() { return island.ctx.settings; }, update: (p) => island.ctx.update(p), reveal: (id) => island.reveal(id), close: () => island.close(), expand: (on) => island.setExpanded(on) }, () => island.ctx.settings);
-  voice.onPhase((p) => island.setVoice(p));
-  voice.onLevel((l) => island.setVoiceLevel(l));
-  window.addEventListener("keydown", (e) => { if (e.key === "Escape") voice.cancel(); });
+if (VOICE && !embed) {
+  // Voice does nothing until one of its keys is pressed: no microphone, no model, no timer before then.
+  const voice = new VoiceSession({
+    get settings() { return island.ctx.settings; }, update: (p) => island.ctx.update(p), reveal: (id) => island.reveal(id), close: () => island.close(), expand: (on) => island.setExpanded(on),
+    current: () => island.screenId(), edit: (id) => island.ctx.edit(id ?? island.screenId()), screens: () => screens.all(), specs: settingSpecs,
+  }, bridge.assist);
+  bridge.onVoiceKey((k) => voice.key(k));
+  voice.onView((v) => island.setVoice(v)); voice.onLevel((l) => island.setVoiceLevel(l)); island.onVoice = (a) => voice.press(a);
+  window.addEventListener("keydown", (e) => { if (e.key === "Escape" && voice.view.k !== "idle") { e.stopImmediatePropagation(); voice.cancel(); } }, true);
   (window as unknown as { isleVoice: VoiceSession }).isleVoice = voice; // the browser demo and hand tests drive it with isleVoice.handle("...")
 }
 if (embed) {

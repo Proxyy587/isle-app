@@ -3,13 +3,14 @@
 //! see it), and answer data requests. No product logic lives here; OS code lives in `platform/`.
 mod agents;
 mod approvals;
+mod assist;
 mod belayd;
+mod brain;
 mod drop;
 mod memos;
 mod platform;
 mod thismac;
 mod updater;
-mod voice;
 #[cfg(target_os = "macos")]
 mod screenshots;
 
@@ -23,7 +24,7 @@ use tauri::{AppHandle, Emitter, Manager, PhysicalPosition, State};
 const STAGE_W: f64 = 820.0;
 const STAGE_H: f64 = 470.0;
 
-#[derive(Deserialize, Clone, Copy, Debug)]
+#[derive(Deserialize, Clone, Copy, Debug, PartialEq)]
 struct Rect {
     x: f64,
     y: f64,
@@ -159,7 +160,8 @@ async fn media_command(command: MediaCommand) {
     let _ = tauri::async_runtime::spawn_blocking(move || platform::media_command(command)).await;
 }
 
-#[tauri::command]
+// `(async)`: these ask the system things that can take a few milliseconds, and the main thread draws the island.
+#[tauri::command(async)]
 fn stats(s: State<Mutex<Sampler>>) -> Option<Stats> {
     let mut s = s.lock().ok()?;
     s.sys.refresh_cpu_usage();
@@ -176,7 +178,7 @@ fn stats(s: State<Mutex<Sampler>>) -> Option<Stats> {
     Some(Stats { cpu: s.sys.global_cpu_usage(), ram_used: s.sys.used_memory() as f64 / gb, ram_total: s.sys.total_memory() as f64 / gb, net_down: down, net_up: up })
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 fn battery() -> Option<Battery> {
     let m = battery::Manager::new().ok()?;
     let b = m.batteries().ok()?.next()?.ok()?;
@@ -272,7 +274,7 @@ fn spawn_clipboard(app: AppHandle) {
     });
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 fn agent_scan(scanner: State<Mutex<agents::Scanner>>) -> Vec<agents::AgentProc> {
     scanner.lock().map(|mut s| s.scan()).unwrap_or_default()
 }
@@ -431,74 +433,107 @@ fn quit(app: AppHandle) {
     app.exit(0);
 }
 
-/// Cursor tracking and window placement. Polls slowly (8 Hz) while the cursor is far from the island, and at about 60 Hz
-/// only while it is near, so an idle Isle costs almost nothing.
+/// How far (in points) the cursor is from where the island is or can appear; 0 means inside. Generous on purpose: the page
+/// decides what counts as a hover, this only decides whether it needs to hear about the cursor at all.
+fn zone_distance(rx: f64, ry: f64, hit: Option<Rect>) -> f64 {
+    let (half, bottom) = hit.map_or((0.0, 0.0), |r| (r.w / 2.0, r.y + r.h));
+    let dx = (rx - STAGE_W / 2.0).abs() - (half.max(150.0) + 48.0);
+    let dy = ry - (bottom.max(64.0) + 48.0);
+    dx.max(0.0).hypot(dy.max(0.0))
+}
+
+/// How long to sleep before the next look at the cursor, in ms. Fast on the island, about 30 ms near it so a hover opens at
+/// once, slow far away (a flick needs longer than that to get here) and slower still when the cursor is not moving.
+fn tracker_wait(distance: f64, still: Duration) -> u64 {
+    let resting = still > Duration::from_secs(1);
+    match distance {
+        d if d <= 0.0 => if resting { 30 } else { 16 },
+        d if d < 400.0 => if resting { 60 } else { 30 },
+        _ => if resting { 125 } else { 80 },
+    }
+}
+
+/// Cursor tracking and window placement. Looks at the cursor often only while it is near the island, does nothing more when
+/// it has not moved, and tells the page only about movement on or right around the island.
 fn spawn_tracker(app: AppHandle) {
     std::thread::spawn(move || {
         let Some(win) = app.get_webview_window("main") else { return };
         let shared = app.state::<Shared>();
         let mut placed: Option<(i32, i32, u32, u32)> = None; // monitor origin and size we last placed on
         let mut ignoring: Option<bool> = None;
+        let mut last_near = false; // in the zone, at the last look
         let mut last_inside = false;
         let mut last_pt = (f64::NAN, f64::NAN);
+        let mut seen: Option<((f64, f64), Option<Rect>, bool)> = None; // what the last full look was based on
+        let (mut full, mut moved) = (Instant::now(), Instant::now());
+        let (mut wait, mut distance) = (0, f64::MAX);
         loop {
-            let mut wait = 125;
-            if let Ok(pos) = app.cursor_position() {
-                let mons = app.available_monitors().unwrap_or_default();
-                let mon = mons
-                    .iter()
-                    .find(|m| {
-                        let p = m.position();
-                        let s = m.size();
-                        pos.x >= p.x as f64 && pos.x < (p.x + s.width as i32) as f64 && pos.y >= p.y as f64 && pos.y < (p.y + s.height as i32) as f64
-                    })
-                    .cloned();
-                if let Some(m) = mon {
-                    let key = (m.position().x, m.position().y, m.size().width, m.size().height);
-                    let scale = m.scale_factor();
-                    if placed != Some(key) {
-                        placed = Some(key);
-                        let _ = win.set_size(tauri::LogicalSize::new(STAGE_W, STAGE_H));
-                        let x = m.position().x + ((m.size().width as f64 - STAGE_W * scale) / 2.0).round() as i32;
-                        let _ = win.set_position(PhysicalPosition::new(x, m.position().y));
-                        // Measure the notch of the screen we just moved to (on the main thread, after the move lands).
-                        let (a, w2) = (app.clone(), win.clone());
-                        std::thread::spawn(move || {
-                            std::thread::sleep(Duration::from_millis(200));
-                            let (a2, w3) = (a.clone(), w2.clone());
-                            let _ = a.run_on_main_thread(move || {
-                                if let Some(n) = platform::notch_main(&w3) {
-                                    *a2.state::<Shared>().notch.lock().unwrap() = n;
-                                    let _ = a2.emit("isle://notch", n);
-                                }
-                            });
-                        });
-                    }
-                    let origin_x = m.position().x as f64 + (m.size().width as f64 - STAGE_W * scale) / 2.0;
-                    let rx = (pos.x - origin_x) / scale;
-                    let ry = (pos.y - m.position().y as f64) / scale;
-                    let inside = rx >= 0.0 && rx < STAGE_W && ry >= 0.0 && ry < STAGE_H;
-                    if inside || last_inside {
-                        wait = 16;
-                    }
-                    // Click-through everywhere except the island's own shape.
-                    let hit = *shared.hit.lock().unwrap();
-                    let down = inside && platform::pointer_down();
-                    // While a drag is in progress near the top-center, accept it: the window must stop being click-through.
-                    let drag_zone = down && (rx - STAGE_W / 2.0).abs() < 190.0 && ry < 150.0;
-                    let over = drag_zone || (inside && hit.map(|r| rx >= r.x && rx <= r.x + r.w && ry >= r.y && ry <= r.y + r.h).unwrap_or(false));
-                    if ignoring != Some(!over) {
-                        ignoring = Some(!over);
-                        let _ = win.set_ignore_cursor_events(!over);
-                    }
-                    if (inside || last_inside) && (inside != last_inside || (rx, ry) != last_pt) {
-                        let _ = app.emit("isle://pointer", Pointer { x: rx, y: ry, inside, down });
-                        last_pt = (rx, ry);
-                    }
-                    last_inside = inside;
-                }
-            }
             std::thread::sleep(Duration::from_millis(wait));
+            let Ok(pos) = app.cursor_position() else { wait = 125; continue };
+            let hit = *shared.hit.lock().unwrap();
+            let look = ((pos.x, pos.y), hit, last_inside && platform::pointer_down());
+            let still = seen.is_some_and(|s| s.0 == look.0);
+            // Dark or locked screen and nobody moving the pointer: once a second is plenty.
+            if still && platform::screen_off() { wait = 1000; continue; }
+            if !still { moved = Instant::now(); }
+            // Nothing changed: skip the rest, but look at the screens again now and then (one may have been plugged in).
+            if seen == Some(look) && full.elapsed() < Duration::from_secs(2) {
+                wait = tracker_wait(distance, moved.elapsed());
+                continue;
+            }
+            seen = Some(look);
+            full = Instant::now();
+            (wait, distance) = (125, f64::MAX);
+            let mons = app.available_monitors().unwrap_or_default();
+            let mon = mons.iter().find(|m| {
+                let p = m.position();
+                let s = m.size();
+                pos.x >= p.x as f64 && pos.x < (p.x + s.width as i32) as f64 && pos.y >= p.y as f64 && pos.y < (p.y + s.height as i32) as f64
+            });
+            let Some(m) = mon else { continue };
+            let key = (m.position().x, m.position().y, m.size().width, m.size().height);
+            let scale = m.scale_factor();
+            if placed != Some(key) {
+                placed = Some(key);
+                let _ = win.set_size(tauri::LogicalSize::new(STAGE_W, STAGE_H));
+                let x = m.position().x + ((m.size().width as f64 - STAGE_W * scale) / 2.0).round() as i32;
+                let _ = win.set_position(PhysicalPosition::new(x, m.position().y));
+                // Measure the notch of the screen we just moved to (on the main thread, after the move lands).
+                let (a, w2) = (app.clone(), win.clone());
+                std::thread::spawn(move || {
+                    std::thread::sleep(Duration::from_millis(200));
+                    let (a2, w3) = (a.clone(), w2.clone());
+                    let _ = a.run_on_main_thread(move || {
+                        if let Some(n) = platform::notch_main(&w3) {
+                            *a2.state::<Shared>().notch.lock().unwrap() = n;
+                            let _ = a2.emit("isle://notch", n);
+                        }
+                    });
+                });
+            }
+            let origin_x = m.position().x as f64 + (m.size().width as f64 - STAGE_W * scale) / 2.0;
+            let rx = (pos.x - origin_x) / scale;
+            let ry = (pos.y - m.position().y as f64) / scale;
+            let inside = rx >= 0.0 && rx < STAGE_W && ry >= 0.0 && ry < STAGE_H;
+            distance = zone_distance(rx, ry, hit);
+            let near = inside && distance <= 0.0;
+            wait = tracker_wait(distance, moved.elapsed());
+            // Click-through everywhere except the island's own shape.
+            let down = inside && (look.2 || platform::pointer_down());
+            // While a drag is in progress near the top-center, accept it: the window must stop being click-through.
+            let drag_zone = down && (rx - STAGE_W / 2.0).abs() < 190.0 && ry < 150.0;
+            let over = drag_zone || (inside && hit.map(|r| rx >= r.x && rx <= r.x + r.w && ry >= r.y && ry <= r.y + r.h).unwrap_or(false));
+            if ignoring != Some(!over) {
+                ignoring = Some(!over);
+                let _ = win.set_ignore_cursor_events(!over);
+            }
+            // The step out of the zone (or off the stage) is always told, so the page never thinks the cursor is still there.
+            if near && (rx, ry) != last_pt || near != last_near || inside != last_inside {
+                let _ = app.emit("isle://pointer", Pointer { x: rx, y: ry, inside, down });
+                last_pt = (rx, ry);
+            }
+            last_near = near;
+            last_inside = inside;
         }
     });
 }
@@ -530,7 +565,7 @@ pub fn run() {
             rx: 0,
             tx: 0,
         }))
-        .invoke_handler(tauri::generate_handler![capabilities, symbols, hook_test, set_hit_rect, media, media_command, taskbar_lyrics, lyrics, usage_ping, stats, battery, notch, belayd_send, belayd_connected, ask_answer, hook_info, agent_scan, haptic, beat_listen, mic_active, set_screenshot_copy, in_use, notifications, volume, set_volume, glass, drop_state, drop_pair_qr, drop_pair, drop_forget, drop_answer, drop_set_policy, drop_send, quit, copy_text, reveal, open_path, updater::set_auto_update, updater::update_now, updater::check_update, updater::restart, updater::app_version, voice::voice_has_key, voice::voice_set_key, voice::voice_transcribe, voice::voice_chat, voice::voice_insert, voice::voice_press, thismac::disk, keep_awake, keep_awake_status, memos::memo_save, memos::memo_list, memos::memo_read, memos::memo_delete, disk_free, pick_colour])
+        .invoke_handler(tauri::generate_handler![capabilities, symbols, hook_test, set_hit_rect, media, media_command, taskbar_lyrics, lyrics, usage_ping, stats, battery, notch, belayd_send, belayd_connected, ask_answer, hook_info, agent_scan, haptic, beat_listen, mic_active, set_screenshot_copy, in_use, notifications, volume, set_volume, glass, drop_state, drop_pair_qr, drop_pair, drop_forget, drop_answer, drop_set_policy, drop_send, quit, copy_text, reveal, open_path, updater::set_auto_update, updater::update_now, updater::check_update, updater::restart, updater::app_version, assist::speech_support, assist::speech_start, assist::speech_stop, assist::speech_cancel, assist::say, assist::control_apps, assist::control_front, assist::control_open_app, assist::control_quit_app, assist::control_open_url, assist::control_keys, assist::control_type, assist::control_scroll, assist::control_read, assist::control_act, assist::control_allowed, assist::voice_escape, brain::brain_providers, brain::brain_set_key, brain::brain_warm, brain::brain_ask, brain::brain_cancel, brain::brain_transcribe, thismac::disk, keep_awake, keep_awake_status, memos::memo_save, memos::memo_list, memos::memo_read, memos::memo_delete, disk_free, pick_colour])
         .setup(|app| {
             platform::prepare_app(app.handle());
             if let Some(win) = app.get_webview_window("main") {
@@ -545,7 +580,7 @@ pub fn run() {
             let quit_item = MenuItem::with_id(app, "quit", "Quit Isle", true, None::<&str>)?;
             let menu = Menu::new(app)?;
             menu.append(&show_item)?;
-            if voice::ENABLED { menu.append(&talk_item)?; }
+            menu.append(&talk_item)?;
             menu.append(&PredefinedMenuItem::separator(app)?)?;
             menu.append(&quit_item)?;
             // One colourless glyph: macOS tints a template image to match the menu bar; Windows and Linux get the white one.
@@ -602,4 +637,25 @@ pub fn run() {
                 app.state::<platform::keepawake::Awake>().stop();
             }
         });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_cursor_is_watched_closely_only_near_the_island() {
+        let closed = Some(Rect { x: 310.0, y: 0.0, w: 200.0, h: 37.0 });
+        let open = Some(Rect { x: 130.0, y: 0.0, w: 560.0, h: 320.0 });
+        assert_eq!(zone_distance(410.0, 10.0, None), 0.0, "a hidden island still opens on hover");
+        assert_eq!(zone_distance(410.0, 60.0, closed), 0.0);
+        assert!(zone_distance(410.0, 300.0, closed) > 0.0 && zone_distance(410.0, 300.0, open) == 0.0);
+        // The page counts 10 px beside and 16 px under an open island as "on it": all of that must be inside the zone.
+        assert_eq!(zone_distance(410.0 + 280.0 + 10.0, 320.0 + 16.0, open), 0.0);
+        let now = Duration::ZERO;
+        assert_eq!(tracker_wait(0.0, now), 16);
+        assert_eq!(tracker_wait(120.0, now), 30);
+        assert!((66..=100).contains(&tracker_wait(900.0, now)));
+        assert!(tracker_wait(900.0, Duration::from_secs(5)) <= 125);
+    }
 }

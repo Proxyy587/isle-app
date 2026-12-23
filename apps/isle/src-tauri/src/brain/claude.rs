@@ -1,0 +1,185 @@
+//! Claude Code kept ready. Starting it takes a moment and its first request opens the connection, so one process is
+//! kept for a few minutes and answers every question of a conversation. Nothing reads its output while it waits, so
+//! a ready process costs memory but no thread. It leaves by itself when its input closes, which is also what happens
+//! when Isle quits in any way.
+use super::parse::{anthropic_event, friendly, Lines, Piece};
+use super::tools::{self, Owned, Temp};
+use super::{flatten, Ask, Job, Turn};
+use serde_json::{json, Value};
+use std::io::{Read, Write};
+use std::sync::Mutex;
+use std::time::{Duration, Instant};
+
+const IDLE: Duration = Duration::from_secs(180);
+/// Past this it remembers too much to stay quick: start again with only what the page still shows.
+const LONG: usize = 60_000;
+
+struct Proc {
+    model: String,
+    system: String,
+    /// What this process has been told and has answered.
+    history: Vec<Turn>,
+    stdin: std::process::ChildStdin,
+    stdout: std::process::ChildStdout,
+    lines: Lines,
+    used: Instant,
+    me: Owned,
+    _prompt: Temp,
+}
+
+struct Pool { ready: Vec<Proc>, watched: bool }
+static POOL: Mutex<Pool> = Mutex::new(Pool { ready: Vec::new(), watched: false });
+
+fn model_or_default(m: &str) -> &str { if m.is_empty() { "haiku" } else { m } }
+
+fn start(model: &str, system: &str) -> Result<Proc, String> {
+    let program = tools::find("claude").ok_or("Claude Code is not installed on this computer")?;
+    let prompt = Temp::new("md", system.as_bytes())?; // a file: other programs can see arguments
+    let mut c = tools::command(&program, &tools::folder("cwd"));
+    c.args(["-p", "--input-format", "stream-json", "--output-format", "stream-json", "--include-partial-messages", "--verbose"]);
+    // No tools, no servers, no settings, no commands, nothing written down: it can only talk.
+    c.args(["--tools", "", "--strict-mcp-config", "--setting-sources", "", "--disable-slash-commands", "--no-session-persistence"]);
+    c.args(["--effort", "low", "--model", model, "--system-prompt-file"]).arg(&prompt.0);
+    c.envs([("MAX_THINKING_TOKENS", "0"), ("CLAUDE_CODE_MAX_RETRIES", "1"), ("CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC", "1"), ("DISABLE_AUTOUPDATER", "1")]);
+    let (me, stdin, stdout) = tools::spawn(c, false).map_err(|_| "Claude Code could not be started")?;
+    Ok(Proc { model: model.into(), system: system.into(), history: vec![], stdin, stdout, lines: Lines::default(), used: Instant::now(), me, _prompt: prompt })
+}
+
+fn same(a: &Turn, b: &Turn) -> bool { a.role == b.role && a.text.split_whitespace().eq(b.text.split_whitespace()) }
+
+/// How many of `turns` the process already knows, or None when it cannot continue this conversation.
+/// The page may have dropped the oldest turns; that the process still remembers them does no harm.
+pub fn known(history: &[Turn], turns: &[Turn]) -> Option<usize> {
+    if history.is_empty() { return Some(0); }
+    if history.iter().map(|t| t.text.len()).sum::<usize>() > LONG { return None; }
+    let fresh = turns.iter().rev().take_while(|t| t.role == "user").count(); // only questions can be new
+    (0..history.len()).map(|skip| &history[skip..]).find(|h| h.len() < turns.len() && turns.len() - h.len() <= fresh && h.iter().zip(turns).all(|(a, b)| same(a, b))).map(|h| h.len())
+}
+
+/// Have a process ready for a new conversation. Does nothing when there is one.
+pub fn warm(model: &str, system: &str) {
+    let model = model_or_default(model);
+    let mut gone = Vec::new();
+    let mut p = POOL.lock().unwrap();
+    for x in std::mem::take(&mut p.ready) { if x.model == model && x.system == system && x.me.0.alive() { p.ready.push(x) } else { gone.push(x) } }
+    match p.ready.iter_mut().find(|x| x.history.is_empty()) {
+        Some(x) => x.used = Instant::now(),
+        None => if let Ok(x) = start(model, system) { keep(&mut p, x, &mut gone); },
+    }
+    drop(p); // stopping the old ones waits for them, so not while others need the pool
+}
+
+/// At most two wait at once: the current conversation, and a fresh one for the next.
+fn keep(p: &mut Pool, x: Proc, gone: &mut Vec<Proc>) {
+    if p.ready.len() >= 2 { let old = (0..p.ready.len()).min_by_key(|i| p.ready[*i].used).unwrap_or(0); gone.push(p.ready.remove(old)); }
+    p.ready.push(x);
+    if !std::mem::replace(&mut p.watched, true) { tauri::async_runtime::spawn(watch()); }
+}
+
+/// Sleeps until the oldest one has been idle long enough; ends when none are left.
+async fn watch() {
+    loop {
+        let (next, gone) = {
+            let mut p = POOL.lock().unwrap();
+            let (stay, gone): (Vec<_>, Vec<_>) = std::mem::take(&mut p.ready).into_iter().partition(|x| x.used.elapsed() < IDLE);
+            p.ready = stay;
+            let next = p.ready.iter().map(|x| IDLE.saturating_sub(x.used.elapsed())).min();
+            p.watched = next.is_some();
+            (next, gone)
+        };
+        drop(gone);
+        let Some(next) = next else { return };
+        tokio::time::sleep(next + Duration::from_millis(50)).await;
+    }
+}
+
+/// The process that already knows most of this conversation, and how much. The others are stopped: one is enough.
+fn take(model: &str, system: &str, turns: &[Turn]) -> Option<(Proc, usize)> {
+    let mut all = std::mem::take(&mut POOL.lock().unwrap().ready);
+    let best = (0..all.len()).filter(|i| all[*i].model == model && all[*i].system == system && all[*i].me.0.alive()).filter_map(|i| Some((known(&all[i].history, turns)?, i))).max()?;
+    Some((all.swap_remove(best.1), best.0))
+}
+
+enum End { Done, Lost, Failed(String) }
+
+fn talk(p: &mut Proc, text: &str, job: &Job, out: &mut dyn FnMut(&str)) -> End {
+    let line = json!({ "type": "user", "message": { "role": "user", "content": text } }).to_string() + "\n";
+    if p.stdin.write_all(line.as_bytes()).and_then(|_| p.stdin.flush()).is_err() { return End::Lost; }
+    let mut chunk = [0u8; 16 * 1024];
+    let (mut any, mut refused) = (false, false);
+    loop {
+        let n = p.stdout.read(&mut chunk).unwrap_or(0);
+        if n == 0 { return End::Lost; }
+        job.beat();
+        p.lines.push(&chunk[..n]);
+        while let Some(l) = p.lines.next() {
+            let Ok(v) = serde_json::from_str::<Value>(&l) else { continue };
+            match v["type"].as_str() {
+                Some("stream_event") => match anthropic_event(&v["event"]) { Piece::Text(t) if !t.is_empty() => { any = true; out(&t) }, Piece::Refused => refused = true, _ => {} },
+                Some("result") => {
+                    let said = v["result"].as_str().unwrap_or("");
+                    if v["is_error"] == true {
+                        let list = v["errors"].as_array().into_iter().flatten().filter_map(|e| e.as_str()).collect::<Vec<_>>().join(" ");
+                        return End::Failed(friendly("Claude Code", Some("claude"), &p.model, v["api_error_status"].as_u64().unwrap_or(0) as u16, "", if said.is_empty() { &list } else { said }));
+                    }
+                    if refused { return End::Failed("The model declined to answer that".into()); }
+                    if !any && said.is_empty() { return End::Failed("Claude Code sent an empty answer. Try again".into()); }
+                    if !any { out(said); }
+                    return End::Done;
+                }
+                _ => {}
+            }
+        }
+    }
+}
+
+pub fn ask(ask: &Ask, job: &Job, out: &mut dyn FnMut(&str)) -> Result<(), String> {
+    let model = model_or_default(&ask.model);
+    for again in [true, false] {
+        let (mut p, have) = match take(model, &ask.system, &ask.turns) { Some(x) => x, None => (start(model, &ask.system)?, 0) };
+        job.stop_with(p.me.0.clone());
+        let text = if have == 0 { flatten(&ask.turns) } else { ask.turns[have..].iter().map(|t| t.text.as_str()).collect::<Vec<_>>().join("\n\n") };
+        let mut answer = String::new();
+        let end = talk(&mut p, &text, job, &mut |s| { answer.push_str(s); out(s) });
+        if job.stopped() {
+            drop(p); // it was cut off in the middle; have another ready, people usually speak again at once
+            warm(model, &ask.system);
+            return Ok(());
+        }
+        match end {
+            End::Done => {
+                p.history.extend_from_slice(&ask.turns[have..]);
+                p.history.push(Turn { role: "assistant".into(), text: answer });
+                p.used = Instant::now();
+                let mut gone = Vec::new();
+                keep(&mut POOL.lock().unwrap(), p, &mut gone);
+                return Ok(());
+            }
+            End::Failed(e) => return Err(e),
+            End::Lost if again && answer.is_empty() => continue, // a waiting process may have died, for example over a sleep
+            End::Lost => break,
+        }
+    }
+    Err("Claude Code stopped without an answer. Try again".into())
+}
+
+#[cfg(test)]
+pub fn ready() -> Vec<usize> { POOL.lock().unwrap().ready.iter().map(|p| p.history.len()).collect() }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    fn t(s: &str) -> Vec<Turn> { s.split(' ').map(|w| Turn { role: if w.starts_with('a') { "assistant" } else { "user" }.into(), text: w.into() }).collect() }
+    #[test]
+    fn a_process_continues_only_its_own_conversation() {
+        assert_eq!(known(&[], &t("u1")), Some(0));
+        assert_eq!(known(&t("u1 a1"), &t("u1 a1 u2")), Some(2));
+        assert_eq!(known(&t("u1 a1"), &t("u1 a1 u2 u3")), Some(2));
+        assert_eq!(known(&t("u1 a1 u2 a2"), &t("u2 a2 u3")), Some(2), "the page dropped the oldest turns");
+        assert_eq!(known(&t("u1 a1"), &t("u2")), None, "a new conversation");
+        assert_eq!(known(&t("u1 a1"), &t("u1 aX u2")), None);
+        assert_eq!(known(&t("u1 a1"), &t("u1 a1")), None);
+        assert_eq!(known(&t("u1 a1"), &t("u1 a1 u2 a2 u3")), None, "an answer it never gave");
+        assert_eq!(known(&[Turn { role: "user".into(), text: "x".repeat(LONG + 1) }], &t("u1")), None);
+    }
+}

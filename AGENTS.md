@@ -7,7 +7,7 @@ Project docs (state, goals, changelog, design) are **private and kept outside gi
 ## Do not hallucinate
 - Only `apps/isle`, `apps/web`, this file, `CLAUDE.md`, `README.md`, `LICENSE` and `.github/workflows/isle.yml` are in this repository. Anything else on the owner's disk (`core/`, `apps/mac`, `apps/desktop`, `brand/`, `.claude/`) is a separate project: do not edit, commit or cite it as Isle.
 - Open a file before claiming what it does. Say "not verified" for anything you did not run.
-- Isle ships with six screens (Home, Clipboard, Shelf, Timer, Agents, Tools), but a screen is only a list of widgets the user can change: the model is `src/shell/screens.ts`, every widget is listed in `src/widgets/catalog.ts`. The default layout and the packs use the same pieces. There is no Drop/pairing page in v1, no lyrics unless the user opted in, no Windows notch-gap layout yet.
+- Isle ships with six screens (Home, Clipboard, Shelf, Timer, Agents, Tools), but a screen is only a list of widgets the user can change: the model is `src/shell/screens.ts`, every widget is listed in `src/widgets/catalog.ts`. The default layout and the packs use the same pieces. Voice is on: the instant commands are `src/voice/instant.ts`, everything it can do is one table in `src/voice/tools.ts`, models are `src-tauri/src/brain/`. There is no Drop/pairing page in v1, no lyrics unless the user opted in, no Windows notch-gap layout yet.
 
 ## Rules
 - Clean room: no code or assets from reference apps; WinFloat is inspiration only.

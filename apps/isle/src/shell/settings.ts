@@ -17,7 +17,8 @@ export type ThemeId = "midnight" | "graphite" | "dusk" | "moss" | "smoke" | "sof
 export type Surface = "solid" | "glass";
 export type Density = "compact" | "regular" | "comfortable";
 export type DockLabels = "active" | "all" | "none";
-export type VoiceModeSetting = "commands" | "dictate";
+/** fast: act at once, short answers. normal: think, use several steps, check the result. */
+export type VoiceModeSetting = "fast" | "normal";
 export type Face = "system" | "mono" | "pixel";
 import { DEFAULT_LAYOUT, normalizeLayout, type LayoutMode } from "./layout";
 /** The look-and-feel fields a theme sets in one go (Belay's Theme.swift presets, same names and numbers). */
@@ -102,18 +103,26 @@ export interface Settings {
   screenshotCopy: boolean;
   clipboardMax: number;
   clipboardKeepHours: number;
-  /** Voice is off until the owner turns it on: the recording goes to OpenAI with their own key (docs: voice). */
   /** The pack last chosen (shell/packs.ts); empty when none. Only a label: every setting it touched stays editable. */
   pack: string;
+  /** Talk to Isle with the voice keys. The microphone opens only while a key is held or a request is being heard. */
   voice: boolean;
-  /** commands: talk to the island, never types anywhere. dictate: also types what you say into the app in front. */
   voiceMode: VoiceModeSetting;
-  /** Let "Isle, ..." questions and unclear requests go to an OpenAI chat model. Sends the words, not audio. */
-  voiceAssist: boolean;
-  /** Names and jargon, comma separated: the speech model is told to spell them like this. */
+  /** Which model answers what the built-in commands cannot: a provider id (brain.rs), "none", or "" until the person has said yes to one. */
+  voiceBrain: string;
+  /** Model names for each mode; empty takes the provider's own fast and strong ones. */
+  voiceFastModel: string;
+  voiceNormalModel: string;
+  /** Read answers aloud. */
+  voiceSpeak: boolean;
+  /** May read the window in front when a request needs it. */
+  voiceScreen: boolean;
+  /** "" follows the system, else a language tag such as en-GB. */
+  voiceLang: string;
+  /** Names and jargon, comma separated, so they are spelled right. */
   voiceVocab: string;
-  voiceModel: string;
-  voiceAssistModel: string;
+  /** The coloured light around the notch while it listens and works. */
+  glowVoice: boolean;
 }
 
 /** Default hover delay: long enough that brushing past the edge never opens it, short enough to feel instant. */
@@ -140,7 +149,7 @@ export const DEFAULTS: Settings = {
   sysNotices: false,
   glow: "subtle",
   glowColor: "",
-  glowStrength: 0.3,
+  glowStrength: 0.6,
   glowSize: 1,
   glowMusic: true,
   glowTimer: true,
@@ -164,12 +173,16 @@ export const DEFAULTS: Settings = {
   clipboardMax: 50,
   clipboardKeepHours: 168,
   pack: "",
-  voice: false,
-  voiceMode: "commands",
-  voiceAssist: false,
+  voice: true,
+  voiceMode: "fast",
+  voiceBrain: "",
+  voiceFastModel: "",
+  voiceNormalModel: "",
+  voiceSpeak: false,
+  voiceScreen: true,
+  voiceLang: "",
   voiceVocab: "",
-  voiceModel: "gpt-4o-mini-transcribe",
-  voiceAssistModel: "gpt-4o-mini",
+  glowVoice: true,
 };
 
 export function normalize(raw: unknown): Settings {
@@ -214,12 +227,15 @@ export function normalize(raw: unknown): Settings {
   n.glowStrength = clamp(n.glowStrength, 0.1, 1);
   n.glowSize = clamp(n.glowSize, 0.5, 2);
   if (n.glowColor && !/^#[0-9a-f]{6}$/i.test(n.glowColor)) n.glowColor = "";
-  if (!["commands", "dictate"].includes(n.voiceMode)) n.voiceMode = "commands";
+  if (!["fast", "normal"].includes(n.voiceMode)) n.voiceMode = "fast";
+  // v15: voice arrived, and the glow became one you can see. The old stored values were defaults nobody had chosen on a page.
+  if (!(o.pagesSeen as string[] | undefined)?.includes?.("v15")) { n.voice = true; if (n.glowStrength === 0.3) n.glowStrength = DEFAULTS.glowStrength; }
+  if (!/^[a-z]{0,20}$/.test(n.voiceBrain)) n.voiceBrain = "";
+  for (const k of ["voiceFastModel", "voiceNormalModel"] as const) if (!/^[\w./:@+-]{0,120}$/.test(n[k])) n[k] = "";
+  if (!/^[A-Za-z-]{0,12}$/.test(n.voiceLang)) n.voiceLang = "";
   n.pack = n.pack.slice(0, 24);
   n.voiceVocab = n.voiceVocab.slice(0, 400);
-  if (!/^[A-Za-z0-9._:-]{1,64}$/.test(n.voiceModel)) n.voiceModel = DEFAULTS.voiceModel;
-  if (!/^[A-Za-z0-9._:-]{1,64}$/.test(n.voiceAssistModel)) n.voiceAssistModel = DEFAULTS.voiceAssistModel;
-  n.pagesSeen = ["v10", "v13", "v14"];
+  n.pagesSeen = ["v10", "v13", "v14", "v15"];
   return n;
 }
 
