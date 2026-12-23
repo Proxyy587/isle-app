@@ -1,20 +1,19 @@
 import { load, save } from "../shell/store";
 import { esc } from "../shell/ui";
-import { defineTool, svg } from "./kit";
+import { defineTool } from "./kit";
 import { SAMPLE_SCRIPT, SIZE_MAX, SIZE_MIN, SPEED_MAX, SPEED_MIN, addScript, pxPerSecond, removeScript, scriptSummary, updateScript, type Script } from "./prompter-model";
 
 interface Prefs { speed: number; size: number; mirror: boolean; current: string }
 const newId = () => Math.random().toString(36).slice(2, 9);
 
 defineTool({
-  id: "prompter", name: "Prompter", tint: "#2a5a8a", sub: "Scrolling script under the camera",
-  icon: svg('<rect x="4.5" y="4.5" width="15" height="15" rx="3"/><path d="M8.5 9h7M8.5 12h7M8.5 15h4"/>'),
-  open({ body }) {
+  id: "prompter",
+  open({ body, ctx }) {
     let scripts = load<Script[]>("prompter.scripts", []);
     if (!scripts.length) scripts = addScript([], newId(), SAMPLE_SCRIPT);
     const prefs: Prefs = { speed: 4, size: 28, mirror: false, current: scripts[0]!.id, ...load<Partial<Prefs>>("prompter.prefs", {}) };
     if (!scripts.some((s) => s.id === prefs.current)) prefs.current = scripts[0]!.id;
-    let y = 0, playing = false, raf = 0, last = 0, editing = false;
+    let y = 0, playing = false, raf = 0, last = 0, editing = false, release: (() => void) | null = null;
     body.innerHTML = `
       <div class="pr-win" data-win><div class="pr-text" data-text></div><div class="pr-mark"></div></div>
       <div class="tp-row"><button class="chip sm pri" data-play>Start</button><button class="chip sm" data-restart>Restart</button><button class="chip sm" data-mirror aria-pressed="false">Mirror</button><span data-sum class="tnum"></span></div>
@@ -36,10 +35,11 @@ defineTool({
     const frame = (t: number) => {
       if (!playing) return;
       y = Math.min(maxY(), y + ((t - last) / 1000) * pxPerSecond(prefs.speed)); last = t; place();
-      if (y >= maxY()) { playing = false; q("[data-play]").textContent = "Start"; return; }
+      if (y >= maxY()) { setPlaying(false); return; }
       raf = requestAnimationFrame(frame);
     };
-    const setPlaying = (on: boolean) => { playing = on; q("[data-play]").textContent = on ? "Pause" : "Start"; cancelAnimationFrame(raf); if (on) { if (y >= maxY()) y = 0; last = performance.now(); raf = requestAnimationFrame(frame); } };
+    const setPlaying = (on: boolean) => { playing = on; release?.(); release = on ? ctx.hold() : null; // the island stays open while you read
+      q("[data-play]").textContent = on ? "Pause" : "Start"; cancelAnimationFrame(raf); if (on) { if (y >= maxY()) y = 0; last = performance.now(); raf = requestAnimationFrame(frame); } };
     q("[data-play]").addEventListener("click", () => setPlaying(!playing));
     q("[data-restart]").addEventListener("click", () => { y = 0; place(); });
     q("[data-mirror]").addEventListener("click", () => { prefs.mirror = !prefs.mirror; persist(); paint(); });
@@ -51,6 +51,6 @@ defineTool({
     q("[data-new]").addEventListener("click", () => { const id = newId(); scripts = addScript(scripts, id, ""); prefs.current = id; y = 0; editing = true; ta.hidden = false; ta.value = ""; q("[data-edit]").textContent = "Done"; persist(); paint(); ta.focus(); });
     q("[data-del]").addEventListener("click", () => { scripts = removeScript(scripts, prefs.current); if (!scripts.length) scripts = addScript([], newId(), ""); prefs.current = scripts[0]!.id; y = 0; ta.value = cur().text; persist(); paint(); });
     paint();
-    return () => { cancelAnimationFrame(raf); persist(); };
+    return () => { cancelAnimationFrame(raf); release?.(); };
   },
 });

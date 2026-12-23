@@ -9,6 +9,9 @@
 # Code signing (optional: each part switches on only when its secrets exist; without them macOS builds are ad-hoc signed):
 #  macOS   APPLE_CERTIFICATE (base64 .p12 of a "Developer ID Application" cert), APPLE_CERTIFICATE_PASSWORD, APPLE_SIGNING_IDENTITY,
 #          APPLE_ID, APPLE_PASSWORD (app-specific password), APPLE_TEAM_ID  -> signed and notarized, no Gatekeeper warning.
+#          Until then: ISLE_SIGNING_P12 (base64 .p12) and ISLE_SIGNING_PASSWORD hold a self-signed certificate. It does not
+#          remove the Gatekeeper warning, but every release is then the same app to macOS, so people keep the permissions
+#          they gave Isle (Accessibility, Screen Recording) when it updates. Changing it makes everyone allow Isle again.
 #  Windows Azure Trusted Signing: AZURE_TENANT_ID, AZURE_CLIENT_ID, AZURE_CLIENT_SECRET, plus repository variables
 #          TRUSTED_SIGNING_ENDPOINT (e.g. https://eus.codesigning.azure.net), TRUSTED_SIGNING_ACCOUNT, TRUSTED_SIGNING_PROFILE.
 # UNVERIFIED until it has run once.
@@ -78,6 +81,13 @@ jobs:
           grep -m1 '"version"' apps/isle/src-tauri/tauri.conf.json
       - uses: dtolnay/rust-toolchain@stable
         with: { targets: "${{ matrix.targets }}" }
+      - name: The newest Xcode on the machine (Isle's better hearing needs the macOS 26 SDK; without it the older engine is built in)
+        if: runner.os == 'macOS'
+        shell: bash
+        run: |
+          X="$(ls -d /Applications/Xcode_26*.app 2>/dev/null | sort -V | tail -1)"
+          if [ -n "$X" ]; then echo "DEVELOPER_DIR=$X/Contents/Developer" >> "$GITHUB_ENV"; fi
+          echo "Xcode: ${X:-the default one}"
       - name: Linux packages for the webview
         if: matrix.os == 'ubuntu-22.04'
         run: sudo apt-get update && sudo apt-get install -y libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf libxdo-dev libssl-dev
@@ -93,6 +103,8 @@ jobs:
           APPLE_ID: ${{ secrets.APPLE_ID }}
           APPLE_PASSWORD: ${{ secrets.APPLE_PASSWORD }}
           APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          ISLE_SIGNING_P12: ${{ secrets.ISLE_SIGNING_P12 }}
+          ISLE_SIGNING_PASSWORD: ${{ secrets.ISLE_SIGNING_PASSWORD }}
         run: |
           if [ -n "$APPLE_CERTIFICATE" ] && [ -n "$APPLE_SIGNING_IDENTITY" ] && [ -n "$APPLE_ID" ] && [ -n "$APPLE_PASSWORD" ] && [ -n "$APPLE_TEAM_ID" ]; then
             for v in APPLE_CERTIFICATE APPLE_CERTIFICATE_PASSWORD APPLE_SIGNING_IDENTITY APPLE_ID APPLE_PASSWORD APPLE_TEAM_ID; do
@@ -100,6 +112,21 @@ jobs:
               { echo "$v<<EOF_$v"; echo "${!v}"; echo "EOF_$v"; } >> "$GITHUB_ENV"
             done
             echo "macOS signing: on"
+          elif [ -n "$ISLE_SIGNING_P12" ] && [ -n "$ISLE_SIGNING_PASSWORD" ]; then
+            KC="$RUNNER_TEMP/isle.keychain-db"; P="$(openssl rand -hex 16)"; echo "::add-mask::$P"
+            security create-keychain -p "$P" "$KC"
+            security set-keychain-settings -lut 21600 "$KC"
+            security unlock-keychain -p "$P" "$KC"
+            (umask 077; printf %s "$ISLE_SIGNING_P12" | base64 --decode > "$RUNNER_TEMP/isle.p12")
+            security import "$RUNNER_TEMP/isle.p12" -k "$KC" -P "$ISLE_SIGNING_PASSWORD" -T /usr/bin/codesign
+            rm -f "$RUNNER_TEMP/isle.p12"
+            security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$P" "$KC" > /dev/null
+            security list-keychains -d user -s "$KC" login.keychain-db
+            ISLE_ID="$(security find-identity -p codesigning "$KC" | awk '/Isle Release Signing/ { print $2; exit }')"
+            [ -n "$ISLE_ID" ] || { echo "The signing certificate could not be read"; exit 1; }
+            echo "ISLE_ID=$ISLE_ID" >> "$GITHUB_ENV"
+            ISLE_ID="$ISLE_ID" bun -e "const fs=require('fs'),f='apps/isle/src-tauri/tauri.release.conf.json',j=JSON.parse(fs.readFileSync(f,'utf8'));j.bundle.macOS={signingIdentity:process.env.ISLE_ID,hardenedRuntime:false};fs.writeFileSync(f,JSON.stringify(j,null,2)+'\n')"
+            echo "macOS signing: Isle's own certificate, not notarized"
           else
             # Without any signature over the whole bundle, a downloaded copy is reported as "damaged". An ad-hoc one
             # ("-") leaves only the unverified-developer warning, which "Open Anyway" clears.
@@ -142,7 +169,12 @@ jobs:
           args: ${{ matrix.args }} --config src-tauri/tauri.release.conf.json
       - name: The Mac app has a valid signature (otherwise macOS calls it damaged)
         if: runner.os == 'macOS'
-        run: codesign --verify --deep --strict apps/isle/src-tauri/target/${{ matrix.targets }}/release/bundle/macos/Isle.app
+        shell: bash
+        run: |
+          APP=apps/isle/src-tauri/target/${{ matrix.targets }}/release/bundle/macos/Isle.app
+          codesign --verify --deep --strict "$APP"
+          # The same certificate as every other release, or people would have to allow Isle again after this update.
+          if [ -n "$ISLE_ID" ]; then codesign -d -r- "$APP" 2>&1 | grep -iF "certificate leaf = H\"$ISLE_ID\""; fi
 
   # Runs only when every build above succeeded. "Re-run failed jobs" finishes a stuck release.
   publish:

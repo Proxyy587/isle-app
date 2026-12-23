@@ -1,13 +1,12 @@
 import { bridge } from "../platform/bridge";
 import { esc } from "../shell/ui";
-import { defineTool, svg } from "./kit";
+import { defineTool } from "./kit";
 import { allReady, diskRow, lightRow, manualRow, meanBrightness, micRow, rmsLevel, type Row } from "./readycheck-model";
 
 // Ready check: a live look at the camera plus a short list, before you record or join a call.
 // The camera and microphone are opened only while this panel is open. Nothing is recorded, stored or sent.
 defineTool({
-  id: "readycheck", name: "Ready check", tint: "#2f6b57", sub: "Camera, mic, light and space",
-  icon: svg('<path d="M5 12.5l4.2 4.2L19 7.4"/><circle cx="12" cy="12" r="9"/>'),
+  id: "readycheck",
   open({ body }) {
     body.innerHTML = `<video class="rc-video" muted playsinline></video><div class="tp-note" data-msg>Starting the camera…</div><div class="tp-list" data-rows></div><div class="tp-row"><span data-verdict></span></div>`;
     const video = body.querySelector<HTMLVideoElement>("video")!, msg = body.querySelector<HTMLElement>("[data-msg]")!, rowsEl = body.querySelector<HTMLElement>("[data-rows]")!, verdict = body.querySelector<HTMLElement>("[data-verdict]")!;

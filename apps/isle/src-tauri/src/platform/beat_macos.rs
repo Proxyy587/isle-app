@@ -384,16 +384,50 @@ unsafe fn default_output_uid() -> Option<String> {
     cfstring_prop(dev, fourcc(b"uid "))
 }
 
+/// Tell `changed` (on an audio system thread) whenever `mic_running` may have a new answer: the default microphone started or
+/// stopped being used, or another one became the default.
+pub fn watch_mic(changed: fn()) {
+    #[link(name = "CoreAudio", kind = "framework")]
+    extern "C" {
+        fn AudioObjectAddPropertyListener(obj: Id, addr: *const Address, f: extern "C" fn(Id, u32, *const Address, *mut c_void) -> OsStatus, client: *mut c_void) -> OsStatus;
+        fn AudioObjectRemovePropertyListener(obj: Id, addr: *const Address, f: extern "C" fn(Id, u32, *const Address, *mut c_void) -> OsStatus, client: *mut c_void) -> OsStatus;
+    }
+    static CHANGED: std::sync::OnceLock<fn()> = std::sync::OnceLock::new();
+    static MIC: Mutex<Id> = Mutex::new(0);
+    extern "C" fn on_use(_: Id, _: u32, _: *const Address, _: *mut c_void) -> OsStatus {
+        if let Some(f) = CHANGED.get() { f(); }
+        0
+    }
+    extern "C" fn on_default(_: Id, _: u32, _: *const Address, _: *mut c_void) -> OsStatus {
+        let (now, used) = (unsafe { default_input() }.unwrap_or(0), addr(fourcc(b"gone")));
+        let mut mic = MIC.lock().unwrap();
+        if *mic != now {
+            unsafe {
+                if *mic != 0 { AudioObjectRemovePropertyListener(*mic, &used, on_use, std::ptr::null_mut()); }
+                if now != 0 { AudioObjectAddPropertyListener(now, &used, on_use, std::ptr::null_mut()); }
+            }
+            *mic = now;
+        }
+        drop(mic);
+        on_use(0, 0, std::ptr::null(), std::ptr::null_mut())
+    }
+    if CHANGED.set(changed).is_err() { return; }
+    unsafe { AudioObjectAddPropertyListener(SYSTEM, &addr(fourcc(b"dIn ")), on_default, std::ptr::null_mut()); }
+    on_default(0, 0, std::ptr::null(), std::ptr::null_mut());
+}
+
+unsafe fn default_input() -> Option<Id> {
+    let a = addr(fourcc(b"dIn "));
+    let mut dev: Id = 0;
+    let mut size = 4u32;
+    (AudioObjectGetPropertyData(SYSTEM, &a, 0, std::ptr::null(), &mut size, &mut dev as *mut _ as *mut c_void) == 0 && dev != 0).then_some(dev)
+}
+
 /// True while any app is capturing from the default microphone. Reads one Core Audio flag (kAudioDevicePropertyDeviceIsRunningSomewhere);
 /// it never opens the microphone and needs no permission.
-pub fn mic_active() -> bool {
+pub fn mic_running() -> bool {
     unsafe {
-        let a = addr(fourcc(b"dIn "));
-        let mut dev: Id = 0;
-        let mut size = 4u32;
-        if AudioObjectGetPropertyData(SYSTEM, &a, 0, std::ptr::null(), &mut size, &mut dev as *mut _ as *mut c_void) != 0 || dev == 0 {
-            return false;
-        }
+        let Some(dev) = default_input() else { return false };
         let r = addr(fourcc(b"gone"));
         let mut running = 0u32;
         let mut size = 4u32;

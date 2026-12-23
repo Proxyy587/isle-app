@@ -1,12 +1,11 @@
 import { load, save } from "../shell/store";
-import { copyText, defineTool, svg } from "./kit";
+import { copyText, defineTool } from "./kit";
 import { DEFAULT_PASSWORD, entropyBits, filler, password, strengthLabel, unixNow, uuid4, type PasswordOpts } from "./generate-model";
 
 // Generate: a UUID, a password, the current Unix time or some filler text. Everything is made here from the system's
 // random source and nothing is stored or sent (only the password options are remembered).
 defineTool({
-  id: "generate", name: "Generate", tint: "#9a6a12", sub: "UUID, password, time, filler",
-  icon: svg('<path d="M12 4l1.6 4.4L18 10l-4.4 1.6L12 16l-1.6-4.4L6 10l4.4-1.6zM18 15l.8 2.2L21 18l-2.2.8L18 21l-.8-2.2L15 18l2.2-.8z"/>'),
+  id: "generate",
   open({ body, ctx }) {
     const o: PasswordOpts = { ...DEFAULT_PASSWORD, ...load<Partial<PasswordOpts>>("generate.pw", {}) };
     let paras = 2;

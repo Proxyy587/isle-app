@@ -1,6 +1,8 @@
 // The only file that knows whether we run inside Tauri or a plain browser (dev, tests, screenshots).
 // Everything OS-specific is behind Rust commands; the UI asks for capabilities, never for the OS name.
 
+import { demoAssist, nativeAssist, type AssistLink } from "./assist";
+
 export interface Pointer { x: number; y: number; inside: boolean; down?: boolean }
 export interface Media { title: string; artist: string; album?: string; playing: boolean; position: number; duration: number; art?: string; app?: string }
 export interface Lyrics { synced: string | null; plain: string | null }
@@ -11,7 +13,7 @@ export interface Battery { percent: number; charging: boolean; /** Share of desi
 export interface AwakeState { on: boolean; untilMs: number | null; supported: boolean }
 export interface Disk { total: number; free: number }
 export interface Notch { has: boolean; width: number; height: number }
-export interface Capabilities { hardwareNotch: boolean; haptics: boolean; media: boolean; blur: boolean; /** Windows and Linux: no notch, so the island hangs from the top edge and uses the middle. */ docked: boolean; /** Can show lyrics in the taskbar (Windows). */ taskbar: boolean; /** Can copy new screenshots to the clipboard by itself (macOS). */ screenshots: boolean; /** Can read other apps' notifications and name the app using the mic or camera (Windows). */ notifications: boolean }
+export interface Capabilities { hardwareNotch: boolean; haptics: boolean; media: boolean; blur: boolean; /** Windows and Linux: no notch, so the island hangs from the top edge and uses the middle. */ docked: boolean; /** Can show lyrics in the taskbar (Windows). */ taskbar: boolean; /** Can copy new screenshots to the clipboard by itself (macOS). */ screenshots: boolean; /** Can read other apps' notifications and name the app using the mic or camera (Windows). */ notifications: boolean; /** Where icon shapes come from: the system's symbols (macOS), its icon font (Windows), or Isle's own drawings. */ glyphs: "symbols" | "font" | "own"; /** The OS layer reports music and microphone changes by itself (macOS): no need to keep asking. */ push: boolean }
 export interface SysNotice { id: number; app: string; title: string; text: string; at: number }
 export interface MemoFile { name: string; size: number; /** Seconds since the epoch. */ at: number }
 export interface InUse { mic: string | null; camera: string | null }
@@ -33,38 +35,34 @@ export interface AskLink {
   /** The question is over (answered, timed out, or answered in the terminal). */
   onDone(cb: (id: string) => void): void;
   answer(id: string, allow: boolean): void;
-  info(): Promise<{ listening: boolean; command: string }>;
+  /** `connected`: an agent has asked through this copy of Isle before. `command`: what goes in the agent's own settings. */
+  info(): Promise<{ listening: boolean; connected: boolean; command: string }>;
+  /** Sends a pretend question through the real hook and gives back the answer. */
+  test(): Promise<"allow" | "deny" | "none" | "failed">;
 }
 
 /** An update event. `kind`: "major" gets a pop-up with the notes, "minor" a quiet alert. */
 export interface UpdateInfo { stage: "available" | "downloading" | "ready"; version: string; current: string; kind: "major" | "minor"; notes: string; percent?: number | null }
 
-export type VoiceKey = "down" | "up" | "tap";
-export interface Typed { ok: boolean; why: string | null }
-/** Voice: the recording is made in the page; these are the parts that need the OS or the network (src-tauri/src/voice.rs). */
-export interface VoiceLink {
-  hasKey(): Promise<boolean>;
-  /** Save the key (empty forgets it). The key is never read back. */
-  setKey(key: string): Promise<boolean>;
-  transcribe(wavBase64: string, o: { model: string; language: string; prompt: string }): Promise<string>;
-  chat(body: object): Promise<{ choices?: { message?: { content?: string | null; tool_calls?: { function?: { name?: string; arguments?: string } }[] } }[] }>;
-  /** Type text into the app in front. */
-  insert(text: string): Promise<Typed>;
-  press(key: "enter" | "tab" | "escape" | "backspace", times: number): Promise<Typed>;
-  /** The voice hotkey went down or up, or Talk was chosen in the tray menu ("tap"). */
-  onKey(cb: (k: VoiceKey) => void): void;
-}
-
+/** "tap": Talk was chosen in the tray menu, which has no key-up. "escape" comes only while Isle is listening or working. */
+export type VoiceKey = "down" | "up" | "tap" | "dictate-down" | "dictate-up" | "escape";
 export interface Bridge {
-  voice: VoiceLink;
+  /** The voice keys. */
+  onVoiceKey(cb: (k: VoiceKey) => void): void;
+  /** Hearing, speaking, models, and acting in other apps (assist.ts). */
+  assist: AssistLink;
   asks: AskLink;
   /** Line transport to belayd (Belay's engine), when this shell can reach it. */
   belayd: Belayd | null;
   native: boolean;
   capabilities(): Promise<Capabilities>;
+  /** The system's own symbol pictures by name, as PNG data URLs (macOS). Names it does not have are left out. */
+  symbols(names: string[]): Promise<Record<string, string>>;
   onPointer(cb: (p: Pointer) => void): void;
   setHitRect(r: { x: number; y: number; w: number; h: number } | null): void;
   media(): Promise<Media | null>;
+  /** What is playing may have changed: ask `media()` now. Fires only where `capabilities().push` is true. */
+  onMediaChange(cb: () => void): void;
   mediaCommand(c: MediaCommand): void;
   /** Look lyrics up (only after the owner opted in: it sends title, artist and length to lrclib.net). Null: none exist.
    *  Rejects when the service could not be reached, so the caller can try again. */
@@ -163,27 +161,21 @@ let demoAwake: AwakeState = { on: false, untilMs: null, supported: true };
 function browserBridge(): Bridge {
   let pos = 23, playing = true, last = performance.now();
   const askCbs: Array<(a: AgentAsk) => void> = [], doneCbs: Array<(id: string) => void> = [];
+  const answers = new Map<string, (a: "allow" | "deny") => void>();
   if (demo) setTimeout(() => askCbs.forEach((f) => f({ id: "h:demo:1", session: "demo", cwd: "~/Developer/isle", tool: "Bash", summary: "bun test src && git push origin main" })), 9000);
-  const demoWords = ["start a timer for 5 minutes", "what's playing", "set the volume to 30", "add a task buy milk", "pause the music"];
-  let demoAt = 0;
   return {
-    voice: {
-      hasKey: async () => demo,
-      setKey: async (k) => !!k.trim(),
-      transcribe: async () => { await new Promise((r) => setTimeout(r, 500)); return demoWords[demoAt++ % demoWords.length]!; },
-      chat: async () => ({ choices: [{ message: { content: "That is the demo: connect your OpenAI key in the app." } }] }),
-      insert: async () => ({ ok: true, why: null }),
-      press: async () => ({ ok: true, why: null }),
-      onKey(cb) { addEventListener("keydown", (e: KeyboardEvent) => { if (e.ctrlKey && e.altKey && e.key.toLowerCase() === "v" && !e.repeat) cb("tap"); }); },
-    },
+    assist: demoAssist(),
+    onVoiceKey(cb) { addEventListener("keydown", (e: KeyboardEvent) => { if (e.ctrlKey && e.altKey && e.code === "KeyV" && !e.repeat) cb("tap"); }); },
     asks: {
       onAsk: (f) => askCbs.push(f), onDone: (f) => doneCbs.push(f),
-      answer: (id) => doneCbs.forEach((f) => f(id)),
-      info: async () => ({ listening: true, command: '"/Applications/Isle.app/Contents/MacOS/isle" --isle-hook' }),
+      answer: (id, allow) => { doneCbs.forEach((f) => f(id)); answers.get(id)?.(allow ? "allow" : "deny"); answers.delete(id); },
+      test: () => new Promise((res) => { const id = `h:demo:${Date.now()}`; answers.set(id, res); askCbs.forEach((f) => f({ id, session: "test", cwd: "Test question", tool: "Bash", summary: "echo hello from Isle" })); }),
+      info: async () => ({ listening: true, connected: false, command: '"/Applications/Isle.app/Contents/MacOS/isle" --isle-hook' }),
     },
     belayd: null,
     native: false,
-    capabilities: async () => ({ hardwareNotch: false, haptics: false, media: demo, blur: false, docked: new URLSearchParams(location.search).has("docked"), taskbar: false, screenshots: demo, notifications: demo }),
+    capabilities: async () => ({ hardwareNotch: false, haptics: false, media: demo, blur: false, docked: new URLSearchParams(location.search).has("docked"), taskbar: false, screenshots: demo, notifications: demo, glyphs: "own", push: false }),
+    symbols: async () => ({}),
     taskbarLyrics: async () => false,
     onPointer(cb) {
       const stage = document.getElementById("stage")!;
@@ -204,6 +196,7 @@ function browserBridge(): Bridge {
       last = now;
       return { title: "Midnight Run", artist: "The Paper Kites", playing, position: pos, duration: 221, app: "Spotify", art: DEMO_ART };
     },
+    onMediaChange() {},
     async lyrics() { return demo ? { synced: DEMO_LYRICS, plain: null } : null; },
     mediaCommand(c) {
       if (c === "playpause") playing = !playing;
@@ -267,27 +260,27 @@ function tauriBridge(): Bridge {
     const { invoke } = await import("@tauri-apps/api/core");
     return invoke<T>(cmd, args);
   };
+  // The microphone answer is remembered: where the OS layer says when it changes, asking again is free. A real look every
+  // 30 s covers a missed message.
+  let mic: Promise<boolean> | null = null, micAt = 0;
+  const caps = call<Capabilities>("capabilities");
+  caps.catch(() => {});
   let n = 0;
   const msgs: Array<(m: { type: string; [k: string]: unknown }) => void> = [], sts: Array<(c: boolean) => void> = [];
   import("@tauri-apps/api/event").then(({ listen }) => {
     listen<string>("isle://belayd", (e) => { try { const m = JSON.parse(e.payload); if (m && m.v === 1 && typeof m.type === "string") msgs.forEach((f) => f({ ...(m.data ?? {}), type: m.type })); } catch { /* not a protocol line */ } });
+    listen<boolean>("isle://mic", (e) => { mic = Promise.resolve(e.payload); micAt = performance.now(); });
     listen<boolean>("isle://belayd-status", (e) => sts.forEach((f) => f(e.payload)));
   });
   return {
-    voice: {
-      hasKey: () => call<boolean>("voice_has_key").catch(() => false),
-      setKey: (key) => call<boolean>("voice_set_key", { key }),
-      transcribe: (wav, o) => call<string>("voice_transcribe", { wav, model: o.model, language: o.language, prompt: o.prompt }),
-      chat: async (body) => JSON.parse(await call<string>("voice_chat", { body: JSON.stringify(body) })),
-      insert: (text) => call<Typed>("voice_insert", { text }),
-      press: (key, times) => call<Typed>("voice_press", { key, times }),
-      onKey(cb) { import("@tauri-apps/api/event").then(({ listen }) => listen<VoiceKey>("isle://voice", (e) => cb(e.payload))); },
-    },
+    assist: nativeAssist(call),
+    onVoiceKey(cb) { import("@tauri-apps/api/event").then(({ listen }) => listen<VoiceKey>("isle://voice", (e) => cb(e.payload))); },
     asks: {
       onAsk: (f) => { import("@tauri-apps/api/event").then(({ listen }) => listen<AgentAsk>("isle://ask", (e) => f(e.payload))); },
       onDone: (f) => { import("@tauri-apps/api/event").then(({ listen }) => listen<string>("isle://ask-done", (e) => f(e.payload))); },
       answer: (id, allow) => { call("ask_answer", { id, allow }).catch(() => {}); },
       info: () => call("hook_info"),
+      test: () => call("hook_test"),
     },
     belayd: {
       send: (type, data = {}) => { call("belayd_send", { line: JSON.stringify({ v: 1, id: `i${++n}`, type, data }) }).catch(() => {}); },
@@ -295,12 +288,14 @@ function tauriBridge(): Bridge {
       onStatus: (f) => { sts.push(f); call<boolean>("belayd_connected").then(f).catch(() => {}); },
     },
     native: true,
-    capabilities: () => call("capabilities"),
+    capabilities: () => caps,
+    symbols: (names) => call("symbols", { names }),
     onPointer(cb) {
       import("@tauri-apps/api/event").then(({ listen }) => listen<Pointer>("isle://pointer", (e) => cb(e.payload)));
     },
     setHitRect(r) { call("set_hit_rect", { rect: r }).catch(() => {}); },
     media: () => call<Media | null>("media").catch(() => null),
+    onMediaChange(cb) { import("@tauri-apps/api/event").then(({ listen }) => listen("isle://media", () => cb())); },
     mediaCommand(c) { call("media_command", { command: c }).catch(() => {}); },
     lyrics: (m) => call<Lyrics | null>("lyrics", m),
     taskbarLyrics: (on) => call<boolean>("taskbar_lyrics", { on }).catch(() => false),
@@ -332,7 +327,11 @@ function tauriBridge(): Bridge {
     glass(rect, radius, roundTop) { call("glass", { rect, radius, roundTop }).catch(() => {}); },
     onBeat(cb) { import("@tauri-apps/api/event").then(({ listen }) => listen<BeatPacket>("isle://beat", (e) => cb(e.payload))); },
     beatListen: (player) => call<boolean>("beat_listen", { player }).catch(() => false),
-    micActive: () => call<boolean>("mic_active").catch(() => false),
+    async micActive() {
+      const { push } = await caps;
+      if (!mic || !push || performance.now() - micAt > 30_000) { micAt = performance.now(); mic = call<boolean>("mic_active").catch(() => false); }
+      return mic;
+    },
     diskFree: () => call<number | null>("disk_free").catch(() => null),
     memoSave: (ext, bytes) => call<string>("memo_save", { ext, bytes: Array.from(bytes) }),
     memoList: () => call<MemoFile[]>("memo_list").catch(() => []),

@@ -20,3 +20,9 @@ test("if the pointer never comes back it still closes after the grace", () => {
   const { m, tick } = rig(); m.openNow(); m.pointer(true); m.settle(1600); m.pointer(false);
   tick(1700); expect(m.state).not.toBe("open");
 });
+test("only resting the pointer on it counts as hovering, so only that taps the trackpad", () => {
+  const got: boolean[] = []; let run = () => {};
+  const m: Machine = new Machine({ openOn: "hover+click", hoverInMs: 100, hoverOutMs: 0 }, (f) => { run = f; return () => { run = () => {}; }; }, (s) => { if (s === "open") got.push(m.hovered); });
+  m.pointer(true); run(); m.escape(); m.click(); m.escape(); m.openNow(); m.escape(); m.toggle();
+  expect(got).toEqual([true, false, false, false]);
+});

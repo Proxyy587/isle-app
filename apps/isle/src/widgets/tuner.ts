@@ -4,11 +4,10 @@ import "./tools-extra.css";
 
 // Tuner: listens to the microphone only while it is on, works out the note on this device (autocorrelation in pitch.ts),
 // and shows the note and how many cents sharp or flat. Audio is analysed in memory and never stored or sent.
-const ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 4v7a3 3 0 0 0 6 0V4M9 4v16M16 4v6a2 2 0 0 0 4 0V4"/></svg>';
 const RANGE = 50; // cents shown either side of centre
 
 register({
-  id: "tuner", name: "Tuner", tint: "#2a6a6a", size: "wide", icon: ICON,
+  id: "tuner",
   mount(el, ctx) {
     el.innerHTML = `<div class="w-top"><span class="w-head">Tuner</span><button class="chip sm" data-go>Listen</button></div>
       <div class="tn-main"><b class="tn-note" data-n>–</b><div class="tn-side"><span class="tn-hz tnum" data-hz></span><span class="tn-cents tnum" data-c></span></div></div>
