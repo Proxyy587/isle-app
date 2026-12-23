@@ -1,30 +1,34 @@
 "use client";
 import { useEffect, useState } from "react";
-import { APP, THEMES, sendAll } from "@/lib/config";
+import { APP, THEMES, sendAll, type ThemeId } from "@/lib/config";
+import { MARKS } from "@/lib/marks";
 import { icons } from "./Icons";
-import { Clouds } from "./Bits";
-import { Pets, PetArt } from "./Pets";
+import { Scene } from "./Scene";
 import { SplitButton } from "./Site";
 
+/** Centred: the line, what it does, the download, then the real app on a screen. */
 export function Hero() {
-  const [theme, setTheme] = useState("midnight");
-  useEffect(() => { const t = setTimeout(() => sendAll({ isle: "page", id: "home" }, "hero-f"), 2200); return () => clearTimeout(t); }, []);
-  const pick = (id: string) => { setTheme(id); sendAll({ isle: "theme", id }, "hero-f"); };
+  const [theme, setTheme] = useState<ThemeId>("midnight");
+  // The app plays its intro and rests as a closed notch, then opens.
+  useEffect(() => {
+    let t: ReturnType<typeof setTimeout>;
+    const ready = () => { try { return !!(document.getElementById("hero-f") as HTMLIFrameElement & { contentWindow: { isle?: unknown } }).contentWindow.isle; } catch { return false; } };
+    const wait = () => { t = ready() ? setTimeout(() => sendAll({ isle: "page", id: "home" }, "hero-f"), 2100) : setTimeout(wait, 150); };
+    wait();
+    return () => clearTimeout(t);
+  }, []);
+  const pick = (id: ThemeId) => { setTheme(id); sendAll({ isle: "theme", id }, "hero-f"); };
   return (
-    <header className="hero2"><div className="wrap">
+    <section className="hero"><div className="wrap">
       <h1>The notch, finally doing something.</h1>
-      <p className="statement hero-st">Isle puts your clipboard <span className="tok" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><rect x="6" y="4.5" width="12" height="16" rx="2.5" /><path d="M9 11h6M9 15h4" /></svg>Copied</span> your timers <span className="tok" aria-hidden="true"><i className="ring" />Done</span> and your agents <span className="tok" aria-hidden="true"><PetArt kind="puffin" /><span className="dots"><i /></span></span> in the notch, where a glance is enough.</p>
-      <div className="cta"><div className="btns"><SplitButton /><a className="btn ghost" href="#glance">See how it works</a></div><span className="small">Free, open source, no account.</span></div>
-      <div className="scene s-day" id="hero-scene"><Clouds n={4} />
-        <iframe id="hero-f" data-isle title="Isle, running live" src={`${APP}?demo&embed&fill&intro&notch&theme=midnight`} /><Pets /></div>
-      <div className="dock"><p className="dock-label">Try a theme</p>
-        <div className="sw-row" role="group" aria-label="Theme">
-          {Object.entries(THEMES).map(([id, [bg]]) => {
-            const n = id[0].toUpperCase() + id.slice(1);
-            return <button key={id} className="sw" aria-pressed={theme === id} aria-label={n} title={n} style={{ ["--sw" as string]: bg }} onClick={() => pick(id)} />;
-          })}
-        </div>
-        <span className="dock-name" aria-live="polite">{theme[0].toUpperCase() + theme.slice(1)}</span></div>
-    </div></header>
+      <p className="hero-line">Isle puts your clipboard <span className="tok" aria-hidden="true"><i className="m-ok">{icons.check}</i>Copied</span> your timers <span className="tok" aria-hidden="true"><i className="m-ring" />24:58</span> and your agents <span className="tok" aria-hidden="true"><svg viewBox="0 0 24 24"><path d={MARKS[0].d} /></svg><i className="m-dot" /></span> in the notch, where a glance is enough.</p>
+      <div className="hero-cta"><SplitButton /><a className="btn ghost" href="#closed">See how it works</a></div>
+      <p className="fine">Free and open source. No account.</p>
+      <div className="lid hero-lid"><Scene scene={THEMES[theme].scene} className="hero-scene"><iframe id="hero-f" data-isle title="Isle, running live with sample data" src={`${APP}?demo&embed&fill&intro&notch&theme=midnight&page=home`} /></Scene></div>
+      <div className="themes" role="group" aria-label="Try a theme"><span>Try a theme</span>
+        {(Object.keys(THEMES) as ThemeId[]).map((id) => <button key={id} type="button" aria-pressed={theme === id} aria-label={THEMES[id].name} title={THEMES[id].name} style={{ background: THEMES[id].swatch }} onClick={() => pick(id)} />)}
+        <b aria-live="polite">{THEMES[theme].name}</b>
+      </div>
+    </div></section>
   );
 }

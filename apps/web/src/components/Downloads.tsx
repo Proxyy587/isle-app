@@ -23,13 +23,24 @@ const COMMANDS: [Sys, string, string, string][] = [
   ["linux", "Linux", `curl -fsSL ${HOST}/install.sh | sh`, "Open a terminal, paste, press Enter."],
 ];
 
-/** The easiest way in: one command, and no "unverified app" warning, because the file does not come through a browser. */
-export function QuickInstall() {
+function useCommand() {
   const [os, setOs] = useState<Sys>("mac");
   const [copied, setCopied] = useState(false);
   useEffect(() => { const d = detect(); setOs(d === "win" ? "win" : d === "linux" ? "linux" : "mac"); }, []);
   const [, , cmd, how] = COMMANDS.find((c) => c[0] === os)!;
   const copy = () => navigator.clipboard.writeText(cmd).then(() => { setCopied(true); setTimeout(() => setCopied(false), 2000); }, () => {});
+  return { os, setOs, copied, setCopied, cmd, how, copy };
+}
+
+/** Just the command for this visitor's system, click to copy. */
+export function InstallLine() {
+  const { cmd, copy, copied } = useCommand();
+  return <button type="button" className="iline" onClick={copy} aria-label={`Copy the install command: ${cmd}`}><code>{cmd}</code><span className="bi">{copied ? icons.check : icons.copy}</span><span className="sr" role="status">{copied ? "Copied" : ""}</span></button>;
+}
+
+/** The easiest way in: one command, and no "unverified app" warning, because the file does not come through a browser. */
+export function QuickInstall() {
+  const { os, setOs, copied, setCopied, cmd, how, copy } = useCommand();
   return (
     <section className="qi" aria-labelledby="qi-h">
       <h2 id="qi-h">Install with one line.</h2>

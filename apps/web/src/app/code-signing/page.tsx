@@ -11,7 +11,7 @@ export default function CodeSigning() {
     <>
       <Nav />
       <main id="top"><div className="wrap">
-        <header className="hero2" style={{ paddingBottom: 0 }}><h1 style={{ maxWidth: "14ch" }}>Code signing policy.</h1><p className="lead">How Isle is built and signed, and who is allowed to release it.</p></header>
+        <header className="phead"><h1>Code signing policy.</h1><p>How Isle is built and signed, and who is allowed to release it.</p></header>
         <article className="legal-doc">
           <section className="ld"><h2>Where things stand</h2><ul><li><b>Windows:</b> not signed yet. We are applying to SignPath Foundation, which signs open source projects for free. Once approved, this page will read: “Free code signing provided by <Ext href="https://about.signpath.io">SignPath.io</Ext>, certificate by <Ext href="https://signpath.org">SignPath Foundation</Ext>”.</li><li><b>macOS:</b> self-signed, not notarized by Apple.</li><li><b>Linux:</b> not code-signed.</li><li><b>Updates</b> on every system carry Isle&rsquo;s own signature, and the app refuses one that does not.</li></ul></section>
           <section className="ld"><h2>How releases are built</h2><p>Every installer is built by <Ext href={`${GH}/actions/workflows/release.yml`}>GitHub Actions</Ext> from the <Ext href={GH}>public source</Ext>, including the build scripts. Nothing built on a personal computer is released. A release is published only when the builds for all systems succeed.</p></section>

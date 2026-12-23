@@ -9,7 +9,7 @@ export default function Privacy() {
     <>
       <Nav />
       <main id="top"><div className="wrap">
-        <header className="hero2" style={{ paddingBottom: 0 }}><h1 style={{ maxWidth: "14ch" }}>Privacy.</h1><p className="lead">No account, no analytics, and almost nothing leaves your computer. Here is exactly what does.</p><p className="small">Last updated {UPDATED}</p></header>
+        <header className="phead"><h1>Privacy.</h1><p>No account, no analytics, and almost nothing leaves your computer. Here is exactly what does.</p><p className="fine">Last updated {UPDATED}</p></header>
         <article className="legal-doc">
           <section className="ld"><h2>The short version</h2><p>Isle has no account, no sign-in and no ads, and no analytics unless you turn on one optional switch (off by default, described below). What you copy, the files on your shelf, your notes and your settings stay on your computer. Nothing is sent to us unless you turn that switch on.</p></section>
           <section className="ld"><h2>What the app keeps on your computer</h2><ul><li>Your settings, page order, notes, tasks, timers and alarms.</li><li>Clipboard history and the shelf. Copies from password managers are never saved, and you can clear the history at any time.</li><li>A list of running processes, read only to recognise AI coding agents. Isle never reads an agent&rsquo;s files, conversations or credentials.</li><li>Microphone use is only checked (is another app recording?), never recorded.</li></ul><p>All of this is stored in the app&rsquo;s own data folder. Delete the app and that folder and it is gone.</p></section>

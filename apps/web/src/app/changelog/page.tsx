@@ -38,7 +38,7 @@ export default function Changelog() {
     <>
       <Nav current="Changelog" />
       <main id="top"><div className="wrap cl">
-        <header className="hero2"><h1>Changelog</h1><p className="lead">What changed in Isle, newest first. Written for people who use it.</p></header>
+        <header className="phead"><h1>Changelog</h1><p>What changed in Isle, newest first. Written for people who use it.</p></header>
         <div className="cl-body">
           <nav className="cl-toc" aria-label="Releases"><ul>{rels.map((r) => <li key={r.id}><a href={`#${r.id}`}>{r.unreleased ? "Unreleased" : r.name}</a></li>)}</ul></nav>
           <div className="cl-list">
