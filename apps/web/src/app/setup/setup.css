@@ -1,17 +1,17 @@
 /* setup: a checklist beside a live copy of the app */
 .sx{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.2fr);gap:clamp(28px,4vw,64px);align-items:start;margin-top:64px}
 .sx-os{display:inline-flex;gap:2px;padding:4px;border-radius:999px;background:var(--card);margin-bottom:20px}
-.sx-os button{height:36px;padding:0 15px;border-radius:999px;font-size:15px;font-weight:540;color:var(--ink2)}.sx-os button.on{background:var(--ink);color:var(--paper)}
+.sx-os button{height:36px;padding:0 15px;border-radius:999px;font-size:15px;font-weight:540;white-space:nowrap;color:var(--ink2)}.sx-os button.on{background:var(--ink);color:var(--paper)}
 .sx li{border-top:1px solid var(--line)}.sx li:last-child{border-bottom:1px solid var(--line)}
 .sx-step{width:100%;display:flex;gap:18px;padding:18px 0}
 .sx-n{flex:none;width:30px;height:30px;border-radius:50%;display:grid;place-items:center;font-size:15px;font-weight:600;background:var(--card);transition:background .3s,color .3s}.sx li.on .sx-n{background:var(--ink);color:var(--paper)}
-.sx-b{flex:1;min-width:0}.sx-b>b{display:block;font:400 28px/1.1 var(--serif)}
+.sx-b{flex:1;min-width:0}.sx-b>b{display:block;font:400 28px/1.1 var(--pixel)}
 .sx-more{display:grid;grid-template-rows:0fr;transition:grid-template-rows .4s var(--ease)}.sx-more>span{overflow:hidden;display:block;visibility:hidden}
 .sx li.on .sx-more{grid-template-rows:1fr}.sx li.on .sx-more>span{visibility:visible}
 .sx-p{display:block;margin-top:8px;color:var(--ink2)}.sx-note{display:block;margin-top:8px;font-size:15px;color:var(--ink3)}.sx-more .btn{margin:16px 0 4px}
-.sx-stage{--iw:min(420px,60%);--ih:240px;position:sticky;top:calc(var(--bar) + 24px);aspect-ratio:1/.86;border-top:12px solid #000;border-radius:0 0 36px 36px}
+.sx-stage{--iw:min(420px,60%);--ih:240px;position:sticky;top:calc(var(--bar) + 24px);aspect-ratio:1/.86;overflow:hidden;background:var(--card);clip-path:var(--step-l)}
 .sx-stage iframe{position:absolute;inset:0;width:100%;height:100%;transition:opacity .4s}
-@media(max-width:900px){.sx{grid-template-columns:1fr}.sx-stage{position:relative;top:0;order:-1;aspect-ratio:16/11}}
+@media(max-width:900px){.sx{grid-template-columns:1fr}.sx-os button{padding:0 12px}.sx-stage{position:relative;top:0;order:-1;aspect-ratio:16/11}}
 /* setup v2 scenes: steps 1 and 2 */
 .sx-art{position:absolute;inset:0;display:grid;place-items:center;padding:24px;transition:opacity .4s;pointer-events:none}
 .sxa{display:grid;gap:18px;width:min(100%,380px);justify-items:center;animation:sxaIn .5s var(--ease) both;font:400 14px var(--font)}
