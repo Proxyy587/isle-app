@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import { closed, nearly, sameWords } from "./ahead";
-import { Typist, bald, messy, patch, ready } from "./live";
+import { Typist, messy, patch, ready } from "./live";
 
 test("what can be typed already: never half a word, never half of a spoken mark", () => {
   expect(ready("Hey Sam, I will be ab", true)).toBe("Hey Sam, I will be"); expect(ready("so um I think that", true)).toBe("So I think"); expect(ready("That is all.", true)).toBe("That is all.");
@@ -13,7 +13,6 @@ test("from what stands there to what should", () => {
 test("which dictation needs a model", () => {
   for (const t of ["the report by five no by six", "Tuesday, sorry, not Tuesday", "first a logo second a name", "I mean the other one"]) expect(messy(t)).toBe(true);
   for (const t of ["There is no way to know.", "I will be there first.", "Do you want to join us?"]) expect(messy(t)).toBe(false);
-  expect(bald("and then we went to the shop and bought some bread")).toBe(true); expect(bald("We went to the shop, and then we bought some bread.")).toBe(false);
 });
 test("the same request, written another way", () => {
   expect(sameWords("search for lofi beats", "Search for lo-fi beats.")).toBe(true); expect(sameWords("a timer for ten minutes", "Timer for 10 minutes.")).toBe(true); expect(sameWords("open notes", "open notion")).toBe(false); expect(sameWords("um", "the")).toBe(false);

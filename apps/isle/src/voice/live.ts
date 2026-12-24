@@ -8,8 +8,6 @@ const HALF = /[\s,.]*\b(?:new|next|full|question|exclamation|open|close|left|rig
 /** They corrected themselves or count things off. Rules cannot put that right, a model can. */
 const MESSY = /\bscratch that\b|\bi mean\b|\b(?:no|wait|sorry|actually),? (?:no|wait|sorry|actually|not|make (?:it|that)|i meant|by|at|on|in|to|for|the)\b|\bfirst(?:ly)?\b.*\bsecond(?:ly)?\b|\bnumber one\b.*\b(?:number )?two\b|\bbullet point\b|\b(?:all caps|in quotes|quote unquote)\b/is;
 export const messy = (t: string) => MESSY.test(t);
-/** No marks in all of this: the recogniser does not set them. */
-export const bald = (t: string) => t.split(/\s+/).length >= 10 && !/[.,?!;:]/.test(t.slice(0, -1));
 
 /** What of the words so far can be typed already. */
 export function ready(firm: string, capitals: boolean): string {
