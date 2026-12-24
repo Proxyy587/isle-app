@@ -1570,6 +1570,28 @@ mod tests {
     }
 
     /// `cargo test --lib control -- --ignored --nocapture`: looks, never launches, types or prompts. Prints counts, not what is on the screen.
+    /// Works in Calculator, in the background (open -g -a Calculator first): cargo test --release works_an_app -- --ignored --nocapture
+    #[test]
+    #[ignore]
+    fn works_an_app() {
+        seat::with(1, || {
+            let pid = pid_of("Calculator").expect("open it first");
+            bind(pid, windows(pid).into_iter().next().expect("a window"), false).unwrap();
+            let r = read_screen().unwrap();
+            println!("{} | {:?}", r.title, r.elements.iter().map(|e| format!("{} {}", e.role, e.name)).collect::<Vec<_>>());
+            for n in ["5", "Five"] { if let Some(e) = r.elements.iter().find(|e| e.name == n) { println!("press {:?}", act(e.n, "press", "")); break; } }
+            std::thread::sleep(Duration::from_millis(300));
+            println!("after {:?}", read_screen().map(|r| r.elements.iter().filter(|e| e.role == "text").map(|e| e.name.clone()).collect::<Vec<_>>()));
+            println!("menu {:?}", menu(&["View".into(), "Scientific".into()]));
+            std::thread::sleep(Duration::from_millis(500));
+            println!("then {:?}", read_screen().map(|r| r.elements.len()));
+            println!("back {:?}", menu(&["View".into(), "Basic".into()]));
+            println!("wrong {:?}", menu(&["View".into(), "No such thing".into()]));
+            println!("locked {}", locked());
+            leave();
+        });
+    }
+
     /// Opens a window in the browser: cargo test --release sits_down -- --ignored --nocapture
     #[test]
     #[ignore]
