@@ -1,6 +1,7 @@
 //! The commands the page uses to hear, speak and act. Thin: OS code is in `platform/`, the models are in `brain.rs`.
 use crate::platform::{control, speech, voice_types::*};
 use tauri::AppHandle;
+use crate::platform::voice_types as control_types;
 
 async fn off<T: Send + 'static>(f: impl FnOnce() -> Result<T, String> + Send + 'static) -> Result<T, String> {
     tauri::async_runtime::spawn_blocking(f).await.map_err(|e| e.to_string())?
@@ -15,7 +16,14 @@ pub async fn speech_stop() { let _ = off(|| { speech::stop(); Ok(()) }).await; }
 #[tauri::command]
 pub async fn speech_cancel() { let _ = off(|| { speech::cancel(); Ok(()) }).await; }
 #[tauri::command]
-pub async fn say(text: String) { let _ = off(move || { if text.is_empty() { speech::say_stop() } else { speech::say(&text.chars().take(1500).collect::<String>()) } Ok(()) }).await; }
+pub async fn say(text: String, voice: String) { let _ = off(move || { if text.is_empty() { speech::say_stop() } else { speech::say(&text.chars().take(1500).collect::<String>(), &voice) } Ok(()) }).await; }
+#[tauri::command]
+pub fn voices_more() { speech::more_voices() }
+#[tauri::command]
+pub fn saying() -> bool { speech::saying() }
+/// The voices people would want to choose from, best first.
+#[tauri::command]
+pub async fn voices() -> Vec<control_types::Voice> { off(|| Ok(speech::voices())).await.unwrap_or_default() }
 
 /// Only addresses that open something for the person to look at. No `file:`, no `javascript:`, no unknown schemes.
 pub fn safe_url(url: &str) -> bool {
@@ -48,15 +56,15 @@ pub async fn control_act(n: u32, action: String, text: String) -> Result<String,
 pub async fn control_allowed(ask: bool) -> bool { off(move || Ok(control::allowed(ask))).await.unwrap_or(false) }
 /// Look at the app in front: what it says about itself and, with `picture`, how it looks. Games and drawings only have the second.
 #[tauri::command]
-pub async fn control_see(picture: bool, whole: bool) -> Result<Sight, String> {
+pub async fn control_see(picture: bool, whole: bool, part: Option<[f64; 4]>) -> Result<Sight, String> {
     off(move || {
-        let shot = if picture { Some(control::shot(whole)?) } else { None };
+        let shot = if picture { Some(control::shot(whole, part)?) } else { None };
         let screen = match control::read_screen() { Ok(s) => s, Err(_) if shot.is_some() => Screen { app: control::front_app().unwrap_or_default(), ..Default::default() }, Err(e) => return Err(e) };
         Ok(match shot { Some(s) => Sight { screen, image: crate::brain::pictures::put(s.jpeg), width: s.width, height: s.height, changed: s.changed }, None => Sight { screen, changed: true, ..Default::default() } })
     }).await
 }
 #[tauri::command]
-pub async fn control_point(kind: String, x: f64, y: f64, x2: f64, y2: f64) -> Result<(), String> { off(move || control::pointer(&kind, (x, y), (x2, y2))).await }
+pub async fn control_point(kind: String, x: f64, y: f64, x2: f64, y2: f64, held: String) -> Result<(), String> { off(move || control::pointer(&kind, (x, y), (x2, y2), &held)).await }
 #[tauri::command]
 pub async fn control_under(x: f64, y: f64) -> Option<Spot> { off(move || Ok(control::under(x, y))).await.unwrap_or_default() }
 #[tauri::command]
@@ -65,7 +73,17 @@ pub async fn control_focus() -> Option<Spot> { off(|| Ok(control::focus_spot()))
 pub async fn control_watch(seconds: u64) -> bool { off(move || Ok(control::watch(std::time::Duration::from_secs(seconds.clamp(1, 900))))).await.unwrap_or(false) }
 /// The job ended or was stopped: nobody waits for the screen, and no picture of it is kept.
 #[tauri::command]
-pub fn control_rest() { control::unwatch(); crate::brain::pictures::clear(); }
+pub fn control_wake() { control::unwatch(); }
+#[tauri::command]
+pub fn control_rest() { control::unwatch(); crate::brain::pictures::clear(); crate::hand::rest(); std::thread::spawn(control::give_back); }
+/// Isle's own cursor comes out. Async, because a window cannot be built from the main thread's own command on Windows.
+#[tauri::command]
+pub async fn hand_show(app: AppHandle, look: serde_json::Value) { crate::hand::show(&app, look) }
+#[tauri::command]
+pub fn hand_say(text: String) { crate::hand::say(&text.chars().take(60).collect::<String>()) }
+/// What the system lets Isle do now, and whether Isle has to start again before that counts.
+#[tauri::command]
+pub async fn control_access() -> control_types::Access { off(|| Ok(control::access())).await.unwrap_or_default() }
 #[tauri::command]
 pub async fn control_sight(ask: bool) -> bool { off(move || Ok(control::sight_allowed(ask))).await.unwrap_or(false) }
 #[tauri::command]

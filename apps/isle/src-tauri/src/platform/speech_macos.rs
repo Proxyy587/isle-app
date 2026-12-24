@@ -883,36 +883,45 @@ pub fn cancel() {
 /// The synthesiser that is talking. Dropped when it is done.
 static VOICE: Mutex<Option<Obj>> = Mutex::new(None);
 
-/// The best installed voice for the person's language: premium, then enhanced, then the system's default.
-unsafe fn best_voice() -> Option<Retained<AnyObject>> {
-    let c = class(c"AVSpeechSynthesisVoice").ok()?;
-    let code: Option<Retained<AnyObject>> = msg_send![c, currentLanguageCode];
-    let code = code?;
-    let default: Option<Retained<AnyObject>> = msg_send![c, voiceWithLanguage: &*code];
-    let quality = |v: &AnyObject| -> isize { msg_send![v, quality] };
-    let mut best = default.as_ref().map_or(0, |v| quality(v));
-    let mut voice = default;
+/// Every voice worth hearing in the person's language, whatever the country, best first. A real recording beats a small
+/// one, and between equals a woman's voice comes first: that is how Isle sounds. The novelty and robot voices are left out.
+unsafe fn all_voices() -> Vec<(i32, super::voice_types::Voice, Retained<AnyObject>)> {
+    let Ok(c) = class(c"AVSpeechSynthesisVoice") else { return vec![] };
+    let str_of = |o: Option<Retained<AnyObject>>| o.map_or(String::new(), |o| text(Retained::as_ptr(&o) as *mut AnyObject));
+    let here = str_of(msg_send![c, currentLanguageCode]);
+    let tongue = here.split('-').next().unwrap_or("en").to_string();
     let all: Option<Retained<AnyObject>> = msg_send![c, speechVoices];
-    let all = all?;
+    let Some(all) = all else { return vec![] };
     let n: usize = msg_send![&*all, count];
-    for i in 0..n {
+    let mut out: Vec<_> = (0..n).filter_map(|i| {
         let v: Option<Retained<AnyObject>> = msg_send![&*all, objectAtIndex: i];
-        let Some(v) = v else { continue };
-        let same: bool = { let l: Option<Retained<AnyObject>> = msg_send![&*v, language]; l.is_some_and(|l| msg_send![&*l, isEqualToString: &*code]) };
-        if same && quality(&v) > best {
-            best = quality(&v);
-            voice = Some(v);
-        }
-    }
-    voice
+        let v = v?;
+        let (id, name, lang) = (str_of(msg_send![&*v, identifier]), str_of(msg_send![&*v, name]), str_of(msg_send![&*v, language]));
+        if lang.split('-').next() != Some(&tongue) || id.contains("eloquence") || id.contains("speech.synthesis.voice") { return None; }
+        let (quality, gender): (isize, isize) = (msg_send![&*v, quality], msg_send![&*v, gender]);
+        let rank = quality as i32 * 100 + if id.contains("super-compact") { 0 } else { 30 } + if gender == 2 { 20 } else { 0 } + if lang == here { 5 } else { 0 };
+        Some((rank, super::voice_types::Voice { id, name, lang, quality: quality as i32 }, v))
+    }).collect();
+    out.sort_by(|a, b| b.0.cmp(&a.0));
+    out
 }
+pub fn voices() -> Vec<super::voice_types::Voice> { autoreleasepool(|_| unsafe { all_voices().into_iter().map(|v| v.1).collect() }) }
+unsafe fn best_voice(id: &str) -> Option<Retained<AnyObject>> {
+    let mut all = all_voices();
+    let at = all.iter().position(|v| v.1.id == id).unwrap_or(0);
+    if all.is_empty() { let c = class(c"AVSpeechSynthesisVoice").ok()?; let code: Option<Retained<AnyObject>> = msg_send![c, currentLanguageCode]; return msg_send![c, voiceWithLanguage: &*code?]; }
+    Some(all.swap_remove(at).2)
+}
+/// System Settings, where Apple's better voices can be downloaded.
+pub fn more_voices() { super::macos::open_path("x-apple.systempreferences:com.apple.Accessibility-Settings.extension?SpokenContent") }
+pub fn saying() -> bool { lock(&VOICE).as_ref().is_some_and(|v| unsafe { msg_send![&*v.0, isSpeaking] }) }
 
 /// Read `text` aloud with the system voice, replacing whatever is being said.
-pub fn say(text: &str) {
-    speak(text, 1.0);
+pub fn say(text: &str, voice: &str) {
+    speak(text, voice, 1.0);
 }
 
-fn speak(text: &str, volume: f32) {
+fn speak(text: &str, voice: &str, volume: f32) {
     say_stop();
     if text.trim().is_empty() {
         return;
@@ -921,7 +930,7 @@ fn speak(text: &str, volume: f32) {
         let synth = new(c"AVSpeechSynthesizer").ok()?;
         let line: Option<Retained<AnyObject>> = msg_send![class(c"AVSpeechUtterance").ok()?, speechUtteranceWithString: &*ns(text)];
         let line = line?;
-        if let Some(v) = best_voice() {
+        if let Some(v) = best_voice(voice) {
             let _: () = msg_send![&*line, setVoice: &*v];
         }
         let _: () = msg_send![&*line, setVolume: volume];
@@ -1154,16 +1163,16 @@ mod tests {
             println!("{:?} in {:?}", support(), t.elapsed());
         }
         let t = Instant::now();
-        let v = unsafe { best_voice() }.map(|v| unsafe { text(msg_send![&*v, identifier]) });
+        let v = unsafe { best_voice("") }.map(|v| unsafe { text(msg_send![&*v, identifier]) });
         println!("voice {v:?} in {:?}", t.elapsed());
         let t = Instant::now();
-        speak("One two three", 0.0); // silent
+        speak("One two three", "", 0.0); // silent
         println!("speak returned in {:?}", t.elapsed());
         std::thread::sleep(Duration::from_millis(300));
         say_stop();
         assert!(lock(&VOICE).is_none());
         let t = Instant::now();
-        speak("One", 0.0);
+        speak("One", "", 0.0);
         while lock(&VOICE).is_some() && t.elapsed() < Duration::from_secs(8) { std::thread::sleep(Duration::from_millis(20)) }
         println!("said and let go in {:?}", t.elapsed());
     }

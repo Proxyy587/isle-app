@@ -135,6 +135,14 @@ export interface Settings {
   voiceSpeak: boolean;
   /** May read the window in front when a request needs it. */
   voiceScreen: boolean;
+  /** Which voice; empty takes the best one there is. */
+  voiceVoice: string;
+  /** Isle's own cursor shows where it works. */
+  voiceCursor: boolean;
+  /** "app": it writes and clicks in the app itself, as a person would. "quick": it opens finished drafts where there is a shortcut. */
+  voiceHands: "app" | "quick";
+  /** What is dictated is tidied by the chosen model before it is typed. */
+  voicePolish: boolean;
   /** "" follows the system, else a language tag such as en-GB. */
   voiceLang: string;
   /** Names and jargon, comma separated, so they are spelled right. */
@@ -209,6 +217,10 @@ export const DEFAULTS: Settings = {
   voiceFastModel: "",
   voiceNormalModel: "",
   voiceSpeak: false,
+  voiceVoice: "",
+  voiceCursor: true,
+  voiceHands: "app",
+  voicePolish: true,
   voiceScreen: true,
   voiceLang: "",
   voiceVocab: "",
@@ -268,6 +280,8 @@ export function normalize(raw: unknown): Settings {
   if (!["once", "follow", "always"].includes(n.voiceStay)) n.voiceStay = "follow";
   n.voiceLinger = clamp(n.voiceLinger, 2, 20);
   if (!["small", "regular", "large"].includes(n.voiceSize)) n.voiceSize = "small";
+  if (!["app", "quick"].includes(n.voiceHands)) n.voiceHands = "app";
+  if (!/^[\w.:-]{0,120}$/.test(n.voiceVoice)) n.voiceVoice = "";
   if (n.glowColor && !/^#[0-9a-f]{6}$/i.test(n.glowColor)) n.glowColor = "";
   if (!["fast", "normal"].includes(n.voiceMode)) n.voiceMode = "fast";
   // v15: voice arrived, and the glow became one you can see. The old stored values were defaults nobody had chosen on a page.

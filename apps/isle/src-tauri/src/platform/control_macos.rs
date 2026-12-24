@@ -4,6 +4,7 @@
 //! accessibility tree with a hard time limit. Nothing here runs unless it is asked for. Typing, pressing and reading
 //! need the person's permission (Accessibility); opening apps and addresses does not.
 use super::voice_types::*;
+use crate::hand;
 use objc2::rc::{autoreleasepool, Retained};
 use objc2::runtime::{AnyClass, AnyObject};
 use objc2::msg_send;
@@ -483,11 +484,42 @@ fn key_for(c: char) -> Option<(u16, bool)> {
 
 /// True when the system lets Isle type and read other apps. `ask` shows the system's own prompt.
 pub fn allowed(ask: bool) -> bool {
+    if !ask || trusted(false) { return trusted(false); }
+    if !fresh().0 { forget("Accessibility"); }
+    trusted(true)
+}
+fn trusted(ask: bool) -> bool {
     unsafe {
         let key = Cf::str("AXTrustedCheckOptionPrompt");
         let options = Cf::own(CFDictionaryCreate(std::ptr::null(), &key.0, if ask { &kCFBooleanTrue } else { &kCFBooleanFalse }, 1, &kCFTypeDictionaryKeyCallBacks, &kCFTypeDictionaryValueCallBacks));
         AXIsProcessTrustedWithOptions(options.as_ref().map_or(std::ptr::null(), |o| o.0)) != 0
     }
+}
+
+/// macOS ties a permission to the app's signature. When that changes with an update, System Settings goes on showing Isle
+/// as switched on, but it no longer counts, and switching it off and on does not help. Isle's own dead entry is removed, so
+/// that the switch the person sees next is a real one. Nobody else's entry is touched, and none that still works.
+fn forget(service: &str) {
+    let id = autoreleasepool(|_| unsafe {
+        let b: Option<Retained<AnyObject>> = msg_send![AnyClass::get(c"NSBundle")?, mainBundle];
+        let id: Option<Retained<AnyObject>> = msg_send![&*b?, bundleIdentifier];
+        text(Retained::as_ptr(&id?) as Ref, 200)
+    });
+    if let Some(id) = id { let _ = super::run("/usr/bin/tccutil", &["reset", service, &id]); }
+}
+
+/// `--isle-access`: the answers of a process that has just started, "10" for hands yes, eyes no.
+pub fn print_access() { println!("{}{}", trusted(false) as u8, unsafe { isle_see_allowed(false) } as u8); }
+/// The same two answers, asked by a new process: macOS can go on telling a running one what was true when it started.
+fn fresh() -> (bool, bool) {
+    let said = std::env::current_exe().ok().and_then(|p| super::run(&p.to_string_lossy(), &["--isle-access"])).unwrap_or_default();
+    (said.starts_with('1'), said.ends_with('1') && said.len() == 2)
+}
+/// What Isle may do now, and whether something was allowed that only counts once Isle has started again.
+pub fn access() -> Access {
+    let (touch, see) = (trusted(false), sight_allowed(false));
+    let reopen = if touch && see { false } else { let f = fresh(); (f.0 && !touch) || (f.1 && !see) };
+    Access { touch, see, reopen }
 }
 
 /// Permission, and an app that will receive the keys: if Isle itself is active, the app behind it comes forward first.
@@ -532,6 +564,7 @@ pub fn keys(combo: &str, times: u32) -> Result<(), String> {
             None => return Err(format!("There is no {c} key on this keyboard")),
         },
     };
+    hand::does("keys", combo);
     let source = source()?;
     for i in 0..times {
         if i > 0 { std::thread::sleep(Duration::from_millis(6)); }
@@ -561,7 +594,13 @@ fn pieces(text: &str) -> Vec<Piece> {
 /// Types into the app in front without touching the clipboard.
 pub fn type_text(text: &str) -> Result<(), String> {
     let app = target()?;
-    if focused(app.pid).is_some_and(|el| look(&el).is_some_and(|i| i.secure())) { return Err(PASSWORD.into()); }
+    let into = focused(app.pid).and_then(|el| look(&el));
+    if into.as_ref().is_some_and(|i| i.secure()) { return Err(PASSWORD.into()); }
+    if hand::on() {
+        // Its cursor goes to where the words appear: the start of a small box, the top of a big one.
+        if let Some(r) = into.and_then(|i| i.rect).filter(|r| r.w > 4.0 && r.h > 4.0) { hand::go(r.x + (r.w * 0.5).min(70.0), r.y + (r.h * 0.5).min(26.0), "type", None); }
+        hand::does("type", "");
+    }
     let source = source()?;
     for p in pieces(text) {
         match p {
@@ -578,6 +617,7 @@ pub fn type_text(text: &str) -> Result<(), String> {
 pub fn scroll(lines: i32) -> Result<(), String> {
     let app = target()?;
     let frame = window(app.pid).and_then(|w| look(&w)).and_then(|i| i.rect);
+    hand::does("scroll", if lines < 0 { "up" } else { "down" });
     let source = source()?;
     let mut left = lines;
     while left != 0 {
@@ -691,7 +731,7 @@ fn value_of(el: &Cf, role: &str) -> String {
 struct Found { el: Cf, info: Info, role: &'static str, name: String, value: String }
 
 /// What `act` needs to find an element again and be sure it is still the same one.
-struct Seen { el: Cf, pid: i32, ax_role: String, label: String, role: &'static str, name: String, secure: bool }
+struct Seen { el: Cf, pid: i32, ax_role: String, label: String, role: &'static str, name: String, secure: bool, mid: Option<Point> }
 static SEEN: Mutex<Vec<Seen>> = Mutex::new(Vec::new());
 
 fn app_el(pid: i32) -> Option<Cf> {
@@ -796,7 +836,7 @@ pub fn read_screen() -> Result<Screen, String> {
     let title = look(&win).map(|i| i.label).unwrap_or_default();
     let mut seen = vec![];
     let elements = found.into_iter().enumerate().map(|(i, f)| {
-        seen.push(Seen { el: f.el, pid: app.pid, secure: f.info.secure(), ax_role: f.info.role, label: f.info.label, role: f.role, name: f.name.clone() });
+        seen.push(Seen { el: f.el, pid: app.pid, secure: f.info.secure(), ax_role: f.info.role, label: f.info.label, role: f.role, name: f.name.clone(), mid: f.info.rect.map(|r| Point { x: r.x + r.w / 2.0, y: r.y + r.h / 2.0 }) });
         Element { n: i as u32 + 1, role: f.role, name: f.name, value: f.value, at: f.info.rect.and_then(|r| lock(&VIEW).as_ref()?.pixel(r.x + r.w / 2.0, r.y + r.h / 2.0)) }
     }).collect();
     *lock(&SEEN) = seen;
@@ -842,6 +882,7 @@ pub fn act(n: u32, action: &str, text: &str) -> Result<String, String> {
     let s = (n as usize).checked_sub(1).and_then(|i| seen.get(i)).ok_or(CHANGED)?;
     if s.secure { return Err(PASSWORD.into()); }
     if !unchanged(s) { return Err(CHANGED.into()); }
+    if let Some(m) = s.mid { if hand::go(m.x, m.y, if action == "press" { "press" } else { "" }, None) && action == "press" { hand::does("press", ""); } }
     // A press may open something heavy; the short time limit is only for reading.
     unsafe { AXUIElementSetMessagingTimeout(s.el.0, 1.0) };
     let press = || {
@@ -957,7 +998,12 @@ const ROWS: usize = 60;
 const EDGE: i32 = 1280;
 
 /// May Isle take pictures of the screen? `ask` shows the system's own prompt.
-pub fn sight_allowed(ask: bool) -> bool { unsafe { isle_see_allowed(ask) } }
+pub fn sight_allowed(ask: bool) -> bool {
+    if unsafe { isle_see_allowed(false) } { return true; }
+    if !ask || fresh().1 { return false; }
+    forget("ScreenCapture");
+    unsafe { isle_see_allowed(true) }
+}
 
 /// Waits until the picture stands still, at most `most`.
 fn settle(v: &View, most: Duration) -> Option<Vec<u8>> {
@@ -973,20 +1019,33 @@ fn settle(v: &View, most: Duration) -> Option<Vec<u8>> {
 }
 
 /// A picture of the app in front (or of the whole display), taken once it has stopped moving.
-pub fn shot(whole: bool) -> Result<Shot, String> {
+/// `part` (x, y, w, h in the last picture): only that, as big as it gets, to read small things.
+pub fn shot(whole: bool, part: Option<[f64; 4]>) -> Result<Shot, String> {
     let app = front().ok_or(NO_FRONT)?;
+    if let Some([x, y, w, h]) = part {
+        let mut v = lock(&VIEW).clone().filter(|v| v.pid == app.pid).ok_or("Look at the whole of it first")?;
+        let (a, b) = (v.point(x.max(0.0), y.max(0.0)).ok_or("That part is outside the picture")?, v.point((x + w).min(v.px.0 as f64), (y + h).min(v.px.1 as f64)).ok_or("That part is outside the picture")?);
+        if b.x - a.x < 8.0 || b.y - a.y < 8.0 { return Err("That part is too small".into()); }
+        v.part = Rect { x: a.x - v.corner.x, y: a.y - v.corner.y, w: b.x - a.x, h: b.y - a.y };
+        v.grey = v.glance().unwrap_or_default();
+        return take(v, -EDGE, true);
+    }
     let mut o = [0f64; 7];
     match unsafe { isle_region(app.pid, whole, o.as_mut_ptr()) } { 0 => {} 1 => return Err(NO_SIGHT.into()), _ => return Err("macOS could not take a picture of the screen".into()) }
     let before = lock(&VIEW).take();
     let mut v = View { display: o[0] as u32, corner: Point { x: o[1], y: o[2] }, part: Rect { x: o[3], y: o[4], w: o[5], h: o[6] }, px: (0, 0), pid: app.pid, whole, grey: vec![] };
     v.grey = settle(&v, Duration::from_millis(1300)).unwrap_or_default();
+    let changed = before.is_none_or(|b| b.pid != v.pid || b.part != v.part || differ(&b.grey, &v.grey) > 0);
+    take(v, EDGE, changed)
+}
+/// `edge` below zero: in the screen's own, finer pixels.
+fn take(mut v: View, edge: i32, changed: bool) -> Result<Shot, String> {
     let (mut p, mut len) = (std::ptr::null_mut(), 0isize);
     let r = &v.part;
-    let e = unsafe { isle_see(v.display, r.x, r.y, r.w, r.h, EDGE, 0.62, &mut p, &mut len, &mut v.px.0, &mut v.px.1) };
+    let e = unsafe { isle_see(v.display, r.x, r.y, r.w, r.h, edge, 0.62, &mut p, &mut len, &mut v.px.0, &mut v.px.1) };
     if e != 0 || p.is_null() { return Err("macOS could not take a picture of the screen".into()); }
     let jpeg = unsafe { std::slice::from_raw_parts(p.cast::<u8>(), len as usize) }.to_vec();
     unsafe { free(p) };
-    let changed = before.is_none_or(|b| b.pid != v.pid || b.part != v.part || differ(&b.grey, &v.grey) > 0);
     let (width, height) = v.px;
     *lock(&VIEW) = Some(v);
     Ok(Shot { jpeg, width, height, changed })
@@ -1055,18 +1114,26 @@ pub fn under(x: f64, y: f64) -> Option<Spot> {
     best
 }
 
-/// "click", "double", "right", "move" or "drag" (from the first point to the second), in the pixels of the last picture.
-pub fn pointer(kind: &str, from: (f64, f64), to: (f64, f64)) -> Result<(), String> {
+/// Where the person had left their pointer when Isle borrowed it for something that needs it to stay.
+static BORROWED: Mutex<Option<Point>> = Mutex::new(None);
+
+/// "click", "double", "triple", "right", "move" or "drag" (from the first point to the second), in the pixels of the last
+/// picture. `held`: keys held down meanwhile, like "shift" or "cmd+alt".
+///
+/// With Isle's own cursor on the screen that is the one people watch: the real pointer jumps over for the click only and
+/// goes back to where the person had it.
+pub fn pointer(kind: &str, from: (f64, f64), to: (f64, f64), held: &str) -> Result<(), String> {
     let v = lock(&VIEW).clone().ok_or("Look at the screen first")?;
     let front = target()?;
     if !v.whole && front.pid != v.pid { return Err(CHANGED.into()); }
     let outside = || "That point is outside the picture".to_string();
     let (a, b) = (v.point(from.0, from.1).ok_or_else(outside)?, v.point(to.0, to.1).ok_or_else(outside)?);
+    let flags = if held.trim().is_empty() { 0 } else { parse(&format!("{held}+a")).ok_or("Isle does not know those keys")?.0 };
     let source = source()?;
     let post = |kind: u32, p: Point, button: u32, count: i64| -> Result<(), String> {
         let e = Cf::own(unsafe { CGEventCreateMouseEvent(source.0, kind, p, button) }).ok_or("macOS refused to move the pointer")?;
         unsafe {
-            CGEventSetFlags(e.0, 0);
+            CGEventSetFlags(e.0, flags);
             if count > 0 { CGEventSetIntegerValueField(e.0, 1, count); }
             CGEventPost(1, e.0);
         }
@@ -1083,23 +1150,40 @@ pub fn pointer(kind: &str, from: (f64, f64), to: (f64, f64)) -> Result<(), Strin
         Ok(())
     };
     let now = Cf::own(unsafe { CGEventCreate(std::ptr::null()) }).map_or(a, |e| unsafe { CGEventGetLocation(e.0) });
-    glide(5, now, a, 10)?;
+    let own = hand::go(a.x, a.y, if kind == "move" { "" } else { "press" }, None);
+    if own { glide(5, Point { x: a.x - 6.0, y: a.y - 4.0 }, a, 3)?; } else { glide(5, now, a, 10)?; }
     std::thread::sleep(Duration::from_millis(25));
     let hold = Duration::from_millis(28);
     match kind {
         "move" => {}
-        "right" => { post(3, a, 1, 1)?; std::thread::sleep(hold); post(4, a, 1, 1)?; }
+        "right" => { hand::does("press", ""); post(3, a, 1, 1)?; std::thread::sleep(hold); post(4, a, 1, 1)?; }
         "drag" => {
+            hand::does("down", "");
             post(1, a, 0, 1)?;
             std::thread::sleep(Duration::from_millis(90));
-            let moved = glide(6, a, b, 22);
+            // Longer ways take more steps, so that drawing and timeline apps see all of it.
+            let steps = (((b.x - a.x).powi(2) + (b.y - a.y).powi(2)).sqrt() / 14.0).clamp(22.0, 60.0) as i32;
+            hand::go(b.x, b.y, "drag", Some(steps as u64 * 11));
+            let moved = glide(6, a, b, steps);
             std::thread::sleep(Duration::from_millis(70));
             post(2, b, 0, 1)?; // let go whatever happened on the way
+            hand::does("up", "");
             moved?;
         }
-        _ => for n in 1..=(if kind == "double" { 2 } else { 1 }) { post(1, a, 0, n)?; std::thread::sleep(hold); post(2, a, 0, n)?; std::thread::sleep(hold); }
+        _ => for n in 1..=(match kind { "double" => 2, "triple" => 3, _ => 1 }) { hand::does("press", ""); post(1, a, 0, n)?; std::thread::sleep(hold); post(2, a, 0, n)?; std::thread::sleep(hold); }
+    }
+    if own {
+        let mut away = lock(&BORROWED);
+        // What opens on pointing would close again if the pointer left, so after a "move" it stays until the job is over.
+        if kind == "move" { away.get_or_insert(now); } else if away.is_none() { std::thread::sleep(Duration::from_millis(70)); post(5, now, 0, 0)?; }
     }
     Ok(())
+}
+/// The job is over: the pointer goes back to where the person had it, unless they have moved it themselves.
+pub fn give_back() {
+    let Some(p) = lock(&BORROWED).take() else { return };
+    if untouched() < 1.0 || !trusted(false) { return; }
+    if let Some(e) = source().ok().and_then(|s| Cf::own(unsafe { CGEventCreateMouseEvent(s.0, 5, p, 0) })) { unsafe { CGEventSetFlags(e.0, 0); CGEventPost(1, e.0); } }
 }
 
 const NO_SIGHT: &str = "Isle is not allowed to see the screen yet. Turn Isle on in System Settings > Privacy & Security > Screen & System Audio Recording";

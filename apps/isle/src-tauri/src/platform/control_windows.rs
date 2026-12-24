@@ -1,6 +1,7 @@
 //! Doing things in other apps on Windows: open, type, press, read.
 //! UNVERIFIED: type checked only, never run on a Windows PC yet.
 use super::voice_types::*;
+use crate::hand;
 use pure::{Key, best, same_app};
 use std::sync::atomic::{AtomicU32, AtomicU64, Ordering};
 use std::sync::{Mutex, Once};
@@ -559,6 +560,9 @@ fn in_front(w: &Win) -> bool { (unsafe { GetForegroundWindow() }) == w.hwnd() ||
 
 /// True when the system lets Isle type and read other apps. Windows has no permission for this.
 pub fn allowed(_ask: bool) -> bool { true }
+pub fn access() -> Access { Access { touch: true, see: true, reopen: false } }
+pub fn print_access() {}
+pub fn give_back() {}
 
 /// Brings one window of an app forward, by a word from its title.
 pub fn raise_window(app: &str, title: &str) -> Result<String, String> {
@@ -694,14 +698,23 @@ fn jpeg(b: &[u8], w: i32, h: i32) -> windows::core::Result<Vec<u8>> {
 pub fn sight_allowed(_ask: bool) -> bool { true }
 
 /// A picture of the window in front (or of the whole display), taken once it has stopped moving.
-pub fn shot(whole: bool) -> Result<Shot, String> {
+/// `part` (x, y, w, h in the last picture): only that, as big as it gets, to read small things.
+pub fn shot(whole: bool, part: Option<[f64; 4]>) -> Result<Shot, String> {
     let w = front().ok_or("No app is in front")?;
     if secret(&app_of(&w)) { return Err(format!("Isle does not look at {}", app_of(&w))); }
     mta();
     let mut info = MONITORINFO { cbSize: std::mem::size_of::<MONITORINFO>() as u32, ..Default::default() };
     if !unsafe { GetMonitorInfoW(MonitorFromWindow(w.hwnd(), MONITOR_DEFAULTTONEAREST), &mut info) }.as_bool() { return Err(NO_PICTURE.into()); }
     let m = info.rcMonitor;
-    let r = if whole { m } else { frame(&w).map_or(m, |r| RECT { left: r.left.max(m.left), top: r.top.max(m.top), right: r.right.min(m.right), bottom: r.bottom.min(m.bottom) }) };
+    let near = match part {
+        None => None,
+        Some([x, y, pw, ph]) => {
+            let v = lock(&VIEW).clone().filter(|v| v.h == w.h).ok_or("Look at the whole of it first")?;
+            let (a, b) = (v.point(x.max(0.0), y.max(0.0)).ok_or("That part is outside the picture")?, v.point((x + pw).min(v.px.0 as f64), (y + ph).min(v.px.1 as f64)).ok_or("That part is outside the picture")?);
+            Some(RECT { left: a.0, top: a.1, right: b.0, bottom: b.1 })
+        }
+    };
+    let r = if let Some(r) = near { r } else if whole { m } else { frame(&w).map_or(m, |r| RECT { left: r.left.max(m.left), top: r.top.max(m.top), right: r.right.min(m.right), bottom: r.bottom.min(m.bottom) }) };
     let (rw, rh) = (r.right - r.left, r.bottom - r.top);
     if rw < 8 || rh < 8 { return Err("Its window is minimised or off the screen".into()); }
     let k = (EDGE as f64 / rw.max(rh) as f64).min(1.0);
@@ -799,7 +812,9 @@ pub fn under(x: f64, y: f64) -> Option<Spot> {
 }
 
 /// "click", "double", "right", "move" or "drag" (from the first point to the second), in the pixels of the last picture.
-pub fn pointer(kind: &str, from: (f64, f64), to: (f64, f64)) -> Result<(), String> {
+/// `held`: keys held down meanwhile; not on Windows yet.
+pub fn pointer(kind: &str, from: (f64, f64), to: (f64, f64), held: &str) -> Result<(), String> {
+    if !held.trim().is_empty() { return Err("Holding a key while clicking does not work on Windows yet".into()); }
     let v = lock(&VIEW).clone().ok_or("Look at the screen first")?;
     let w = target()?;
     if !v.whole && w.h != v.h { return Err("The window changed, so Isle left it alone".into()); }
@@ -821,21 +836,25 @@ pub fn pointer(kind: &str, from: (f64, f64), to: (f64, f64)) -> Result<(), Strin
     let mut now = POINT::default();
     let now = if unsafe { GetCursorPos(&mut now) }.is_ok() { (now.x, now.y) } else { a };
     release_held();
-    glide(now, a, 10)?;
+    let own = hand::go(a.0 as f64, a.1 as f64, if kind == "move" { "" } else { "press" }, None);
+    if own { put(a.0 - 3, a.1 - 2)?; put(a.0, a.1)?; } else { glide(now, a, 10)?; }
     std::thread::sleep(Duration::from_millis(25));
     let hold = Duration::from_millis(28);
     match kind {
         "move" => {}
-        "right" => { mouse(MOUSEEVENTF_RIGHTDOWN, 0, 0)?; std::thread::sleep(hold); mouse(MOUSEEVENTF_RIGHTUP, 0, 0)?; }
+        "right" => { hand::does("press", ""); mouse(MOUSEEVENTF_RIGHTDOWN, 0, 0)?; std::thread::sleep(hold); mouse(MOUSEEVENTF_RIGHTUP, 0, 0)?; }
         "drag" => {
+            hand::does("down", "");
             mouse(MOUSEEVENTF_LEFTDOWN, 0, 0)?;
             std::thread::sleep(Duration::from_millis(90));
+            hand::go(b.0 as f64, b.1 as f64, "drag", Some(240));
             let moved = glide(a, b, 22);
             std::thread::sleep(Duration::from_millis(70));
             mouse(MOUSEEVENTF_LEFTUP, 0, 0)?; // let go whatever happened on the way
+            hand::does("up", "");
             moved?;
         }
-        _ => for _ in 0..(if kind == "double" { 2 } else { 1 }) { mouse(MOUSEEVENTF_LEFTDOWN, 0, 0)?; std::thread::sleep(hold); mouse(MOUSEEVENTF_LEFTUP, 0, 0)?; std::thread::sleep(hold); }
+        _ => for _ in 0..(match kind { "double" => 2, "triple" => 3, _ => 1 }) { hand::does("press", ""); mouse(MOUSEEVENTF_LEFTDOWN, 0, 0)?; std::thread::sleep(hold); mouse(MOUSEEVENTF_LEFTUP, 0, 0)?; std::thread::sleep(hold); }
     }
     Ok(())
 }

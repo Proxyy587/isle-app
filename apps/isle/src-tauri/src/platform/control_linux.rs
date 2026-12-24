@@ -266,6 +266,9 @@ impl View {
     }
 }
 
+pub fn access() -> Access { let see = sight_allowed(false); Access { touch: allowed(false), see, reopen: false } }
+pub fn print_access() {}
+pub fn give_back() {}
 pub fn sight_allowed(_ask: bool) -> bool { !wayland() && has("xdotool") && has("import") }
 
 /// Where a window is, or the whole screen without one.
@@ -280,7 +283,9 @@ fn place(id: Option<&str>) -> Option<(i32, i32, i32, i32)> {
 }
 
 /// A picture of the window in front (or of the whole screen), taken once it has stopped moving.
-pub fn shot(whole: bool) -> Result<Shot, String> {
+/// Looking closer at a part is not there on Linux yet.
+pub fn shot(whole: bool, part: Option<[f64; 4]>) -> Result<Shot, String> {
+    if part.is_some() { return Err("Isle cannot look closer on Linux yet".into()); }
     if !sight_allowed(false) { return Err("Seeing the screen needs X11 with xdotool and ImageMagick".into()); }
     let app = front_app().unwrap_or_default().to_lowercase();
     if ["1password", "bitwarden", "keepass", "seahorse", "kwalletmanager", "enpass"].iter().any(|s| app.contains(s)) { return Err("Isle does not look at password managers".into()); }
@@ -341,7 +346,9 @@ pub fn focus_spot() -> Option<Spot> {
 pub fn under(_x: f64, _y: f64) -> Option<Spot> { None }
 
 /// "click", "double", "right", "move" or "drag" (from the first point to the second), in the pixels of the last picture.
-pub fn pointer(kind: &str, from: (f64, f64), to: (f64, f64)) -> Result<(), String> {
+/// `held`: keys held down meanwhile; not on Linux yet.
+pub fn pointer(kind: &str, from: (f64, f64), to: (f64, f64), held: &str) -> Result<(), String> {
+    if !held.trim().is_empty() { return Err("Holding a key while clicking does not work on Linux yet".into()); }
     let v = lock(&VIEW).clone().ok_or("Look at the screen first")?;
     if !v.id.is_empty() && super::run("xdotool", &["getactivewindow"]).as_deref() != Some(v.id.as_str()) { return Err("The window changed, so Isle left it alone".into()); }
     let outside = || "That point is outside the picture".to_string();
@@ -353,6 +360,7 @@ pub fn pointer(kind: &str, from: (f64, f64), to: (f64, f64)) -> Result<(), Strin
         "move" => {}
         "right" => args.extend(["click", "3"]),
         "double" => args.extend(["click", "--repeat", "2", "--delay", "60", "1"]),
+        "triple" => args.extend(["click", "--repeat", "3", "--delay", "60", "1"]),
         "drag" => args.extend(["mousedown", "1", "sleep", "0.09", "mousemove", &mx, &my, "sleep", "0.06", "mousemove", &bx, &by, "sleep", "0.08", "mouseup", "1"]),
         _ => args.extend(["click", "1"]),
     }

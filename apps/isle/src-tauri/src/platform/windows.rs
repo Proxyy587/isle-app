@@ -10,6 +10,13 @@ pub fn configure_window(win: &WebviewWindow) {
     let _ = win.set_skip_taskbar(true);
 }
 
+/// A window may be see-through and let clicks pass: Isle's own cursor can be shown.
+pub const SEES_THROUGH: bool = true;
+/// Puts a window on the screen without making Isle the active app.
+pub fn show_quietly(win: &WebviewWindow) {
+    use windows::Win32::UI::WindowsAndMessaging::{ShowWindow, SW_SHOWNOACTIVATE};
+    if let Ok(h) = win.hwnd() { let _ = unsafe { ShowWindow(windows::Win32::Foundation::HWND(h.0 as _), SW_SHOWNOACTIVATE) }; }
+}
 pub fn capabilities() -> Capabilities {
     Capabilities { hardware_notch: false, haptics: false, media: true, blur: false, docked: true, taskbar: true, screenshots: false, notifications: true, glyphs: "font", push: false }
 }
@@ -21,7 +28,7 @@ const TB_X: f64 = 150.0;
 
 /// Must equal "additionalBrowserArgs" in tauri.conf.json: WebView2 refuses a second window with other arguments. They stop
 /// Chromium from freezing the page's timers when it believes the window is covered (the taskbar does that to the strip).
-const BROWSER_ARGS: &str = "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection,CalculateNativeWinOcclusion --autoplay-policy=no-user-gesture-required --disable-background-timer-throttling --disable-renderer-backgrounding --disable-backgrounding-occluded-windows";
+pub const BROWSER_ARGS: &str = "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection,CalculateNativeWinOcclusion --autoplay-policy=no-user-gesture-required --disable-background-timer-throttling --disable-renderer-backgrounding --disable-backgrounding-occluded-windows";
 
 use std::sync::atomic::{AtomicBool, Ordering};
 static STRIP_ON: AtomicBool = AtomicBool::new(false);
@@ -436,6 +443,17 @@ pub fn clipboard_is_private() -> bool {
 pub fn reveal(path: &str) {
     let _ = std::process::Command::new("explorer").arg(format!("/select,{path}")).spawn();
 }
+
+pub fn pdf(_html: &str, _to: &std::path::Path) -> Result<(), String> { Err("Isle can make PDFs only on a Mac so far. Write it as a web page (.html) instead".into()) }
+pub fn trash(p: &std::path::Path) -> Result<(), String> {
+    use windows::core::{HSTRING, PCWSTR};
+    use windows::Win32::UI::Shell::{SHFileOperationW, FOF_ALLOWUNDO, FOF_NOCONFIRMATION, FOF_NOERRORUI, FOF_SILENT, FO_DELETE, SHFILEOPSTRUCTW};
+    let from: Vec<u16> = HSTRING::from(p.as_os_str()).iter().copied().chain([0, 0]).collect();
+    let mut op = SHFILEOPSTRUCTW { wFunc: FO_DELETE, pFrom: PCWSTR(from.as_ptr()), fFlags: (FOF_ALLOWUNDO | FOF_NOCONFIRMATION | FOF_NOERRORUI | FOF_SILENT).0 as u16, ..Default::default() };
+    if unsafe { SHFileOperationW(&mut op) } == 0 { Ok(()) } else { Err("It could not be put in the Recycle Bin".into()) }
+}
+pub fn find_files(name: &str) -> Vec<std::path::PathBuf> { super::walk_for(name) }
+pub fn document_text(_p: &std::path::Path) -> Option<String> { None }
 
 pub fn open_path(path: &str) {
     // The shell opens it directly: no cmd window, and nothing in a file name can be read as a command.

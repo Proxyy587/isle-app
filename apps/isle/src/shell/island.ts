@@ -477,7 +477,7 @@ export class Island {
     if (this.askEl.hidden !== twice) { this.askEl.hidden = twice; this.measure(); }
   }
   // ---- voice: comes down alone from the closed notch, and joins the bottom of the island when that is open
-  private voice: View = { k: "idle", rest: false, dictate: false, handsFree: false, heard: "", say: "", acts: [], ask: null, ok: true, job: false, tell: false };
+  private voice: View = { k: "idle", rest: false, dictate: false, handsFree: false, heard: "", say: "", acts: [], ask: null, ok: true, job: false, tell: false, opening: false };
   private voiceEl = document.createElement("div");
   private voiceHold: (() => void) | null = null; private voiceT = 0;
   onVoice: ((a: "yes" | "no" | "stop") => void) | null = null;
@@ -514,7 +514,7 @@ export class Island {
     // At work in another app it keeps to the notch itself, so it never covers what it is working on. Pointing at it shows more.
     e.classList.toggle("mini", v.job && !v.ask && !v.tell && v.ok && (v.k === "thinking" || v.k === "working"));
     // While it listens on after an answer, the answer stays until the next words arrive.
-    const heard = q(".vheard"), wait = v.say || v.acts.length || v.ask ? "" : v.k === "listening" ? (v.dictate ? "Say it, Isle types it" : "Listening…") : "One moment…";
+    const heard = q(".vheard"), wait = v.say || v.acts.length || v.ask ? "" : v.k === "listening" ? (v.opening ? "Opening the microphone…" : v.dictate ? "Say it, Isle types it" : "Listening…") : "One moment…";
     put(heard, v.heard || wait); heard.classList.toggle("ph", !v.heard); heard.hidden = !v.heard && !wait; heard.scrollTop = heard.scrollHeight;
     const say = q(".vsay"); put(say, v.say); say.hidden = !v.say; say.scrollTop = say.scrollHeight;
     // Once there is an answer in words, a list of what went well only repeats it.

@@ -38,6 +38,13 @@ pub fn configure_window(win: &WebviewWindow) {
     }
 }
 
+/// A window may be see-through and let clicks pass: Isle's own cursor can be shown.
+pub const SEES_THROUGH: bool = true;
+/// Puts a window on the screen without making Isle the active app.
+pub fn show_quietly(win: &WebviewWindow) {
+    if let Ok(ptr) = win.ns_window() { let w: &objc2_app_kit::NSWindow = unsafe { &*(ptr as *const _) }; w.orderFrontRegardless(); }
+}
+
 pub fn capabilities() -> Capabilities {
     Capabilities { hardware_notch: false, haptics: true, media: true, blur: true, docked: false, taskbar: false, screenshots: true, notifications: false, glyphs: "symbols", push: true }
 }
@@ -207,6 +214,40 @@ pub fn reveal(path: &str) {
 
 pub fn open_path(path: &str) {
     let _ = run("open", &[path]);
+}
+
+unsafe extern "C" {
+    fn isle_pdf(html: *const std::ffi::c_char, to: *const std::ffi::c_char) -> i32;
+    fn isle_trash(path: *const std::ffi::c_char) -> bool;
+    fn isle_pdf_text(path: *const std::ffi::c_char) -> *mut std::ffi::c_char;
+    fn free(p: *mut std::ffi::c_void);
+}
+fn c_path(p: &std::path::Path) -> Option<std::ffi::CString> { std::ffi::CString::new(std::os::unix::ffi::OsStrExt::as_bytes(p.as_os_str())).ok() }
+/// A page of HTML as a PDF, laid out on paper by the system's own print engine. Not from the main thread: it waits.
+pub fn pdf(html: &str, to: &std::path::Path) -> Result<(), String> {
+    let (h, t) = (std::ffi::CString::new(html.replace('\0', "")).map_err(|e| e.to_string())?, c_path(to).ok_or("That name cannot be used")?);
+    match unsafe { isle_pdf(h.as_ptr(), t.as_ptr()) } { 0 => Ok(()), _ => Err("macOS could not make the PDF".into()) }
+}
+pub fn trash(p: &std::path::Path) -> Result<(), String> {
+    if c_path(p).is_some_and(|c| unsafe { isle_trash(c.as_ptr()) }) { Ok(()) } else { Err("It could not be put in the Trash".into()) }
+}
+/// Names that contain these words, from Spotlight's index.
+pub fn find_files(name: &str) -> Vec<std::path::PathBuf> {
+    let home = std::env::var("HOME").unwrap_or_default();
+    if name.is_empty() || name.starts_with('-') { return vec![]; }
+    run("/usr/bin/mdfind", &["-onlyin", &home, "-name", name]).unwrap_or_default().lines().take(400).map(Into::into).collect()
+}
+/// The words of a PDF or of a word processor's file.
+pub fn document_text(p: &std::path::Path) -> Option<String> {
+    if p.extension().is_some_and(|e| e.eq_ignore_ascii_case("pdf")) {
+        let c = c_path(p)?;
+        let t = unsafe { isle_pdf_text(c.as_ptr()) };
+        if t.is_null() { return None; }
+        let s = unsafe { std::ffi::CStr::from_ptr(t) }.to_string_lossy().into_owned();
+        unsafe { free(t.cast()) };
+        return (!s.trim().is_empty()).then_some(s);
+    }
+    run("/usr/bin/textutil", &["-convert", "txt", "-stdout", &p.to_string_lossy()]).filter(|s| !s.is_empty())
 }
 
 /// Measure the notch of the window's screen, as Belay's NotchMetrics does: the camera housing is what is left between

@@ -10,6 +10,9 @@ pub fn configure_window(win: &WebviewWindow) {
     let _ = win.set_skip_taskbar(true);
 }
 
+/// Clicks do not pass through a window everywhere on Linux, so Isle's own cursor stays away.
+pub const SEES_THROUGH: bool = false;
+pub fn show_quietly(win: &WebviewWindow) { let _ = win.show(); }
 pub fn capabilities() -> Capabilities {
     Capabilities { hardware_notch: false, haptics: false, media: run("playerctl", &["--version"]).is_some(), blur: false, docked: true, taskbar: false, screenshots: false, notifications: false, glyphs: "own", push: false }
 }
@@ -122,6 +125,11 @@ pub fn reveal(path: &str) {
     let dir = std::path::Path::new(path).parent().map(|p| p.to_string_lossy().to_string()).unwrap_or_else(|| path.to_string());
     let _ = run("xdg-open", &[&dir]);
 }
+
+pub fn pdf(_html: &str, _to: &std::path::Path) -> Result<(), String> { Err("Isle can make PDFs only on a Mac so far. Write it as a web page (.html) instead".into()) }
+pub fn trash(p: &std::path::Path) -> Result<(), String> { run("gio", &["trash", "--", &p.to_string_lossy()]).map(|_| ()).ok_or_else(|| "It could not be put in the Trash".into()) }
+pub fn find_files(name: &str) -> Vec<std::path::PathBuf> { super::walk_for(name) }
+pub fn document_text(p: &std::path::Path) -> Option<String> { if p.extension().is_some_and(|e| e.eq_ignore_ascii_case("pdf")) { run("pdftotext", &["-layout", &p.to_string_lossy(), "-"]) } else { None }.filter(|s| !s.is_empty()) }
 
 pub fn open_path(path: &str) {
     let _ = run("xdg-open", &[path]);
