@@ -6,6 +6,8 @@ Format: `- **Area:** what you can do now.` Use Added / Changed / Fixed. No inter
 
 ## Unreleased
 
+## 2.0.1 - 2026-12-24
+
 ### Added
 - **What's new, as a poster:** after an update Isle shows once what it brought, with a button on each thing to try it. Settings > General > What's new brings it back.
 - **Lyrics in small:** the line being sung, in one column beside your music. It was only medium and large before.
