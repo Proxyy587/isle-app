@@ -13,6 +13,7 @@ import { normalize, type Settings } from "../shell/settings";
 import { load, save } from "../shell/store";
 import { entry } from "../widgets/catalog";
 import { runIntent, type Stage as Basic } from "./actions";
+import { slideOn } from "./slide";
 import { chess, playOn, wordle, type Said } from "./games";
 import { forgetMemo, keep, memos, MOST } from "./memory";
 import { describe, dropRoutine, gather, keepRoutine, named as routineNamed, routines, type Did } from "./routines";
@@ -83,10 +84,10 @@ const fail = (e: unknown, or: string) => no(short(String(e instanceof Error ? e.
 /** Buttons that send, pay, delete or agree. Pressing one always asks. */
 const FINAL = /\b(?:send|reply all|delete|remove|erase|trash|discard|pay|buy|purchase|order|check ?out|subscribe|unsubscribe|donate|transfer|submit|post|publish|tweet|share|confirm|accept|agree|allow|approve|authori[sz]e|grant|install|sign (?:out|up)|log ?out|deactivate|reset|format|block|report|book|apply|merge|deploy|call)\b/i;
 /** What was last seen and typed, for every one who works: Isle itself and each helper look at different windows. */
-const minds = new WeakMap<AssistLink, { read: Map<number, string>; at: Map<number, [number, number]>; typed: string }>();
-const mind = (l: AssistLink) => { let m = minds.get(l); if (!m) minds.set(l, (m = { read: new Map(), at: new Map(), typed: "" })); return m; };
+const minds = new WeakMap<AssistLink, { read: Map<number, string>; at: Map<number, [number, number]>; typed: string; view: [number, number] }>();
+const mind = (l: AssistLink) => { let m = minds.get(l); if (!m) minds.set(l, (m = { read: new Map(), at: new Map(), typed: "", view: [0, 0] })); return m; };
 /** The list from the last look, so that `press` knows the name behind a number. */
-export const looked = (link: AssistLink, l: { n: number; name: string; at?: [number, number] }[]) => { const m = mind(link); m.read = new Map(l.map((e) => [e.n, e.name])); m.at = new Map(l.flatMap((e) => (e.at ? [[e.n, e.at] as [number, [number, number]]] : []))); };
+export const looked = (link: AssistLink, l: { n: number; name: string; at?: [number, number] }[], see?: { width: number; height: number } | null) => { const m = mind(link); m.view = [see?.width ?? 0, see?.height ?? 0]; m.read = new Map(l.map((e) => [e.n, e.name])); m.at = new Map(l.flatMap((e) => (e.at ? [[e.n, e.at] as [number, [number, number]]] : []))); };
 /** A place in the last picture, given as pixels or as the number of a thing in the list. */
 /** A plain click on an element Isle knows only by name, because that look had no picture: it is pressed instead. */
 const byName = (link: AssistLink, a: Args) => !spotOf(link, a) && num(a.n) !== null && !a.with && !/^(?:double|triple|right)$/.test(str(a.kind));
@@ -236,7 +237,7 @@ export const TOOLS: Record<string, Tool> = {
     const p = PACKS.find((x) => x.id === norm(str(a.id)) || norm(x.name) === norm(str(a.id))); if (!p) return no("No such pack");
     applyPack({ settings: stage.settings, update: (x: Partial<Settings>) => stage.update(x) } as Parameters<typeof applyPack>[0], p); return ok(`${p.name} pack`, { show: screens.ids()[0] });
   } },
-  set: { args: '{"key":"","value":""}', about: "change one setting from the list below", edits: true, run(a, { stage }) {
+  set: { args: '{"key":"","value":""}', about: "change one of the SETTINGS", edits: true, run(a, { stage }) {
     const s = findSpec(stage.specs(), str(a.key)); if (!s) return no(`No setting called ${short(str(a.key), 24)}`);
     const cur = (stage.settings as unknown as Record<string, unknown>)[s.k], v = settingValue(s, a.value, cur); if (v === null || v === undefined) return no(`${s.label} cannot be ${short(str(a.value), 20) || "that"}`);
     const patch: Record<string, unknown> = { [s.k]: v }; if (s.k === "hoverInMs") patch.hoverOutMs = v;
@@ -325,13 +326,17 @@ export const TOOLS: Record<string, Tool> = {
     mind(link).typed = t.replace(/\s*\r?\n\s*/g, " ");
     try { t = await write(link, t); return ok(`Typed “${short(t.replace(/\s+/g, " "), 30)}”`); } catch (e) { return fail(e, "Could not type"); }
   } },
-  keys: { args: '{"combo":"cmd+t","times":1}', about: "press keys in the app in front (cmd is Ctrl on Windows and Linux)", acts: true, async risk(a, { link }) {
+  keys: { args: '{"combo":"cmd+t","times":1}', about: 'press keys in the app in front (cmd is Ctrl on Windows and Linux). Several after each other: {"list":["down","down","enter"]}', acts: true, async risk(a, { link }) {
+    if (Array.isArray(a.list)) { for (const x of combos(a)) { const r = await TOOLS.keys!.risk!({ combo: x }, { link } as Env, false); if (r) return r; } return null; }
     const c = norm(str(a.combo)).replace(/ /g, "").toLowerCase();
     if (/(?:^|\+)(?:enter|return)$/.test(c)) return enterRisk(await link.focus().catch(() => null), mind(link).typed);
     return /^(?:cmd|ctrl|command|control)\+(?:shift\+)?(?:q|w|d|delete|backspace)$/.test(c) ? `Press ${str(a.combo, 30)}?` : null;
-  }, async run(a, { link }) { try { await link.keys(str(a.combo, 40), Math.min(50, Math.max(1, Math.round(num(a.times) ?? 1)))); return ok(`Pressed ${str(a.combo, 24)}`); } catch (e) { return fail(e, "Could not press that"); } } },
+  }, async run(a, { link, job }) { if (Array.isArray(a.list)) {
+    const l = combos(a); if (!l.length) return no("Which keys?"); let n = 0; // they may want their computer back in between
+    try { for (const k of l) { if (n && n % 5 === 0 && job && !(await job.mine())) return no(`Pressed ${n} of ${l.length} keys, then the person used the computer`); await link.keys(k, 1); n++; await new Promise((r) => setTimeout(r, 60)); } return ok(`Pressed ${n} keys`); } catch (e) { return fail(e, "Could not press that"); }
+  } try { await link.keys(str(a.combo, 40), Math.min(50, Math.max(1, Math.round(num(a.times) ?? 1)))); return ok(`Pressed ${str(a.combo, 24)}`); } catch (e) { return fail(e, "Could not press that"); } } },
   scroll: { args: '{"lines":10,"x":0,"y":0}', about: "down is positive. x and y: over that part of the picture, for a list or panel of its own; leave them out for the page", acts: true, async run(a, { link }) { const n = Math.round(num(a.lines) ?? 10), x = num(a.x), y = num(a.y); try { if (x && y) await link.point("move", x, y, x, y); await link.scroll(n); return ok(n < 0 ? "Scrolled up" : "Scrolled down"); } catch (e) { return fail(e, "Could not scroll"); } } },
-  help: { args: '{"on":"files"}', about: "how to do one kind of thing, with the commands for it", deep: true, run(a) { const t = topic(str(a.on, 20).toLowerCase()); return t ? ok("Read up on it", { data: t }) : no(`There is help on ${topics.join(", ")}`); } },
+  help: { args: '{"on":"files"}', about: "how to do one kind of thing, with the commands for it", deep: true, run(a, { stage }) { const t = topic(str(a.on, 20).toLowerCase(), stage.specs()); return t ? ok("Read up on it", { data: t }) : no(`There is help on ${topics.join(", ")}`); } },
   look: { args: '{"all":false,"at":[x,y,width,height],"picture":false}', about: "see the app in front. all: the whole display. at: only that part of the last picture, enlarged. picture: true for a new picture", deep: true, run: () => ok("Looking") },
   click: { args: '{"n":3} or {"x":640,"y":400,"kind":"double|triple|right","with":"shift","final":false}', about: "element #n, or a point in the last picture. kind and with (keys held down) only when it is not a plain click; triple selects a line. final: true when it sends, posts, pays or deletes", deep: true, acts: true, async risk(a, { link }) {
     const p = spotOf(link, a); if (!p) { const n = mind(link).read.get(num(a.n) ?? -1) ?? ""; return byName(link, a) && (FINAL.test(n) || a.final === true) ? ready(n) : null; } const [x, y] = p, s = await link.under(x, y).catch(() => null), n = s && s.role && s.role !== "text" && s.role !== "field" ? s.name : "";
@@ -351,6 +356,9 @@ export const TOOLS: Record<string, Tool> = {
     const whole = job ? await playOn({ hand, see: async (x, y, size) => ({ px: await link.board(x, y, size, 176), n: 176 }), mine: job.mine, ms: job.fast ? 260 : 800, played: job.note }) : null; if (whole) return said(whole);
     const r = await chess({ drag: a.drag }, hand);
     if (moved && !/the game is over/.test(r.data)) await link.watch(30).catch(() => false); return said(r);
+  } },
+  slide: { args: '{"tiles":"2 0 0 0 / 0 0 0 4 / 0 0 0 0 / 0 2 0 0","moves":0,"goal":0}', about: "your 2048 player. tiles: the 16 numbers on the board, row by row, 0 for empty. It finds the board and plays the whole game by itself without you. moves and goal (a tile, like 2048) only when they asked to stop there", deep: true, acts: true, async run(a, { link, job }) {
+    const n = 320; return said(await slideOn({ key: (w) => link.keys(w, 1), see: async (x, y, size) => ({ px: await link.board(x, y, size, n), n }), mine: job?.mine ?? (async () => true), note: job?.note }, { view: mind(link).view, board: (Array.isArray(a.board) ? a.board : str(a.board).split(/[\s,]+/)).map(Number).filter(Number.isFinite), tiles: a.tiles, moves: num(a.moves) ?? 0, goal: num(a.goal) ?? 0 }));
   } },
   wordle: { args: '{"rows":"crane:bygbb slate:gbbyb","ideas":"moist point ..."}', about: "checks which of your ideas still fit and which is best. Give every finished row (g green, y yellow, b grey) and 15 or more real words", deep: true, run: (a) => said(wordle(a)) },
   press: { args: '{"n":3}', about: "press element #n from the last look; surer than a click", deep: true, acts: true, risk: (a, { link }) => { const n = mind(link).read.get(num(a.n) ?? -1) ?? ""; return FINAL.test(n) ? ready(n) : null; }, run: (a, e) => act(e, a, "press") },
@@ -406,6 +414,7 @@ export async function write(link: AssistLink, text: string): Promise<string> {
   for (const [i, l] of text.split(/\r?\n/).entries()) { if (i) await link.keys("shift+enter", 1); if (l) await link.type(l); }
   return text;
 }
+const combos = (a: Args): string[] => (a.list as unknown[]).map((x) => str(x, 40)).filter(Boolean).slice(0, 60);
 const said = (s: Said): Done => ({ ok: s.ok, text: s.text, data: s.data });
 /** A project by its name or path, the way people say it: "my isle app" is the folder isle. */
 export function findFolder(all: [string, string][], name: string): [string, string] | null {
