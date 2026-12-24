@@ -36,6 +36,7 @@ const ALL: Group[] = [
     { title: "In your apps", when: talks, rows: [
       { k: "voiceScreen", label: "Control this computer", kind: "access", hint: "See, click and type until it is done. It asks before it sends, pays or deletes. Esc or “stop” ends it", find: "accessibility permission screen recording act other apps click" },
       { k: "voiceHands", label: "Emails and posts", kind: "choice", opts: [["app", "In the app"], ["quick", "Quick draft"]], when: works, hint: "Written while you watch, or opened as a finished draft", find: "email post write compose link" },
+      { k: "voiceAsk", label: "Ask before every step", kind: "switch", when: works, hint: "Otherwise only before it sends, pays or deletes", find: "approve permission careful confirm" },
       { k: "voiceCursor", label: "Show its pointer", full: "Show Isle's pointer", kind: "switch", when: works, hint: "A second pointer shows where it is working. Yours stays yours", find: "cursor mouse" },
       { k: "voicePointer", label: "Shape", full: "Isle's pointer", kind: "pointer", when: (s) => works(s) && s.voiceCursor, find: "cursor mouse shape arrow dot ring cross" },
       { k: "voicePointerColour", label: "Colour", full: "Pointer colour", kind: "choice", opts: [["accent", "Accent"], ["black", "Black"], ["white", "White"]], when: (s) => works(s) && s.voiceCursor, find: "cursor color" },

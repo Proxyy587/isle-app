@@ -974,10 +974,23 @@ html[data-theme=pixel] .ctile, html[data-theme=pixel] .iv-stage, html[data-theme
 @keyframes vhint { from { opacity: 0; } }
 .voicebar[data-size=regular] { font-size: 14px; } .voicebar[data-size=large] { font-size: 15.5px; }
 .voicebar [hidden] { display: none; }
+/* Helpers side by side: each has the colour of its pointer. */
+.vdots { display: inline-flex; align-items: center; gap: 5px; height: 18px; } .vdots i { width: 7px; height: 7px; border-radius: 50%; background: var(--c); transition: opacity .2s; }
+.vdots i[data-s=work] { animation: breathe 1.4s ease-in-out infinite; } .vdots i:nth-child(2) { animation-delay: .2s; } .vdots i:nth-child(3) { animation-delay: .4s; } .vdots i:nth-child(4) { animation-delay: .6s; }
+.vdots i[data-s=wait], .vdots i[data-s=stopped] { opacity: .35; } .vdots i[data-s=ask] { box-shadow: 0 0 0 2px var(--bg, #000), 0 0 0 3.5px var(--c); }
+.voicebar:not(.crew) > .vdots { display: none; } .voicebar.crew > .vm { display: none; } .voicebar.crew { grid-template-columns: auto minmax(0, 1fr) auto; }
+.voicebar.crew:not(.mini) > .vdots { grid-column: 1; } .sheet.asking.notch-layout > .voicebar > .vdots { position: absolute; left: var(--px, 38px); top: calc((var(--nh, 32px) - 18px) / 2); }
+.vcrew { display: grid; grid-template-columns: 14px auto minmax(0, 1fr) 18px; gap: 7px 8px; }
+.vh { display: grid; grid-column: 1 / -1; grid-template-columns: subgrid; align-items: start; line-height: 1.45; animation: rise .25s var(--ease) both; }
+.vh > i { display: grid; place-items: center; width: 14px; height: 1.45em; } .vh > i::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: var(--c); } .vh > i svg { display: none; width: 14px; height: 14px; fill: none; stroke: var(--c); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.vh[data-s=done] > i::before { display: none; } .vh[data-s=done] > i svg { display: block; } .vh[data-s=work] > i::before { animation: breathe 1.4s ease-in-out infinite; } .vh:is([data-s=stopped], [data-s=bad]) > i::before { opacity: .4; }
+.vh > b { max-width: 9em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; color: var(--ink); }
+.vh > span { color: var(--ink2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .vh[data-s=done] > span { color: var(--ink); white-space: normal; overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 5; -webkit-box-orient: vertical; user-select: text; -webkit-user-select: text; } .vh[data-s=bad] > span { color: #FF9F0A; white-space: normal; }
+.vh .ibtn { width: 18px; height: 18px; margin-top: .08em; color: var(--ink3); opacity: 0; transition: opacity .15s; } .vh .ibtn svg { width: 9px; height: 9px; } .vh:hover .ibtn, .vh .ibtn:focus-visible { opacity: 1; } .vh:is([data-s=done], [data-s=bad], [data-s=stopped]) .ibtn { display: none; }
 /* At work in another app: the mark and the way to stop it, beside the camera. */
 .voicebar.mini:not(:hover) > .vmain { display: none; } .voicebar.mini:not(:hover) { grid-template-columns: 22px auto; justify-content: space-between; }
 .sheet.asking.notch-layout:has(> .voicebar.mini:not(:hover)):not(:has(> .askbar)) { padding-top: var(--nh, 32px); padding-bottom: 0; }
-@media (prefers-reduced-motion: reduce) { .vm s, .vact.run i::before, .vhint { animation: none !important; } .vm[data-m=talk] s { transform: scaleY(calc(var(--h) * .7)); } }
+@media (prefers-reduced-motion: reduce) { .vdots i, .vh, .vh > i::before, .vm s, .vact.run i::before, .vhint { animation: none !important; } .vm[data-m=talk] s { transform: scaleY(calc(var(--h) * .7)); } }
 
 .srow.permit { padding-top: 0; border-top: 0; } .srow.permit .val { display: grid; gap: 6px; width: 100%; } .srow.permit:not(.col) { padding-top: 10px; } .srow.permit:not(.col) .val { width: auto; }
 .pmt { display: flex; align-items: center; gap: 10px; padding: 8px 10px; border-radius: 10px; background: var(--t1); text-align: left; } .pmt > div { flex: 1; min-width: 0; display: grid; } .pmt b { font-size: 12px; font-weight: 550; } .pmt span { font-size: 11px; color: var(--ink2); }

@@ -72,6 +72,7 @@ function single(raw: string, k: Known, now: Date): Call[] | null {
   // The app in front
   for (const [re, c] of KEYS) if (re.test(s)) return one("keys", { combo: c, times: 1 });
   if ((m = s.match(/^(?:press|hit)(?: the)? (.+?)(?: (\d+|twice|three|two|four|five) ?(?:times)?)?$/))) { const c = combo(m[1]!); if (c) return one("keys", { combo: c, times: ({ twice: 2, two: 2, three: 3, four: 4, five: 5 } as Record<string, number>)[m[2] ?? ""] ?? (Number(m[2]) || 1) }); }
+  if ((m = said.match(/^(?:press|click|tap|hit)(?: on)?(?: the)? (.{2,40}?)(?: button| link| tab)?$/i)) && !/\b(?:and|then|it|this|that|one|first|second|third|last|next|again|times|twice|here|there)\b/i.test(m[1]!)) return one("tap", { name: m[1]! });
   if ((m = s.match(/^scroll(?: (up|down))?(?: (a lot|a bit|a little|more))?$/))) return one("scroll", { lines: (m[1] === "up" ? -1 : 1) * (m[2] === "a lot" ? 40 : m[2] === "a bit" || m[2] === "a little" ? 5 : 14) });
   if ((m = s.match(/^(?:scroll|go) to the (top|bottom)$/))) return one("scroll", { lines: m[1] === "top" ? -200 : 200 });
 

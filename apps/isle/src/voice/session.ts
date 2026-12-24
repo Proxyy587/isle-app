@@ -7,7 +7,7 @@ import type { VoiceKey } from "../platform/bridge";
 import { instant } from "./instant";
 import { LineReader, type Call, type Line } from "./lines";
 import { releaseOutcome } from "./hold";
-import { state, system, type Mode } from "./prompt";
+import { jobSystem, state, system, type Mode } from "./prompt";
 import { Recorder } from "./recorder";
 import { bridge } from "../platform/bridge";
 import { pointerFill } from "../hand/pointers";
@@ -16,7 +16,9 @@ import { POLISH, plainEnough, question, same, tidy } from "./polish";
 import { dictation, stripWake } from "./router";
 import { meant, over, tokens, verdict } from "./turns";
 import { forgetGames } from "./games";
-import { TERMINAL, TOOLS, isTool, looked, named, snapshot, write, type Done, type Env, type Stage } from "./tools";
+import { LABEL, LASTING, area, beside, Lift, Looks, outside, say, shorten, slim, step, tooLong, type Part } from "./steps";
+import { MAX, Swarm, named as who, type HelperView } from "./swarm";
+import { TERMINAL, TOOLS, isTool, looked, snapshot, write, type Done, type Env, type Stage, type Task } from "./tools";
 import { encodeWav, hasSpeech, toBase64 } from "./wav";
 
 export interface Act { text: string; state: "run" | "ok" | "bad" }
@@ -43,8 +45,10 @@ export interface View {
   open: boolean;
   /** It is reading something aloud right now. */
   aloud: boolean;
+  /** The helpers that are at work, or have just finished. */
+  helpers: HelperView[];
 }
-const IDLE: View = { k: "idle", rest: false, dictate: false, handsFree: false, heard: "", say: "", acts: [], ask: null, ok: true, job: false, tell: false, opening: false, open: false, aloud: false };
+const IDLE: View = { k: "idle", rest: false, dictate: false, handsFree: false, heard: "", say: "", acts: [], ask: null, ok: true, job: false, tell: false, opening: false, open: false, aloud: false, helpers: [] };
 
 /** Only for requests that never look at the screen; a job goes on until it is done. */
 const STEPS: Record<Mode, number> = { fast: 4, normal: 14 }, TOKENS: Record<Mode, number> = { fast: 900, normal: 3000 };
@@ -59,16 +63,13 @@ interface Job {
   granted: Set<string>;
   /** Its cursor has come out. */
   shown?: boolean;
+  looks: Looks;
   /** Done so far, for when the conversation has to be cut short. */
   log: string[];
 }
-/** The conversation is cut back to the request and what was done when it gets longer than this. */
-const LONG_CHARS = 130_000, LONG_LOOKS = 26;
 const HALT = /^(?:(?:ok(?:ay)?|please|isle|now|just|hey),? )*(?:stop|cancel|quit|enough|abort|halt|forget (?:it|that)|never ?mind|that'?s (?:enough|all|it)|stop (?:it|that|this|now|there|playing|working|everything))(?:,? (?:isle|now|please|thanks|it))*[\s.!]*$/i;
 /** Requests in which it is easy to stop too early. */
 const LONG_JOB = /\b(?:until|till|play|game|all|every|each|everything|finish|complete)\b/i;
-/** Worth trying again by itself; anything else needs the person. */
-const LASTING = /limit|sign in|signed|log ?in|key|credit|quota|not installed|too old|does not allow|billing|pick a model|choose a model|declined/i;
 /** A conversation is forgotten after this long without a word. */
 const FORGET_MS = 3 * 60_000;
 const QUIET = /^(?:(?:ok(?:ay)?|please|isle|now|just),? )*(?:cancel|stop(?: it| that)?|never ?mind|forget it|thank you|thanks|that'?s all|that will be all|dismiss|close|shut (?:down|up)|go away|be quiet|quiet)(?:,? (?:isle|now|please|thanks))*[\s.!]*$/i;
@@ -135,9 +136,14 @@ export class VoiceSession {
   /** The request that is being worked on, so that it can go on after Isle had to start again. */
   private asked = "";
 
+  private swarm: Swarm | null = null; private seats = false; private askLine: Promise<void> = Promise.resolve(); private stay = false;
+
   constructor(private stage: Stage, private link: AssistLink) {
+    void link.seats().then((y) => { this.seats = y; }).catch(() => {});
     link.onSpeech((e) => this.speech(e));
-    link.onBrain((e) => { if (e.id === this.brainId) this.brain?.(e); });
+    link.onBrain((e) => { if (e.id === this.brainId) this.brain?.(e); else this.swarm?.brain(e); });
+    // Nobody talks to a locked computer: the microphone closes and whatever was going on ends.
+    setInterval(() => { if (this.view.k !== "idle" || this.view.open) void this.link.locked().then((y) => { if (y) this.cancel(); }).catch(() => {}); }, 4000);
     this.rec.onLevel = (l) => this.lvl.forEach((f) => f(l));
     this.rec.onLimit = () => this.commit();
     // Isle was started again for a permission: carry on with what was asked, once.
@@ -148,7 +154,7 @@ export class VoiceSession {
   get mode(): Mode { return this.stage.settings.voiceMode; }
 
   private put(p: Partial<View>) {
-    const keys = (v: View) => v.k !== "idle" && !(v.rest && this.doze), was = keys(this.view); this.view = { ...this.view, ...p }; // Esc belongs to the other apps again while it only waits for its name
+    const keys = (v: View) => v.k !== "idle" && !(v.rest && this.doze), was = keys(this.view); this.view = { ...this.view, ...p, helpers: p.helpers ?? this.swarm?.views() ?? (p.acts && !p.acts.length ? [] : this.view.helpers) }; // Esc belongs to the other apps again while it only waits for its name
     if (keys(this.view) !== was) this.link.escape(!was);
     if (p.k) { this.phase++; clearTimeout(this.hideT); clearTimeout(this.resumeT); if (p.k === "done") this.resumeT = setTimeout(() => void this.after(this.phase), 60) as unknown as number; }
     this.subs.forEach((f) => f(this.view));
@@ -161,16 +167,17 @@ export class VoiceSession {
     this.hideT = setTimeout(() => this.idle(), this.linger()) as unknown as number;
   }
   /** How long what is there now stays in view. */
-  private linger() { const s = this.stage.settings.voiceLinger, v = this.view; return v.say ? Math.min(30_000, (s - 1.8) * 1000 + v.say.length * 45) : (v.ok ? 0.3 : 0.7) * s * 1000; }
+  private linger() { const s = this.stage.settings.voiceLinger, v = this.view; const text = v.say || v.helpers.map((h) => h.text).join(" "); return text ? Math.min(30_000, (s - 1.8) * 1000 + text.length * 45) : (v.ok ? 0.3 : 0.7) * s * 1000; }
   /** After an answer: the microphone opens again with the answer still there, then only the orb is left. */
   private async resume() {
+    if (this.swarm) { this.stay ||= this.chat; return this.idle(); } // while helpers work, its ear is open anyway
     const stay = this.stage.settings.voiceStay; if (!this.chat || this.view.k !== "done" || stay === "once") { if (this.view.k === "done") this.idle(); return; }
     // A recording that ends at once, over and over, means the microphone is not really there.
     this.short = performance.now() - this.began < 1500 ? this.short + 1 : 0; if (this.short > 3) return this.idle();
     const linger = this.linger(); this.again = true;
     if (this.ear && this.armed) this.adopt(""); else await this.begin(true, false); if (!this.on()) return;
     clearTimeout(this.restT); this.restT = setTimeout(() => this.settle(), linger) as unknown as number;
-    if (stay === "follow") { clearTimeout(this.quietT); this.quietT = setTimeout(() => { if (this.view.k === "listening" && !this.view.heard) this.cancel(); }, linger + FOLLOW_MS) as unknown as number; }
+    if (stay === "follow") { clearTimeout(this.quietT); this.quietT = setTimeout(() => { if (this.view.k === "listening" && !this.view.heard) this.quit(); }, linger + FOLLOW_MS) as unknown as number; }
     else { clearTimeout(this.dozeT); this.dozeT = setTimeout(() => { if (this.view.k === "listening" && !this.view.heard) { this.doze = true; this.settle(); } }, linger + FOLLOW_MS) as unknown as number; }
   }
   private dozeT = 0; private openT = 0;
@@ -183,12 +190,14 @@ export class VoiceSession {
   /** Nothing said yet: fold away to the orb, still listening. */
   private settle() { if (this.view.k === "listening" && !this.view.heard) this.put({ rest: true, say: "", acts: [], ok: true }); }
   /** Heard nothing. A job that was waiting for the words goes on; otherwise there is nothing left to do. */
-  private nothing() { if (this.job) this.carryOn(); else this.cancel(); }
+  private nothing() { if (this.job) this.carryOn(); else this.quit(); }
   private carryOn(note = "") {
     const j = this.job; if (!j) return; clearTimeout(this.quietT); if (this.view.k === "listening") { this.halt(); this.put({ k: "working", heard: "", rest: false }); }
     if (note) { j.notes.push(note); this.link.wake(); } j.held = false; void this.hark(); // whoever waits for the screen wakes up and hears it
   }
-  private idle() { this.deaf(); this.phase++; clearTimeout(this.hideT); clearTimeout(this.dozeT); this.doze = false; clearTimeout(this.restT); clearTimeout(this.resumeT); this.chat = false; this.again = false; this.view = { ...IDLE }; this.link.escape(false); this.subs.forEach((f) => f(this.view)); }
+  private idle() { this.deaf(); this.phase++; clearTimeout(this.hideT); clearTimeout(this.dozeT); this.doze = false; clearTimeout(this.restT); clearTimeout(this.resumeT); this.chat = false; this.again = false;
+    this.view = { ...IDLE }; if (this.swarm) { this.put({ k: "working", job: true }); void this.hark(); return; } // the helpers go on, so they are what there is to see
+    this.link.escape(false); this.subs.forEach((f) => f(this.view)); }
   private end(p: Partial<View> = {}) { this.put({ k: "done", ask: null, ok: true, ...p }); this.aloud(this.view.say); }
   private fail(text: string) { this.put({ k: "done", say: text, ok: false, ask: null }); if (this.chat) this.aloud(text); }
 
@@ -239,7 +248,7 @@ export class VoiceSession {
   }
   /** What was going on ends here; the next request is told about it. */
   private dropped(saying: string) {
-    const k = this.view.k; this.cutOff = k === "thinking" || k === "working" ? this.asked : "";
+    const k = this.swarm && this.view.job ? "idle" : this.view.k; this.cutOff = k === "thinking" || k === "working" ? this.asked : "";
     if (this.cutOff) this.since = [...this.since, `"${this.cutOff.slice(0, 300)}" (they spoke before this was finished; what they say now goes with it or replaces it)`].slice(-6); else if (saying) this.since = [...this.since, "(they interrupted your last answer)"].slice(-6);
     this.run++; if (this.brainId) { this.link.cancel(this.brainId); this.brainId = ""; } this.brain?.({ t: "error", id: "", text: "" }); this.brain = null;
   }
@@ -260,9 +269,11 @@ export class VoiceSession {
     } else if (v.k === "listening" && !this.doze) { if (v.heard || this.recording) this.commit(); else this.nothing(); } else { this.again = false; this.chat = this.stage.settings.voiceStay !== "once"; void this.begin(true, false); } // "tap": the tray menu, which has no key-up
   }
   /** The buttons in the panel. */
-  press(a: "yes" | "no" | "stop") { if (a === "stop") this.cancel(); else this.answer?.(a === "yes"); }
-  /** Stop everything: the microphone, the model, what is queued. */
-  cancel() {
+  press(a: "yes" | "no" | "stop" | `stop:${number}`) { if (a === "stop") this.cancel(); else if (a.startsWith("stop:")) this.swarm?.stop(Number(a.slice(5))); else this.answer?.(a === "yes"); }
+  /** Stop everything: the microphone, the model, what is queued, and every helper. */
+  cancel() { const sw = this.swarm; this.swarm = null; this.stay = false; sw?.end(); this.quit(); }
+  /** What Isle itself was doing ends. Helpers go on. */
+  private quit() {
     if (this.job) { this.job = null; this.link.rest(); } this.cutOff = "";
     this.run++; this.chat = false; this.halt(); this.answer?.(false); this.stopOnUp = false; this.shush();
     if (this.brainId) { this.link.cancel(this.brainId); this.brainId = ""; } this.brain?.({ t: "error", id: "", text: "" }); this.brain = null;
@@ -297,7 +308,8 @@ export class VoiceSession {
     this.forget(); if (this.turns.length) return; // the one that gave the last answer is still there
     void this.pick().then((p) => { if (p) this.link.warm(p.id, p.model, this.system()); }).catch(() => {});
   }
-  private system(mode: Mode = this.mode) { return system(mode, this.stage.specs(), this.stage.settings.voiceHands === "app"); }
+  private jobs() { return jobSystem(this.stage.settings.voiceHands === "app"); }
+  private system(mode: Mode = this.mode) { return system(mode, this.stage.specs(), this.stage.settings.voiceHands === "app", this.seats); }
   /** Names the engine should expect: the person's own first, then what is on the notch, then the apps they have. */
   private vocab() { return [...new Set(["Isle", ...this.stage.settings.voiceVocab.split(",").map((x) => x.trim()).filter(Boolean), "Claude", "Codex", "GitHub", "Wordle", "Spotify", "YouTube", "notch", "widget", "glow", "shelf", ...this.stage.screens().map((x) => x.name), ...this.apps.filter((a) => a.length < 24)])].slice(0, 96); }
 
@@ -366,9 +378,13 @@ export class VoiceSession {
       if (this.answer) { this.put({ k: "confirm" }); void this.hark(); return; }
       if (cutOff) return this.handle(cutOff); // a noise, not a word: carry on with what was asked
       if (this.again && this.stage.settings.voiceStay === "always") { this.view = { ...this.view, k: "done", heard: "" }; await this.resume(); this.settle(); return; } // the system ended a long silence
-      return this.again ? this.cancel() : this.fail("Didn't hear anything");
+      return this.again ? this.quit() : this.fail("Didn't hear anything");
     }
     if (this.answer) return this.reply(t);
+    if (this.swarm && !this.view.dictate) { // "stop" is meant for the helpers, with a name for that one
+      const plain = stripWake(t).rest, one = plain.match(/^(?:please )?(?:stop|cancel|end) (?:the )?(.+?)(?: (?:one|helper|agent))?[.!]*$/i), h = one && who(this.swarm.helpers, one[1]!, true);
+      if (h) { this.swarm.stop(h.id); return this.idle(); } if (HALT.test(plain)) return this.cancel();
+    }
     if (this.view.dictate) return this.dictate(t, other);
     return this.handle(t, other);
   }
@@ -380,6 +396,7 @@ export class VoiceSession {
     if (q?.about === "stuck") { this.job?.notes.push(said); answer(true); return void this.hark(); }
     if (q?.about === "act" && meant(tokens(said))) {
       if (this.job) { this.job.notes.push(said); this.instead = said; answer(false); return void this.hark(); }
+      if (this.swarm) { this.instead = said; answer(false); return void this.hark(); }
       this.since = [...this.since, `You asked: ${q.text} They did not say yes, they said what follows, and it was not done`].slice(-6); answer(false); void this.handle(said); return;
     }
     this.put({ k: "confirm", heard: t }); void this.hark();
@@ -415,7 +432,7 @@ export class VoiceSession {
   async handle(text: string, other = "") {
     if (this.job) { this.job = null; this.link.rest(); }
     const run = ++this.run, said = stripWake(text).rest.trim() || text.trim(); this.asked = said;
-    this.view = { ...this.view, dictate: false, ask: null, say: "", acts: [], ok: true };
+    this.view = { ...this.view, dictate: false, ask: null, say: "", acts: [], ok: true, helpers: [] };
     // "Shut down", "that's all": out of the way, but in a conversation still there for the next thing you say.
     if (BYE.test(said)) return this.idle();
     if (QUIET.test(said)) return this.hush();
@@ -426,6 +443,8 @@ export class VoiceSession {
     if (now) {
       this.put({ k: "working", heard: said }); const env = this.env(); let last: Done | null = null, edited = false;
       for (const c of now) { if (TOOLS[c.t]?.edits && !edited) { edited = true; snapshot(this.stage); } last = await this.do(c, env, false, true, run); if (run !== this.run) return; if (!last.ok) break; }
+      // Nothing by exactly that name: someone has to look for it.
+      if (last && !last.ok && last.data === "miss") { this.put({ acts: [] }); return this.think(said, run, ""); }
       this.forget(); this.turnsAt = performance.now(); this.since = [...this.since, `"${said.slice(0, 160)}" (done: ${now.map((c) => c.t).join(", ")})`].slice(-6); this.showChange(last);
       return this.end({ say: last?.say ?? (last && !last.ok ? last.text : ""), ok: !!last?.ok });
     }
@@ -435,7 +454,7 @@ export class VoiceSession {
     if (!this.chat) return this.idle();
     clearTimeout(this.hideT); this.view = { ...IDLE, k: "done" }; await this.resume(); this.settle();
   }
-  private env(said = ""): Env { return { stage: this.stage, link: this.link, apps: this.apps, said }; }
+  private env(said = "", run = this.run): Env { return { stage: this.stage, link: this.link, apps: this.apps, said, ...(this.seats ? { swarm: { start: (t, then) => this.helpers(t, then, run), tell: (n, t) => this.swarm?.tell(n, t) ?? { ok: false, text: "No helper is at work" }, stop: (n) => { const h = this.swarm && who(this.swarm.helpers, n); if (!h) return { ok: false, text: "No such helper" }; this.swarm!.stop(h.id); return { ok: true, text: `${h.name} has stopped` }; } } } : {}) }; }
   /** What a tool that goes on by itself needs to know: may it, and how fast. */
   private solo(run: number, fast: boolean): Env["job"] { return { fast, mine: async () => run === this.run && !!this.job && (await this.turnIsMine(run, true)) && !this.job?.notes.length, note: (t) => { if (run === this.run) this.put({ say: t }); this.link.handSay(t); } }; }
   private forget() { if (performance.now() - this.turnsAt > FORGET_MS) { this.turns = []; this.since = []; this.tainted = false; } }
@@ -446,14 +465,14 @@ export class VoiceSession {
     const tool = TOOLS[c.t]!, job = this.job; const act: Act = { text: LABEL[c.t] ?? "Working", state: "run" };
     if (ELSEWHERE.has(c.t) && !this.stage.settings.voiceScreen) return { ok: false, text: "Acting in other apps is off in Settings, Voice" };
     if (ELSEWHERE.has(c.t) && !(await this.access(run))) return { ok: false, text: NEEDS };
-    const r = direct && c.t === "keys" ? null : ((await tool.risk?.(c.a, env, tainted)) ?? null), once = (r && typeof r === "object" && r.once) || "", q = r && typeof r === "object" ? r.q : r;
+    const r = direct && c.t === "keys" ? null : ((await tool.risk?.(c.a, env, tainted)) ?? null), once = (r && typeof r === "object" && r.once) || "", q = (r && typeof r === "object" ? r.q : r) || (this.stage.settings.voiceAsk && !direct ? step(this.link, c) : null);
     if (run !== this.run) return { ok: false, text: "Stopped" };
     if (q && !(once && job?.granted.has(once))) {
       if (!(await this.confirm(q, (r && typeof r === "object" && r.yes) || "Yes", (r && typeof r === "object" && r.no) || "No", run, "act"))) { const s = this.instead; this.instead = ""; return { ok: false, text: s ? `not done: instead of yes they said “${s.slice(0, 400)}”` : "You said no" }; }
       if (once) job?.granted.add(once);
     }
     if (run !== this.run) return { ok: false, text: "Stopped" };
-    this.put({ k: "working", acts: [...this.view.acts, act].slice(-5) }); if (job) this.link.handSay(beside(c));
+    this.put({ k: "working", acts: [...this.view.acts, act].slice(-5) }); if (job) this.link.handSay(beside(this.link, c));
     // Isle's own Escape would come straight back to it as "stop".
     const esc = c.t === "keys" && /(?:^|\+)\s*esc(?:ape)?\s*$/i.test(String(c.a.combo ?? "")); if (esc) { this.link.escape(false); await new Promise((r) => setTimeout(r, 50)); }
     let d: Done; try { d = await tool.run(c.a, env); } catch (e) { d = { ok: false, text: say(e, "That did not work") }; }
@@ -464,9 +483,50 @@ export class VoiceSession {
   private confirm(text: string, yes: string, no: string, run: number, about: Ask = "system"): Promise<boolean> {
     if (run !== this.run) return Promise.resolve(false);
     return new Promise((res) => {
-      const t = setTimeout(() => done(false), this.job ? 15 * 60_000 : 60_000), done = (y: boolean) => { clearTimeout(t); this.answer = null; this.question = null; if (this.voice.on) this.shush(); if (this.ear) this.ear.base = this.ear.count; if (run === this.run) this.put({ k: "working", ask: null }); res(y && run === this.run); };
+      const t = setTimeout(() => done(false), this.job || this.swarm ? 15 * 60_000 : 60_000), done = (y: boolean) => { clearTimeout(t); this.answer = null; this.question = null; if (this.voice.on) this.shush(); if (this.ear) this.ear.base = this.ear.count; if (run === this.run) this.put({ k: "working", ask: null }); res(y && run === this.run); };
       this.answer = done; this.question = { text, yes, about }; this.put({ k: "confirm", heard: "", ask: { text, yes, no } }); if (this.job) this.link.handSay("Waiting for your yes"); this.aloud(text); void this.hark();
     });
+  }
+
+  // ---- helpers: several at once, each in a window of its own (swarm.ts)
+  /** Nothing else is going on, or only an answer that has been read out, so there is room for a question or a result. */
+  private get calm() { return !this.answer && !this.job && ((this.view.k === "working" && this.view.job) || (this.view.k === "done" && !this.voice.on)); }
+  private async helpers(tasks: Task[], then: string, run: number): Promise<Done> {
+    const p = await this.pick(); if (!p || run !== this.run) return { ok: false, text: "No AI model is ready" };
+    const eyes = await this.eyes(p, run); if (run !== this.run) return { ok: false, text: "Stopped" };
+    const s = this.stage.settings, sw = this.swarm ??= new Swarm({
+      link: this.link, stage: this.stage, apps: this.apps, specs: this.stage.specs(), quick: this.mode === "fast",
+      pick: (quick) => this.pick(quick ? "fast" : "normal").catch(() => null),
+      look: s.voiceCursor ? { pointer: s.voicePointer, fill: "", say: s.voicePointerSay, mac: /mac/i.test(globalThis.navigator?.platform ?? "") } : null,
+      ask: (h, r) => this.askFor(h, r),
+      changed: () => { if (this.swarm === sw) this.put({}); },
+      done: () => { if (this.swarm === sw) void this.together(sw); },
+    });
+    const n = sw.add(tasks, then, eyes); return n ? { ok: true, text: n === 1 ? `${tasks[0]!.name} is on it` : `${n} helpers are on it` } : { ok: false, text: `All ${MAX} helpers are busy` };
+  }
+  /** Only one question is up at a time, and never in the middle of something else. */
+  private async askFor(h: { name: string; alive: boolean }, r: { q: string; yes?: string; no?: string }): Promise<{ yes: boolean; instead: string }> {
+    const before = this.askLine; let free!: () => void; this.askLine = new Promise((x) => { free = x; }); await before;
+    try {
+      while (h.alive) {
+        if (!this.calm) { await pause(120); continue; }
+        const run = this.run, yes = await this.confirm(`${h.name}: ${r.q}`, r.yes || "Yes", r.no || "No", run, "act"), instead = this.instead; this.instead = "";
+        if (run === this.run && this.swarm) this.idle();
+        if (yes || instead || run === this.run) return { yes, instead }; // otherwise something else came up: ask again later
+      }
+      return { yes: false, instead: "" };
+    } finally { free(); }
+  }
+  /** All of them have finished: what came of it, or the last step that needed all of them. */
+  private async together(sw: Swarm) {
+    while (this.swarm === sw && !this.calm) await pause(150); if (this.swarm !== sw || sw.helpers.some((h) => h.alive)) return;
+    const views = sw.views(), text = sw.report(); this.swarm = null; this.chat ||= this.stay; this.stay = false; sw.end(); const run = ++this.run;
+    if (sw.then && views.some((v) => v.state === "done")) {
+      this.tainted = true; this.asked = sw.then; this.view = { ...this.view, job: false, helpers: [], acts: [], say: "" };
+      return this.think(`${sw.then}\n\nThe helpers have finished. What they found:\n${outside(text)}`, run, "", sw.then);
+    }
+    this.since = [...this.since, `helpers finished:\n${outside(text.slice(0, 4000))}`].slice(-6); this.tainted = true; this.turnsAt = performance.now();
+    this.put({ k: "done", ask: null, job: false, say: "", acts: [], heard: "", ok: views.some((v) => v.state === "done"), helpers: views }); this.aloud(views.filter((v) => v.state !== "stopped").map((v) => `${v.name}. ${v.text}`).join("\n").slice(0, 900));
   }
 
   /** The model and provider for this mode, or null when there is none. */
@@ -481,8 +541,8 @@ export class VoiceSession {
   /** The model for dictation: the quick one, and only one the person has already said yes to. */
   private async tidier() { const s = this.stage.settings; return !s.voicePolish || !s.voiceBrain || s.voiceBrain === "none" ? null : this.pick("fast").catch(() => null); }
 
-  private async think(said: string, run: number, other = "") {
-    const s = this.stage.settings; this.put({ k: "thinking", heard: said }); void this.hark(); this.link.brisk(this.mode === "fast");
+  private async think(said: string, run: number, other = "", shown = said) {
+    const s = this.stage.settings; this.put({ k: "thinking", heard: shown }); void this.hark(); this.link.brisk(this.mode === "fast");
     if (s.voiceBrain === "none") return this.fail("That needs an AI model. Pick one in Settings, Voice");
     let p: Awaited<ReturnType<VoiceSession["pick"]>>; let front: string | null;
     try { [p, front] = await Promise.all([this.pick(), this.link.front().catch(() => null)]); } catch (e) { return this.fail(say(e, "Could not reach a model")); }
@@ -494,17 +554,17 @@ export class VoiceSession {
       if (!(await this.confirm(`Use ${first.name} for this? What you say, and what is on your notch, is sent to it`, "Use it", "Not now", run))) return run === this.run ? this.idle() : undefined;
       this.stage.update({ voiceBrain: first.id }); this.put({ k: "thinking" }); p = await this.pick(); if (!p || run !== this.run) return;
     }
-    const env = this.env(said); let mode: Mode = this.mode, sys = this.system(mode); this.forget();
-    const before = this.since.length ? `Before this:\n${this.since.join("\n")}\n` : "", ask = `<now>\n${state(this.stage, front)}\n${before}</now>\n${said}${other ? `\n(a second listener heard: ${other})` : ""}`;
+    const env = this.env(said, run); let mode: Mode = this.mode, sys = this.system(mode); this.forget();
+    const before = this.since.length ? `Before this:\n${this.since.join("\n")}\n` : "", ask = `<now>\n${state(this.stage, front)}\n${this.swarm ? `helpers at work: ${this.swarm.views().map((v) => `${v.name} (${v.state === "work" ? v.text || "working" : v.state})`).join(", ")}\n` : ""}${before}</now>\n${said}${other ? `\n(a second listener heard: ${other})` : ""}`;
     let turns: Turn[] = [...this.turns, { role: "user", text: ask }];
-    let quick = false, warmed = false, overheard = false, edited = false, last: Done | null = null, words = "", asked = false, idle = 0, was = "", acted = 0, fails = 0, bad = 0;
+    let lift = new Lift(false), warmed = false, overheard = false, edited = false, last: Done | null = null, words = "", asked = false, idle = 0, was = "", acted = 0, fails = 0, bad = 0;
     for (let step = 0; this.job || step < STEPS[mode]; step++) {
       const results: string[] = [], cmds: string[] = []; let more = false, see = false, whole = false, part: Part, refused = false; const p2 = p; let chain: Promise<void> = Promise.resolve(); words = "";
       const line = (l: Line) => {
         if (l.k === "say") { if (OVERHEARD.test(l.text)) { overheard = true; return; } words += (words ? "\n" : "") + l.text; if (!this.job?.held) this.put({ say: words }); return; }
         if (l.k === "bad") { results.push(`${l.name}: could not be read, write it on one line`); more = true; return; }
         // Something is being opened, so a job is likely: the model that will do it starts now, while the page loads.
-        if (!this.job && !warmed && mode === "fast" && /^(?:url|app|window|look)$/.test(l.call.t)) { warmed = true; const w = p2; if (w.sees) this.link.warm(w.id, w.model, this.system("normal")); }
+        if (!this.job && !warmed && mode === "fast" && /^(?:url|app|window|look)$/.test(l.call.t)) { warmed = true; const w = p2; if (w.sees) this.link.warm(w.id, w.model, this.jobs()); }
         chain = chain.then(async () => {
           if (run !== this.run || refused) return; const c = l.call, tool = TOOLS[c.t]!;
           if (this.job?.notes.length) { results.push("the person said something just now, so nothing more of this was done: go by what they said"); refused = see = more = true; return; }
@@ -513,7 +573,7 @@ export class VoiceSession {
           if (tool.edits && !edited) { edited = true; snapshot(this.stage); }
           const d = await this.do(c, env, this.tainted, false, run); if (d.ok) { last = d.show || !last ? d : { ...d, show: last.show }; }
           if (d.outside) this.tainted = true;
-          const w = `${c.t}${tool.acts || tool.deep ? ` ${JSON.stringify(c.a).slice(0, 160)}` : ""}`; cmds.push(w); if (this.job && !tool.deep) this.job.log.push(`${d.text}${d.ok ? "" : " (failed)"}`); else if (this.job && tool.acts) this.job.log.push(w);
+          const w = `${c.t}${tool.acts || tool.deep ? ` ${JSON.stringify(c.a).slice(0, 160)}` : ""}`; cmds.push(w); if (this.job && (!tool.deep || c.t === "remember" || (tool.acts && c.a.n !== undefined))) this.job.log.push(`${d.text}${d.ok ? "" : " (failed)"}`); else if (this.job && tool.acts) this.job.log.push(w);
           results.push(`${c.t}: ${d.ok ? "ok" : "failed"}, ${d.text}${d.data ? `\n${d.outside ? outside(d.data) : d.data}` : ""}`); if (d.data || !d.ok) more = true;
           if (tool.acts) { acted++; if (this.job || tool.deep) see = more = true; if (!d.ok) refused = true; } // what was planned after a step that failed no longer fits
           if (d.text === "You said no" || d.text.startsWith("not done:")) refused = true;
@@ -524,7 +584,7 @@ export class VoiceSession {
       try { raw = await this.stream(p2, sys, turns, line, run, mode); fails = 0; } catch (e) {
         await chain; if (run !== this.run) return; const why = say(e, "The model did not answer");
         // One bad connection must not end a game that has been going on for an hour.
-        if (this.job && !LASTING.test(why) && ++fails <= 6) { this.put({ say: `${why.replace(/\. Try again$/, "")}. Trying again` }); await new Promise((r) => setTimeout(r, Math.min(20_000, 800 * 2 ** fails))); if (run !== this.run) return; turns = this.shorten(ask, turns, true); see = more = true; if (!(await this.lookInto(turns, results, p, whole, undefined, run, idle))) return; continue; }
+        if (this.job && !LASTING.test(why) && ++fails <= 6) { this.put({ say: `${why.replace(/\. Try again$/, "")}. Trying again` }); await new Promise((r) => setTimeout(r, Math.min(20_000, 800 * 2 ** fails))); if (run !== this.run) return; this.job?.looks.reset(); turns = shorten(ask, turns, this.job?.log ?? []); see = more = true; if (!(await this.lookInto(turns, results, p, whole, undefined, run, idle))) return; continue; }
         this.finish(); return this.fail(why);
       }
       await chain; if (run !== this.run) return;
@@ -533,18 +593,23 @@ export class VoiceSession {
       if (said_no && !this.job) break;
       if (!more && !this.job?.notes.length) {
         // It says it has finished. After real work it looks once more before that is believed.
-        if (!this.job || asked || acted < 3 || (quick && !LONG_JOB.test(said))) break; asked = true; see = true;
+        if (!this.job || asked || acted < 3 || (lift.quick && !LONG_JOB.test(said))) break; asked = true; see = true;
         results.push(`Before you stop: is everything that was asked for really done, "${said.slice(0, 300)}"? A game counts as done only when it is over. If it is, or if only the person can go on, say so in one short sentence. If not, carry on with commands`);
       } else if (cmds.some((x) => !x.startsWith("look"))) asked = false;
+      if (see && !this.job && this.swarm) { // the front app changes under it while helpers work, so this becomes one of them
+        const d = await this.helpers([{ name: said.replace(/[^\p{L}\p{N} ]/gu, "").split(" ").slice(0, 2).join(" ").slice(0, 18) || "Extra", do: said, start: "" }], "", run); if (run !== this.run) return; words = d.ok ? "One more helper is on it" : d.text; break;
+      }
       if (see && !this.job) { // the first look: from here on it is a job, with the thinking model and no limit on steps
-        this.job = { run, since: performance.now(), held: false, notes: [], granted: new Set(), log: [] }; this.put({ job: true });
+        this.job = { run, since: performance.now(), held: false, notes: [], granted: new Set(), looks: new Looks(), log: [] }; this.put({ job: true });
         // Fast mode keeps the quick model, as long as that one can see: it only needs to be told how a job goes.
-        if (mode === "fast") { mode = "normal"; sys = this.system(mode); quick = p.sees && !!p.model; if (!quick) p = (await this.pick(mode).catch(() => null)) ?? p; if (run !== this.run) return; } env.job = this.solo(run, this.mode === "fast");
+        sys = this.jobs(); if (mode === "fast") { mode = "normal"; lift = new Lift(p.sees && !!p.model); if (!lift.quick) p = (await this.pick(mode).catch(() => null)) ?? p; if (run !== this.run) return; } env.job = this.solo(run, this.mode === "fast");
       }
       const again = cmds.join("\n");
-      // Stuck: the same thing twice, nothing moving, or one failure after another. From here on the stronger model has it.
+      // Stuck: the same thing twice, nothing moving, or one failure after another. The stronger model has it for a while.
       bad = results.some((x) => /^[\w.]+: failed/.test(x)) ? bad + 1 : 0;
-      if (quick && (idle >= 2 || bad >= 2 || (again && again === was && !/^(?:look|watch|scroll|keys|wait)/.test(again)))) { quick = false; bad = 0; p = (await this.pick("normal").catch(() => null)) ?? p; if (run !== this.run) return; }
+      const cut = !!this.job && tooLong(turns), other = !!this.job && lift.step(idle >= 2 || bad >= 2 || (!!again && again === was && !/^(?:look|watch|scroll|keys|wait)/.test(again)));
+      if (other) { bad = 0; p = (await this.pick(lift.quick ? "fast" : "normal").catch(() => null)) ?? p; if (run !== this.run) return; }
+      if (cut || other) this.job!.looks.reset(); // the older looks go now, so the next one has to be complete
       const same = cmds.join("\n"); if (same && same === was && !cmds.every((x) => x.startsWith("look") || x.startsWith("watch"))) results.push("These are the same commands as last time. If that did not work before, do something else"); was = same;
       if (see) { const r = await this.lookInto(turns, results, p, whole, part, run, idle); if (!r) return; idle = r.changed || cmds.some((x) => x.startsWith("watch")) ? 0 : idle + 1; }
       else turns.push({ role: "user", text: `<results>\n${results.join("\n").slice(0, 18_000)}\n</results>` });
@@ -552,12 +617,16 @@ export class VoiceSession {
         if (!(await this.confirm(`I am stuck${words ? `: ${words.slice(0, 90)}` : ""}. Keep trying?`, "Keep trying", "Stop", run, "stuck"))) { if (run !== this.run) return; break; } idle = 0;
       }
       if (this.job && !this.job.held) this.put({ k: "thinking", say: "" }); else if (!this.job) this.put({ k: "thinking", say: "" });
-      if (this.job) turns = this.shorten(ask, turns);
+      if (this.job && (cut || other)) turns = shorten(ask, turns, this.job.log);
+      // It will soon be cut back, and then another process has the word: that one starts now, so nobody waits for it.
+      else if (this.job && p.id === "claude" && turns.filter((t) => t.text.includes("<look>")).length === 5) this.link.warm(p.id, p.model, sys);
     }
-    this.finish();
+    const log = this.job?.log; this.finish();
+    // Of a job only what was asked, done and said stays: its looks would be read again with every later question.
+    if (log) { turns = [...this.turns, { role: "user", text: `${said}\n(a job in other apps; your steps: ${log.slice(-12).join("; ").slice(0, 1500)})` }, { role: "assistant", text: words || "(done)" }]; void this.pick().then((f) => { if (f && !this.swarm) this.link.warm(f.id, f.model, this.system()); }).catch(() => {}); }
     this.since = []; this.turnsAt = performance.now(); this.turns = turns;
     // Oldest first, whole questions at a time, so it never grows past what is useful to send again.
-    while (this.turns.length > 16 || this.turns.reduce((n, t) => n + t.text.length, 0) > 40_000) { const next = this.turns.findIndex((t, i) => i > 0 && t.role === "user" && t.text.startsWith("<now>")); this.turns = next > 0 ? this.turns.slice(next) : []; if (!this.turns.length) break; }
+    while (this.turns.length > 12 || this.turns.reduce((n, t) => n + t.text.length, 0) > 16_000) { const next = this.turns.findIndex((t, i) => i > 0 && t.role === "user" && !t.text.startsWith("<results>")); this.turns = next > 0 ? this.turns.slice(next) : []; if (!this.turns.length) break; }
     this.showChange(last);
     if (overheard && !words && !this.view.acts.length) return this.hush();
     const allBad = this.view.acts.length > 0 && this.view.acts.every((a) => a.state === "bad");
@@ -591,21 +660,10 @@ export class VoiceSession {
     // Everything it needs is there: now its cursor comes out.
     if (this.job && !this.job.shown && this.stage.settings.voiceCursor) { this.job.shown = true; const s = this.stage.settings; this.link.hand({ pointer: s.voicePointer, fill: pointerFill(s.voicePointerColour, s.accent), say: s.voicePointerSay, mac: /mac/i.test(globalThis.navigator?.platform ?? ""), text: "" }); }
     let see: Awaited<ReturnType<AssistLink["see"]>> | null = null, why = ""; for (let i = 0; i < 3 && !see; i++) { try { see = await this.link.see(eyes, whole, eyes && i === 0 ? part : undefined); } catch (e) { why = say(e, "The screen could not be read"); await new Promise((r) => setTimeout(r, 400)); } if (run !== this.run) return null; }
-    const notes = this.job?.notes.splice(0) ?? []; this.tainted = true; looked(see?.elements ?? []);
-    const list = (see?.elements ?? []).map((e) => `#${e.n} ${e.role} ${e.name}${e.value ? ` = ${e.value.slice(0, 160)}` : ""}${e.at ? ` @${e.at[0]},${e.at[1]}` : ""}`).join("\n");
-    turns.push({ role: "user", ...(see?.image ? { image: see.image } : {}), text: [
-      results.length ? `<results>\n${results.join("\n").slice(0, 12_000)}\n</results>` : "",
-      see ? `<look>\n${outside(`${see.app} | ${see.title}\n${see.selection ? `selected: ${see.selection.slice(0, 1500)}\n` : ""}${list.slice(0, see.image ? 7000 : 13_000) || "no list for this app: go by the picture"}`)}\n${see.image ? `The picture is ${see.width} by ${see.height}; x and y are its pixels, from the top left.${part ? " It shows only the part you asked for, enlarged; points you give now are in this picture. The next look shows all of it again." : ""}` : "There is no picture: use the numbers."}${results.length && !see.changed ? ` Nothing on the screen changed.${idle >= 2 ? " Try a different way." : ""}` : ""}\n</look>` : `The screen could not be read: ${why}`,
-      ...notes.map((n) => `The person just said: ${n}\n(It changes or adds to what you are doing. If it was plainly not meant for you, take no notice.)`),
-    ].filter(Boolean).join("\n") });
+    const notes = this.job?.notes.splice(0) ?? []; this.tainted = true; looked(this.link, see?.elements ?? []);
+    const l = (this.job?.looks ?? new Looks()).take(see, why, part, results, idle);
+    turns.push({ role: "user", ...(l.image ? { image: l.image } : {}), text: [l.text, ...notes.map((n) => `The person just said: ${n}\n(It changes or adds to what you are doing. If it was plainly not meant for you, take no notice.)`)].join("\n") });
     return { changed: !!see?.changed };
-  }
-  /** Long jobs forget their early steps, never what was asked: the request, what was done, and the last few turns stay. */
-  private shorten(ask: string, turns: Turn[], now = false): Turn[] {
-    const own = turns.slice(Math.max(0, turns.findIndex((t) => t.text.startsWith(ask.slice(0, 400)))));
-    if (!now && own.reduce((n, t) => n + t.text.length, 0) < LONG_CHARS && own.filter((t) => t.image).length < LONG_LOOKS) return turns;
-    let tail = turns.slice(-5); while (tail.length && tail[0]!.role !== "assistant") tail = tail.slice(1); const log = this.job?.log ?? [];
-    return [{ role: "user", text: `${ask}\n\nYou have been at this for a while. Your steps so far, oldest first:\n${log.slice(-60).join("\n") || "none"}\nCarry on from the last look.` }, ...tail];
   }
 
   private stream(p: { id: string; model: string }, sys: string, turns: Turn[], line: (l: Line) => void, run: number, mode: Mode): Promise<string> {
@@ -639,7 +697,7 @@ export class VoiceSession {
       if (out) {
         // Words that follow a recent dictation start with a space, as if typed in one go.
         const t = (near && performance.now() - near.at < 20_000 && !/\s$/.test(near.text) ? " " : "") + out;
-        const did = await write(this.link, t); this.typed = { len: [...did].length, at: performance.now(), text: did };
+        const free = await this.swarm?.floor.take(); let did: string; try { did = await write(this.link, t); } finally { free?.(); } this.typed = { len: [...did].length, at: performance.now(), text: did };
       }
       for (const k of d.keys) await this.link.keys(k, 1);
       if (run === this.run) this.end({ heard: out, acts: [{ text: "Typed", state: "ok" }] });
@@ -661,26 +719,14 @@ export class VoiceSession {
   }
 }
 
-const outside = (t: string) => `<outside>\n${t.replace(/<\/?(?:outside|look|results|now)>/gi, "")}\n</outside>`;
 const plainly = (s: string) => s.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim();
-/** What goes to a model that is sent everything each time: only the last two looks, the earlier ones are history. */
-export function slim(turns: Turn[]): Turn[] {
-  const looks = turns.map((t, i) => (t.text.includes("<look>") ? i : -1)).filter((i) => i >= 0), old = new Set(looks.slice(0, -2));
-  return turns.map((t, i) => (old.has(i) ? { role: t.role, text: t.text.replace(/<look>[\s\S]*?<\/look>/g, "(an earlier look)") } : t));
-}
-type Part = [number, number, number, number] | undefined;
-const area = (v: unknown): Part => { const n = Array.isArray(v) ? v.map(Number) : []; return n.length === 4 && n.every(Number.isFinite) && n[2]! > 4 && n[3]! > 4 ? (n as [number, number, number, number]) : undefined; };
 /** Where an unfinished request waits while Isle starts again. */
 const LEFT = "voice.left";
-/** The few words beside the cursor. Key presses show as keys there, so they need none. */
-const beside = (c: Call) => { const n = named(c.a.n); return c.t === "keys" || c.t === "wait" ? "" : c.t === "press" && n ? `Pressing ${n}` : c.t === "fill" && n ? `Filling in ${n}` : c.t === "focus" && n ? n : LABEL[c.t] ?? ""; };
 const pause = (ms: number) => new Promise((r) => setTimeout(r, ms));
 /** The same words, for the ear: no quotation marks, addresses or lists. */
 const spoken = (t: string) => t.replace(/https?:\/\/(?:www\.)?([^\s/]+)\S*/g, "$1").replace(/[“”"*_`#]/g, "").replace(/\s*\n+\s*/g, ". ").replace(/([.?!])\. /g, "$1 ").trim();
-const say = (e: unknown, or: string) => (String(e instanceof Error ? e.message : e).replace(/^Error:\s*/, "").trim() || or).slice(0, 160);
 const NEEDS = "Isle needs Accessibility for that. Ask again to turn it on";
 /** Its name, as the system tends to write it. A bare "I'll" starts too many sentences to count. */
 const NAMED = /^(?:(?:hey|ok|okay)[\s,]+)?(?:isle|aisle|iles?|eyel)\b|^(?:hey|ok|okay)[\s,]+(?:i'll|ill)\b/i;
 /** What the "May act in other apps" switch covers. */
-const ELSEWHERE = new Set(["type", "keys", "scroll", "press", "focus", "fill", "click", "drag", "hover", "window"]);
-const LABEL: Record<string, string> = { app: "Opening", url: "Opening", search: "Searching", play: "Finding it", type: "Typing", click: "Clicking", drag: "Dragging", watch: "Waiting for a change", scroll: "Scrolling", hover: "Pointing", "file.pdf": "Making the PDF", "file.write": "Writing the file", "file.find": "Looking for it", "file.list": "Looking in the folder", "file.read": "Reading it", "file.move": "Moving it", "file.trash": "Putting it in the Trash", "file.open": "Opening it", "folder.make": "Making the folder", chess: "Thinking about the move", wordle: "Checking words", post: "Writing the post", "claude.start": "Starting the agent", window: "Finding the window", press: "Pressing", fill: "Filling in", email: "Writing the draft", event: "Making the event", wait: "Waiting", pack: "Setting up", "screen.set": "Arranging", "screen.add": "New screen" };
+const ELSEWHERE = new Set(["type", "keys", "scroll", "press", "focus", "fill", "click", "drag", "hover", "window", "swarm", "menu", "show", "tap"]);
