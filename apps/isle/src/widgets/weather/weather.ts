@@ -32,10 +32,10 @@ register({
       shown = still ? goal : Math.abs(goal - shown) < 0.02 ? goal : shown + (goal - shown) * Math.min(1, dt * 9); if (!still) clock += dt;
       const hour = pick === null && Math.abs(shown - now) < 0.02 ? now : shown, t = `${degrees(hourAt(d, goal).temp, unit)}°`; if (t !== text) { from = text; text = t; turned = performance.now(); }
       if (pick !== null || peeking) { peeking = pick !== null || Math.abs(shown - now) > 0.02; peekSky(peeking ? hour : null); }
-      const mood = moodAt(d, hour), light = lightAt(d, hour), k = still ? 1 : Math.min(1, (performance.now() - turned) / 380), temps = d.hours.map((x) => x.temp), lo = Math.min(...temps), span = Math.max(4, Math.max(...temps) - lo), s = (size === "s" ? 1.5 : size === "m" ? 2.1 : 3.4) / dot, pad = 14 / dot;
+      const mood = moodAt(d, hour), light = lightAt(d, hour), k = still ? 1 : Math.min(1, (performance.now() - turned) / 380), temps = d.hours.map((x) => x.temp), lo = Math.min(...temps), hi = Math.max(...temps), span = Math.max(5, hi - lo), s = (size === "s" ? 1.5 : size === "m" ? 2.1 : 3.4) / dot, pad = 14 / dot;
       scene.draw({
         t: clock, hour, rise: d.rise, set: d.set, mood, light, ground: Math.round(groundPt / dot), calm: still, digits: { text, from, k, x: W - (big ? 8 : 3) / dot, y: (big ? 8 : 2) / dot, s },
-        strip: slide ? { bars: temps.map((x) => (x - lo) / span), wet: d.hours.map((x) => x.wet >= 50), at: hour, now, mark: markAt(d, goal), x: pad, w: W - 2 * pad, y: H - Math.round((big ? 26 : 8) / dot), h: Math.round((big ? 28 : 16) / dot) } : undefined,
+        strip: slide ? { bars: temps.map((x) => 0.5 + (x - (lo + hi) / 2) / span), wet: d.hours.map((x) => x.wet >= 50), at: hour, now, mark: markAt(d, goal), x: pad, w: W - 2 * pad, y: H - Math.round((big ? 26 : 8) / dot), h: Math.round((big ? 28 : 16) / dot) } : undefined,
       });
       const p = paletteAt(light, mood); paint(scene.px, p, img.data); g.putImageData(img, 0, 0);
       const next = `${css(p[3])}|${css(p[0])}|${css(p[2])}`; if (next !== said) { said = next; root.style.setProperty("--w3", css(p[3])); root.style.setProperty("--w0", css(p[0])); root.style.setProperty("--w2", css(p[2])); }
