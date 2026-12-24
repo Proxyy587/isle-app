@@ -19,6 +19,7 @@ import { describe, dropRoutine, gather, keepRoutine, named as routineNamed, rout
 import type { InkKind } from "../hand/ink";
 import type { Call } from "./lines";
 import { SITES, SIZE_WORDS, address, findScreenNamed, findSpec, findWidget, norm, num, settingValue, stepSize, str, type Spec } from "./names";
+import { topic, topics } from "./prompt";
 import { validateIntent } from "./router";
 
 export interface Stage extends Basic {
@@ -330,7 +331,8 @@ export const TOOLS: Record<string, Tool> = {
     return /^(?:cmd|ctrl|command|control)\+(?:shift\+)?(?:q|w|d|delete|backspace)$/.test(c) ? `Press ${str(a.combo, 30)}?` : null;
   }, async run(a, { link }) { try { await link.keys(str(a.combo, 40), Math.min(50, Math.max(1, Math.round(num(a.times) ?? 1)))); return ok(`Pressed ${str(a.combo, 24)}`); } catch (e) { return fail(e, "Could not press that"); } } },
   scroll: { args: '{"lines":10,"x":0,"y":0}', about: "down is positive. x and y: over that part of the picture, for a list or panel of its own; leave them out for the page", acts: true, async run(a, { link }) { const n = Math.round(num(a.lines) ?? 10), x = num(a.x), y = num(a.y); try { if (x && y) await link.point("move", x, y, x, y); await link.scroll(n); return ok(n < 0 ? "Scrolled up" : "Scrolled down"); } catch (e) { return fail(e, "Could not scroll"); } } },
-  look: { args: '{"all":false,"at":[x,y,width,height]}', about: "see the app in front: a picture and a numbered list. all: the whole display. at: only that part of the last picture, enlarged, when something is too small to read or hit", deep: true, run: () => ok("Looking") },
+  help: { args: '{"on":"files"}', about: "how to do one kind of thing, with the commands for it", deep: true, run(a) { const t = topic(str(a.on, 20).toLowerCase()); return t ? ok("Read up on it", { data: t }) : no(`There is help on ${topics.join(", ")}`); } },
+  look: { args: '{"all":false,"at":[x,y,width,height],"picture":false}', about: "see the app in front. all: the whole display. at: only that part of the last picture, enlarged. picture: true for a new picture", deep: true, run: () => ok("Looking") },
   click: { args: '{"n":3} or {"x":640,"y":400,"kind":"double|triple|right","with":"shift","final":false}', about: "element #n, or a point in the last picture. kind and with (keys held down) only when it is not a plain click; triple selects a line. final: true when it sends, posts, pays or deletes", deep: true, acts: true, async risk(a, { link }) {
     const p = spotOf(link, a); if (!p) { const n = mind(link).read.get(num(a.n) ?? -1) ?? ""; return byName(link, a) && (FINAL.test(n) || a.final === true) ? ready(n) : null; } const [x, y] = p, s = await link.under(x, y).catch(() => null), n = s && s.role && s.role !== "text" && s.role !== "field" ? s.name : "";
     return FINAL.test(n) ? ready(n) : a.final === true ? (s?.name ? ready(s.name) : { q: "The next click cannot be taken back. Should I?", yes: "Go ahead", no: "Not yet" }) : null;
