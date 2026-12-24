@@ -194,12 +194,13 @@ export async function slideOn(t: Tray, a: { /** The size of the last picture: th
     if (!(await t.mine())) return back("Stopped", "the person wants something or used the computer");
     const want = slide(grid, way); let next: Grid | null = null, last: Patch[] | null = null, still = false; await t.key(way);
     // A page can stop for a moment in the middle of a move: only a board that lies still as it was is given up on early.
-    for (const from = performance.now(); !next && performance.now() - from < (still ? 1600 : 6000); ) {
+    // On a slow computer a few looks can take longer than that, and one look alone says nothing.
+    let seenTimes = 0; for (const from = performance.now(); !next && (seenTimes < 4 || performance.now() - from < (still ? 1600 : 6000)); seenTimes++) {
       await pause(45); const seen = looks(await t.see(...area), eye), calm: boolean = !!last && seen.every((p, i) => off(p, last![i]!) < 1.2); last = seen; if (!calm) continue;
       next = after(seen, eye, want); if (!next) still = seen.every((p, i) => (grid![i] ? which(p, eye!) === grid![i] : bare(p, eye!)));
     }
     if (!next && last) { // it did not take the key, or something else happened that can be read all the same
-      const all = whole(last, eye); if (++stuck <= 2 && all && (still || !same(all, grid))) { grid = all; continue; }
+      const all = whole(last, eye); if (++stuck <= 2 && all && (still || !same(all, grid))) { if (!same(all, grid)) count++; grid = all; continue; }
       return back(still ? "The tiles did not move" : "Something is in the way", still ? "The keys do not reach the game: click an empty place of the page, then go on" : "The board looks different from what it should be. Look: a message may cover it, such as that the game is won or over");
     }
     if (!next) return back("The board is gone", "The board could not be read any more"); grid = next; count++; stuck = 0;
