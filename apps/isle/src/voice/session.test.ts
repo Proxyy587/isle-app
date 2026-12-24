@@ -319,3 +319,7 @@ test("showing how: it points, says it, waits for the person and presses nothing"
   expect(said).toContain("Click here to write"); expect(link.did).toContain("show 40,50"); expect(link.did).toContain("watch"); expect(link.did.some((d) => d.startsWith("act") || d.startsWith("click"))).toBe(false);
 });
 test("a locked screen ends it", async () => { const was = link.locked; link.locked = async () => true; voice.key("down"); voice.key("up"); await until(() => voice.view.k !== "idle"); await new Promise((r) => setTimeout(r, 4300)); expect(voice.view.k).toBe("idle"); link.locked = was; }, 9000);
+test("half a name never presses something that sends or pays", async () => {
+  const read = link.read; link.read = async () => ({ ...(await read()), elements: [{ n: 1, role: "button", name: "Place order" }, { n: 2, role: "button", name: "Save draft" }] });
+  link.reply.push("Which one?"); await voice.handle("click place"); expect(link.did.some((d) => d.startsWith("act"))).toBe(false); await voice.handle("click save draft"); expect(link.did).toContain("act press 2"); link.read = read;
+});

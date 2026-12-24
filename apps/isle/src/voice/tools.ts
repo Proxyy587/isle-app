@@ -352,7 +352,8 @@ export const TOOLS: Record<string, Tool> = {
   } },
   tap: { args: "", about: "", own: true, acts: true, risk: (a) => (FINAL.test(str(a.name)) ? ready(str(a.name, 50)) : null), async run(a, { link }) {
     const want = norm(str(a.name, 60)), s = await link.read().catch(() => null), can = (s?.elements ?? []).filter((e) => e.role !== "text" && e.name), is = can.filter((e) => norm(e.name) === want), one = is.length ? is : can.filter((e) => norm(e.name).startsWith(`${want} `));
-    if (one.length !== 1) return { ok: false, text: "Not found", data: "miss" }; try { await link.act(one[0]!.n, "press", ""); return ok(`Pressed ${short(one[0]!.name, 28)}`); } catch { return { ok: false, text: "Not found", data: "miss" }; }
+    // The question was asked about the words that were said. A longer name that sends, pays or deletes goes to the model, which asks about that name.
+    if (one.length !== 1 || (!is.length && FINAL.test(one[0]!.name))) return { ok: false, text: "Not found", data: "miss" }; try { await link.act(one[0]!.n, "press", ""); return ok(`Pressed ${short(one[0]!.name, 28)}`); } catch { return { ok: false, text: "Not found", data: "miss" }; }
   } },
   focus: { args: '{"n":3}', about: "", deep: true, acts: true, run: (a, e) => act(e, a, "focus") },
   fill: { args: '{"n":3,"text":""}', about: "replace the text of a field", deep: true, acts: true, run: (a, e) => act(e, a, "set") },

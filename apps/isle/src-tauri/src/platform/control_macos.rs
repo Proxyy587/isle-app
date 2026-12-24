@@ -572,7 +572,8 @@ pub fn menu(path: &[String]) -> Result<String, String> {
         let items: Vec<Cf> = if i == 0 { kids(&at, "AXChildren") } else { kids(&at, "AXChildren").iter().flat_map(|m| kids(m, "AXChildren")).collect() };
         let named: Vec<(String, Cf)> = items.into_iter().filter_map(|c| Some((get(&c, "AXTitle")?.text()?, c))).filter(|(t, _)| !t.is_empty()).collect();
         let want = plain(step);
-        let hit = named.iter().position(|(t, _)| plain(t) == want).or_else(|| { let mut like = named.iter().enumerate().filter(|(_, (t, _))| plain(t).starts_with(&want)); let one = like.next(); one.filter(|_| like.next().is_none()).map(|(i, _)| i) });
+        // The command itself has to be named in full: whoever asks before a risky one goes by the name it was given.
+        let hit = named.iter().position(|(t, _)| plain(t) == want).or_else(|| { if i + 1 == path.len() { return None; } let mut like = named.iter().enumerate().filter(|(_, (t, _))| plain(t).starts_with(&want)); let one = like.next(); one.filter(|_| like.next().is_none()).map(|(i, _)| i) });
         let Some(hit) = hit.filter(|_| !want.is_empty()) else { return Err(format!("There is no {step} here. There is: {}", named.iter().map(|(t, _)| t.as_str()).take(40).collect::<Vec<_>>().join(", "))) };
         at = named.into_iter().nth(hit).map(|(_, c)| c).ok_or("That menu changed")?;
     }
@@ -1586,6 +1587,7 @@ mod tests {
             std::thread::sleep(Duration::from_millis(500));
             println!("then {:?}", read_screen().map(|r| r.elements.len()));
             println!("back {:?}", menu(&["View".into(), "Basic".into()]));
+            assert!(menu(&["View".into(), "Scient".into()]).is_err(), "half a name is not enough");
             println!("wrong {:?}", menu(&["View".into(), "No such thing".into()]));
             println!("locked {}", locked());
             leave();
