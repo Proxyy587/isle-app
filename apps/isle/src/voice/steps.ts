@@ -15,7 +15,7 @@ export function slim(turns: Turn[]): Turn[] {
 export type Part = [number, number, number, number] | undefined;
 export const area = (v: unknown): Part => { const n = Array.isArray(v) ? v.map(Number) : []; return n.length === 4 && n.every(Number.isFinite) && n[2]! > 4 && n[3]! > 4 ? (n as [number, number, number, number]) : undefined; };
 /** Every look stays in the conversation and is read again with every step, so this many are kept at most and the text stays below that. */
-const LOOKS = 6, CHARS = 48_000;
+const LOOKS = 4, CHARS = 24_000;
 export const tooLong = (turns: Turn[]) => turns.filter((t) => t.text.includes("<look>")).length >= LOOKS || turns.reduce((n, t) => n + t.text.length, 0) > CHARS;
 /** The conversation cut back to what was asked, what was done and noted, and the last look. */
 export function shorten(ask: string, turns: Turn[], log: string[]): Turn[] {
@@ -24,6 +24,13 @@ export function shorten(ask: string, turns: Turn[], log: string[]): Turn[] {
 }
 /** A look as lines, the way the model reads it. */
 const row = (e: ScreenItem, picture: boolean) => `${e.role === "text" && picture ? "-" : `#${e.n} ${e.role}`} ${e.name.slice(0, 90)}${e.value ? ` = ${e.value.slice(0, 120)}` : ""}`;
+/** The list, no longer than `max`. Words that the picture shows anyway go first; what can be pressed stays. */
+function fit(l: string[], max: number): string {
+  let n = l.reduce((k, x) => k + x.length + 1, 0); if (n <= max) return l.join("\n");
+  const out = [...l]; for (let i = out.length - 1; i >= 0 && n > max; i--) if (out[i]!.startsWith("- ")) { n -= out[i]!.length + 1; out.splice(i, 1); } return out.join("\n").slice(0, max);
+}
+/** Commands that go by a place in the picture: the next look needs a new one. */
+export const byEye = (c: Call) => /^(?:click|drag|hover|scroll|show|draw|chess)$/.test(c.t) && c.a.n === undefined && (c.t === "chess" || c.a.x !== undefined || c.a.at !== undefined);
 const flat = (s: string) => ` ${s.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim()} `;
 /** Is `expect` on the screen now, and was it not there before? Only that shows that something worked. */
 export function shows(before: string[], now: ScreenRead, expect: string): boolean {
@@ -33,25 +40,33 @@ export function shows(before: string[], now: ScreenRead, expect: string): boolea
 /** What the model is shown of the screen: all of it once, then only what is different. */
 export class Looks {
   private last: string[] = [];
+  /** The size of the picture it still has in front of it, or "" when it has none that fits. */
+  private pic = "";
+  /** It works by eye just now, or asked for a picture. */
+  want = false;
   /** What the last look showed. */
   get lines() { return this.last; }
   /** The next look is a full one: the earlier ones are gone from the conversation, or the model changes. */
-  reset() { this.last = []; }
+  reset() { this.last = []; this.pic = ""; }
   take(see: Sight | null, why: string, part: Part, results: string[], idle: number): { text: string; image: string } {
     const head = results.length ? `<results>\n${results.join("\n").slice(0, 12_000)}\n</results>\n` : ""; if (!see) { this.reset(); return { text: `${head}The screen could not be read: ${why}`, image: "" }; }
     // Words need no number as long as there is a picture to click them in. The rest is pressed or clicked by number, so places are not spelled out.
     const top = `${see.app} | ${see.title}`, all = see.elements.map((e) => row(e, !!see.image)), old = new Set(this.last), fresh = [top, ...all].filter((l) => !old.has(l)), known = this.last.length > 0;
     const same = known && !fresh.length, some = known && !same && fresh.length * 3 < all.length && fresh[0] !== top; this.last = [top, ...all];
-    const max = see.image ? 5000 : 10_000, picked = see.selection ? `selected: ${see.selection.slice(0, 1200)}\n` : "", image = same && !see.changed && !part ? "" : see.image;
-    const list = same ? "the list is the same as in the last look" : some ? `the list is as in the last look, except for these:\n${fresh.join("\n").slice(0, max)}` : `${top}\n${picked}${all.join("\n").slice(0, max) || "no list for this app: go by the picture"}`;
-    const pic = !see.image ? "There is no picture: use the numbers." : !image ? "It looks the same as in the last picture." : `The picture is ${see.width} by ${see.height}; x and y are its pixels, from the top left.${part ? " It shows only the part you asked for, enlarged; points you give now are in this picture. The next look shows all of it again." : ""}`;
+    const max = see.image ? 3600 : 8000, picked = see.selection ? `selected: ${see.selection.slice(0, 1200)}\n` : "", size = `${see.width}x${see.height}`, few = see.elements.filter((e) => e.role !== "text").length < 8;
+    // A picture weighs as much as a page of text and is read again with every later step. When only a few lines of a good list have changed, the list says it all.
+    const still = same && !see.changed && this.pic === size, spare = some && this.pic === size && !few && idle < 1, image = part || this.want ? see.image : still || spare ? "" : see.image;
+    this.want = false; this.pic = part ? "" : image || this.pic ? size : "";
+    const list = same ? "the list is the same as in the last look" : some ? `the list is as in the last look, except for these:\n${fit(fresh, max)}` : `${top}\n${picked}${fit(all, max) || "no list for this app: go by the picture"}`;
+    const pic = !see.image ? "There is no picture: use the numbers." : !image ? spare ? "No new picture, because the list says what is different. Places in the last picture may have moved." : "It looks the same as in the last picture." : `The picture is ${see.width} by ${see.height}; x and y are its pixels, from the top left.${part ? " It shows only the part you asked for, enlarged; points you give now are in this picture. The next look shows all of it again." : ""}`;
     return { text: `${head}<look>\n${outside(some && picked ? `${picked}${list}` : list)}\n${pic}${results.length && !see.changed && !fresh.length ? ` Nothing on the screen changed.${idle >= 2 ? " Try a different way." : ""}` : ""}\n</look>`, image };
   }
 }
 /** Which model has a job. The quick one, as long as it gets on; when it is stuck the strong one helps out for some steps, longer every time. */
 export class Lift {
-  private left = 0; private next = 5;
-  constructor(public quick: boolean, private back = quick) {}
+  private next = 3;
+  /** `left`: for how many steps the strong one leads before the quick one takes over. */
+  constructor(public quick: boolean, private back = quick, private left = 0) {}
   /** True when the model changes now. */
   step(stuck: boolean): boolean {
     if (this.quick) { if (!stuck) return false; this.quick = false; this.left = this.next; this.next *= 2; return true; }

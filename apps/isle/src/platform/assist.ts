@@ -15,9 +15,9 @@ export interface Sight extends ScreenRead { image: string; width: number; height
 export interface Spot { app: string; title: string; role: string; name: string; secure: boolean }
 export interface Provider { id: string; name: string; kind: "cli" | "local" | "key"; ready: boolean; models: string[]; hint: string; sees?: boolean }
 export interface Turn { role: "user" | "assistant"; text: string; image?: string }
-export interface Ask { id: string; provider: string; model: string; system: string; turns: Turn[]; max_tokens: number; /** For the count of what was used: the purpose, and the day here. */ what?: "ask" | "job" | "dictate"; day?: string }
+export interface Ask { id: string; provider: string; model: string; system: string; turns: Turn[]; max_tokens: number; /** For the count of what was used: the purpose, and the day here. */ what?: "ask" | "job" | "dictate"; day?: string; hour?: number }
 /** What one model used for one purpose on one day. `input` includes `cached`; `about`: answers whose numbers are estimated. */
-export interface UsedRow { provider: string; model: string; what: "ask" | "job" | "dictate"; answers: number; input: number; cached: number; output: number; about: number }
+export interface UsedRow { provider: string; model: string; what: "ask" | "job" | "dictate"; answers: number; input: number; cached: number; output: number; about: number; /** Tokens by hour of the day; days counted by older versions have none. */ hours?: Record<string, number> }
 export interface UsedBook { days: Record<string, UsedRow[]> }
 /** What the system lets Isle do. `reopen`: something was allowed that counts only once Isle has started again. */
 export interface Access { touch: boolean; see: boolean; reopen: boolean }
@@ -202,10 +202,11 @@ const nativeLink = (call: Call): AssistLink => ({
 
 /** The browser stand-in keeps a list of what it was asked to do (`did`), which is what the hand tests look at. */
 const demoNatural = (): Natural => { let have: string[] = []; return { state: async () => ({ ready: have.length > 0, have, bytes: have.length ? 78e6 : 0 }), get: async (v, on) => { for (let i = 1; i <= 20; i++) { await new Promise((r) => setTimeout(r, 60)); on(i / 20); } have = [...have, v]; }, stop: () => {}, remove: async () => { have = []; } }; };
+const byHour = (n: number, end: number) => { const w = Array.from({ length: end }, (_, h) => (h < Math.min(9, end - 1) ? 0 : Math.abs(Math.sin(h * 1.7 + n)))), sum = w.reduce((a, b) => a + b, 0) || 1; return Object.fromEntries(w.flatMap((x, h) => (x ? [[h, Math.round((n * x) / sum)]] : []))); };
 function demoUsage(): UsedBook {
   const days: UsedBook["days"] = {}, t = new Date();
-  for (let i = 24; i >= 0; i--) { const d = new Date(t.getFullYear(), t.getMonth(), t.getDate() - i), k = Math.abs(Math.sin(i * 2.3)) * (i % 7 === 5 ? 0 : 1); if (k < 0.12) continue;
-    const row = (model: string, what: UsedRow["what"], n: number, inp: number, out: number): UsedRow => ({ provider: "claude", model, what, answers: Math.ceil(n * k), input: Math.round(inp * k), cached: Math.round(inp * k * 0.82), output: Math.round(out * k), about: 0 });
+  for (let i = 24; i >= 0; i--) { const d = new Date(t.getFullYear(), t.getMonth(), t.getDate() - i), k = Math.abs(Math.sin(i * 2.3 + 1)) * (i % 7 === 5 ? 0 : 1); if (k < 0.12) continue;
+    const row = (model: string, what: UsedRow["what"], n: number, inp: number, out: number): UsedRow => ({ provider: "claude", model, what, answers: Math.ceil(n * k), input: Math.round(inp * k), cached: Math.round(inp * k * 0.82), output: Math.round(out * k), about: 0, hours: byHour(Math.round(inp * k) + Math.round(out * k), i ? 24 : t.getHours() + 1) });
     days[isoDay(d)] = [row("claude-haiku-5-5", "ask", 14, 62_000, 1500), row("claude-haiku-5-5", "job", 40, 410_000, 5200), row("claude-haiku-5-5", "dictate", 6, 5200, 700), ...(i % 3 ? [] : [row("claude-sonnet-5-6", "job", 12, 190_000, 3100)])]; }
   return { days };
 }

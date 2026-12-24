@@ -42,7 +42,7 @@ const e = (id: string, name: string, group: Group, glyph: GlyphName, tint: strin
 
 export const CATALOG: CatalogEntry[] = [
   e("player", "Now playing", "music", "music", "#FA2D48", "smf", "m", "Play, skip and scrub", { bare: true, words: ["music", "player", "spotify"] }),
-  e("lyrics", "Lyrics", "music", "lyrics", "#FA2D48", "ml", "l", "The line being sung", { words: ["music", "words"] }),
+  e("lyrics", "Lyrics", "music", "lyrics", "#FA2D48", "sml", "l", "The line being sung", { words: ["music", "words"] }),
   e("audio", "Audio", "music", "volume", "#0A84FF", "sm", "s", "Output volume", { words: ["volume", "sound", "mute"] }),
   e("metronome", "Metronome", "music", "metronome", "#5E5CE6", "sm", "s", "30 to 300, with tap tempo"),
   e("tuner", "Tuner", "music", "tuner", "#30B0C7", "sm", "s", "The note you play"),

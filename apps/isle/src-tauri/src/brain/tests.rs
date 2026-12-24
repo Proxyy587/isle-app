@@ -24,7 +24,7 @@ fn server(n: usize, f: impl Fn(usize, String, TcpStream) + Send + 'static) -> St
     at
 }
 fn question(id: &str, provider: &str, model: &str, turns: &[(&str, &str)]) -> Ask {
-    Ask { id: id.into(), provider: provider.into(), model: model.into(), system: "Be brief.".into(), turns: turns.iter().map(|(r, t)| Turn { role: r.to_string(), text: t.to_string(), image: None }).collect(), max_tokens: 200, what: String::new(), day: "2026-01-01".into() }
+    Ask { id: id.into(), provider: provider.into(), model: model.into(), system: "Be brief.".into(), turns: turns.iter().map(|(r, t)| Turn { role: r.to_string(), text: t.to_string(), image: None }).collect(), max_tokens: 200, what: String::new(), day: "2026-01-01".into(), hour: None }
 }
 fn listen(ask: Ask, base: &str) -> Receiver<(Instant, BrainEvent)> {
     let (tx, rx) = channel();
