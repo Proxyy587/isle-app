@@ -30,6 +30,8 @@ blake3 = { version = "1", features = ["rayon"] }
 mdns-sd = { version = "0.13", default-features = false }
 qrcode = { version = "0.14", default-features = false, features = ["svg"] }
 tauri-plugin-updater = "2"
+# Isle's own package, not a library from outside: the natural voice, built for speed while the rest is built for size.
+isle-voice = { path = "voice" }
 
 [profile.release.package.blake3]
 opt-level = 3
@@ -38,6 +40,11 @@ opt-level = 3
 [profile.release.package.quinn-proto]
 opt-level = 3
 [profile.release.package.rustls]
+opt-level = 3
+
+[profile.release.package.isle-voice]
+opt-level = 3
+[profile.dev.package.isle-voice]
 opt-level = 3
 
 [profile.release]
