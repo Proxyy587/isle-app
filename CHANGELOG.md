@@ -18,6 +18,7 @@ Format: `- **Area:** what you can do now.` Use Added / Changed / Fixed. No inter
 
 ### Fixed
 - **AI usage was cut off:** a long request in the history stretched the page to twice its width, so the chart and the buttons for the time were out of sight.
+- **The tip about right-clicking** never came up. It does now, the first few times Isle opens.
 
 ## 2.0.0 - 2026-12-24
 

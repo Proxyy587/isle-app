@@ -711,12 +711,12 @@ export class Island {
   }
   /** The poster about the release (news.ts): by itself once after an update, or when asked for. */
   news(byItself = false) {
-    if (byItself && (!newsDue() || this.introOn || this.asking || this.voice || this.upEl.isConnected || this.cur?.page.alone)) return;
+    if (byItself && (!newsDue() || this.introOn || this.asking || this.talking || this.upEl.isConnected || this.cur?.page.alone)) return;
     if (this.expandedOn) this.setExpanded(false); this.machine.openNow(); this.goto("news");
   }
   /** The first few times the island opens by hand, until the customise window has been used once: how to get there. */
   private tellEdit() {
-    const seen = load("tip.edit", 0); if (seen > 3 || this.introOn || this.asking || this.voice || this.cur?.page.alone || this.cur?.page.id === "pack" || !bridge.native) return;
+    const seen = load("tip.edit", 0); if (seen > 3 || this.introOn || this.asking || this.talking || this.cur?.page.alone || this.cur?.page.id === "pack" || !bridge.native) return;
     save("tip.edit", seen + 1); setTimeout(() => { if (this.machine.state === "open" && !this.cur?.page.alone) this.toast("Right-click to customise", 3200); }, 700);
   }
   /** Open the editor on a screen (the one showing when left out). */
