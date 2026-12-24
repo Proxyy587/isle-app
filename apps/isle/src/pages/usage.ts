@@ -2,6 +2,7 @@
 // (src-tauri/src/brain/usage.rs); this only adds it up and draws it.
 import { isoDay, type UsedBook, type UsedRow } from "../platform/assist";
 import { esc } from "../shell/ui";
+import type { Entry } from "../voice/diary";
 
 export type Span = "1" | "7" | "30" | "all";
 export interface Sum { answers: number; input: number; cached: number; output: number; about: number }
@@ -46,4 +47,20 @@ export function usageHtml(book: UsedBook | null, span: Span): string {
 <div class="ustats"><div><b class="tnum">${u.all.answers.toLocaleString()}</b><span>Answers</span></div><div><b class="tnum">${count(u.all.input)}</b><span>Read</span></div><div><b class="tnum">${count(u.all.output)}</b><span>Written</span></div><div title="What the model still knew from the step before. It costs a fraction of new text"><b class="tnum">${part}%</b><span>Read from memory</span></div></div></div>
 <h4>Models</h4><div class="scard ulist">${rows(u.models)}</div><h4>What for</h4><div class="scard ulist">${rows(u.uses.map(([k, s]) => [USES[k] ?? USES.ask, s]))}</div>
 <p class="unote">A token is about four letters; a picture of the screen is roughly a thousand. Isle counts only what it asks for itself, since ${date(u.since)}, and the count stays on this computer. With Claude Code, Codex and the like it comes out of the plan you are signed in with; with a key, out of that account.${u.all.about ? ` ${answers(u.all.about)} estimated, because the service gave no numbers.` : ""} <button class="lnk" data-clearusage>Start again from zero</button></p>`;
+}
+
+/** When something was, the way people say it. */
+export function when(at: number, now = Date.now()): string {
+  const m = Math.floor((now - at) / 60_000); if (m < 1) return "Just now"; if (m < 60) return `${m} min ago`; const d = new Date(at), t = d.toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" });
+  return isoDay(d) === isoDay(new Date(now)) ? t : `${d.toLocaleDateString(undefined, { day: "numeric", month: "short" })}, ${t}`;
+}
+/** What Isle did lately, newest first. A line opens to show its steps. `all`: more than the first few. */
+export function historyHtml(l: Entry[], on: boolean, open: number, all: boolean): string {
+  const sw = `<div class="srow"><div class="what"><b>Keep a history</b><span>The last 60 requests, on this computer only. The text Isle types for you is not in it</span></div><div class="val"><button class="sw" role="switch" data-sw="voiceDiary" aria-checked="${on}" aria-label="Keep a history"></button></div></div>`;
+  const rows = [...l].reverse(), some = all ? rows : rows.slice(0, 6);
+  const one = (e: Entry) => {
+    const cost = e.took ? `${count(e.took.input + e.took.output)} tokens` : "no model", ended = e.how === "stopped" ? "stopped" : e.how === "bad" ? "did not work" : "", steps = e.did.length ? `<ol>${e.did.map((d) => `<li>${esc(d)}</li>`).join("")}</ol>` : "", is = e.at === open;
+    return `<div class="hrow${is ? " open" : ""}"><button type="button" data-entry="${e.at}" aria-expanded="${is}"><b>${esc(e.by ? `${e.by}${e.said ? `: ${e.said}` : ` used Isle`}` : e.said)}</b><span>${[when(e.at), ended, cost].filter(Boolean).join(" · ")}</span></button>${is ? `<div class="hmore">${steps}${e.say && !e.did.includes(e.say) ? `<p>${esc(e.say)}</p>` : ""}${e.took ? `<p>${esc(modelName(e.took.model))}, ${answers(e.took.answers)}: ${count(e.took.input)} read (${count(e.took.cached)} from memory), ${count(e.took.output)} written. ${(e.ms / 1000).toFixed(1)} s</p>` : ""}</div>` : ""}</div>`;
+  };
+  return `<h4>Lately</h4><div class="scard hist">${sw}${some.map(one).join("")}</div>${rows.length ? `<p class="unote">${rows.length > some.length ? `<button class="lnk" data-allhistory>Show all ${rows.length}</button> · ` : ""}<button class="lnk" data-clearhistory>Clear the history</button></p>` : ""}`;
 }

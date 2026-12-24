@@ -384,3 +384,22 @@ test("a question about the screen presses nothing, whatever the model writes", a
   link.reply = ['press {"n":1}', "It is at the top."]; await voice.handle("where is the send button here"); expect(acts()).toEqual([]); expect(link.did.filter((x) => x !== "see")).toEqual([]); expect(voice.view.say).toBe("It is at the top.");
   link.reply = ['press {"n":2}', "Done."]; await voice.handle("which of these is the message field here and click it"); expect(link.did).toContain("act press 2");
 });
+test("a yes said aloud in the middle of a job lets it go on", async () => {
+  link.reply.push('press {"n":1}', 'fill {"n":2,"text":"next"}', "Both done."); const p = voice.handle("read this chat and send my reply"); await until(() => voice.view.k === "confirm");
+  voice.key("down"); await settle(30); link.hear({ t: "ready" }); link.hear({ t: "partial", text: "yes" }); await settle(400); voice.key("up"); link.hear({ t: "final", text: "yes" }); await p; expect(link.did.filter((x) => x.startsWith("act"))).toEqual(["act press 1", "act set 2 next"]);
+});
+test("what was done together is kept as steps, and done again with no model", async () => {
+  let n = 0; const ask = link.ask; link.ask = async (a) => { n++; return ask(a); };
+  await voice.handle("open Notes"); await voice.handle("scroll down"); await voice.handle("save this as my morning setup"); expect(voice.view.say).toContain("run morning setup"); expect(voice.view.say).toContain("Open Notes, scroll");
+  link.did.length = 0; await voice.handle("run my morning setup"); expect(link.did).toEqual(["open Notes", "scroll 14"]); expect(voice.view.say).toBe("Morning setup: done"); expect(n).toBe(0);
+  await voice.handle("delete the morning setup routine"); link.reply.push("There is none."); await voice.handle("run my morning setup"); expect(n).toBe(1); link.ask = ask;
+});
+test("what needed looking is kept in words, and still asks before it sends", async () => {
+  link.reply.push('press {"n":1}', "Sent."); const p = voice.handle("read this chat and send my reply"); await until(() => voice.view.k === "confirm"); voice.press("yes"); await p;
+  await voice.handle("save that as my daily routine"); link.reply.push('press {"n":1}', "Left it."); link.did.length = 0; const q = voice.handle("run my daily"); await until(() => voice.view.k === "confirm"); voice.press("no"); await q; expect(link.did.filter((x) => x.startsWith("act"))).toEqual([]);
+});
+test("the history says what was asked, done and used, and nothing when it is off", async () => {
+  type E = { said: string; did: string[]; how: string; took?: { input: number; answers: number } }; const all = () => load<E[]>("voice.diary", []);
+  await voice.handle("open Notes"); link.reply.push("Forty two."); await voice.handle("what is six times seven"); await settle(30); expect(all().map((e) => [e.said, e.did.join(), e.how, e.took?.answers ?? 0])).toEqual([["open Notes", "Opened Notes", "ok", 0], ["what is six times seven", "", "ok", 1]]); expect(all()[1]!.took!.input).toBe(4200);
+  const p = voice.handle("tell me a long story about a boat"); await settle(20); voice.cancel(); await p; expect(all()[2]!.how).toBe("stopped"); stage.settings.voiceDiary = false; await voice.handle("open Notes"); expect(all().length).toBe(3);
+});
