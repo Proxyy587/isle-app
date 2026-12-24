@@ -6,7 +6,7 @@ import { load } from "../shell/store";
 import { screens } from "../shell/screenstore";
 import { music } from "../shell/music";
 import { timerControl } from "../pages/timer";
-import type { Spec } from "./names";
+import { COLOURS, type Spec } from "./names";
 import { routines } from "./routines";
 import { TOOLS, type Stage } from "./tools";
 
@@ -19,12 +19,14 @@ const lines = (l: string[]) => l.map(toolLine).join("\n");
 /** What only some jobs need. It is told with the request that needs it, not with every step of every job, and `help` brings it at any time. */
 const TOPICS: Record<string, { when: RegExp; text: () => string }> = {
   files: { when: /\b(?:pdf|files?|folders?|documents?|resume|cv|upload|attach\w*|downloads?|cover letter|csv|markdown|notes? file)\b/i, text: () => `FILES
-${lines(["file.pdf", "file.write", "file.find", "file.list", "file.read", "file.open", "file.move", "folder.make"])}
+${lines(["file.pdf", "file.write", "file.find", "file.list", "file.read", "file.open", "file.move", "file.trash", "folder.make"])}
 Make a file first, then use the path you get back. To upload one: press the site's upload or attach button, and in the file window press cmd+shift+g on a Mac, type the full path, enter, enter.` },
-  games: { when: /\b(?:chess|wordle|games?|play(?:ing)? (?:against|till|until|with))\b/i, text: () => `GAMES
-${lines(["chess", "wordle"])}
+  games: { when: /\b(?:chess|wordle|2048|games?|play(?:ing)? (?:against|till|until|with))\b/i, text: () => `GAMES
+${lines(["chess", "slide", "wordle"])}
 chess is your player: give it the board's left, top and size in picture pixels once, then after each look only what the other side played. One chess command is a whole turn: it moves on the screen and waits for the answer. If the piece did not move, use drag. If the other side has not answered yet, watch. On chess sites play the computer or a friend, not strangers: those sites forbid help.
 For Wordle open https://www.nytimes.com/games/wordle, type the word, keys enter, look at the colours, ask wordle, and go on until it is solved or six rows are full.
+For 2048 open https://play2048.co, close what covers the board, look, and give slide its 16 tiles once: it plays by itself to the end.
+Other games that are played with keys: many keys at once with keys {"list":["left","up","left"]}, not one per look. Never write out the board or your thinking.
 A game is finished when it is won, lost or drawn, not after one move.` },
   agents: { when: /\b(?:claude|codex|opencode|gemini|cursor|coding|agents?|terminal|sessions?|prompt)\b/i, text: () => `CODING AGENTS
 ${lines(["claude.start"])}
@@ -38,8 +40,18 @@ ${lines(["show", "draw"])}
 draw {"marks":[{"kind":"circle","n":7}]}
 The Save button is up here on the right.` },
 };
-export const topics = Object.keys(TOPICS);
-export const topic = (name: string): string => TOPICS[name]?.text() ?? "";
+export const topics = [...Object.keys(TOPICS), "settings"];
+export const topic = (name: string, specs: Spec[] = []): string => (name === "settings" ? settingsFor("settings", specs) : TOPICS[name]?.text() ?? "");
+const words = (t: string) => t.replace(/([a-z])([A-Z])/g, "$1 $2").toLowerCase().match(/\p{L}{4,}/gu)?.map((w) => w.replace(/(?:ness|ing|er|es|s)$/, "")) ?? [];
+/** Words in the names of settings that say nothing about which one is meant. */
+const VAGUE = new Set(["notch", "clos", "closed", "shape", "when", "while", "what", "from", "with", "them", "into", "only", "other", "open", "time", "show", "play", "runn", "work", "auto", "none", "full", "size", "small", "large", "step", "find", "keep", "kept", "item", "word", "name", "just", "every", "before", "after", "answ", "question", "email", "post", "line", "tool", "copy", "talk", "music", "tim", "agent", "island", "idle", "color", "colour", "automatically", "notification", "app", "isle", "click", "island", "desk", "card", "first", "never", "alway", "regular", "system", "active", "above", "below", "around", "follow", "once", "quick", "brief", "follow", "activity", "still", "flow", "solid", "subtle", "square", "arrow", "black", "white", "normal", "balanced"]);
+const SOME = /\b(?:settings?|options?|prefer\w*|theme|look and feel|appearance|style|turn (?:it |that |the |this )?(?:on|off|up|down)|(?:turn|switch)\b.*\b(?:on|off)|enable|disable|(?:make|set|change|keep|stop)\b.*\b(?:notch|island|isle|bigger|smaller|larger|wider|narrower|brighter|darker|slower|faster|rounder|colou?r|size|closed|open|hidden)|colou?r of|(?:show|hide)\b.*\b(?:when|while|closed)|always|never|every (?:time|step)|from now on|by default)\b/i;
+/** The settings a request is about: those it names, all of them when it only says that something is to be set, else none. */
+export function settingsFor(said: string, specs: Spec[]): string {
+  if (!specs.length) return ""; const has = new Set(words(said)), hit = specs.filter((s) => [...words(s.k), ...words(s.label), ...(s.opts ?? []).flatMap(([v]) => words(v))].some((w) => has.has(w) && !VAGUE.has(w)));
+  if (/\b(?:make|turn|set|change|want|use)\b/i.test(said) && said.toLowerCase().split(/[^\p{L}]+/u).some((w) => w.length > 2 && w in COLOURS)) hit.push(...specs.filter((s) => s.kind === "color" && !hit.includes(s)));
+  const list = hit.length && !/\bsettings?\b/i.test(said) ? hit : SOME.test(said) ? specs : hit; return list.length ? `SETTINGS for set${list.length < specs.length ? ' (more: help {"on":"settings"})' : ""}\n${list.map(specLine).join("\n")}` : "";
+}
 /** The parts of TOPICS that go with this request in this app. */
 export const tips = (said: string, front = "", skip: string[] = []): string => Object.entries(TOPICS).filter(([n, t]) => !skip.includes(n) && (t.when.test(said) || (n !== "teach" && n !== "agents" && t.when.test(front)))).map(([, t]) => t.text()).join("\n\n");
 
@@ -65,12 +77,14 @@ ${app ? "Writing: do it in the app itself. Never open an address that already ca
 
 /** Only where helpers can work side by side. */
 const CREW = new Set(["swarm", "helper.tell", "helper.stop", "helper.close"]);
+/** Told with a request that needs it: at first what is on the notch, files and agents; the rest once there is a job. */
+export const early = (said: string, specs: Spec[]): string => [settingsFor(said, specs), ...["files", "agents"].filter((n) => TOPICS[n]!.when.test(said)).map((n) => TOPICS[n]!.text())].filter(Boolean).join("\n\n");
 /** What a job in another app is made of: told when there is one. */
-const DEEP = new Set(["focus", "wait", "fill", "click", "drag", "hover", "watch", "chess", "wordle", "press", "remember", "menu", "show", "draw", "done", "help"]);
+const DEEP = new Set(["focus", "wait", "fill", "click", "drag", "hover", "watch", "chess", "wordle", "press", "remember", "menu", "show", "draw", "done", "slide"]);
 
 /** `app`: write and click in the apps themselves instead of opening finished drafts. */
 export function system(mode: Mode, specs: Spec[], app = false, crew = false): string {
-  const tools = Object.entries(TOOLS).filter(([n, t]) => !DEEP.has(n) && !t.own && !(app && t.draft) && (crew || !CREW.has(n))).map(([n]) => n);
+  const tools = Object.entries(TOOLS).filter(([n, t]) => !DEEP.has(n) && !LATER.test(n) && !t.own && !(app && t.draft) && (crew || !CREW.has(n))).map(([n]) => n);
   return `You are Isle, an assistant that lives in the notch at the top of the person's screen. They speak to you; what they say comes from speech recognition, so read through mishearings: go by what makes sense for this computer ("aisle" is Isle, "clothes session" a Claude session, "glue" the glow). Sometimes a second listener's version follows; take from each what fits. You control the notch completely, and the computer around it.
 
 HOW TO ANSWER
@@ -99,8 +113,7 @@ WIDGETS (id: name, sizes; s one column, m two, l two by two, f full width)
 ${CATALOG.map((c) => `${c.id}: ${c.name}, ${c.sizes.join("")}`).join("; ")}
 A screen is two columns wide (three when expanded) and reads left to right, top to bottom. Good screens have three to six widgets.
 
-SETTINGS for set
-${specs.map(specLine).join("\n")}
+MORE COMMANDS AND NAMES come with a request that needs them: SETTINGS (the ${specs.length || "many"} keys for set, on how the notch looks, glows, opens, moves, speaks and listens), FILES (make, find, read, move and open files, also PDFs), CODING AGENTS (start one). If you need them and they are not there, ask first, alone: help {"on":"settings|files|agents"}
 
 RULES
 - A PDF, a document or a file means: write all of it yourself, complete and well made, with file.pdf or file.write, then file.open with show. Ask only for what you cannot know, such as the facts for a resume; if there is an older one, file.find and file.read it first.
@@ -118,7 +131,7 @@ type {"text":"Thanks, that works for me."}
 const HELPS = ["app", "url", "search", "look", "press", "fill", "focus", "menu", "click", "drag", "hover", "scroll", "type", "keys", "watch", "wait", "remember", "window", "help", "file.pdf", "file.write", "file.find", "file.list", "file.read", "file.open", "folder.make", "claude.start"];
 export const helps = (t: string) => HELPS.includes(t);
 /** Told when a job needs it (TOPICS), so not in the list that is read at every step. */
-const LATER = /^(?:file\.|folder\.|claude\.|chess$|wordle$|show$|draw$)/;
+const LATER = /^(?:file\.|folder\.|claude\.|chess$|slide$|wordle$|show$|draw$)/;
 /** What one of several helpers is told. The same for all of them, so that it is read once; its own task comes with the first message. */
 export const helperSystem = (app: boolean): string => `You are one of several helpers of Isle, an assistant that lives in the notch of the person's screen. You work at the same time as the others, each of you in a window of your own. You see and touch only yours: the first app or url you open becomes it, and later addresses open in it too. Do your own task and leave the rest to the others.
 

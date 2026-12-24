@@ -45,3 +45,10 @@ test("which model begins, and what a request is told extra", async () => {
   expect(tips("play chess until you win")).toContain("chess {"); expect(tips("upload my resume")).toContain("file.pdf"); expect(tips("press save")).toBe(""); expect(tips("make it bold", "Figma")).toContain("DESIGN APPS");
   expect(jobSystem(true)).not.toContain("wordle {"); expect(jobSystem(true).length).toBeLessThan(7600);
 });
+test("a request brings along only the settings and commands it is about", async () => {
+  const { early, system, topic } = await import("./prompt"), { settingSpecs } = await import("../pages/settings-rows"), specs = settingSpecs(), keys = (t: string) => early(t, specs).split("\n").map((l) => l.split(" ")[0]);
+  expect(system("fast", specs, true, true).length).toBeLessThan(9600); expect(system("fast", specs, true, true)).not.toContain("glowSpeed");
+  for (const t of ["set a timer for ten minutes", "play some lofi", "what time is it in tokyo", "open brave and play 2048", "email priya that i am late"]) expect(early(t, specs)).toBe("");
+  expect(keys("make the glow slower")).toContain("glowSpeed"); expect(keys("make the glow slower")).not.toContain("clipboardMax"); expect(keys("turn off lyrics")).toEqual(["SETTINGS", "lyrics", "taskbarLyrics"]); expect(keys("make it blue")).toContain("accent"); expect(keys("don't show the timer when it's closed")).toContain("timerPill"); expect(keys("make the notch a bit bigger")).toContain("scale");
+  expect(early("find my resume file", specs)).toContain("file.find {"); expect(early("ask claude to fix it", specs)).toContain("claude.start {"); expect(topic("settings", specs).split("\n").length).toBe(specs.length + 1);
+});

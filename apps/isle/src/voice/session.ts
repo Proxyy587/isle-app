@@ -13,7 +13,7 @@ import { known as recall } from "./memory";
 import { Diary } from "./diary";
 import { named as routine, routines, type Did } from "./routines";
 import { LEAD, effort, quickFirst } from "./effort";
-import { jobSystem, state, system, tips, type Mode } from "./prompt";
+import { early, jobSystem, state, system, tips, type Mode } from "./prompt";
 import { Recorder } from "./recorder";
 import { bridge } from "../platform/bridge";
 import { pointerFill } from "../hand/pointers";
@@ -648,7 +648,7 @@ export class VoiceSession implements Lender {
     if (o.app) { if (VAULT.test(o.app)) return { text: "Isle shows no agent what is in there", error: true }; try { await this.link.openApp(o.app); await pause(500); } catch (e) { return { text: say(e, "Could not open that app"), error: true }; } }
     if (run !== this.run) return { text: "" }; this.put({ acts: [{ text: "Looking", state: "run" }] });
     const b = await this.barred(by, o.picture, run); if (b.why || run !== this.run) return { text: b.why, error: true }; const part = area(o.at);
-    let why = ""; for (let i = 0; i < 3; i++) { try { const see = await this.link.see(b.eyes, o.all, b.eyes ? part : undefined); looked(this.link, see.elements); this.diary.step(`Looked at ${see.app || "the screen"}`, true); const l = new Looks().take(see, "", part, [], 0); return { text: l.text, image: l.image }; } catch (e) { why = say(e, "The screen could not be read"); await pause(350); } if (run !== this.run) break; }
+    let why = ""; for (let i = 0; i < 3; i++) { try { const see = await this.link.see(b.eyes, o.all, b.eyes ? part : undefined); looked(this.link, see.elements, see); this.diary.step(`Looked at ${see.app || "the screen"}`, true); const l = new Looks().take(see, "", part, [], 0); return { text: l.text, image: l.image }; } catch (e) { why = say(e, "The screen could not be read"); await pause(350); } if (run !== this.run) break; }
     return { text: why, error: true };
   }
   private async lendAct(steps: Call[], picture: boolean, granted: Set<string>, by: string, run: number, same: boolean): Promise<Reply> {
@@ -737,7 +737,11 @@ export class VoiceSession implements Lender {
   private async plan(said: string, other: string, p: Model, front: string | null, own: boolean): Promise<Plan> {
     const s = this.stage.settings, by = this.visiting, had = by ? [] : this.turns, mode = this.mode, before = this.since.length && !by ? `Before this:\n${this.since.join("\n")}\n` : "", mine = s.voiceRemember && !by ? recall(front) : "";
     const ask = `<now>\n${state(this.stage, front)}\n${this.swarm ? `helpers at work: ${this.swarm.views().map((v) => `${v.name} (${v.state === "work" ? v.text || "working" : v.state})`).join(", ")}\n` : ""}${mine ? `${mine}\n` : ""}${s.voiceGuide ? "they want to be shown how, never have it done: point and explain with show and draw, one step at a time, and do not click or type yourself\n" : ""}${before}</now>\n${said}${other ? `\n(a second listener heard: ${other})` : ""}`;
-    const plain = (): Plan => ({ p, mode, sys: this.system(mode), lift: new Lift(this.who(said) === "fast"), ask, turns: [...had, { role: "user", text: ask }], looks: null, see: null });
+    const plain = (): Plan => {
+      // What the conversation has been told already need not be told again.
+      const told = had.map((t) => t.text).join("\n"), more = early(`${said} ${other}`, by ? [] : this.stage.specs()).split("\n\n").filter((x) => !x.split("\n").every((l) => told.includes(l))).join("\n\n"), full = more ? `${ask}\n\n${more}` : ask;
+      return { p, mode, sys: this.system(mode), lift: new Lift(this.who(said) === "fast"), ask: full, turns: [...had, { role: "user", text: full }], looks: null, see: null };
+    };
     if (!own || !s.voiceScreen || this.swarm || !aboutScreen(said, !had.length)) return plain();
     const eyes = p.sees && !this.blind; // never a question about a permission here: they may still be speaking
     if (!(await Promise.all([this.link.allowed(false), eyes ? this.link.sight(false) : true])).every(Boolean)) return plain();
@@ -747,7 +751,7 @@ export class VoiceSession implements Lender {
     return { p: q, mode: "normal", sys: this.jobs(), lift, ask: full, turns: [...had, { role: "user", text: `${full}\n${l.text}`, ...(l.image ? { image: l.image } : {}) }], looks, see };
   }
   /** What this job needs to know beyond the usual. */
-  private tips(said: string, front: string | null) { return tips(this.stage.settings.voiceGuide ? `${said} (show how)` : said, front ?? ""); }
+  private tips(said: string, front: string | null, told = "") { return tips(this.stage.settings.voiceGuide ? `${said} (show how)` : said, front ?? "", [told.includes("\nFILES\n") ? "files" : "", told.includes("\nCODING AGENTS\n") ? "agents" : ""]); }
   private request(id: string, p: Model, sys: string, turns: Turn[], mode: Mode, job: boolean) { return this.link.ask({ id, provider: p.id, model: p.model, system: sys, turns: p.id === "claude" ? turns : slim(turns), max_tokens: TOKENS[mode], what: job ? "job" : "ask", day: isoDay(), hour: new Date().getHours() }); }
 
   private async think(said: string, run: number, other = "", shown = said) {
@@ -768,7 +772,7 @@ export class VoiceSession implements Lender {
     let head = this.early1 && !this.early1.off && sameWords(this.early1.said, said) && nearly(said, other) ? this.early1 : null; if (!head) this.unlean();
     let plan = head ? await head.plan : null; if (run !== this.run) return; if (!plan || !head || head.off || head.events.some((e) => e.t === "error")) { this.unlean(); head = null; plan = await this.plan(said, other, p, front, shown === said); if (run !== this.run) return; }
     const led = !!head; p = plan.p; let { mode, sys, lift, turns, ask } = plan;
-    if (plan.looks) { this.job = { run, since: performance.now(), held: false, notes: [], granted: new Set(), looks: plan.looks, log: [] }; looked(this.link, plan.see!.elements); this.tainted = true; env.job = this.solo(run, this.mode === "fast"); }
+    if (plan.looks) { this.job = { run, since: performance.now(), held: false, notes: [], granted: new Set(), looks: plan.looks, log: [] }; looked(this.link, plan.see!.elements, plan.see); this.tainted = true; env.job = this.solo(run, this.mode === "fast"); }
     const asks = !!plan.looks && ASKS.test(said) && !DOES.test(said); // "where is the send button" must never press it
     let first = 0; const began = () => { if (first) return; first = performance.now() - from; clock({ ms: Math.round(first), ahead: led, screen: !!plan!.looks, at: Date.now() }); };
     let warmed = false, overheard = false, edited = false, last: Done | null = null, words = "", asked = false, idle = 0, was = "", acted = 0, fails = 0, bad = 0;
@@ -826,7 +830,7 @@ export class VoiceSession implements Lender {
       if (see && !this.job) { // the first look: from here on it is a job, with the thinking model and no limit on steps
         this.job = { run, since: performance.now(), held: false, notes: [], granted: new Set(), looks: new Looks(), log: [] }; this.put({ job: true });
         // Fast mode keeps the quick model, as long as that one can see: it only needs to be told how a job goes.
-        sys = this.jobs(); mode = "normal"; lift = this.lift(said, p); if (!lift.quick) p = (await this.pick("normal").catch(() => null)) ?? p; if (run !== this.run) return; const tip = this.tips(said, front); if (tip) { results.push(tip); ask = `${ask}\n\n${tip}`; } env.job = this.solo(run, this.mode === "fast");
+        sys = this.jobs(); mode = "normal"; lift = this.lift(said, p); if (!lift.quick) p = (await this.pick("normal").catch(() => null)) ?? p; if (run !== this.run) return; const tip = this.tips(said, front, ask); if (tip) { results.push(tip); ask = `${ask}\n\n${tip}`; } env.job = this.solo(run, this.mode === "fast");
       }
       if (this.job && (picture || eyed)) this.job.looks.want = true; const again = cmds.join("\n");
       // Stuck: the same thing twice, nothing moving, or one failure after another. The stronger model has it for a while.
@@ -894,7 +898,7 @@ export class VoiceSession implements Lender {
     // Everything it needs is there: now its cursor comes out.
     this.reach();
     let see: Awaited<ReturnType<AssistLink["see"]>> | null = null, why = ""; for (let i = 0; i < 3 && !see; i++) { try { see = await this.link.see(eyes, whole, eyes && i === 0 ? part : undefined); } catch (e) { why = say(e, "The screen could not be read"); await new Promise((r) => setTimeout(r, 400)); } if (run !== this.run) return null; }
-    const notes = this.job?.notes.splice(0) ?? []; this.tainted = true; looked(this.link, see?.elements ?? []);
+    const notes = this.job?.notes.splice(0) ?? []; this.tainted = true; looked(this.link, see?.elements ?? [], see);
     const l = (this.job?.looks ?? new Looks()).take(see, why, part, results, idle);
     turns.push({ role: "user", ...(l.image ? { image: l.image } : {}), text: [l.text, ...notes.map((n) => `The person just said: ${n}\n(It changes or adds to what you are doing. If it was plainly not meant for you, take no notice.)`)].join("\n") });
     return { changed: !!see?.changed };
@@ -994,4 +998,4 @@ const LOCAL = /^(?:https?:\/\/)?(?:localhost|127\.0\.0\.1|\[::1\])(?::\d{1,5})?(
 /** Where passwords are kept. */
 const VAULT = /^(?:1password|passwords$|keychain access|bitwarden|dashlane|lastpass|keepass|proton pass|nordpass|enpass)/i;
 /** What "Only show me how" leaves to the person. */
-const TOUCHES = new Set(["type", "keys", "press", "focus", "fill", "click", "drag", "tap", "menu", "swarm", "chess", "email", "post", "event", "claude.start", "file.move", "file.trash"]);
+const TOUCHES = new Set(["type", "keys", "press", "focus", "fill", "click", "drag", "tap", "menu", "swarm", "chess", "slide", "email", "post", "event", "claude.start", "file.move", "file.trash"]);
