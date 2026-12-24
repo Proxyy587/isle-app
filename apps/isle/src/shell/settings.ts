@@ -31,6 +31,8 @@ import { DEFAULT_LAYOUT, normalizeLayout, type LayoutMode } from "./layout";
 export interface Look { bgColor: string; ink: string; accent: string; live: string; surface: Surface; glassTint: number; shadow: number; roundness: number; widthPct: number; density: Density; speed: number; blur: number; bounce: number; scale: number; statusUpper: boolean; face: Face }
 const MID: Look = { bgColor: "#000000", ink: "#F5F5F3", accent: "#2F7BF2", live: "#5BD08A", surface: "solid", glassTint: 0.55, shadow: 0.5, roundness: 1, widthPct: 100, density: "regular", speed: 1, blur: 6, bounce: 0.12, scale: 1, statusUpper: true, face: "system" };
 export const PRESETS: Record<ThemeId, Look> = {
+  // Its colours are only where it starts: they follow the sky (shell/harbour.ts).
+  harbour: { ...MID, bgColor: "#0D2239", ink: "#FFFAEC", accent: "#93D2EE", live: "#8FE3B4", shadow: 0.55, statusUpper: false },
   midnight: MID,
   graphite: { ...MID, bgColor: "#121315", ink: "#ECEDEF", accent: "#5B7BA8", live: "#6FCF97", shadow: 0.4 },
   dusk: { ...MID, bgColor: "#17120F", ink: "#F3EDE6", accent: "#C2703A", live: "#E3B25B", roundness: 1.1 },
@@ -39,8 +41,6 @@ export const PRESETS: Record<ThemeId, Look> = {
   soft: { ...MID, scale: 1.05, statusUpper: false, roundness: 1.5, density: "comfortable", widthPct: 109, blur: 10, bounce: 0.18, speed: 0.85 },
   terminal: { ...MID, face: "mono", live: "#7CE38B", accent: "#2E9E4B", roundness: 0.6, density: "compact", blur: 0, bounce: 0, speed: 1.3 },
   pixel: { ...MID, bgColor: "#0B1020", ink: "#FFFFFF", accent: "#4CC9F0", live: "#7BFF6B", roundness: 0, face: "pixel", blur: 0, bounce: 0, shadow: 0.7, statusUpper: false },
-  // Its colours are only where it starts: they follow the sky (shell/harbour.ts).
-  harbour: { ...MID, bgColor: "#0D2239", ink: "#FFFAEC", accent: "#93D2EE", live: "#8FE3B4", shadow: 0.55, statusUpper: false },
 };
 export const THEMES: { id: ThemeId; name: string }[] = (Object.keys(PRESETS) as ThemeId[]).map((id) => ({ id, name: id[0]!.toUpperCase() + id.slice(1) }));
 

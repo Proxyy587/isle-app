@@ -6,9 +6,14 @@ import type { GlyphName } from "../shell/glyphs";
 export type Size = "s" | "m" | "l" | "f";
 export const SIZE_NAME: Record<Size, string> = { s: "Small", m: "Medium", l: "Large", f: "Full" };
 export type Group = "music" | "time" | "capture" | "agents" | "system" | "tools";
-export const GROUPS: { id: Group; name: string }[] = [
-  { id: "music", name: "Music" }, { id: "time", name: "Time" }, { id: "capture", name: "Capture" },
-  { id: "agents", name: "Agents" }, { id: "system", name: "System" }, { id: "tools", name: "Tools" },
+/** The kinds of widget, each with the picture and colour it has everywhere in the customise window. */
+export const GROUPS: { id: Group; name: string; glyph: GlyphName; tint: string; about: string }[] = [
+  { id: "music", name: "Music", glyph: "music", tint: "#FA2D48", about: "What is playing, and for making it" },
+  { id: "time", name: "Time", glyph: "clock", tint: "#FF9F0A", about: "Clocks, timers and the weather" },
+  { id: "capture", name: "Capture", glyph: "clipboard", tint: "#0A84FF", about: "Copies, files, notes and tasks" },
+  { id: "agents", name: "Agents", glyph: "agents", tint: "#AF52DE", about: "Your coding agents" },
+  { id: "system", name: "System", glyph: "cpu", tint: "#8E8E93", about: "This computer" },
+  { id: "tools", name: "Tools", glyph: "tools", tint: "#34C759", about: "Small helpers" },
 ];
 
 export interface CatalogEntry {

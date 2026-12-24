@@ -1,12 +1,13 @@
-// The editor: right-click anywhere on the island. Your screens along the top, a gallery of real widgets on the left, and the
-// screen you are arranging on the right, drawn with the same grid it will use. Everything happens on a draft with its own
-// undo; nothing is saved until Done.
+// The customise window: right-click anywhere on the island. Two panels that never look alike: on the left the shelf of widgets,
+// sorted by kind, each named above its picture; on the right your screens and the one you are arranging, drawn with the same
+// grid it will use. Everything happens on a draft with its own undo. Done or a click outside saves it, Cancel and Escape do not.
 import { GROUPS, SIZE_NAME, entry, type CatalogEntry, type Size } from "../widgets/catalog";
 import { allWidgets } from "../widgets/registry";
 import { SCREEN_GLYPHS, glyph, type GlyphName } from "../shell/glyphs";
 import { grid, mountCell, previewCtx } from "../shell/grid";
 import { MAX_SCREENS, addItem, addScreen, blankScreens, defaultScreens, moveItem, moveScreen, patchScreen, removeItem, removeScreen, resizeItem, type Screen } from "../shell/screens";
 import { screens } from "../shell/screenstore";
+import { bridge } from "../platform/bridge";
 import { esc } from "../shell/ui";
 import type { Page } from "./types";
 
@@ -16,23 +17,26 @@ let openOn: string | null = null;
 export const editScreen = (id: string | null) => { openOn = id; };
 
 export const editorPage: Page = {
-  id: "edit", name: "Edit screens", icon: "layout", width: 760, alone: true,
+  id: "edit", name: "Customise", icon: "layout", width: 760, alone: true,
   mount(el, ctx) {
     const start = screens.all(), pctx = previewCtx(ctx), release = ctx.hold();
     let draft: Screen[] = start, cur = (start.find((s) => s.id === openOn) ?? screens.visible()[0] ?? start[0]!).id;
-    let sel: string | null = null, picking = false, dragged = false;
+    let sel: string | null = null, picking = false, dragged = false, stopDrag: (() => void) | null = null;
     const back = cur, past: { list: Screen[]; cur: string }[] = [];
     el.innerHTML = `<div class="ed">
-      <div class="ed-top"><div class="ed-tabs" data-tabs role="tablist" aria-label="Screens"></div>
-        <button class="ibtn" data-undo aria-label="Undo" title="Undo">${glyph("undo")}</button><button class="chip" data-cancel>Cancel</button><button class="chip pri" data-done>Done</button></div>
+      <div class="ed-top"><b class="ed-title">${glyph("layout")}Customise</b><span class="ed-tip">Click outside to save and close</span>
+        <span class="ed-over"><button class="wlink" data-over aria-expanded="false" aria-haspopup="true">Start over</button><span class="ed-pop" data-pop hidden><button data-restore><b>Default layout</b><small>Isle's own screens again</small></button><button data-wipe><b>Remove everything</b><small>One empty screen</small></button></span></span>
+        <button class="ibtn" data-undo aria-label="Undo" title="Undo">${glyph("undo")}</button><button class="chip" data-cancel title="Close without saving (Esc)">Cancel</button><button class="chip pri" data-done>Done</button></div>
       <div class="ed-body">
-        <aside class="ed-side"><div class="ed-chips" data-chips aria-label="Kinds of widget"></div><div class="ed-gal" data-gal></div></aside>
-        <section class="ed-main"><div class="ed-name"><button class="ed-ico" data-pick aria-label="Change the icon" title="Change the icon"></button><input data-name maxlength="18" spellcheck="false" autocomplete="off" aria-label="Screen name"><span data-count class="dim"></span><button class="ibtn" data-delscreen aria-label="Delete this screen" title="Delete this screen">${glyph("trash")}</button></div>
-          <div class="ed-canvas" data-canvas><div class="ed-zoom" data-zoom></div><div class="ed-empty" data-empty hidden>${glyph("layout")}<b>Nothing here yet</b><span>Drag a widget in, or click one to add it.</span></div></div>
-          <div class="ed-icons" data-icons hidden></div>
+        <aside class="ed-side" aria-label="Widgets to add"><header class="ed-hd"><b>Widgets</b><span>Click to add, or drag across</span></header>
+          <nav class="ed-kinds" data-chips aria-label="Kinds of widget"></nav><div class="ed-gal" data-gal></div></aside>
+        <section class="ed-main" aria-label="Your screens"><header class="ed-hd"><b>Your screens</b><span data-count></span></header>
+          <div class="ed-tabs" data-tabs role="tablist" aria-label="Screens"></div>
+          <div class="ed-screen"><div class="ed-name"><button class="ed-ico" data-pick aria-label="Change the icon" title="Change the icon"></button><input data-name maxlength="18" spellcheck="false" autocomplete="off" aria-label="Screen name" title="Rename this screen"><button class="ibtn" data-delscreen aria-label="Delete this screen" title="Delete this screen">${glyph("trash")}</button></div>
+          <div class="ed-canvas" data-canvas><div class="ed-zoom" data-zoom></div><div class="ed-empty" data-empty hidden>${glyph("layout")}<b>Nothing here yet</b><span>Pick a widget on the left</span></div></div>
+          <div class="ed-icons" data-icons hidden></div></div>
           <div class="ed-foot"><label><button class="sw" role="switch" data-tab-on aria-label="Show a tab for this screen"></button><span>Show in the dock</span></label><label title="The normal view shows only the first widget. Expanding shows the rest"><button class="sw" role="switch" data-peek aria-label="Start small"></button><span>Start with the first widget only</span></label></div></section>
-      </div>
-      <div class="ed-reset"><button class="wlink" data-restore>Restore default layout</button><button class="wlink" data-wipe>Remove everything</button></div></div>`;
+      </div></div>`;
     const $ = <T extends HTMLElement>(s: string) => el.querySelector<T>(s)!;
     const tabs = $("[data-tabs]"), chips = $("[data-chips]"), gal = $("[data-gal]"), canvas = $("[data-canvas]"), zoom = $("[data-zoom]"), nameIn = $<HTMLInputElement>("[data-name]"), icons = $("[data-icons]");
     const now = (l = draft) => l.find((s) => s.id === cur)!;
@@ -46,6 +50,7 @@ export const editorPage: Page = {
     };
     const undo = () => { const p = past.pop(); if (!p) return; draft = p.list; cur = draft.some((s) => s.id === p.cur) ? p.cur : draft[0]!.id; sel = null; paint(); };
     const leave = (keep: boolean) => {
+      nameIn.blur(); // a name still being typed counts
       if (keep && draft !== start) { screens.set(draft); ctx.toast("Saved"); }
       const id = keep ? cur : back, s = screens.get(id);
       ctx.goto(s && !s.hidden ? id : screens.ids()[0]!);
@@ -57,7 +62,7 @@ export const editorPage: Page = {
       const c = entry(i.w)!; cell.setAttribute("aria-label", `${c.name}, ${SIZE_NAME[i.s]}`);
       for (const k of [...cell.children]) (k as HTMLElement).inert = true;
       const h = document.createElement("div"); h.className = "ed-h";
-      h.innerHTML = `<button class="ed-x" data-rm aria-label="Remove ${esc(c.name)}">${glyph("x")}</button>${c.sizes.length > 1 ? `<span class="ed-sizes">${c.sizes.map((s) => `<button data-size="${s}" aria-pressed="${s === i.s}" title="${SIZE_NAME[s]}">${s === "f" ? "Full" : s.toUpperCase()}</button>`).join("")}</span>` : ""}`;
+      h.innerHTML = `<span class="ed-tag">${glyph(c.glyph)}${esc(c.name)}</span><button class="ed-x" data-rm aria-label="Remove ${esc(c.name)}">${glyph("x")}</button>${c.sizes.length > 1 ? `<span class="ed-sizes">${c.sizes.map((s) => `<button data-size="${s}" aria-pressed="${s === i.s}" title="${SIZE_NAME[s]}">${s === "f" ? "Full" : s.toUpperCase()}</button>`).join("")}</span>` : ""}`;
       cell.append(h);
     });
     g.el.classList.add("cols3"); g.el.style.width = `${CANVAS_W}px`; zoom.append(g.el);
@@ -104,30 +109,34 @@ export const editorPage: Page = {
       for (const x of list) {
         const box = x.target as HTMLElement; if (!x.isIntersecting || live.has(box)) continue;
         const c = entry(box.dataset.prev!)!, size: Size = c.size === "f" || c.size === "l" ? "m" : c.size, m = mountCell({ w: c.id, s: c.sizes.includes(size) ? size : c.size }, pctx);
-        const w = box.clientWidth / (size === "s" ? COL : 2 * COL + GAP);
+        const w = Math.min(1, box.clientWidth / (size === "s" ? COL : 2 * COL + GAP));
         m.el.style.width = `${size === "s" ? COL : 2 * COL + GAP}px`; m.el.style.transform = `scale(${w})`; m.el.inert = true;
         box.append(m.el); live.set(box, m.off);
       }
     }, { root: gal, rootMargin: "120px" });
     const dropLive = () => { io.disconnect(); live.forEach((off) => off()); live.clear(); };
-    const card = (c: CatalogEntry) => `<button class="gw ${c.size === "s" ? "g-s" : "g-m"}" data-add="${c.id}"><span class="gw-p" data-prev="${c.id}"></span><span class="gw-c"><i class="wico" style="--tint:${c.tint}">${glyph(c.glyph)}</i><span><b>${esc(c.name)}</b><small>${esc(c.about)}</small></span></span></button>`;
+    const card = (c: CatalogEntry) => `<button class="gw" data-add="${c.id}"><span class="gw-c"><i class="wico" style="--tint:${GROUPS.find((x) => x.id === c.group)!.tint}">${glyph(c.glyph)}</i><span><b>${esc(c.name)}</b><small>${esc(c.about)}</small></span><i class="gw-add" aria-hidden="true">${glyph("plus")}</i></span><span class="gw-p ${c.size === "s" ? "p-s" : ""}" data-prev="${c.id}"></span></button>`;
     const paintGallery = () => {
-      chips.innerHTML = GROUPS.map((x) => `<button data-group="${x.id}">${x.name}</button>`).join("");
-      gal.innerHTML = GROUPS.map((x) => `<div class="gal-g" data-g="${x.id}"><h4>${x.name}</h4>${allWidgets().filter((c) => c.group === x.id).map(card).join("")}</div>`).join("");
+      chips.innerHTML = GROUPS.map((x) => `<button data-group="${x.id}"><i class="wico" style="--tint:${x.tint}">${glyph(x.glyph)}</i>${x.name}</button>`).join("");
+      gal.innerHTML = GROUPS.map((x) => `<div class="gal-g" data-g="${x.id}"><h4 style="--tint:${x.tint}">${x.name}<span>${x.about}</span></h4>${allWidgets().filter((c) => c.group === x.id).map(card).join("")}</div>`).join("");
       gal.querySelectorAll("[data-prev]").forEach((b) => io.observe(b));
     };
 
     /** One long gallery; the names above it jump to a kind and follow along as you scroll. */
-    const spy = () => { const at = [...gal.children].filter((g) => (g as HTMLElement).offsetTop <= gal.scrollTop + 40).pop() as HTMLElement | undefined; chips.querySelectorAll<HTMLElement>("[data-group]").forEach((b) => b.setAttribute("aria-selected", String(b.dataset.group === at?.dataset.g))); };
+    const spy = () => { const at = [...gal.children].filter((g) => (g as HTMLElement).offsetTop <= gal.scrollTop + 40 || (g === gal.lastElementChild && gal.scrollTop + gal.clientHeight >= gal.scrollHeight - 4)).pop() as HTMLElement | undefined; chips.querySelectorAll<HTMLElement>("[data-group]").forEach((b) => b.setAttribute("aria-selected", String(b.dataset.group === at?.dataset.g))); };
     gal.addEventListener("scroll", spy, { passive: true });
 
+    const over = (on: boolean) => { $("[data-pop]").hidden = !on; $("[data-over]").setAttribute("aria-expanded", String(on)); };
+    // ---- a click outside: what was changed is kept, and the island is its normal self again
+    const unwatch = bridge.onOutside(() => { if (!stopDrag) leave(true); });
     // ---- clicks
     el.addEventListener("click", (e) => {
       if (dragged) { dragged = false; return; }
       const t = e.target as HTMLElement, d = (a: string) => t.closest<HTMLElement>(`[data-${a}]`);
-      const cell = t.closest<HTMLElement>("[data-canvas] .scell"), was = picking; if (!d("icons") && !d("pick")) picking = false;
+      const cell = t.closest<HTMLElement>("[data-canvas] .scell"), was = picking; if (!d("icons") && !d("pick")) picking = false; if (!d("over")) over(false);
       if (d("done")) leave(true);
       else if (d("cancel")) leave(false);
+      else if (d("over")) over(!!$("[data-pop]").hidden);
       else if (d("undo")) undo();
       else if (d("addscreen")) { const r = addScreen(draft); if (r.id) { sel = null; commit(r.list, r.id); requestAnimationFrame(() => { nameIn.focus(); nameIn.select(); }); } }
       else if (d("tab")) { cur = d("tab")!.dataset.tab!; sel = null; paint(); canvas.scrollTop = 0; }
@@ -154,7 +163,7 @@ export const editorPage: Page = {
 
     // ---- keys: arrows move the focused widget, Delete removes it; Escape closes without saving
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") { e.preventDefault(); e.stopImmediatePropagation(); if (stopDrag) stopDrag(); else if (picking) { picking = false; paint(); } else leave(false); return; }
+      if (e.key === "Escape") { e.preventDefault(); e.stopImmediatePropagation(); if (stopDrag) stopDrag(); else if (picking) { picking = false; paint(); } else if (!$("[data-pop]").hidden) over(false); else leave(false); return; }
       if (e.target === nameIn) return;
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "z") { e.preventDefault(); undo(); return; }
       const cell = (e.target as HTMLElement).closest?.<HTMLElement>("[data-canvas] .scell"); if (!cell || e.target !== cell) return;
@@ -168,7 +177,6 @@ export const editorPage: Page = {
     window.addEventListener("keydown", onKey, true);
 
     // ---- dragging (pointer events: the system's own file drop handling can swallow HTML drag and drop)
-    let stopDrag: (() => void) | null = null;
     el.addEventListener("pointerdown", (e) => {
       const t = e.target as HTMLElement; if (e.button || t.closest(".ed-h button")) return;
       const add = t.closest<HTMLElement>("[data-add]"), cell = t.closest<HTMLElement>("[data-canvas] .scell"), tab = t.closest<HTMLElement>("[data-tab]");
@@ -217,6 +225,6 @@ export const editorPage: Page = {
     });
 
     paintGallery(); paint(); spy();
-    return () => { stopDrag?.(); release(); window.removeEventListener("keydown", onKey, true); ro.disconnect(); dropLive(); g.dispose(); };
+    return () => { stopDrag?.(); unwatch(); release(); window.removeEventListener("keydown", onKey, true); ro.disconnect(); dropLive(); g.dispose(); };
   },
 };

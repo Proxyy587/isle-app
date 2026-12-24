@@ -25,6 +25,8 @@ import { GROUPS, findRows, rowsOf, type Card, type Group, type Row } from "./set
 import type { Page } from "./types";
 export { settingSpecs, settingsIndex } from "./settings-rows";
 
+/** A mouse with its right button lit. */
+const MOUSE = '<svg class="rcm" viewBox="0 0 24 24" aria-hidden="true"><path class="on" d="M12 3h1a5 5 0 0 1 5 5v2h-6Z"/><rect x="6" y="3" width="12" height="18" rx="6"/><path d="M12 3v7M6 10h12"/></svg>';
 const SWATCHES = ["#0A84FF", "#30D158", "#FF9F0A", "#FF453A", "#BF5AF2", "#F5F5F7"];
 const HELLO = "Hi, I am Isle. Tell me what you need, and I will take care of it.";
 let lastGroup = "voice";
@@ -43,7 +45,7 @@ export const settingsPage: Page = {
     let entry = 0, allHistory = false;
     let group = lastGroup, hasHaptics = false, hasHotkey = true, hasTaskbar = false, hasNotices = false, hasShots = false, version = "", brains: Provider[] | null = null, access: Access = { touch: true, see: true, reopen: false }, book: UsedBook | null = null, span: Span = "30", saying = "", own: NaturalState = { ready: false, have: [], bytes: 0 }, open = "", moreModels = false, typing: "" | "voiceFastModel" | "voiceNormalModel" = "", query = "";
     const s = ctx.settings as unknown as Record<string, unknown>;
-    el.innerHTML = `<div class="settings"><div class="sside"><label class="sfind">${glyph("search")}<input data-find placeholder="Search" aria-label="Search settings" spellcheck="false" autocomplete="off"></label><nav class="snav" data-nav></nav></div><div class="spanel" data-panel></div></div>`;
+    el.innerHTML = `<div class="settings"><div class="sside"><label class="sfind">${glyph("search")}<input data-find placeholder="Search" aria-label="Search settings" spellcheck="false" autocomplete="off"></label><nav class="snav" data-nav></nav><button class="rcside" data-customise title="Open the customise window">${MOUSE}<span><b>Right-click</b> to customise</span></button></div><div class="spanel" data-panel></div></div>`;
     const nav = el.querySelector<HTMLElement>("[data-nav]")!, panel = el.querySelector<HTMLElement>("[data-panel]")!;
     const find = el.querySelector<HTMLInputElement>("[data-find]")!, st = ctx.settings;
 
@@ -124,6 +126,8 @@ export const settingsPage: Page = {
       const plain = rows.every((r) => ["packs", "theme", "brain"].includes(r.kind));
       return `${c.title ? `<h4>${c.title}</h4>` : ""}<div class="scard${plain ? " plain" : ""}">${rows.map((r) => rowHtml(r, away)).join("")}</div>`;
     };
+    /** How to get to the customise window, shown and said, with a button for whoever would rather press one. */
+    const clickCard = () => `<div class="rcard"><div class="rcpic" aria-hidden="true"><i></i>${MOUSE}</div><div class="what"><b>Right-click the island to customise it</b><span>Anywhere on it, any time. Add, move and resize widgets, and make new screens</span></div><button class="chip sm pri" data-customise>Open</button></div>`;
     /** What a page has beside its settings. */
     const more = (id: string): string => {
       if (id === "usage") return usageHtml(book, span) + historyHtml(diary(), st.voiceDiary, entry, allHistory);
@@ -134,7 +138,7 @@ export const settingsPage: Page = {
           <div class="srow"><div class="what"><b>Quit Isle</b></div><div class="val"><button class="chip sm warn" data-quit>${icons.power}Quit</button></div></div></div>`;
       if (id === "tabs") {
         const list = screens.all(), GRIP = '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="6" r="1.4"/><circle cx="15" cy="6" r="1.4"/><circle cx="9" cy="12" r="1.4"/><circle cx="15" cy="12" r="1.4"/><circle cx="9" cy="18" r="1.4"/><circle cx="15" cy="18" r="1.4"/></svg>';
-        return `<div class="scard plist" data-plist>${list.map((x) => { const n = esc(x.name); return `<div class="srow prow" data-pid="${x.id}"><span class="grip" data-grip role="button" tabindex="0" aria-label="Drag to move ${n}">${GRIP}</span><i class="pico">${glyph(x.icon)}</i><div class="what"><b>${n}</b></div><div class="val pagerow"><button class="chip sm" data-editscreen="${x.id}">Edit</button><button class="ibtn" data-rmscreen="${x.id}" aria-label="Delete ${n}" title="Delete">${glyph("trash")}</button><button class="sw" role="switch" data-page="${x.id}" aria-checked="${!x.hidden}" aria-label="Show ${n}"></button></div></div>`; }).join("")}</div><div class="scard">          <div class="srow"><div class="what"><b>${list.length} of ${MAX_SCREENS} screens</b></div><div class="val">${undoScreens ? `<button class="chip sm" data-undoscreens>Undo</button>` : ""}<button class="chip sm" data-restorescreens>Restore default</button><button class="chip sm" data-newscreen${list.length >= MAX_SCREENS ? " disabled" : ""}>Add a screen</button></div></div></div>`;
+        return `${clickCard()}<div class="scard plist" data-plist>${list.map((x) => { const n = esc(x.name); return `<div class="srow prow" data-pid="${x.id}"><span class="grip" data-grip role="button" tabindex="0" aria-label="Drag to move ${n}">${GRIP}</span><i class="pico">${glyph(x.icon)}</i><div class="what"><b>${n}</b></div><div class="val pagerow"><button class="chip sm" data-editscreen="${x.id}">Edit</button><button class="ibtn" data-rmscreen="${x.id}" aria-label="Delete ${n}" title="Delete">${glyph("trash")}</button><button class="sw" role="switch" data-page="${x.id}" aria-checked="${!x.hidden}" aria-label="Show ${n}"></button></div></div>`; }).join("")}</div><div class="scard">          <div class="srow"><div class="what"><b>${list.length} of ${MAX_SCREENS} screens</b></div><div class="val">${undoScreens ? `<button class="chip sm" data-undoscreens>Undo</button>` : ""}<button class="chip sm" data-restorescreens>Restore default</button><button class="chip sm" data-newscreen${list.length >= MAX_SCREENS ? " disabled" : ""}>Add a screen</button></div></div></div>`;
       }
       return "";
     };
@@ -158,7 +162,7 @@ export const settingsPage: Page = {
         return;
       }
       const g = GROUPS.find((x) => x.id === group) ?? GROUPS[0]!, back = undoReset?.id === g.id;
-      panel.innerHTML = `<header class="shd"><div><h3>${g.name}</h3><p>${g.about}</p></div>${back ? `<button class="chip sm" data-unreset>Undo reset</button>` : fresh(g) ? `<button class="chip sm" data-resetgroup>Reset</button>` : ""}</header>${g.cards.map((c) => cardHtml(c)).join("")}${more(g.id)}`;
+      panel.innerHTML = `<header class="shd"><div><h3>${g.name}</h3><p>${g.about}</p></div>${back ? `<button class="chip sm" data-unreset>Undo reset</button>` : fresh(g) ? `<button class="chip sm" data-resetgroup>Reset</button>` : ""}</header>${g.id === "look" ? clickCard() : ""}${g.cards.map((c) => cardHtml(c)).join("")}${more(g.id)}`;
     };
     bridge.capabilities().then((c) => { hasHaptics = c.haptics; hasHotkey = !c.docked; hasTaskbar = c.taskbar; hasNotices = c.notifications; hasShots = c.screenshots; draw(); }).catch(() => {});
     /** Only when the group is looked at: finding the tools and asking local servers is not free. */
@@ -221,6 +225,7 @@ export const settingsPage: Page = {
         if (next === was) { ctx.toast("Keep at least one tab"); return; }
         screens.set(next); ctx.haptic("snap"); draw(); return;
       }
+      if (t.closest("[data-customise]")) { ctx.edit(); return; }
       const ed = t.closest<HTMLElement>("[data-editscreen]"); if (ed) { ctx.edit(ed.dataset.editscreen!); return; }
       const rm = t.closest<HTMLElement>("[data-rmscreen]");
       if (rm) { const was = screens.all(), next = removeScreen(was, rm.dataset.rmscreen!); if (next === was) { ctx.toast("Keep at least one tab"); return; } undoScreens = was; screens.set(next); draw(); return; }
