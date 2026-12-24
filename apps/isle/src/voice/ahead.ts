@@ -2,6 +2,7 @@
 // first word. So it is asked at the first short silence. Nothing of its answer is read, shown or done until the request
 // has really ended with the same words; if the person says more, the answer is thrown away.
 import type { BrainEvent } from "../platform/assist";
+import { numberize } from "./spoken";
 import { tokens } from "./turns";
 
 /** Asked before it was sure that this was all. `P`: what it was asked with, once that is put together. */
@@ -17,17 +18,23 @@ export interface Early<P> {
 }
 
 const bare = (s: string) => s.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim();
-/** The same request, however the recogniser wrote it in the end. */
-export const sameWords = (a: string, b: string) => bare(a) === bare(b);
+const LOOSE = /\b(?:um+|uh+|please|the|an?)\b/g;
+const tight = (s: string) => numberize(bare(s).replace(LOOSE, " ").split(" ").filter(Boolean)).join("");
+/** The same request, however the recogniser wrote it: "lo-fi" or "lofi", "ten" or "10", with or without "the". */
+export const sameWords = (a: string, b: string) => bare(a) === bare(b) || (!!tight(a) && tight(a) === tight(b));
 /** A second listener that heard nearly the same thing adds nothing worth asking again for. */
 export function nearly(a: string, b: string): boolean {
-  const x = tokens(bare(a)), y = new Set(tokens(bare(b))); if (!y.size) return true;
-  return x.length >= 4 && Math.abs(x.length - y.size) <= 1 && x.filter((w) => !y.has(w)).length <= 1;
+  if (sameWords(a, b)) return true; const x = tokens(bare(a)), y = tokens(bare(b)), all = tight(a); if (!y.length) return true;
+  return x.length >= 4 && Math.abs(x.length - y.length) <= Math.max(1, x.length / 5) && y.filter((w) => !all.includes(tight(w))).length <= Math.max(1, Math.floor(x.length / 5));
 }
 
 /** Words after which a sentence plainly goes on. */
 const OPEN = /\b(?:and|or|but|then|the|a|an|to|of|in|on|at|for|with|from|by|my|your|his|her|their|our|this|that|is|are|was|because|if|when|while|so|as|into|about|um|uh|like|called|named|say|says|saying)[\s,.…]*$/i;
 /** Is it worth asking already? Long enough to mean something, and it does not end in the middle of a thought. */
+/** The recogniser itself has set the mark at the end: the sentence is complete. */
+export const closed = (said: string) => /[.?!…]["”’)]*$/.test(said.trim()) && ripe(said);
+/** It breaks off in the middle of a thought, so more is coming. */
+export const hangs = (said: string) => OPEN.test(said);
 export const ripe = (said: string) => tokens(said).length >= 3 && !OPEN.test(said);
 
 /** Requests about what is on the screen: the first look goes along with them, which saves a whole round with the model. */

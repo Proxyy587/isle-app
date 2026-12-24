@@ -202,6 +202,9 @@ pub fn type_text(text: &str) -> Result<(), String> {
     Err(REFUSED.into())
 }
 
+/// Takes back `text`, which was just typed.
+pub fn erase(text: &str) -> Result<bool, String> { keys("backspace", text.chars().count() as u32).map(|_| true) }
+
 /// Positive scrolls down, negative up.
 pub fn scroll(lines: i32) -> Result<(), String> {
     if lines == 0 { return Ok(()); }

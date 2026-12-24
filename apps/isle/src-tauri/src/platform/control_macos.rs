@@ -82,6 +82,7 @@ extern "C" {
     fn AXUIElementCopyAttributeValue(el: Ref, name: Ref, out: *mut Ref) -> i32;
     fn AXUIElementCopyAttributeValues(el: Ref, name: Ref, at: isize, max: isize, out: *mut Ref) -> i32;
     fn AXUIElementCopyMultipleAttributeValues(el: Ref, names: Ref, options: u32, out: *mut Ref) -> i32;
+    fn AXUIElementCopyParameterizedAttributeValue(el: Ref, name: Ref, about: Ref, out: *mut Ref) -> i32;
     fn AXUIElementIsAttributeSettable(el: Ref, name: Ref, out: *mut u8) -> i32;
     fn AXUIElementSetAttributeValue(el: Ref, name: Ref, value: Ref) -> i32;
     fn AXUIElementPerformAction(el: Ref, name: Ref) -> i32;
@@ -390,6 +391,7 @@ const COMMAND: u64 = 1 << 20;
 const FN: u64 = 1 << 23;
 const RETURN: u16 = 36;
 const TAB: u16 = 48;
+const BACKSPACE: u16 = 51;
 
 #[derive(Debug, PartialEq, Clone, Copy)]
 enum Key { Code(u16), Char(char) }
@@ -674,6 +676,47 @@ pub fn type_text(text: &str) -> Result<(), String> {
         std::thread::sleep(Duration::from_millis(3)); // slower apps drop events that arrive all at once
     }
     Ok(())
+}
+
+/// The `n` units before the cursor. None when the app does not tell, or something is selected.
+fn before(el: &Cf, n: usize) -> Option<String> {
+    const RANGE: u32 = 4; // kAXValueCFRangeType
+    let v = get(el, "AXSelectedTextRange")?;
+    let mut r = [0isize; 2]; // where, how many
+    if !v.is(unsafe { AXValueGetTypeID() }) || unsafe { AXValueGetValue(v.0, RANGE, r.as_mut_ptr() as *mut c_void) } == 0 || r[1] != 0 { return None; }
+    let n = (n as isize).min(r[0]);
+    if n <= 0 { return Some(String::new()); }
+    let about = Cf::own(unsafe { AXValueCreate(RANGE, [r[0] - n, n].as_ptr() as *const c_void) })?;
+    let (name, mut out) = (Cf::str("AXStringForRange"), std::ptr::null());
+    let e = unsafe { AXUIElementCopyParameterizedAttributeValue(el.0, name.0, about.0, &mut out) };
+    Cf::own(out).filter(|_| e == 0)?.text()
+}
+
+/// The same text, whatever an app made of its quotes, dashes and spaces.
+fn stands(a: &str, b: &str) -> bool {
+    let plain = |s: &str| s.chars().map(|c| match c { '\u{2018}' | '\u{2019}' => '\'', '\u{201c}' | '\u{201d}' => '"', '\u{a0}' | '\r' => ' ', '\n' | '\u{2028}' => ' ', '\u{2013}' | '\u{2014}' => '-', c => c }).collect::<String>();
+    plain(a) == plain(b)
+}
+
+/// Takes back `text`, which was just typed. Only when that is really what stands before the cursor: an app may have changed
+/// it, or the person moved on. False, and nothing touched, when it is not. An app that does not tell loses only a few letters.
+pub fn erase(text: &str) -> Result<bool, String> {
+    const BLIND: usize = 40;
+    let _floor = seat::floor();
+    let app = target()?;
+    let (units, letters) = (text.encode_utf16().count(), text.chars().count());
+    let mut there = None;
+    for _ in 0..10 { // what was typed a moment ago may not have arrived yet
+        there = focused(app.pid).and_then(|el| before(&el, units));
+        match &there { Some(t) if !stands(t, text) => std::thread::sleep(Duration::from_millis(25)), _ => break }
+    }
+    if !there.map_or(letters <= BLIND, |t| stands(&t, text)) { return Ok(false); }
+    let source = source()?;
+    for _ in 0..letters {
+        press(&source, BACKSPACE, 0, None)?;
+        std::thread::sleep(Duration::from_millis(2));
+    }
+    Ok(true)
 }
 
 /// Lines, positive is down. The wheel turns over the front window even when the pointer is up at the notch.

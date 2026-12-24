@@ -6,6 +6,18 @@ Format: `- **Area:** what you can do now.` Use Added / Changed / Fixed. No inter
 
 ## Unreleased
 
+### Added
+- **Dictation types while you speak:** the words appear where your cursor is as you say them, and the end puts right what was understood better later. Hold Control Option D (Ctrl Alt D), or tap it once and just talk: it ends after a pause. You can also say “start dictation”, or pick “Type what I say” from the menu bar icon.
+
+### Changed
+- **Answers come sooner:** Isle asks your model while you are still finishing, and that early answer is now really used. Before, a small difference such as “two” and “2” threw it away and the question was asked again, which also cost tokens. The connection to Claude Code is opened while you speak, and a finished sentence is noticed sooner.
+- **Dictation without a model:** clear speech needs no model any more, so nothing is sent and nothing has to be waited for. It helps only when you correct yourself or count things off.
+
+### Fixed
+- **Dictation started with a tap** never ended, so nothing was typed.
+- **Words that could not be typed** are copied, so you can paste them.
+- **The lyrics button in the player** was hidden on screens that also have the Lyrics widget. It is always there again.
+
 ## 2.0.1 - 2026-12-24
 
 ### Added

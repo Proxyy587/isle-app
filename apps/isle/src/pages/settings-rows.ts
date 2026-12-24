@@ -46,7 +46,7 @@ const ALL: Group[] = [
       { k: "voicePointerSay", label: "Words beside it", full: "Words beside Isle's pointer", kind: "switch", when: (s) => works(s) && s.voiceCursor, find: "label cursor" },
     ] },
     { title: "Dictation", when: talks, rows: [
-      { k: "voicePolish", label: "Tidy what I dictate", kind: "switch", hint: "Your model sets the punctuation and drops “um” and false starts. What you dictate is sent to it", find: "punctuation clean typing whisper flow" },
+      { k: "voicePolish", label: "Tidy what I dictate", kind: "switch", hint: "When you correct yourself or list things, your model puts it right. That text is sent to it", find: "punctuation clean typing whisper flow" },
       { k: "voiceVocab", label: "Names and words", kind: "text", ph: "Priya, Kubernetes, Figma", hint: "So they are spelled right", find: "spelling vocabulary dictionary" },
     ] },
     { title: "Memory", when: talks, rows: [{ k: "voiceRemember", label: "Remember what I ask it to", kind: "memory", hint: "Say “remember that…”. Kept on this computer, and sent to your model with each request", find: "notes facts preferences about me forget" }] },

@@ -217,11 +217,12 @@ extern "C" fn sharp_said(tag: u64, kind: i32, words: *const c_char) {
         let Some(s) = live.as_mut().filter(|s| s.id == id && s.leg == leg) else { return };
         match kind {
             3 => { s.other = words; None }
+            5 => { s.firm = Words { done: s.words.done.clone(), now: words, sealed: false }.all(); None }
             4 => { DULL.store(true, Ordering::Relaxed); Some(Some("macOS could not turn that into text. Try again")) }
             _ => {
                 s.words.now = words;
                 let all = s.words.all();
-                if kind == 1 && all != s.shown { s.shown = all.clone(); (s.emit)(SpeechEvent::Partial { text: all }); }
+                if kind == 1 { s.shown = all.clone(); (s.emit)(SpeechEvent::Partial { text: all, firm: s.firm.clone() }); }
                 (kind == 2).then_some(None)
             }
         }
@@ -296,6 +297,8 @@ struct Session {
     words: Words,
     /// What the second engine made of the same sound.
     other: String,
+    /// The part of the words so far that the careful engine has already heard.
+    firm: String,
     shown: String,
     stopping: bool,
     /// The locale of the newer engine, or None when the earlier one listens.
@@ -357,7 +360,7 @@ fn heard(id: u64, leg: u32, said: Option<(String, bool, bool)>, error: Option<(S
             let all = s.words.all();
             if all != s.shown && !(is_final && s.stopping) {
                 s.shown = all.clone();
-                (s.emit)(SpeechEvent::Partial { text: all });
+                (s.emit)(SpeechEvent::Partial { text: all, firm: String::new() });
             }
         }
         if !last {
@@ -786,7 +789,7 @@ pub fn support() -> SpeechSupport {
 fn begin(emit: Emit, vocab: &[String], over: bool) -> u64 {
     finish(0, true, None); // whatever was still running says its last word before anything of the new session
     let id = NEXT.fetch_add(1, Ordering::SeqCst);
-    let s = Session { id, emit, vocab: vocab.to_vec(), over, feed: Arc::default(), mic: None, settled: false, recogniser: None, on_device: true, task: None, leg: 0, leg_from: Instant::now(), short_legs: 0, reopened: 0, words: Words::default(), other: String::new(), shown: String::new(), stopping: false, sharp: None };
+    let s = Session { id, emit, vocab: vocab.to_vec(), over, feed: Arc::default(), mic: None, settled: false, recogniser: None, on_device: true, task: None, leg: 0, leg_from: Instant::now(), short_legs: 0, reopened: 0, words: Words::default(), other: String::new(), firm: String::new(), shown: String::new(), stopping: false, sharp: None };
     let old = lock(&LIVE).replace(s);
     ID.store(id, Ordering::SeqCst);
     drop(old);
@@ -1159,7 +1162,7 @@ mod tests {
         for over in [false, true] {
             let got = Arc::new(Mutex::new((Vec::<f32>::new(), String::new(), None::<(bool, u128)>)));
             let (g, t0) = (got.clone(), Instant::now());
-            let id = begin(Arc::new(move |e| { let mut g = lock(&g); match e { SpeechEvent::Level { level } => g.0.push(level), SpeechEvent::Partial { text } | SpeechEvent::Final { text, .. } => g.1 = text, SpeechEvent::Ready { clean } => g.2 = Some((clean, t0.elapsed().as_millis())), _ => {} } }), &[], over);
+            let id = begin(Arc::new(move |e| { let mut g = lock(&g); match e { SpeechEvent::Level { level } => g.0.push(level), SpeechEvent::Partial { text, .. } | SpeechEvent::Final { text, .. } => g.1 = text, SpeechEvent::Ready { clean } => g.2 = Some((clean, t0.elapsed().as_millis())), _ => {} } }), &[], over);
             let lang = sharp("en-US"); if let Some(s) = lock(&LIVE).as_mut() { s.sharp = lang; }
             autoreleasepool(|_| unsafe { open(id, "en-US") }).unwrap();
             std::thread::sleep(Duration::from_millis(900));
