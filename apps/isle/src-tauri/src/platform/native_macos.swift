@@ -21,7 +21,7 @@ private func wait<T: Sendable>(_ seconds: Double, _ work: @escaping @Sendable ()
 
 // ---- hearing ------------------------------------------------------------------------------------------------------
 
-/// id, kind, text. Kinds: 1 so far, 2 the final words, 3 the same words as the second engine heard them, 4 it broke.
+/// id, kind, text. Kinds: 1 so far, 2 the final words, 3 the same words as the second engine heard them, 4 it broke, 5 what the careful engine has got to (always just before a 1).
 public typealias Say = @convention(c) (UInt64, Int32, UnsafePointer<CChar>) -> Void
 
 #if NEW_SPEECH
@@ -33,7 +33,7 @@ private final class Hearing: @unchecked Sendable {
     private let sound: AsyncStream<[Float]>, give: AsyncStream<[Float]>.Continuation
     private let lock = NSLock()
     private var work: Task<Void, Never>?
-    private var sure = "", sureEnd = 0.0, quickDone: [(Double, String)] = [], quickNow: [(Double, String)] = [], shown = "", over = false
+    private var sure = "", sureEnd = 0.0, near = "", nearEnd = 0.0, firm = "", quickDone: [(Double, String)] = [], quickNow: [(Double, String)] = [], shown = "", over = false
 
     init(id: UInt64, say: @escaping Say) {
         self.id = id; self.say = say
@@ -46,18 +46,30 @@ private final class Hearing: @unchecked Sendable {
     private func tell(_ kind: Int32, _ s: String) { let stop = lock.withLock { over }; if !stop { s.withCString { say(id, kind, $0) } } }
     /// What to show: the careful engine's words, then what only the quick one has got to.
     private func show() {
-        let now: String? = lock.withLock {
-            let rest = (quickDone + quickNow).filter { $0.0 > sureEnd }.map(\.1).joined()
-            let all = tidy(sure + " " + rest); if all == shown || all.isEmpty { return nil }; shown = all; return all
+        let now: (String, String)? = lock.withLock {
+            let quick = (quickDone + quickNow).filter { $0.0 > sureEnd }, words = split(near)
+            var open = words
+            if words.isEmpty { open = split(quick.map(\.1).joined()) } else {
+                // The careful engine is behind, and its last word may be half a word. The quick one goes on from the word before it.
+                let heard = split(quick.map(\.1).joined()), kept = words.dropLast()
+                let at = heard.indices.last { i in kept.last.map { bare($0) == bare(heard[i]) && abs(i + 1 - kept.count) <= 3 } ?? false }
+                if let at { if heard.count - at > 2 { open = Array(kept) + heard[(at + 1)...] } }
+                else { open += split(quick.filter { $0.0 > nearEnd }.map(\.1).joined()) }
+            }
+            let all = tidy(sure + " " + open.joined(separator: " ")), sound = tidy(sure + " " + near)
+            if all.isEmpty || (all == shown && sound == firm) { return nil }
+            shown = all; firm = sound; return (all, sound)
         }
-        if let now { tell(1, now) }
+        if let now { tell(5, now.1); tell(1, now.0) }
     }
+    private func split(_ s: String) -> [String] { s.split(whereSeparator: \.isWhitespace).map(String.init) }
+    private func bare(_ s: String) -> String { s.lowercased().filter { $0.isLetter || $0.isNumber } }
     private func tidy(_ s: String) -> String { s.split(whereSeparator: \.isWhitespace).joined(separator: " ") }
 
     func start(careful: Locale, quick: Locale?, names: [String], rate: Double) {
         work = Task.detached(priority: .userInitiated) { [self] in
             do {
-                let a = SpeechTranscriber(locale: careful, transcriptionOptions: [], reportingOptions: [], attributeOptions: [.audioTimeRange])
+                let a = SpeechTranscriber(locale: careful, transcriptionOptions: [], reportingOptions: [.volatileResults, .fastResults], attributeOptions: [.audioTimeRange])
                 let b = quick.map { DictationTranscriber(locale: $0, contentHints: [.shortForm], transcriptionOptions: [], reportingOptions: [.volatileResults], attributeOptions: [.audioTimeRange]) }
                 let parts: [any SpeechModule] = b.map { [a, $0] } ?? [a]
                 let engine = SpeechAnalyzer(modules: parts, options: .init(priority: .userInitiated, modelRetention: .lingering))
@@ -66,7 +78,7 @@ private final class Hearing: @unchecked Sendable {
                 guard let to = await SpeechAnalyzer.bestAvailableAudioFormat(compatibleWith: parts),
                       let from = AVAudioFormat(standardFormatWithSampleRate: rate, channels: 1),
                       let turn = AVAudioConverter(from: from, to: to) else { throw CocoaError(.featureUnsupported) }
-                async let heardA: Void = { for try await r in a.results { lock.withLock { sure += String(r.text.characters); sureEnd = max(sureEnd, r.range.end.seconds) }; show() } }()
+                async let heardA: Void = { for try await r in a.results { let text = String(r.text.characters), end = r.range.end.seconds; lock.withLock { if r.isFinal { sure += text; sureEnd = max(sureEnd, end); near = "" } else { near = text; nearEnd = end } }; show() } }()
                 async let heardB: Void = {
                     guard let b else { return }
                     for try await r in b.results {

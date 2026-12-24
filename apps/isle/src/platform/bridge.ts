@@ -46,7 +46,7 @@ export interface AskLink {
 export interface UpdateInfo { stage: "available" | "downloading" | "ready"; version: string; current: string; kind: "major" | "minor"; notes: string; percent?: number | null }
 
 /** "tap": Talk was chosen in the tray menu, which has no key-up. "escape" comes only while Isle is listening or working. */
-export type VoiceKey = "down" | "up" | "tap" | "dictate-down" | "dictate-up" | "escape";
+export type VoiceKey = "down" | "up" | "tap" | "dictate-down" | "dictate-up" | "dictate-tap" | "escape";
 export interface Bridge {
   /** The voice keys. */
   onVoiceKey(cb: (k: VoiceKey) => void): void;

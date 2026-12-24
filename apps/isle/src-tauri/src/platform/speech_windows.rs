@@ -207,8 +207,8 @@ fn run_session(app: &AppHandle, lang: &str, tx: &Sender<Msg>, rx: &Receiver<Msg>
             None => Duration::from_secs(3600),
         };
         match rx.recv_timeout(wait) {
-            Ok(Msg::Hypothesis(t)) => { heard.guess(t); if finish.is_none() { say(SpeechEvent::Partial { text: heard.text() }); } }
-            Ok(Msg::Result(t)) => { heard.settle(&t); if finish.is_none() { say(SpeechEvent::Partial { text: heard.text() }); } }
+            Ok(Msg::Hypothesis(t)) => { heard.guess(t); if finish.is_none() { say(SpeechEvent::Partial { text: heard.text(), firm: heard.firm() }); } }
+            Ok(Msg::Result(t)) => { heard.settle(&t); if finish.is_none() { say(SpeechEvent::Partial { text: heard.text(), firm: heard.firm() }); } }
             Ok(Msg::Done(s)) => {
                 let text = heard.text();
                 // Ended by itself after a long silence, or as asked: what was heard counts. Words are never thrown away.
@@ -278,6 +278,8 @@ mod pure {
         pub fn guess(&mut self, t: String) { self.now = t; }
         pub fn settle(&mut self, t: &str) { self.done = join(&self.done, t); self.now.clear(); }
         pub fn text(&self) -> String { join(&self.done, &self.now) }
+        /// Windows does not change these any more.
+        pub fn firm(&self) -> String { self.done.clone() }
     }
     fn join(a: &str, b: &str) -> String {
         let (a, b) = (a.trim(), b.trim());
