@@ -245,3 +245,61 @@ test("a link that carries the text opens the plain page instead, and a new file 
 test("writing happens in the app itself, unless quick drafts are chosen", async () => {
   const { system } = await import("./prompt"); expect(system("normal", [], true)).not.toContain("\nemail {"); expect(system("fast", [], true)).toContain("mail.google.com"); expect(system("normal", [], false)).toContain("\nemail {");
 });
+
+// ---- like on the phone
+/** A computer that really talks for a while, and a microphone that hears everything said since it opened. */
+function phone() {
+  let until = 0, heard = "", opened = 0; const hear = (t: string, last = false) => { heard += (heard ? " " : "") + t; link.hear({ t: last ? "final" : "partial", text: heard }); };
+  const start = link.speechStart; link.speechStart = async (l, v, o) => { heard = ""; opened++; return start(l, v, o); };
+  link.speechStop = async () => { setTimeout(() => link.hear({ t: "final", text: heard }), 10); };
+  link.say = (t) => { until = t ? performance.now() + 60_000 : 0; if (t) link.did.push(`say ${t}`); else if (link.did.at(-1) !== "quiet") link.did.push("quiet"); }; link.saying = async () => performance.now() < until;
+  Object.assign(stage.settings, { voiceSpeak: true, voiceStay: "follow" });
+  return { hear, quiet: () => { until = 0; }, opened: () => opened, forget: () => { heard = ""; } };
+}
+const conversation = () => { (voice as unknown as { chat: boolean }).chat = true; void link.speechSupport().then((x) => { (voice as unknown as { support: unknown }).support = x; }); };
+const asks = () => { const all: { text: string; turns: number }[] = [], ask = link.ask; link.ask = async (a) => { all.push({ text: a.turns.at(-1)!.text, turns: a.turns.length }); return ask(a); }; return all; };
+test("speaking over an answer stops it at once and is the next request", async () => {
+  const p = phone(), all = asks(); link.reply = ["You have three meetings today. The first one is with Priya at nine.", "Moved."];
+  void voice.handle("what is on today"); await until(() => voice.view.aloud); await until(() => voice.view.open); expect(voice.view.say).toContain("three meetings");
+  p.hear("you have three meetings today the first"); await settle(60); expect(voice.view.k).toBe("done"); expect(voice.view.aloud).toBe(true); // its own voice
+  p.hear("move it to ten"); expect(voice.view.k).toBe("listening"); expect(voice.view.heard).toBe("move it to ten"); expect(voice.view.aloud).toBe(false); expect(link.did.at(-1)).toBe("quiet");
+  await until(() => all.length === 2); expect(all[1]!.text).toContain("move it to ten"); expect(all[1]!.text).not.toContain("three meetings"); expect(all[1]!.text).toContain("interrupted"); expect(all[1]!.turns).toBe(3); voice.cancel();
+});
+test("when nobody speaks over it, it listens on by itself afterwards", async () => {
+  const p = phone(), all = asks(); link.reply = ["It is nine.", "Good."]; conversation(); void voice.handle("how late is it for Marie"); await until(() => voice.view.aloud && voice.view.open);
+  p.hear("it is nine"); await settle(120); expect(voice.view.k).toBe("done"); p.quiet(); await until(() => voice.view.k === "listening"); expect(p.opened()).toBe(1); expect(voice.view.say).toBe("It is nine.");
+  p.hear("and in Tokyo right now"); expect(voice.view.heard).toBe("and in Tokyo right now"); await until(() => all.length === 2); expect(all[1]!.text).toContain("and in Tokyo"); expect(all[1]!.text).not.toContain("it is nine and"); voice.cancel();
+});
+test("a word while it still thinks goes with the request", async () => {
+  const p = phone(), all = asks(); const ask = link.ask; link.ask = async (a) => { if (!all.length) { all.push({ text: a.turns.at(-1)!.text, turns: 1 }); return; } return ask(a); }; link.reply = ["Done."];
+  void voice.handle("write to Priya that I am late"); await until(() => all.length === 1 && voice.view.open); p.hear("no wait write to Sam"); expect(voice.view.k).toBe("listening");
+  await until(() => all.length === 2); expect(all[1]!.text).toContain("no wait write to Sam"); expect(all[1]!.text).toContain("write to Priya that I am late"); voice.cancel();
+});
+for (const [words, trashed] of [["yeah allow it", 1], ["no don't", 0], ["actually keep it for now", 0]] as const) test(`a question answered with: ${words}`, async () => {
+    const p = phone(), all = asks(); link.did.length = 0; link.reply = ['file.trash {"path":"~/a.pdf"}', "Alright."]; void voice.handle("throw the old pdf away"); await until(() => voice.view.k === "confirm" && voice.view.open);
+    expect(link.did.some((x) => x.startsWith("say Put a.pdf in the Trash"))).toBe(true); p.hear("put a.pdf in the trash"); await settle(60); expect(voice.view.k).toBe("confirm"); // it does not answer itself
+    p.hear(words); expect(voice.view.k).toBe("listening"); expect(voice.view.ask).not.toBeNull(); await until(() => voice.view.ask === null); await settle(700);
+    expect(link.did.filter((x) => x.startsWith("trash")).length).toBe(trashed); if (words.startsWith("actually")) expect(all.at(-1)!.text).toContain("actually keep it for now"); voice.cancel();
+});
+test("an unclear answer to a permission changes nothing", async () => {
+  const p = phone(); stage.settings.voiceBrain = ""; link.reply = ["Hello."]; void voice.handle("tell me a joke please"); await until(() => voice.view.k === "confirm" && voice.view.open);
+  p.hear("the weather is lovely today"); await until(() => voice.view.k === "confirm"); expect(stage.settings.voiceBrain).toBe(""); await until(() => voice.view.open); p.quiet(); await settle(1000); p.hear("ok use it"); await until(() => stage.settings.voiceBrain === "claude"); voice.cancel();
+});
+test("speaking into a job holds it and changes it, and stop ends it", async () => {
+  const p = phone(), all = asks(); link.reply = ["look {}", 'keys {"combo":"a"}\nwait {"seconds":0.4}\nkeys {"combo":"b"}\nkeys {"combo":"c"}', 'keys {"combo":"d"}\nwait {"seconds":3}'];
+  void voice.handle("fill in the form"); await until(() => link.did.includes("keys a 1") && voice.view.open); p.hear("use the other address"); expect(voice.view.job).toBe(true); expect(voice.view.k).toBe("listening");
+  await until(() => all.length === 3); expect(all[2]!.text).toContain("The person just said: use the other address"); expect(link.did).not.toContain("keys c 1");
+  await until(() => link.did.includes("keys d 1") && voice.view.open); p.forget(); p.hear("stop"); await until(() => voice.view.k === "idle");
+});
+test("without help from the system a film in the room does not steer a job", async () => {
+  const p = phone(), start = link.speechStart; link.speechStart = async (l, v) => start(l, v, false); link.reply = ["look {}", 'keys {"combo":"a"}\nwait {"seconds":3}'];
+  void voice.handle("fill in the form"); await until(() => link.did.includes("keys a 1") && voice.view.open); p.hear("I will find you wherever you go"); await settle(80); expect(voice.view.k).not.toBe("listening");
+  p.forget(); p.hear("hey isle stop"); await until(() => voice.view.k === "idle");
+});
+test("a noise does not lose the request it interrupted", async () => {
+  const p = phone(), all = asks(); const ask = link.ask; link.ask = async (a) => { if (!all.length) { all.push({ text: "", turns: 1 }); return; } return ask(a); }; link.reply = ["Here it is."];
+  void voice.handle("tell me about Lisbon"); await until(() => all.length === 1 && voice.view.open); p.hear("oh hey"); expect(voice.view.k).toBe("listening"); link.hear({ t: "final", text: "" }); await until(() => all.length === 2); expect(all[1]!.text).toContain("tell me about Lisbon"); voice.cancel();
+});
+test("with interrupting off the microphone stays closed while it talks", async () => {
+  const p = phone(); stage.settings.voiceCut = false; link.reply = ["It is nine."]; conversation(); void voice.handle("how late is it for Marie"); await until(() => voice.view.aloud); await settle(120); expect(p.opened()).toBe(0); p.quiet(); await until(() => voice.view.k === "listening"); expect(p.opened()).toBe(1); voice.cancel();
+});

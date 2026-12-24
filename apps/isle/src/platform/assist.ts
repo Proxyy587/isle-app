@@ -6,7 +6,7 @@ import type { HandLook } from "./hand";
 import { speaker, type Natural } from "./natural";
 
 export interface SpeechSupport { available: boolean; onDevice: boolean; sharp?: boolean; permission: "granted" | "denied" | "ask"; hint: string }
-export type SpeechEvent = { t: "ready" } | { t: "partial"; text: string } | { t: "final"; text: string; other?: string } | { t: "level"; level: number } | { t: "error"; text: string };
+export type SpeechEvent = { t: "ready"; clean?: boolean } | { t: "partial"; text: string } | { t: "final"; text: string; other?: string } | { t: "level"; level: number } | { t: "error"; text: string };
 export interface ScreenItem { n: number; role: string; name: string; value?: string; at?: [number, number] }
 export interface ScreenRead { app: string; title: string; selection: string; elements: ScreenItem[] }
 /** One look at the app in front: its numbered list, and the name of a picture when Isle may take one. */
@@ -14,11 +14,13 @@ export interface Sight extends ScreenRead { image: string; width: number; height
 export interface Spot { app: string; title: string; role: string; name: string; secure: boolean }
 export interface Provider { id: string; name: string; kind: "cli" | "local" | "key"; ready: boolean; models: string[]; hint: string; sees?: boolean }
 export interface Turn { role: "user" | "assistant"; text: string; image?: string }
-export interface Ask { id: string; provider: string; model: string; system: string; turns: Turn[]; max_tokens: number }
+export interface Ask { id: string; provider: string; model: string; system: string; turns: Turn[]; max_tokens: number; /** For the count of what was used: the purpose, and the day here. */ what?: "ask" | "job" | "dictate"; day?: string }
+/** What one model used for one purpose on one day. `input` includes `cached`; `about`: answers whose numbers are estimated. */
+export interface UsedRow { provider: string; model: string; what: "ask" | "job" | "dictate"; answers: number; input: number; cached: number; output: number; about: number }
+export interface UsedBook { days: Record<string, UsedRow[]> }
 /** What the system lets Isle do. `reopen`: something was allowed that counts only once Isle has started again. */
 export interface Access { touch: boolean; see: boolean; reopen: boolean }
 export interface FileItem { path: string; folder: boolean; bytes: number }
-export interface Voice { id: string; name: string; lang: string; /** 1 plain, 2 enhanced, 3 premium */ quality: number }
 /** Files, always inside the person's own folders; nothing is overwritten and "trash" can be undone (src-tauri/src/files.rs). */
 export interface Files {
   write(folder: string, name: string, text: string): Promise<string>;
@@ -35,7 +37,8 @@ export type BrainEvent = { t: "delta"; id: string; text: string } | { t: "done";
 
 export interface AssistLink {
   speechSupport(): Promise<SpeechSupport>;
-  speechStart(lang: string, vocab: string[]): Promise<void>;
+  /** `over`: Isle goes on speaking meanwhile, so what this computer plays is taken out where the system can. */
+  speechStart(lang: string, vocab: string[], over: boolean): Promise<void>;
   speechStop(): Promise<void>;
   speechCancel(): Promise<void>;
   onSpeech(cb: (e: SpeechEvent) => void): void;
@@ -43,11 +46,8 @@ export interface AssistLink {
   say(text: string, voice: string): void;
   /** Is it still speaking? */
   saying(): Promise<boolean>;
-  voices(): Promise<Voice[]>;
   /** The natural voice that Isle can fetch. */
   natural: Natural;
-  /** Opens the place where the system offers better voices. */
-  moreVoices(): void;
   apps(): Promise<string[]>;
   front(): Promise<string | null>;
   openApp(name: string): Promise<string>;
@@ -96,6 +96,8 @@ export interface AssistLink {
   warm(provider: string, model: string, system: string): void;
   ask(a: Ask): Promise<void>;
   cancel(id: string): void;
+  usage(): Promise<UsedBook>;
+  clearUsage(): Promise<void>;
   onBrain(cb: (e: BrainEvent) => void): void;
   transcribe(wav: string, lang: string, vocab: string): Promise<string>;
   /** Escape stops Isle from anywhere, only while it is listening or working. */
@@ -107,13 +109,11 @@ const listenTo = <T>(name: string, cb: (p: T) => void) => { void import("@tauri-
 
 export const nativeAssist = (call: Call): AssistLink => ({
   speechSupport: () => call("speech_support"),
-  speechStart: (lang, vocab) => call("speech_start", { lang, vocab }),
+  speechStart: (lang, vocab, over) => call("speech_start", { lang, vocab, over }),
   speechStop: () => call("speech_stop"),
   speechCancel: () => call("speech_cancel"),
   onSpeech: (cb) => listenTo<SpeechEvent>("isle://speech", cb),
   ...speaker(call),
-  voices: () => call("voices"),
-  moreVoices: () => { void call("voices_more").catch(() => {}); },
   apps: () => call("control_apps"),
   front: () => call("control_front"),
   openApp: (name) => call("control_open_app", { name }),
@@ -153,6 +153,8 @@ export const nativeAssist = (call: Call): AssistLink => ({
   warm: (provider, model, system) => { void call("brain_warm", { provider, model, system }).catch(() => {}); },
   ask: (ask) => call("brain_ask", { ask }),
   cancel: (id) => { void call("brain_cancel", { id }).catch(() => {}); },
+  usage: () => call("brain_usage"),
+  clearUsage: () => call("brain_usage_clear"),
   onBrain: (cb) => listenTo<BrainEvent>("isle://brain", cb),
   transcribe: (wav, lang, vocab) => call("brain_transcribe", { wav, lang, vocab }),
   escape: (on) => { void call("voice_escape", { on }).catch(() => {}); },
@@ -160,15 +162,24 @@ export const nativeAssist = (call: Call): AssistLink => ({
 
 /** The browser stand-in keeps a list of what it was asked to do (`did`), which is what the hand tests look at. */
 const demoNatural = (): Natural => { let have: string[] = []; return { state: async () => ({ ready: have.length > 0, have, bytes: have.length ? 78e6 : 0 }), get: async (v, on) => { for (let i = 1; i <= 20; i++) { await new Promise((r) => setTimeout(r, 60)); on(i / 20); } have = [...have, v]; }, stop: () => {}, remove: async () => { have = []; } }; };
+function demoUsage(): UsedBook {
+  const days: UsedBook["days"] = {}, t = new Date();
+  for (let i = 24; i >= 0; i--) { const d = new Date(t.getFullYear(), t.getMonth(), t.getDate() - i), k = Math.abs(Math.sin(i * 2.3)) * (i % 7 === 5 ? 0 : 1); if (k < 0.12) continue;
+    const row = (model: string, what: UsedRow["what"], n: number, inp: number, out: number): UsedRow => ({ provider: "claude", model, what, answers: Math.ceil(n * k), input: Math.round(inp * k), cached: Math.round(inp * k * 0.82), output: Math.round(out * k), about: 0 });
+    days[isoDay(d)] = [row("claude-haiku-5-5", "ask", 14, 62_000, 1500), row("claude-haiku-5-5", "job", 40, 410_000, 5200), row("claude-haiku-5-5", "dictate", 6, 5200, 700), ...(i % 3 ? [] : [row("claude-sonnet-5-6", "job", 12, 190_000, 3100)])]; }
+  return { days };
+}
+/** The day where the person is, as 2026-12-24. */
+export const isoDay = (d = new Date()) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 export function demoAssist(): AssistLink & { did: string[]; reply: string[]; hear(e: SpeechEvent): void } {
   const speech: ((e: SpeechEvent) => void)[] = [], brain: ((e: BrainEvent) => void)[] = [], did: string[] = [], dead = new Set<string>();
-  const note = async (s: string) => { did.push(s); };
+  const book = demoUsage(); const note = async (s: string) => { did.push(s); };
   const link = {
     did, reply: [] as string[], hear: (e: SpeechEvent) => speech.forEach((f) => f(e)),
     speechSupport: async (): Promise<SpeechSupport> => ({ available: true, onDevice: true, permission: "granted", hint: "" }),
-    speechStart: async () => { setTimeout(() => link.hear({ t: "ready" }), 20); }, speechStop: async () => {}, speechCancel: async () => {},
+    speechStart: async (_lang: string, _vocab: string[], over: boolean) => { setTimeout(() => link.hear({ t: "ready", clean: over }), 20); }, speechStop: async () => {}, speechCancel: async () => {},
     onSpeech: (f: (e: SpeechEvent) => void) => { speech.push(f); },
-    say: (t: string) => { if (t) void note(`say ${t}`); }, saying: async () => false, natural: demoNatural(), moreVoices: () => {}, voices: async (): Promise<Voice[]> => [{ id: "samantha", name: "Samantha", lang: "en-US", quality: 1 }],
+    say: (t: string) => { if (t) void note(`say ${t}`); }, saying: async () => false, natural: demoNatural(),
     apps: async () => ["Safari", "Notes", "Spotify", "Visual Studio Code", "Calendar", "Mail", "Terminal"], front: async () => "Safari",
     openApp: async (n: string) => { await note(`open ${n}`); return n; }, quitApp: async (n: string) => { await note(`quit ${n}`); return n; },
     openUrl: (u: string) => note(`url ${u}`), keys: (c: string, n: number) => note(`keys ${c} ${n}`), type: (t: string) => note(`type ${t}`), scroll: (n: number) => note(`scroll ${n}`),
@@ -201,6 +212,7 @@ export function demoAssist(): AssistLink & { did: string[]; reply: string[]; hea
       setTimeout(tick, 30);
     },
     onBrain: (f: (e: BrainEvent) => void) => { brain.push(f); },
+    usage: async () => book, clearUsage: async () => { book.days = {}; },
     transcribe: async () => "what time is it", escape: () => {},
   };
   return link;

@@ -10,7 +10,7 @@ async fn off<T: Send + 'static>(f: impl FnOnce() -> Result<T, String> + Send + '
 #[tauri::command]
 pub async fn speech_support() -> SpeechSupport { tauri::async_runtime::spawn_blocking(speech::support).await.unwrap_or_default() }
 #[tauri::command]
-pub async fn speech_start(app: AppHandle, lang: String, vocab: Vec<String>) -> Result<(), String> { off(move || speech::start(&app, &lang, &vocab)).await }
+pub async fn speech_start(app: AppHandle, lang: String, vocab: Vec<String>, over: bool) -> Result<(), String> { off(move || speech::start(&app, &lang, &vocab, over)).await }
 #[tauri::command]
 pub async fn speech_stop() { let _ = off(|| { speech::stop(); Ok(()) }).await; }
 #[tauri::command]
@@ -18,12 +18,7 @@ pub async fn speech_cancel() { let _ = off(|| { speech::cancel(); Ok(()) }).awai
 #[tauri::command]
 pub async fn say(text: String, voice: String) { let _ = off(move || { if text.is_empty() { speech::say_stop() } else { speech::say(&text.chars().take(1500).collect::<String>(), &voice) } Ok(()) }).await; }
 #[tauri::command]
-pub fn voices_more() { speech::more_voices() }
-#[tauri::command]
 pub fn saying() -> bool { speech::saying() }
-/// The voices people would want to choose from, best first.
-#[tauri::command]
-pub async fn voices() -> Vec<control_types::Voice> { off(|| Ok(speech::voices())).await.unwrap_or_default() }
 
 /// Only addresses that open something for the person to look at. No `file:`, no `javascript:`, no unknown schemes.
 pub fn safe_url(url: &str) -> bool {

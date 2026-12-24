@@ -1,6 +1,7 @@
 // Every option the user can change (docs/isle/customization.md). Phase 1 holds the shell subset; groups are added as
 // features land. Unknown keys in a stored file are kept, never dropped.
 
+import { NATURAL, PREFIX } from "../platform/natural";
 export type OpenOn = "hover" | "click" | "hover+click" | "hotkey";
 export type OpenStyle = "grow" | "drop" | "fade" | "none";
 export type IdleState = "hidden" | "sliver" | "activity";
@@ -134,6 +135,8 @@ export interface Settings {
   voiceNormalModel: string;
   /** Read answers aloud. */
   voiceSpeak: boolean;
+  /** Speaking is enough to interrupt: the microphone stays open while Isle talks, asks and works. */
+  voiceCut: boolean;
   /** May read the window in front when a request needs it. */
   voiceScreen: boolean;
   /** Which voice; empty takes the best one there is. */
@@ -222,6 +225,7 @@ export const DEFAULTS: Settings = {
   voiceFastModel: "",
   voiceNormalModel: "",
   voiceSpeak: false,
+  voiceCut: true,
   voiceVoice: "",
   voiceCursor: true,
   // Not the look of the system's own pointer, so nobody takes one for the other.
@@ -292,7 +296,7 @@ export function normalize(raw: unknown): Settings {
   if (!["app", "quick"].includes(n.voiceHands)) n.voiceHands = "app";
   if (!POINTERS.some(([id]) => id === n.voicePointer)) n.voicePointer = "soft";
   if (!["black", "white", "accent"].includes(n.voicePointerColour)) n.voicePointerColour = "accent";
-  if (!/^[\w.:-]{0,120}$/.test(n.voiceVoice)) n.voiceVoice = "";
+  if (!NATURAL.some(([v]) => n.voiceVoice === PREFIX + v)) n.voiceVoice = "";
   if (n.glowColor && !/^#[0-9a-f]{6}$/i.test(n.glowColor)) n.glowColor = "";
   if (!["fast", "normal"].includes(n.voiceMode)) n.voiceMode = "fast";
   // v15: voice arrived, and the glow became one you can see. The old stored values were defaults nobody had chosen on a page.

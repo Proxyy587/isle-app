@@ -423,6 +423,19 @@ unsafe fn default_input() -> Option<Id> {
     (AudioObjectGetPropertyData(SYSTEM, &a, 0, std::ptr::null(), &mut size, &mut dev as *mut _ as *mut c_void) == 0 && dev != 0).then_some(dev)
 }
 
+fn number(dev: Id, what: &[u8; 4], scope: &[u8; 4]) -> Option<u32> {
+    let (a, mut v, mut size) = (Address { selector: fourcc(what), scope: fourcc(scope), element: 0 }, 0u32, 4u32);
+    (unsafe { AudioObjectGetPropertyData(dev, &a, 0, std::ptr::null(), &mut size, &mut v as *mut _ as *mut c_void) } == 0).then_some(v)
+}
+/// Sound goes into somebody's ears and not into the room: headphones on the jack, or Bluetooth ones with a microphone.
+pub fn headphones() -> bool {
+    let Some(dev) = number(SYSTEM, b"dOut", b"glob") else { return false };
+    match number(dev, b"tran", b"glob") {
+        Some(t) if t == fourcc(b"blue") || t == fourcc(b"blea") => true,
+        Some(t) if t == fourcc(b"bltn") => number(dev, b"ssrc", b"outp") == Some(fourcc(b"hdpn")),
+        _ => false,
+    }
+}
 /// True while any app is capturing from the default microphone. Reads one Core Audio flag (kAudioDevicePropertyDeviceIsRunningSomewhere);
 /// it never opens the microphone and needs no permission.
 pub fn mic_running() -> bool {

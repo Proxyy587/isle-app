@@ -10,8 +10,9 @@ export interface Natural {
   stop(): void;
   remove(): Promise<void>;
 }
-/** The voices to choose from, the first is the one that comes along. */
-export const NATURAL: [string, string][] = [["anna", "Anna"], ["vera", "Vera"], ["eve", "Eve"], ["jane", "Jane"], ["mary", "Mary"], ["alba", "Alba"], ["fantine", "Fantine"], ["eponine", "Eponine"], ["azelma", "Azelma"], ["caro_davy", "Caro"]];
+/** The voices to choose from, the first is the one that comes along. Five on purpose. src-tauri/src/natural.rs also knows
+ *  alba, fantine, eponine, azelma and caro_davy, so one more is one more entry here. */
+export const NATURAL: [string, string][] = [["anna", "Anna"], ["eve", "Eve"], ["mary", "Mary"], ["jane", "Jane"], ["vera", "Vera"]];
 /** What a natural voice is called in the settings, next to the ids of the system's voices. */
 export const PREFIX = "isle:";
 /** What the first download weighs, and one more voice. */
@@ -60,18 +61,18 @@ export function speaker(call: Call) {
   const player = new Player(); let have: string[] | null = null;
   const channel = async <T>(on: (m: T) => void) => { const { Channel } = await import("@tauri-apps/api/core"), c = new Channel<T>(); c.onmessage = on; return c; };
   const state = async () => { const s = await call<NaturalState>("natural_state"); have = s.ready ? s.have : []; return s; };
-  const system = (text: string, voice: string) => { void call("say", { text, voice }).catch(() => {}); };
-  let last = 0;
+  let last = 0, coming = 0; // coming: asked for, and not yet to be heard
+  const system = (text: string, voice: string) => { coming++; return call("say", { text, voice }).catch(() => {}).finally(() => { coming--; }); };
   const say = async (text: string, voice: string) => {
-    const me = ++last; player.stop(); void call("natural_stop").catch(() => {}); if (!text.trim()) return system("", "");
+    const me = ++last; player.stop(); void call("natural_stop").catch(() => {}); if (!text.trim()) return void system("", "");
     if (!have) await state().catch(() => { have = []; }); if (me !== last) return;
-    const v = pickNatural(text, voice, have ?? []); if (!v) return system(text, voice);
-    system("", ""); let heard = false;
-    await player.play(async (piece) => { const on = await channel<ArrayBuffer | number[]>((b) => { heard = true; piece(b); }); await call("natural_say", { text, voice: v, on }); }).catch(() => { if (me === last && !heard) system(text, ""); });
+    const v = pickNatural(text, voice, have ?? []); if (!v) return void system(text, voice);
+    void system("", ""); let heard = false;
+    await player.play(async (piece) => { const on = await channel<ArrayBuffer | number[]>((b) => { heard = true; piece(b); }); await call("natural_say", { text, voice: v, on }); }).catch(() => { if (me === last && !heard) return system(text, ""); });
   };
   const natural: Natural = {
     state, get: async (voice, on) => { await call("natural_get", { voice, on: await channel<number>(on) }); await state(); }, stop: () => { void call("natural_get_stop").catch(() => {}); },
     remove: async () => { player.stop(); await call("natural_remove"); await state(); },
   };
-  return { say: (text: string, voice: string) => { void say(text, voice); }, saying: async () => player.busy || (await call<boolean>("saying")), natural };
+  return { say: (text: string, voice: string) => { coming++; void say(text, voice).finally(() => { coming--; }); }, saying: async () => coming > 0 || player.busy || (await call<boolean>("saying")), natural };
 }

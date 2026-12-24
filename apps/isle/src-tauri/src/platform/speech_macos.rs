@@ -8,7 +8,7 @@
 use super::voice_types::*;
 use block2::RcBlock;
 use objc2::rc::{autoreleasepool, Allocated, Retained};
-use objc2::runtime::{AnyClass, AnyObject, Sel};
+use objc2::runtime::{AnyClass, AnyObject, Bool, Sel};
 use objc2::{msg_send, sel};
 use std::ffi::{c_char, c_void, CStr, CString};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
@@ -237,6 +237,8 @@ struct Feed {
     request: Mutex<Option<Obj>>,
     /// Levels are sent only after `Ready`.
     open: AtomicBool,
+    /// Sound has arrived.
+    alive: AtomicBool,
 }
 
 impl Feed {
@@ -252,6 +254,8 @@ struct Mic {
     engine: Obj,
     input: Obj,
     watcher: Option<Obj>,
+    /// The sound of this computer is taken out.
+    clean: bool,
 }
 
 impl Mic {
@@ -275,6 +279,8 @@ struct Session {
     id: u64,
     emit: Emit,
     vocab: Vec<String>,
+    /// Isle goes on speaking while this listens.
+    over: bool,
     feed: Arc<Feed>,
     mic: Option<Mic>,
     /// The microphone was opened, or could not be: `stop` need not wait for it any more.
@@ -449,7 +455,7 @@ unsafe fn recognise(s: &mut Session) {
 // ---- the microphone -----------------------------------------------------------------------------------------------
 
 /// Sends everything `node` hears to the request, and its loudness to the page.
-unsafe fn tap(id: u64, input: &AnyObject, feed: &Arc<Feed>, emit: &Emit) -> Result<(), String> {
+unsafe fn tap(id: u64, input: &AnyObject, feed: &Arc<Feed>, emit: &Emit, clean: bool) -> Result<(), String> {
     let format: Option<Retained<AnyObject>> = msg_send![input, outputFormatForBus: 0usize];
     let format = format.ok_or(NO_MIC)?;
     let rate: f64 = msg_send![&*format, sampleRate];
@@ -473,6 +479,8 @@ unsafe fn tap(id: u64, input: &AnyObject, feed: &Arc<Feed>, emit: &Emit) -> Resu
     // come back after `step` frames with a sliding window whose newest sound is at the end; the sample time says which
     // part is new, so this stays right even on a system that ignores the request.
     let step = (rate * 0.03) as u32;
+    // With the sound of the computer taken out, the first channel is the result and the others are the raw microphones.
+    let channels = if clean { 1 } else { channels };
     let (feed, emit) = (feed.clone(), emit.clone());
     let since = Instant::now();
     struct Tap {
@@ -487,6 +495,7 @@ unsafe fn tap(id: u64, input: &AnyObject, feed: &Arc<Feed>, emit: &Emit) -> Resu
         if ID.load(Ordering::Relaxed) != id || buffer.is_null() {
             return;
         }
+        feed.alive.store(true, Ordering::Relaxed);
         autoreleasepool(|_| {
             let mut t = lock(&state);
             let len: u32 = msg_send![buffer, frameLength];
@@ -550,20 +559,53 @@ unsafe fn tap(id: u64, input: &AnyObject, feed: &Arc<Feed>, emit: &Emit) -> Resu
     guarded(input, sel!(installTapOnBus:bufferSize:format:block:), [0, step as usize, 0, tap]).map_err(|_| NO_MIC.to_string())
 }
 
-unsafe fn open_mic(id: u64, feed: &Arc<Feed>, emit: &Emit) -> Result<Mic, String> {
+/// `AVAudioVoiceProcessingOtherAudioDuckingConfiguration`: how much quieter everything else gets meanwhile.
+#[repr(C)]
+struct Ducking { advanced: Bool, level: isize }
+unsafe impl objc2::Encode for Ducking { const ENCODING: objc2::Encoding = objc2::Encoding::Struct("AVAudioVoiceProcessingOtherAudioDuckingConfiguration", &[Bool::ENCODING, isize::ENCODING]); }
+
+/// Has the system take out of the microphone whatever this computer is playing, as in a call.
+unsafe fn cancel_echo(input: &AnyObject) -> bool {
+    let mut error: *mut AnyObject = std::ptr::null_mut();
+    if guarded(input, sel!(setVoiceProcessingEnabled:error:), [1, &mut error as *mut _ as usize, 0, 0]).is_err() { return false; }
+    let on: bool = msg_send![input, isVoiceProcessingEnabled];
+    let can: bool = msg_send![input, respondsToSelector: sel!(setVoiceProcessingOtherAudioDuckingConfiguration:)];
+    if on && can { let _: () = msg_send![input, setVoiceProcessingOtherAudioDuckingConfiguration: Ducking { advanced: Bool::NO, level: 10 }]; } // the least there is
+    on
+}
+
+/// `over`: Isle is speaking. With headphones none of it gets into the microphone, and the plain one is ready much sooner.
+/// When the system cannot take it out, the plain microphone has to do as well.
+unsafe fn open_mic(id: u64, feed: &Arc<Feed>, emit: &Emit, over: bool) -> Result<Mic, String> {
+    let ears = over && super::macos::beat::headphones();
+    if over && !ears { if let Ok(m) = open_with(id, feed, emit, true) { return Ok(m); } }
+    open_with(id, feed, emit, false).map(|mut m| { m.clean = ears; m })
+}
+
+unsafe fn open_with(id: u64, feed: &Arc<Feed>, emit: &Emit, clean: bool) -> Result<Mic, String> {
     let no_mic = |_| NO_MIC.to_string();
     let engine = new(c"AVAudioEngine")?;
     guarded(&engine, sel!(inputNode), [0; 4]).map_err(no_mic)?; // makes the node: raises when there is no input at all
     let input: Option<Retained<AnyObject>> = msg_send![&*engine, inputNode];
     let input = input.ok_or(NO_MIC)?;
-    tap(id, &input, feed, emit)?;
-    let mut mic = Mic { engine: Obj(engine), input: Obj(input), watcher: None };
+    if clean && !cancel_echo(&input) { return Err(NO_MIC.into()); }
+    tap(id, &input, feed, emit, clean)?;
+    let mut mic = Mic { engine: Obj(engine), input: Obj(input), watcher: None, clean };
     let mut error: *mut AnyObject = std::ptr::null_mut();
+    feed.alive.store(false, Ordering::Relaxed);
     let started = guarded(&mic.engine.0, sel!(startAndReturnError:), [&mut error as *mut _ as usize, 0, 0, 0]);
     let running: bool = msg_send![&*mic.engine.0, isRunning];
     if started.is_err() || !running {
         mic.close();
         return Err(NO_MIC.into());
+    }
+    // With some devices taking the echo out starts and then gives no sound at all.
+    if clean {
+        let until = Instant::now() + Duration::from_millis(900);
+        while !feed.alive.load(Ordering::Relaxed) {
+            if Instant::now() > until { mic.close(); return Err(NO_MIC.into()); }
+            std::thread::sleep(Duration::from_millis(20));
+        }
     }
     // Headphones connecting or switching to their microphone stop the engine: open it again.
     let center: Option<Retained<AnyObject>> = msg_send![class(c"NSNotificationCenter")?, defaultCenter];
@@ -590,7 +632,7 @@ unsafe fn mono_buffer(format: &Obj, frames: usize) -> Option<Retained<AnyObject>
 }
 
 fn reopen(id: u64) {
-    let (mic, feed, emit) = {
+    let (mic, feed, emit, over) = {
         let mut live = lock(&LIVE);
         let Some(s) = live.as_mut().filter(|s| s.id == id && !s.stopping) else { return };
         let running: bool = s.mic.as_ref().is_some_and(|m| unsafe { msg_send![&*m.engine.0, isRunning] });
@@ -602,12 +644,12 @@ fn reopen(id: u64) {
             s.words.keep();
             s.leg += 1;
         }
-        (s.mic.take(), s.feed.clone(), s.emit.clone())
+        (s.mic.take(), s.feed.clone(), s.emit.clone(), s.over)
     };
     if let Some(m) = mic {
         m.close();
     }
-    match unsafe { open_mic(id, &feed, &emit) } {
+    match unsafe { open_mic(id, &feed, &emit, over) } {
         Ok(m) => {
             let extra = {
                 let mut live = lock(&LIVE);
@@ -741,19 +783,19 @@ pub fn support() -> SpeechSupport {
 
 // ---- start, stop, cancel ------------------------------------------------------------------------------------------
 
-fn begin(emit: Emit, vocab: &[String]) -> u64 {
+fn begin(emit: Emit, vocab: &[String], over: bool) -> u64 {
     finish(0, true, None); // whatever was still running says its last word before anything of the new session
     let id = NEXT.fetch_add(1, Ordering::SeqCst);
-    let s = Session { id, emit, vocab: vocab.to_vec(), feed: Arc::default(), mic: None, settled: false, recogniser: None, on_device: true, task: None, leg: 0, leg_from: Instant::now(), short_legs: 0, reopened: 0, words: Words::default(), other: String::new(), shown: String::new(), stopping: false, sharp: None };
+    let s = Session { id, emit, vocab: vocab.to_vec(), over, feed: Arc::default(), mic: None, settled: false, recogniser: None, on_device: true, task: None, leg: 0, leg_from: Instant::now(), short_legs: 0, reopened: 0, words: Words::default(), other: String::new(), shown: String::new(), stopping: false, sharp: None };
     let old = lock(&LIVE).replace(s);
     ID.store(id, Ordering::SeqCst);
     drop(old);
     id
 }
 
-/// Open the microphone and stream `isle://speech` events. Returns at once.
-pub fn start(app: &AppHandle, lang: &str, vocab: &[String]) -> Result<(), String> {
-    say_stop(); // or Isle would hear itself
+/// Open the microphone and stream `isle://speech` events. Returns at once. `over`: listen while Isle speaks.
+pub fn start(app: &AppHandle, lang: &str, vocab: &[String], over: bool) -> Result<(), String> {
+    if !over { say_stop(); } // or Isle would hear itself
     let denied = |s| s == 1 || s == 2;
     let better = sharp(lang);
     if better.is_none() && denied(speech_status()) {
@@ -763,7 +805,7 @@ pub fn start(app: &AppHandle, lang: &str, vocab: &[String]) -> Result<(), String
         return Err(MIC_DENIED.into());
     }
     let app = app.clone();
-    let id = begin(Arc::new(move |e| { let _ = app.emit("isle://speech", e); }), vocab);
+    let id = begin(Arc::new(move |e| { let _ = app.emit("isle://speech", e); }), vocab, over);
     if let Some(s) = lock(&LIVE).as_mut().filter(|s| s.id == id) { s.sharp = better; }
     let lang = lang.to_string();
     std::thread::spawn(move || {
@@ -779,13 +821,14 @@ pub fn start(app: &AppHandle, lang: &str, vocab: &[String]) -> Result<(), String
 unsafe fn open(id: u64, lang: &str) -> Result<(), String> {
     let sharp = lock(&LIVE).as_ref().is_some_and(|s| s.id == id && s.sharp.is_some());
     ask_permission(!sharp)?;
-    let (feed, emit, request) = {
+    let (feed, emit, request, over) = {
         let live = lock(&LIVE);
         let Some(s) = live.as_ref().filter(|s| s.id == id && !s.stopping) else { return Ok(()) };
-        (s.feed.clone(), s.emit.clone(), if sharp { None } else { Some(new_request(&s.vocab)?) })
+        (s.feed.clone(), s.emit.clone(), if sharp { None } else { Some(new_request(&s.vocab)?) }, s.over)
     };
     *lock(&feed.request) = request;
-    let mic = open_mic(id, &feed, &emit)?;
+    let mic = open_mic(id, &feed, &emit, over)?;
+    let clean = mic.clean;
     let extra = {
         let mut live = lock(&LIVE);
         match live.as_mut().filter(|s| s.id == id) {
@@ -793,7 +836,7 @@ unsafe fn open(id: u64, lang: &str) -> Result<(), String> {
                 s.mic = Some(mic);
                 s.settled = true;
                 CHANGED.notify_all();
-                emit(SpeechEvent::Ready);
+                emit(SpeechEvent::Ready { clean });
                 feed.open.store(true, Ordering::Relaxed);
                 None
             }
@@ -885,7 +928,7 @@ static VOICE: Mutex<Option<Obj>> = Mutex::new(None);
 
 /// Every voice worth hearing in the person's language, whatever the country, best first. A real recording beats a small
 /// one, and between equals a woman's voice comes first: that is how Isle sounds. The novelty and robot voices are left out.
-unsafe fn all_voices() -> Vec<(i32, super::voice_types::Voice, Retained<AnyObject>)> {
+unsafe fn all_voices() -> Vec<(i32, String, Retained<AnyObject>)> {
     let Ok(c) = class(c"AVSpeechSynthesisVoice") else { return vec![] };
     let str_of = |o: Option<Retained<AnyObject>>| o.map_or(String::new(), |o| text(Retained::as_ptr(&o) as *mut AnyObject));
     let here = str_of(msg_send![c, currentLanguageCode]);
@@ -896,24 +939,21 @@ unsafe fn all_voices() -> Vec<(i32, super::voice_types::Voice, Retained<AnyObjec
     let mut out: Vec<_> = (0..n).filter_map(|i| {
         let v: Option<Retained<AnyObject>> = msg_send![&*all, objectAtIndex: i];
         let v = v?;
-        let (id, name, lang) = (str_of(msg_send![&*v, identifier]), str_of(msg_send![&*v, name]), str_of(msg_send![&*v, language]));
+        let (id, lang) = (str_of(msg_send![&*v, identifier]), str_of(msg_send![&*v, language]));
         if lang.split('-').next() != Some(&tongue) || id.contains("eloquence") || id.contains("speech.synthesis.voice") { return None; }
         let (quality, gender): (isize, isize) = (msg_send![&*v, quality], msg_send![&*v, gender]);
         let rank = quality as i32 * 100 + if id.contains("super-compact") { 0 } else { 30 } + if gender == 2 { 20 } else { 0 } + if lang == here { 5 } else { 0 };
-        Some((rank, super::voice_types::Voice { id, name, lang, quality: quality as i32 }, v))
+        Some((rank, id, v))
     }).collect();
     out.sort_by(|a, b| b.0.cmp(&a.0));
     out
 }
-pub fn voices() -> Vec<super::voice_types::Voice> { autoreleasepool(|_| unsafe { all_voices().into_iter().map(|v| v.1).collect() }) }
 unsafe fn best_voice(id: &str) -> Option<Retained<AnyObject>> {
     let mut all = all_voices();
-    let at = all.iter().position(|v| v.1.id == id).unwrap_or(0);
+    let at = all.iter().position(|v| v.1 == id).unwrap_or(0);
     if all.is_empty() { let c = class(c"AVSpeechSynthesisVoice").ok()?; let code: Option<Retained<AnyObject>> = msg_send![c, currentLanguageCode]; return msg_send![c, voiceWithLanguage: &*code?]; }
     Some(all.swap_remove(at).2)
 }
-/// System Settings, where Apple's better voices can be downloaded.
-pub fn more_voices() { super::macos::open_path("x-apple.systempreferences:com.apple.Accessibility-Settings.extension?SpokenContent") }
 pub fn saying() -> bool { lock(&VOICE).as_ref().is_some_and(|v| unsafe { msg_send![&*v.0, isSpeaking] }) }
 
 /// Read `text` aloud with the system voice, replacing whatever is being said.
@@ -1029,7 +1069,7 @@ mod tests {
         let idle = || while ID.load(Ordering::SeqCst) != 0 { std::thread::sleep(Duration::from_millis(5)) };
 
         // the recogniser answers after the key is released
-        let id = begin(emit(), &[]);
+        let id = begin(emit(), &[], false);
         settle();
         heard(id, 0, said("open", false), None);
         heard(id, 0, said("open", false), None);
@@ -1041,7 +1081,7 @@ mod tests {
         assert_eq!(take(), [r#"{"t":"partial","text":"open"}"#, r#"{"t":"final","text":"open chrome"}"#]);
 
         // it never answers: the last partial is the final, in time
-        let id = begin(emit(), &[]);
+        let id = begin(emit(), &[], false);
         settle();
         heard(id, 0, said("play music", false), None);
         let t = Instant::now();
@@ -1052,18 +1092,18 @@ mod tests {
         assert_eq!(take(), [r#"{"t":"partial","text":"play music"}"#, r#"{"t":"final","text":"play music"}"#]);
 
         // released before the microphone opened
-        begin(emit(), &[]);
+        begin(emit(), &[], false);
         stop();
         idle();
         assert_eq!(take(), [r#"{"t":"final","text":""}"#]);
 
         // an error, a restart in the middle, a cancel, an old callback
-        let id = begin(emit(), &[]);
+        let id = begin(emit(), &[], false);
         heard(id, 0, None, Some(("kLSRErrorDomain".into(), 201)));
         assert_eq!(take().len(), 2);
-        let old = begin(emit(), &[]);
+        let old = begin(emit(), &[], false);
         heard(old, 0, said("first", false), None);
-        let id = begin(emit(), &[]);
+        let id = begin(emit(), &[], false);
         heard(old, 0, said("ghost", true), None);
         assert_eq!(take(), [r#"{"t":"partial","text":"first"}"#, r#"{"t":"final","text":"first"}"#]);
         heard(id, 0, None, Some(("kAFAssistantErrorDomain".into(), 1110)));
@@ -1109,6 +1149,32 @@ mod tests {
 
     /// The tap on a player instead of the microphone, playing a ramp far too quiet to hear: every sample must reach a
     /// real request once and in order. Ignored only because it opens the speakers for half a second.
+    /// Another program speaks while the microphone is open, with and without the echo taken out. Tells how loud it was and
+    /// how many of its words came through; what else was heard is neither shown nor kept.
+    #[test]
+    #[ignore]
+    fn its_own_sound_is_taken_out() {
+        if mic_status() != 3 { println!("no microphone for this program: status {}", mic_status()); return; }
+        let line = "The quick brown fox jumps over the lazy dog while seven silver ships sail slowly south";
+        for over in [false, true] {
+            let got = Arc::new(Mutex::new((Vec::<f32>::new(), String::new(), None::<(bool, u128)>)));
+            let (g, t0) = (got.clone(), Instant::now());
+            let id = begin(Arc::new(move |e| { let mut g = lock(&g); match e { SpeechEvent::Level { level } => g.0.push(level), SpeechEvent::Partial { text } | SpeechEvent::Final { text, .. } => g.1 = text, SpeechEvent::Ready { clean } => g.2 = Some((clean, t0.elapsed().as_millis())), _ => {} } }), &[], over);
+            let lang = sharp("en-US"); if let Some(s) = lock(&LIVE).as_mut() { s.sharp = lang; }
+            autoreleasepool(|_| unsafe { open(id, "en-US") }).unwrap();
+            std::thread::sleep(Duration::from_millis(900));
+            let quiet = std::mem::take(&mut lock(&got).0);
+            let _ = std::process::Command::new("say").arg(line).status();
+            std::thread::sleep(Duration::from_millis(500));
+            let (loud, text, ready) = { let mut g = lock(&got); (std::mem::take(&mut g.0), g.1.to_lowercase(), g.2) };
+            cancel();
+            let mean = |v: &[f32]| v.iter().sum::<f32>() / v.len().max(1) as f32;
+            let mine = line.to_lowercase().split(' ').filter(|w| w.len() > 3 && text.contains(*w)).count();
+            println!("over {over}: ready {ready:?}, quiet {:.2}, speaking {:.2}, {mine} of 13 of its words came through, sharp {}", mean(&quiet), mean(&loud), sharp("en-US").is_some());
+            std::thread::sleep(Duration::from_millis(400));
+        }
+    }
+
     #[test]
     #[ignore]
     fn tap_keeps_every_sample() {
@@ -1126,9 +1192,9 @@ mod tests {
             let levels = Arc::new(AtomicU64::new(0));
             let l = levels.clone();
             let emit: Emit = Arc::new(move |_| { l.fetch_add(1, Ordering::Relaxed); });
-            let feed = Arc::new(Feed { hear: Mutex::default(), request: Mutex::new(Some(new_request(&[]).unwrap())), open: AtomicBool::new(true) });
+            let feed = Arc::new(Feed { hear: Mutex::default(), request: Mutex::new(Some(new_request(&[]).unwrap())), open: AtomicBool::new(true), alive: AtomicBool::new(false) });
             ID.store(u64::MAX, Ordering::SeqCst);
-            tap(u64::MAX, &player, &feed, &emit).unwrap();
+            tap(u64::MAX, &player, &feed, &emit, false).unwrap();
             guarded(&engine, sel!(startAndReturnError:), [0; 4]).unwrap();
             let nil: *const AnyObject = std::ptr::null();
             let none: Option<&block2::Block<dyn Fn()>> = None;
