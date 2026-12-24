@@ -11,7 +11,7 @@ test("a screen is told once, then only what is different", () => {
   const l = new Looks(), one = l.take(see(names), "", undefined, [], 0), two = l.take(see(names, false), "", undefined, ["press: ok"], 0), three = l.take(see(names.map((n, i) => (i === 4 ? "new thing" : n))), "", undefined, [], 0);
   expect(one.image).toBe("p1"); expect(one.text).toContain("#1 button thing 0"); expect(one.text).toContain("- thing 1");
   expect(two.image).toBe(""); expect(two.text).toContain("the same"); expect(two.text).toContain("Nothing on the screen changed"); expect(two.text.length).toBeLessThan(300);
-  expect(three.image).toBe("p1"); expect(three.text).toContain("#5 button new thing"); expect(three.text).not.toContain("thing 7"); expect(three.text.length).toBeLessThan(one.text.length / 3);
+  expect(three.image).toBe(""); expect(three.text).toContain("No new picture"); expect(three.text).toContain("#5 button new thing"); expect(three.text).not.toContain("thing 7"); expect(three.text.length).toBeLessThan(one.text.length / 3);
 });
 test("another page, a fresh start and a closer look are always complete", () => {
   const l = new Looks(); l.take(see(names), "", undefined, [], 0);
@@ -21,10 +21,27 @@ test("another page, a fresh start and a closer look are always complete", () => 
 });
 test("a long job keeps the request, its steps and the last look", () => {
   const turns: Turn[] = [{ role: "user", text: "ask" }]; let n = 0; while (!tooLong(turns)) { turns.push({ role: "assistant", text: `press ${++n}` }, { role: "user", text: `<look>${n}</look>` }); }
-  expect(n).toBe(6); const s = shorten("ask", turns, ["Pressed Save", "Noted: 120 a night"]); expect(s).toHaveLength(3); expect(s[0]!.text).toContain("Noted: 120 a night"); expect(s[2]!.text).toBe("<look>6</look>"); expect(tooLong(s)).toBe(false);
+  expect(n).toBe(4); const s = shorten("ask", turns, ["Pressed Save", "Noted: 120 a night"]); expect(s).toHaveLength(3); expect(s[0]!.text).toContain("Noted: 120 a night"); expect(s[2]!.text).toBe("<look>4</look>"); expect(tooLong(s)).toBe(false);
 });
 test("the strong model helps out for a while, longer the second time", () => {
   const l = new Lift(true); expect(l.step(false)).toBe(false); expect(l.step(true)).toBe(true); expect(l.quick).toBe(false);
-  let n = 0; while (!l.step(false)) n++; expect(n).toBe(4); expect(l.quick).toBe(true); l.step(true); n = 0; while (!l.step(false)) n++; expect(n).toBe(9);
+  let n = 0; while (!l.step(false)) n++; expect(n).toBe(2); expect(l.quick).toBe(true); l.step(true); n = 0; while (!l.step(false)) n++; expect(n).toBe(5);
+  const led = new Lift(false, true, 2); expect(led.step(false)).toBe(false); expect(led.step(false)).toBe(true); expect(led.quick).toBe(true); expect(led.step(true)).toBe(true); expect(led.quick).toBe(false);
   const always = new Lift(false); expect(always.step(true)).toBe(false); expect(always.step(false)).toBe(false); expect(always.quick).toBe(false);
+});
+test("a picture is sent only when the list does not say it all", () => {
+  const l = new Looks(), pic = (over: Partial<Sight> = {}, part?: [number, number, number, number], idle = 0, list = names) => l.take(see(list, true, over), "", part, [], idle).image; let n = 0; const one = () => names.map((x, i) => (i === 3 ? `typed ${++n}` : x));
+  expect(pic()).toBe("p1"); expect(pic({}, undefined, 0, one())).toBe(""); l.want = true; expect(pic({}, undefined, 0, one())).toBe("p1"); expect(pic({}, undefined, 0, one())).toBe("");
+  expect(pic({ width: 200 }, undefined, 0, one())).toBe("p1"); expect(pic({ width: 200 }, [0, 0, 9, 9])).toBe("p1"); expect(pic({ width: 200 }, undefined, 0, one())).toBe("p1"); expect(pic({ width: 200 }, undefined, 1, one())).toBe("p1");
+  const few = ["a", "b", "c", "d"]; expect(pic({}, undefined, 0, few)).toBe("p1"); expect(pic({}, undefined, 0, ["a", "b", "c", "e"])).toBe("p1");
+});
+test("a list that is too long loses words the picture shows, never what can be pressed", () => {
+  const long = Array.from({ length: 160 }, (_, i) => `thing number ${i} ${"x".repeat(20)}`), t = new Looks().take(see(long), "", undefined, [], 0).text; expect(t).toContain("#91 button"); expect(t.length).toBeLessThan(3900); expect(t).not.toContain("- thing number 159");
+});
+test("which model begins, and what a request is told extra", async () => {
+  const { effort, quickFirst } = await import("./effort"), { jobSystem, tips } = await import("./prompt");
+  expect(["make the glow blue", "open my mail and reply to the last one from Priya that I will be there at six and bring a report", "design a landing page in figma"].map(effort)).toEqual(["light", "hard", "hard"]);
+  expect(effort("open my mail and answer the last one from Priya that I will be there at six o'clock")).toBe("some"); expect(quickFirst("play chess", true)).toBe(true); expect(quickFirst("play chess", false)).toBe(false);
+  expect(tips("play chess until you win")).toContain("chess {"); expect(tips("upload my resume")).toContain("file.pdf"); expect(tips("press save")).toBe(""); expect(tips("make it bold", "Figma")).toContain("DESIGN APPS");
+  expect(jobSystem(true)).not.toContain("wordle {"); expect(jobSystem(true).length).toBeLessThan(7600);
 });

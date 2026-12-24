@@ -5,8 +5,8 @@ import { isoDay, type AssistLink, type BrainEvent, type SeatLink, type Turn } fr
 import type { HandLook } from "../platform/hand";
 import { LineReader, type Line } from "./lines";
 import { address, norm, type Spec } from "./names";
-import { helperSystem, helps } from "./prompt";
-import { LABEL, LASTING, area, beside, Lift, Looks, outside, say, shorten, slim, step, tooLong, type Part } from "./steps";
+import { helperSystem, helps, tips } from "./prompt";
+import { LABEL, LASTING, area, beside, byEye, Lift, Looks, outside, say, shorten, slim, step, tooLong, type Part } from "./steps";
 import { TOOLS, looked, type Done, type Env, type Stage, type Task } from "./tools";
 
 export const MAX = 4;
@@ -92,7 +92,7 @@ export class Helper {
     const { host, link, task } = this, sys = helperSystem(host.stage.settings.voiceHands === "app"); const lift = new Lift(host.quick); let p = await host.pick(lift.quick); if (!p) throw new Error("No AI model is ready");
     if (host.look) this.raw.hand({ ...host.look, fill: this.colour, name: this.name });
     const others = this.swarm.helpers.filter((h) => h !== this).map((h) => h.name).join(", "), env: Env = { stage: host.stage, link, apps: host.apps, said: task.do };
-    const ask = `<now>\ntime: ${new Date().toString().slice(0, 21)}\nyou are the helper "${this.name}"${others ? `; at work next to you: ${others}` : ""}\n</now>\nYour task: ${task.do}`;
+    const tip = tips(task.do, task.start, ["teach"]), ask = `<now>\ntime: ${new Date().toString().slice(0, 21)}\nyou are the helper "${this.name}"${others ? `; at work next to you: ${others}` : ""}\n</now>\nYour task: ${task.do}${tip ? `\n\n${tip}` : ""}`;
     let turns: Turn[] = [], results: string[] = [], idle = 0, bad = 0, acted = 0, asked = false, was = "", fails = 0, words = "";
     // The place to begin with is known, so the first thing the model gets is a look at it.
     if (task.start) { const web = address(task.start); const d = await this.do(web ? { t: "url", a: { url: web } } : { t: "app", a: { name: task.start } }, env, true); results.push(`${web ? "url" : "app"}: ${d.ok ? "ok" : "failed"}, ${d.text}`); this.letGo(); if (!this.alive) return; if (this.window) await pause(web ? 900 : 300); }
@@ -104,8 +104,8 @@ export class Helper {
         chain = chain.then(async () => {
           if (!this.alive || refused) return; const c = l.call, tool = TOOLS[c.t]!;
           if (this.notes.length) { results.push("the person said something just now, so nothing more of this was done: go by what they said"); refused = see = more = true; return; }
-          if (c.t === "look") { see = more = refused = true; part = area(c.a.at); cmds.push(part ? `look ${part.join()}` : "look"); return; }
-          const d = await this.do(c, env); if (d.outside) this.tainted = true;
+          if (c.t === "look") { see = more = refused = true; part = area(c.a.at); if (c.a.picture === true) this.looks.want = true; cmds.push(part ? `look ${part.join()}` : "look"); return; }
+          if (byEye(c)) this.looks.want = true; const d = await this.do(c, env); if (d.outside) this.tainted = true;
           const w = `${c.t}${tool.acts || tool.deep ? ` ${JSON.stringify(c.a).slice(0, 160)}` : ""}`; cmds.push(w); this.log.push(`${d.text}${d.ok ? "" : " (failed)"}`);
           results.push(`${c.t}: ${d.ok ? "ok" : "failed"}, ${d.text}${d.data ? `\n${d.outside ? outside(d.data) : d.data}` : ""}`); if (d.data || !d.ok) more = true;
           if (tool.acts || /^(?:app|url|search|window)$/.test(c.t)) { acted++; see = more = true; if (!d.ok) refused = true; }

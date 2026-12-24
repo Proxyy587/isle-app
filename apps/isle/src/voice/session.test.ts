@@ -196,6 +196,12 @@ test("fast mode stays with the quick model through a job, and calls the stronger
   used.length = 0; link.reply.length = 0; link.reply.push("look", 'click {"x":1,"y":1}', 'click {"x":1,"y":1}', "Done."); await voice.handle("press that button there"); expect(used.slice(0, 3)).toEqual(["haiku", "haiku", "haiku"]); expect(used.at(-1)).toBe("sonnet"); link.ask = ask;
 });
 
+test("normal mode uses the strong model for what needs it, and hands plain steps to the quick one", async () => {
+  stage.settings.voiceMode = "normal"; const used: string[] = [], ask = link.ask; link.ask = (a) => { used.push(a.model); return ask(a); }; const go = async (said: string, ...r: string[]) => { used.length = 0; link.reply.length = 0; link.reply.push(...r); await voice.handle(said); return used.join(" "); };
+  expect(await go("which town is the biggest there", "Tokyo.")).toBe("haiku"); expect(await go("write an essay on ships", "Ships are old.")).toBe("sonnet");
+  const steps = ["look", 'click {"x":1,"y":1}', 'click {"x":2,"y":2}', 'click {"x":3,"y":3}', "Done.", "Done."];
+  expect(await go("open the settings of this page here and turn on the second switch and after that the third one", ...steps)).toMatch(/^sonnet sonnet (?:sonnet )?haiku/); expect(await go("design a poster in figma", ...steps)).not.toContain("haiku"); link.ask = ask;
+});
 test("a game whose board can be read off the screen needs the model only to find it and to say how it ended", async () => {
   const { START, moves, over, parse, play } = await import("./chess"), { draw } = await import("./board.fake"); const { forgetGames } = await import("./games"); forgetGames();
   let p = parse(START)!, from = -1, lit: number[] = [], seed = 7, asked = 0; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647; stage.settings.voiceMode = "fast";
