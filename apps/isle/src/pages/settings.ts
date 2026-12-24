@@ -4,7 +4,9 @@ import { PALETTES, glowColours, parseMix, ring } from "../shell/glow";
 import { DEFAULTS, PRESETS, presetPatch, SETTINGS_KEY, THEMES, type Settings } from "../shell/settings";
 import { POINTERS, pointerFill, pointerSvg } from "../hand/pointers";
 import { esc, holdWhileTyping } from "../shell/ui";
-import { modelsHtml } from "./models";
+import { keyOwner, modelsHtml } from "./models";
+import { drop, keep, LONG, memos, MOST } from "../voice/memory";
+import { waits } from "../voice/session";
 import type { Access, Provider, UsedBook } from "../platform/assist";
 import { usageHtml, type Span } from "./usage";
 import { voiceMark } from "../shell/voicemark";
@@ -54,7 +56,7 @@ export const settingsPage: Page = {
       if (r.kind === "pointer") return `<div class="ptrs" role="radiogroup" aria-label="Pointer">${POINTERS.map(([id, n]) => `<button class="ptr" data-pointer="${id}" role="radio" aria-checked="${v === id}"><i>${pointerSvg(id, pointerFill(st.voicePointerColour, st.accent))}</i><span>${n}</span></button>`).join("")}</div>`;
       if (r.kind === "mix") { const m = mix(); return `<div class="swatches dots mix">${m.map((c, i) => `<label class="swatch" style="--c:${c}" title="Change this colour" aria-label="Colour ${i + 1}"><input type="color" data-mix="${i}" value="${c}"></label>`).join("")}${m.length < 6 ? `<button class="swatch add" data-mixadd aria-label="Add a colour" title="Add a colour">+</button>` : ""}${m.length > 1 ? `<button class="swatch add" data-mixless aria-label="Remove the last colour" title="Remove the last colour">−</button>` : ""}</div>`; }
       if (r.kind === "text") return `<input class="stext" data-text="${r.k}" value="${esc(String(v ?? ""))}" placeholder="${esc(r.ph)}" maxlength="400" spellcheck="false" autocomplete="off">`;
-      if (r.kind === "access" || r.kind === "talk") return `<button class="sw" role="switch" data-sw="${r.k}" aria-checked="${!!v}" aria-label="${esc(r.label)}"></button>`;
+      if (r.kind === "access" || r.kind === "talk" || r.kind === "ahead" || r.kind === "memory") return `<button class="sw" role="switch" data-sw="${r.k}" aria-checked="${!!v}" aria-label="${esc(r.label)}"></button>`;
       if (r.kind === "packs") return "";
       const custom = !SWATCHES.some((c) => c.toLowerCase() === String(v).toLowerCase());
       return `<div class="swatches dots" role="radiogroup" aria-label="Accent">${SWATCHES.map((c) => `<button class="swatch" data-accent="${c}" style="--c:${c}" role="radio" aria-checked="${String(v).toLowerCase() === c.toLowerCase()}" aria-label="${c}"></button>`).join("")}<label class="swatch pick${custom ? "" : " off"}" style="--c:${/^#[0-9a-f]{6}$/i.test(String(v)) ? v : "#0A84FF"}" aria-label="Custom accent" title="Custom colour"><input type="color" data-accentpick value="${/^#[0-9a-f]{6}$/i.test(String(v)) ? v : "#0A84FF"}"></label></div>`;
@@ -70,6 +72,7 @@ export const settingsPage: Page = {
         : `${access.touch ? "" : need("Accessibility", "To click and type for you", `<button class="chip sm pri" data-access>Allow…</button>`)}${access.see ? "" : need("Screen Recording", "To see the app it works in", `<button class="chip sm pri" data-sight>Allow…</button>`)}`;
       const left = brain + allow; return `${top}<div class="vkeys">${keys("V", "Hold and ask. Tap for a conversation")}${keys("D", "Hold, and it types what you say")}</div>${left ? `<div class="srow permit col"><div class="val">${left}</div></div>` : brains ? `<p class="vready"><i>${TICK}</i>Ready. Try “what is on my screen?”</p>` : ""}`;
     };
+    const addMemo = () => { const i = panel.querySelector<HTMLInputElement>("[data-memo]"); if (!i?.value.trim()) return i?.focus(); if (keep(i.value)) { i.blur(); i.value = ""; draw(); } };
     /** What cannot be undone asks once more, in place. True on the second press. */
     const sure = (b: HTMLElement, ask: string) => { if (b.dataset.sure) return true; const was = b.textContent; b.dataset.sure = "1"; b.textContent = ask; setTimeout(() => { delete b.dataset.sure; b.textContent = was; }, 4000); return false; };
     /** The five voices, each to be heard with one press. Before the first one is here: how to get it. */
@@ -98,6 +101,12 @@ export const settingsPage: Page = {
       if (r.kind === "brain") return brainHtml(r);
       if (r.kind === "talk" && !away) return talkHtml(r);
       if (r.kind === "voice") return voiceHtml();
+      if (r.kind === "ahead") { // how long it really takes here, once there is something to go by
+        const w = waits().slice(-12).map((x) => x.ms).sort((a, b) => a - b), mid = w[Math.floor(w.length / 2)] ?? 0;
+        return `<div class="srow"><div class="what"><b>${name}</b>${hint}${w.length > 3 ? `<span>Lately it began to answer ${(mid / 1000).toFixed(1)} s after your last word</span>` : ""}</div><div class="val">${ctl(r)}</div></div>`;
+      }
+      if (r.kind === "memory" && !away) { const l = memos();
+        return `<div class="srow">${what}<div class="val">${ctl(r)}</div></div>${!st.voiceRemember ? "" : `${l.map((m, i) => `<div class="srow memo"><div class="what"><b>${esc(m.text)}</b>${m.app ? `<span>Only in ${esc(m.app)}</span>` : ""}</div><div class="val"><button class="ibtn" data-dropmemo="${i}" aria-label="Forget this" title="Forget this">${glyph("trash")}</button></div></div>`).join("")}${l.length < MOST ? `<div class="srow memo"><div class="keyrow"><input class="stext" data-memo placeholder="${l.length ? "Something else to remember" : "I sign emails with Best, Sam"}" aria-label="Something to remember" maxlength="${LONG}" autocomplete="off"><button class="chip sm" data-addmemo>Add</button></div></div>` : ""}`}`; }
       if (r.kind === "packs") return `<div class="srow col bare"><div class="val">${packCards(st.pack)}</div><div class="what"><span>A pack replaces your screens. Undo brings them back</span></div>${canUndoPack() ? `<div class="val"><button class="chip sm" data-undopack>Undo last pack</button></div>` : ""}</div>`;
       if (r.kind === "theme") return `<div class="srow col bare"><div class="val">${ctl(r)}</div></div>`;
       if (r.kind === "palette" || r.kind === "pointer") return `<div class="srow col">${what}<div class="val">${ctl(r)}</div></div>`;
@@ -127,7 +136,7 @@ export const settingsPage: Page = {
     const fresh = (g: Group): Partial<Settings> | null => {
       if (g.id === "packs" || g.id === "tabs") return null;
       const d: Partial<Settings> = g.id === "look" ? { ...presetPatch(DEFAULTS.theme) } : {}, out = d as Record<string, unknown>;
-      for (const r of rowsOf(g)) if (!["brain", "access", "voice", "talk"].includes(r.kind) && !(r.k in d)) { out[r.k] = DEFAULTS[r.k]; if (r.kind === "range") for (const a of r.also ?? []) out[a] = DEFAULTS[a]; }
+      for (const r of rowsOf(g)) if (!["brain", "access", "voice", "talk", "memory"].includes(r.kind) && !(r.k in d)) { out[r.k] = DEFAULTS[r.k]; if (r.kind === "range") for (const a of r.also ?? []) out[a] = DEFAULTS[a]; }
       for (const k of ["shareUsage", "autoUpdate"]) delete out[k];
       return Object.keys(out).some((k) => s[k] !== out[k]) ? d : null;
     };
@@ -168,6 +177,7 @@ export const settingsPage: Page = {
     // A day under the pointer, or under the keyboard, is read out above the bars.
     const point = (e: Event) => { const out = panel.querySelector<HTMLElement>("[data-uread]"); if (out) out.textContent = (e.type === "pointerleave" ? null : (e.target as HTMLElement).closest<HTMLElement>("[data-day]")?.dataset.day) ?? out.dataset.rest!; };
     for (const t of ["pointerover", "pointerleave", "focusin"]) panel.addEventListener(t, point);
+    panel.addEventListener("keydown", (e) => { if (e.key === "Enter" && (e.target as HTMLElement).dataset.memo !== undefined) addMemo(); });
     panel.addEventListener("input", (e) => {
       const t = e.target as HTMLInputElement; const k = t.dataset.range; if (!k) return;
       const r = GROUPS.flatMap(rowsOf).find((x) => x.k === k) as Extract<Row, { kind: "range" }>;
@@ -227,6 +237,8 @@ export const settingsPage: Page = {
       if (t.closest("[data-tomodel]")) { panel.querySelector(".mlist")?.scrollIntoView({ block: "center", behavior: "smooth" }); return; }
       const sp = t.closest<HTMLElement>("[data-spanv]"); if (sp) { span = sp.dataset.spanv as Span; ctx.haptic("tick"); draw(); return; }
       const cu = t.closest<HTMLElement>("[data-clearusage]"); if (cu) { if (!sure(cu, "Press again to clear the count")) return; bridge.assist.clearUsage().then(tally).catch((e) => ctx.toast(String(e))); return; }
+      const dm = t.closest<HTMLElement>("[data-dropmemo]"); if (dm) { drop(Number(dm.dataset.dropmemo)); ctx.haptic("tick"); draw(); return; }
+      if (t.closest("[data-addmemo]")) { addMemo(); return; }
       const gv = t.closest<HTMLElement>("[data-getvoice]"); if (gv) { void getVoice(gv.dataset.getvoice!); return; }
       if (t.closest("[data-stopvoice]")) { bridge.assist.natural.stop(); return; }
       const dv = t.closest<HTMLElement>("[data-dropvoice]"); if (dv) { if (!sure(dv, "Press again to remove them")) return; bridge.assist.natural.remove().then(async () => { if (st.voiceVoice.startsWith(PREFIX)) ctx.update({ voiceVoice: "" }); own = await bridge.assist.natural.state(); draw(); ctx.toast("Natural voices removed"); }).catch((e) => ctx.toast(String(e))); return; }
@@ -241,6 +253,8 @@ export const settingsPage: Page = {
       if (sk) {
         const id = sk.dataset.savekey!, input = panel.querySelector<HTMLInputElement>("[data-key]")!, base = panel.querySelector<HTMLInputElement>("[data-base]")?.value.trim() ?? "";
         if (!input.value.trim() && !base) return;
+        const owner = id === "custom" ? null : keyOwner(input.value), right = owner && owner !== id ? brains?.find((x) => x.id === owner) : null;
+        if (right) { bridge.assist.setKey(right.id, input.value.trim(), "").then(() => { input.value = ""; open = ""; ctx.update({ voiceBrain: right.id, voiceFastModel: "", voiceNormalModel: "" }); ctx.toast(`That is a key for ${right.name}, so ${right.name} is set up`); void look(); }).catch((err) => ctx.toast(String(err))); return; }
         bridge.assist.setKey(id, input.value.trim(), base).then(() => { input.value = ""; open = ""; ctx.update({ voiceBrain: id, voiceFastModel: "", voiceNormalModel: "" }); ctx.toast("Saved on this computer"); void look(); }).catch((err) => ctx.toast(String(err)));
         return;
       }
