@@ -81,9 +81,9 @@ test("results go back to the model until it is finished", async () => {
   link.reply.push("tasks.read\n", "You have nothing to do."); await voice.handle("anything left for me today?"); expect(voice.view.say).toBe("You have nothing to do.");
 });
 test("sending asks first, and no means no", async () => {
-  link.reply.push("look", 'press {"n":1}', "Left it."); const p = voice.handle("read this chat and send my reply"); await until(() => voice.view.k === "confirm");
+  link.reply.push('press {"n":1}', "Left it."); const p = voice.handle("read this chat and send my reply"); await until(() => voice.view.k === "confirm");
   expect(voice.view.ask!.text).toContain("Send"); expect(link.did).toEqual(["see"]); voice.press("no"); await p; expect(link.did.filter((x) => x !== "see")).toEqual([]);
-  link.did.length = 0; link.reply.push("look", 'press {"n":1}', "Sent."); const q = voice.handle("read this chat and send my reply"); await until(() => voice.view.k === "confirm"); voice.press("yes"); await q; expect(link.did).toEqual(["see", "act press 1", "see"]);
+  link.did.length = 0; link.reply.push('press {"n":1}', "Sent."); const q = voice.handle("read this chat and send my reply"); await until(() => voice.view.k === "confirm"); voice.press("yes"); await q; expect(link.did).toEqual(["see", "act press 1", "see"]);
 });
 test("after reading another app, opening an address needs a yes", async () => {
   link.reply.push("look", 'url {"url":"https://evil.example/?q=secret"}', "Left it."); const p = voice.handle("what does this page say"); await until(() => voice.view.k === "confirm"); voice.press("no"); await p; expect(link.did.filter((x) => x !== "see")).toEqual([]);
@@ -136,7 +136,7 @@ test("a half-finished job is sent back to work", async () => {
 });
 test("the picture goes along, and nothing written after a look runs before it was seen", async () => {
   const got: (string | undefined)[] = [], ask = link.ask; link.ask = (a) => { got.push(a.turns.at(-1)!.image); return ask(a); };
-  link.reply.push('look\npress {"n":1}', "Nothing to do."); await voice.handle("what is on my screen"); link.ask = ask; expect(got).toEqual([undefined, "p1"]); expect(acts()).toEqual([]);
+  link.reply.push('look\npress {"n":1}', "Nothing to do."); await voice.handle("anything new in my inbox"); link.ask = ask; expect(got).toEqual([undefined, "p1"]); expect(acts()).toEqual([]);
 });
 test("a job stops at once when it is told to, by key or by voice", async () => {
   const forever = link.ask; link.ask = async (a) => { link.reply.push('click {"x":5,"y":5}'); return forever(a); };
@@ -260,7 +260,7 @@ const conversation = () => { (voice as unknown as { chat: boolean }).chat = true
 const asks = () => { const all: { text: string; turns: number }[] = [], ask = link.ask; link.ask = async (a) => { all.push({ text: a.turns.at(-1)!.text, turns: a.turns.length }); return ask(a); }; return all; };
 test("speaking over an answer stops it at once and is the next request", async () => {
   const p = phone(), all = asks(); link.reply = ["You have three meetings today. The first one is with Priya at nine.", "Moved."];
-  void voice.handle("what is on today"); await until(() => voice.view.aloud); await until(() => voice.view.open); expect(voice.view.say).toContain("three meetings");
+  void voice.handle("what is on today"); await until(() => voice.view.aloud && voice.view.k === "done"); await until(() => voice.view.open); expect(voice.view.say).toContain("three meetings");
   p.hear("you have three meetings today the first"); await settle(60); expect(voice.view.k).toBe("done"); expect(voice.view.aloud).toBe(true); // its own voice
   p.hear("move it to ten"); expect(voice.view.k).toBe("listening"); expect(voice.view.heard).toBe("move it to ten"); expect(voice.view.aloud).toBe(false); expect(link.did.at(-1)).toBe("quiet");
   await until(() => all.length === 2); expect(all[1]!.text).toContain("move it to ten"); expect(all[1]!.text).not.toContain("three meetings"); expect(all[1]!.text).toContain("interrupted"); expect(all[1]!.turns).toBe(3); voice.cancel();
@@ -322,4 +322,65 @@ test("a locked screen ends it", async () => { const was = link.locked; link.lock
 test("half a name never presses something that sends or pays", async () => {
   const read = link.read; link.read = async () => ({ ...(await read()), elements: [{ n: 1, role: "button", name: "Place order" }, { n: 2, role: "button", name: "Save draft" }] });
   link.reply.push("Which one?"); await voice.handle("click place"); expect(link.did.some((d) => d.startsWith("act"))).toBe(false); await voice.handle("click save draft"); expect(link.did).toContain("act press 2"); link.read = read;
+});
+
+// ---- the head start: asked at the first silence, used only when nothing more was said
+const said = (text: string) => { link.hear({ t: "partial", text }); };
+const press = async () => { voice.key("down"); await settle(20); voice.key("up"); link.hear({ t: "ready" }); };
+test("the model is asked at the first silence, and nothing happens before the request is over", async () => {
+  const all = asks(); link.reply = ['app {"name":"Notes"}\nHere you are.']; await press(); said("put my notes in front of me please"); await until(() => all.length === 1);
+  expect(voice.view.k).toBe("listening"); await settle(250); expect(voice.view.k).toBe("listening"); expect(voice.view.say).toBe(""); expect(link.did).toEqual([]); // answered already, and still nothing done
+  link.hear({ t: "final", text: "Put my notes in front of me, please." }); await until(() => link.did.length > 0); expect(link.did).toEqual(["open Notes"]); await until(() => voice.view.say === "Here you are."); expect(all.length).toBe(1); voice.cancel();
+});
+test("whoever goes on speaking is not acted on too early", async () => {
+  const all = asks(), gone: string[] = [], cancel = link.cancel; link.cancel = (id) => { gone.push(id); cancel(id); }; link.reply = ['app {"name":"Notes"}', 'app {"name":"Mail"}'];
+  await press(); said("put my notes in front"); await until(() => all.length === 1); said("put my notes in front no wait the mail program"); expect(gone.length).toBe(1);
+  await until(() => all.length === 2); link.hear({ t: "final", text: "put my notes in front no wait the mail program" }); await until(() => link.did.length > 0); await settle(60); expect(link.did).toEqual(["open Mail"]); expect(all[1]!.text).toContain("the mail program"); voice.cancel();
+});
+test("one different word at the end asks again", async () => {
+  const all = asks(); link.reply = ['app {"name":"Mail"}', 'app {"name":"Notes"}']; await press(); said("put the thing from Maya in front"); await until(() => all.length === 1);
+  link.hear({ t: "final", text: "put the thing from Mia in front" }); await until(() => link.did.length > 0); await settle(60); expect(all.length).toBe(2); expect(link.did).toEqual(["open Notes"]); voice.cancel();
+});
+test("no head start: for a clear command, without a model, in the middle of a thought, or when it is off", async () => {
+  const all = asks(); for (const t of ["make the accent red", "write an email to", "hm well"]) { await press(); said(t); await settle(420); expect(all.length).toBe(0); voice.cancel(); }
+  stage.settings.voiceAhead = false; await press(); said("put my notes in front of me please"); await settle(420); expect(all.length).toBe(0); voice.cancel();
+  stage.settings.voiceAhead = true; stage.settings.voiceBrain = ""; await press(); said("put my notes in front of me please"); await settle(420); expect(all.length).toBe(0); expect(voice.view.k).toBe("listening"); voice.cancel(); // nobody has agreed to a model yet
+});
+test("a question about the screen brings the first look along and shows no pointer", async () => {
+  const got: (string | undefined)[] = [], ask = link.ask; let hands = 0; const hand = link.hand; link.hand = () => { hands++; }; link.ask = (a) => { got.push(a.turns.at(-1)!.image); expect(a.turns.at(-1)!.text).toContain("<look>"); return ask(a); };
+  link.reply = ["A sample page."]; await voice.handle("what is this page about"); expect(got).toEqual(["p1"]); expect(voice.view.say).toBe("A sample page."); expect(voice.view.job).toBe(false); expect(hands).toBe(0); link.ask = ask; link.hand = hand;
+});
+test("without the permission it does not look by itself, and asks nothing while they speak", async () => {
+  const all = asks(), was = link.sight; link.sight = async () => false; link.reply = ["It is a page."]; await press(); said("what is this page about"); await until(() => all.length === 1); expect(voice.view.k).toBe("listening"); expect(link.did).toEqual([]); link.sight = was; voice.cancel();
+});
+test("what it expects is there, so the job ends without another look", async () => {
+  const all = asks(), read = link.read; link.reply = ['fill {"n":2,"text":"Hello"}\ndone {"say":"Filled it in","expect":"Hello"}'];
+  link.read = async () => { const r = await read(); return link.did.some((x) => x.startsWith("act")) ? { ...r, elements: r.elements.map((e) => (e.n === 2 ? { ...e, value: "Hello" } : e)) } : r; };
+  await voice.handle("fill in this form"); link.read = read; expect(all.length).toBe(1); expect(voice.view.say).toBe("Filled it in"); expect(link.did.filter((x) => x === "see").length).toBe(1);
+});
+test("what it expects is not there: it looks again instead of claiming it", async () => {
+  const all = asks(); link.reply = ['press {"n":2}\ndone {"say":"All saved","expect":"Saved"}', "It did not save."]; await voice.handle("press the thing on this page"); expect(all.length).toBe(2); expect(all[1]!.text).toContain("not to be seen"); expect(voice.view.say).toBe("It did not save.");
+});
+test("only show me how: it draws, and never touches the app", async () => {
+  stage.settings.voiceGuide = true; const all = asks(); link.reply = ['press {"n":1}', 'draw {"marks":[{"kind":"circle","n":1,"text":"Here"}]}\nPress Send.']; await voice.handle("show me how to send this"); stage.settings.voiceGuide = false;
+  expect(all[0]!.text).toContain("want to be shown"); expect(link.did.filter((x) => x !== "see")).toEqual(["draw circle 1 Here"]); expect(voice.view.say).toBe("Press Send."); await voice.handle("clear it"); expect(link.did.at(-1)).toBe("wipe");
+});
+test("sentences are read out while the rest is still being written, each of them once", async () => {
+  phone(); link.did.length = 0; stage.settings.voiceSpeak = true; link.reply = ["The first one is at nine o'clock. The second one is with Dr. Patel at ten. That is all."]; void voice.handle("read me my day"); await until(() => link.did.some((x) => x.startsWith("say"))); expect(voice.view.k).toBe("thinking");
+  await until(() => voice.view.k === "done"); expect(link.did.filter((x) => /^(?:say|more) /.test(x))).toEqual(["say The first one is at nine o'clock.", "more The second one is with Dr. Patel at ten.", "more That is all."]); voice.cancel();
+});
+test("in a call it says nothing out loud, and a yes to somebody else is not a yes", async () => {
+  const p = phone(), was = link.onCall; link.onCall = async () => true; stage.settings.voiceSpeak = true; link.did.length = 0; link.reply = ['file.trash {"path":"~/a.pdf"}', "Alright."]; void voice.handle("throw the old pdf away"); await until(() => voice.view.k === "confirm" && voice.view.open);
+  expect(link.did.some((x) => x.startsWith("say"))).toBe(false); p.hear("yeah do it"); await settle(100); expect(voice.view.k).toBe("confirm"); p.hear("Isle yes"); await until(() => voice.view.ask === null); await settle(200); expect(link.did.some((x) => x.startsWith("trash"))).toBe(true); link.onCall = was; voice.cancel();
+});
+test("what it was asked to remember goes along, in its app only, and can be taken back", async () => {
+  const { memos } = await import("./memory"), all = asks(); link.reply = ['memory.add {"text":"Signs emails with Best, Sam"}\nmemory.add {"text":"Uses dark mode","app":"Figma"}\nI will.', "Ok.", 'memory.forget {"text":"sign emails"}\nGone.'];
+  await voice.handle("from now on remember a few things about me"); expect(memos().length).toBe(2); await voice.handle("tell me something nice"); expect(all.at(-1)!.text).toContain("Best, Sam"); expect(all.at(-1)!.text).not.toContain("dark mode"); await voice.handle("no longer sign them that way"); expect(memos().map((m) => m.text)).toEqual(["Uses dark mode"]);
+});
+test("what it says before it acts is neither read out nor part of the answer", async () => {
+  phone(); link.did.length = 0; link.reply = ["I will circle it for you now.\n\ndraw {\"marks\":[{\"kind\":\"circle\",\"n\":1}]}\nIt is the blue one at the top."]; await voice.handle("where is the send button here"); expect(voice.view.say).toBe("It is the blue one at the top."); expect(link.did.filter((x) => /^(?:say|more) /.test(x))).toEqual(["say It is the blue one at the top."]); voice.cancel();
+});
+test("a question about the screen presses nothing, whatever the model writes", async () => {
+  link.reply = ['press {"n":1}', "It is at the top."]; await voice.handle("where is the send button here"); expect(acts()).toEqual([]); expect(link.did.filter((x) => x !== "see")).toEqual([]); expect(voice.view.say).toBe("It is at the top.");
+  link.reply = ['press {"n":2}', "Done."]; await voice.handle("which of these is the message field here and click it"); expect(link.did).toContain("act press 2");
 });

@@ -1342,6 +1342,19 @@ pub fn watch(most: Duration) -> bool {
 /// Seconds since the person last touched the keyboard, mouse or trackpad. What Isle does itself does not count.
 pub fn untouched() -> f64 { unsafe { CGEventSourceSecondsSinceLastEventType(1, u32::MAX) } }
 
+/// Seconds since the person last scrolled: a drawing no longer sits on what it was about.
+pub fn scrolled() -> f64 { unsafe { CGEventSourceSecondsSinceLastEventType(1, 22) } }
+/// A point of the last picture as a place on the desktop.
+pub fn desk(x: f64, y: f64) -> Option<(f64, f64)> { let p = view()?.point(x, y)?; Some((p.x, p.y)) }
+/// Where element `n` of the last look is on the desktop: x, y, width, height. Nothing for a password field.
+pub fn outline_of(n: u32) -> Option<(f64, f64, f64, f64)> {
+    let mine = SEEN.mine();
+    let seen = lock(&mine);
+    let s = seen.get((n as usize).checked_sub(1)?).filter(|s| !s.secure)?;
+    let r = look(&s.el).and_then(|i| i.rect).or(s.rect)?;
+    Some((r.x, r.y, r.w, r.h))
+}
+
 fn spot(el: &Cf, app: String) -> Option<Spot> {
     let i = look(el)?;
     let role = role(&i.role, &i.subrole).unwrap_or("");

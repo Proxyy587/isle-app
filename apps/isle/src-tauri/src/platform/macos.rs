@@ -14,6 +14,7 @@ mod covers;
 mod watch;
 
 pub use watch::{mic_active, screen_off};
+pub use beat::others_listen as on_call;
 
 /// Live audio levels from the player's own output (Core Audio process tap). True when a tap is running.
 pub fn beat_listen(app: &AppHandle, player: Option<&str>) -> bool {
@@ -655,7 +656,7 @@ mod tests {
     fn show_answers() {
         println!("finder {} music {} spotify {}", running("com.apple.finder"), running("com.apple.Music"), running("com.spotify.client"));
         println!("screenshot folder {:?} name {:?}", preference("com.apple.screencapture", "location"), preference("com.apple.screencapture", "name"));
-        println!("mic {}", mic_active());
+        println!("mic {} call {}", mic_active(), on_call());
         let t = std::time::Instant::now();
         for _ in 0..1000 { clipboard_change_token(); }
         println!("clipboard token {:?} each", t.elapsed() / 1000);

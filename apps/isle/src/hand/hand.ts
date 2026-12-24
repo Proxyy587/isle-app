@@ -1,6 +1,7 @@
 // The see-through window with Isle's own pointer, and one for every helper (src-tauri/src/hand.rs). It draws what it is
 // told and decides nothing: the native side says where to go and how long it may take, then makes the real click itself.
 import { listenHand, type HandEvent, type HandLook } from "../platform/hand";
+import { bright, ink, place, strokes, wrap, type InkMark } from "./ink";
 import { along, caps, side, type P } from "./model";
 import { isArrow, pointerEdge, pointerSvg } from "./pointers";
 import "./hand.css";
@@ -66,8 +67,34 @@ class Pointer {
   }
 }
 
+/** The sheet Isle draws on. Every stroke is drawn as it would be by hand, one after the other, and stays until it is wiped. */
+class Sheet {
+  private svg = document.createElementNS("http://www.w3.org/2000/svg", "svg"); private next = 0;
+  constructor() { this.svg.classList.add("hink"); root.prepend(this.svg); }
+  private el(tag: string, to: Element, attr: Record<string, string>) { const e = document.createElementNS("http://www.w3.org/2000/svg", tag); for (const [k, v] of Object.entries(attr)) e.setAttribute(k, v); to.append(e); return e; }
+  draw(marks: InkMark[], add: boolean) {
+    if (!add) { this.svg.replaceChildren(); this.next = 0; } this.svg.classList.remove("off"); const w = innerWidth, h = innerHeight; let at = Math.max(0, this.next - performance.now());
+    for (const m of marks) {
+      const colour = ink(m.colour, INK), g = this.el("g", this.svg, { style: `--ink:${colour};--iedge:${bright(colour) ? "rgba(0,0,0,.6)" : "rgba(255,255,255,.75)"}` });
+      for (const d of strokes(m, w, h)) {
+        const pair = ["ie", "il"].map((c) => this.el("path", g, { d, class: c }) as SVGPathElement), len = pair[0]!.getTotalLength(), ms = calm.matches ? 0 : Math.min(520, 120 + len * 0.55);
+        for (const p of pair) { p.style.strokeDasharray = `${len + 2}`; p.animate([{ strokeDashoffset: len + 2, opacity: 0 }, { strokeDashoffset: (len + 2) * 0.96, opacity: 1, offset: 0.04 }, { strokeDashoffset: 0, opacity: 1 }], { duration: Math.max(1, ms), delay: at, easing: "cubic-bezier(.45,.1,.3,1)", fill: "both" }); }
+        at += ms * 0.86;
+      }
+      const lines = wrap(m.text ?? ""); if (!lines.length) continue;
+      const t = this.el("text", g, { class: "it" }) as SVGTextElement; lines.forEach((l, i) => { const s = this.el("tspan", t, { x: "0", dy: i ? "1.18em" : "0" }); s.textContent = l; });
+      const b = t.getBBox(), p = place(m, w, h, b.width, b.height); t.querySelectorAll("tspan").forEach((s) => s.setAttribute("x", String(p.x - b.x))); t.setAttribute("y", String(p.y - b.y));
+      t.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 200, delay: at, fill: "both" }); at += 120;
+    }
+    this.next = performance.now() + at;
+  }
+  wipe() { this.svg.classList.add("off"); setTimeout(() => { if (this.svg.classList.contains("off")) this.svg.replaceChildren(); }, 260); this.next = 0; }
+}
+const INK = "#FF3B30", sheet = new Sheet();
+
 const all = new Map<number, Pointer>();
 export function act(e: HandEvent) {
+  if (e.t === "ink") { sheet.draw(e.marks, e.add); return; } if (e.t === "wipe") { sheet.wipe(); return; }
   const id = e.id ?? 0; let p = all.get(id);
   if (e.t === "show") { if (!p) all.set(id, (p = new Pointer())); p.show(e.look); return; }
   if (!p) return;
@@ -76,5 +103,5 @@ export function act(e: HandEvent) {
   else if (e.t === "press") p.press(); else if (e.t === "down" || e.t === "up") p.hold(e.t === "down");
   else if (e.t === "keys") p.pressed(e.text); else if (e.t === "scroll") p.pressed(e.text === "up" ? "up" : "down");
 }
-void listenHand(act).then((l) => l.forEach((x) => act({ id: x.id, t: "show", look: x.look })));
+void listenHand(act).then((l) => { l.out.forEach((x) => act({ id: x.id, t: "show", look: x.look })); if (l.ink.length) sheet.draw(l.ink, false); });
 (window as unknown as { hand: typeof act }).hand = act; // for the browser, where nobody else tells it anything

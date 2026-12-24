@@ -999,6 +999,7 @@ html[data-theme=pixel] .ctile, html[data-theme=pixel] .iv-stage, html[data-theme
 .stext { width: 100%; min-width: 0; padding: 6px 9px; border-radius: 8px; border: 1px solid color-mix(in srgb, var(--ink) 14%, transparent); background: color-mix(in srgb, var(--ink) 6%, transparent); color: var(--ink); font: inherit; font-size: 12px; }
 .stext:focus { outline: 1.5px solid var(--accent); }
 .keyrow { display: flex; gap: 6px; align-items: center; width: 100%; }
+.srow.memo .what b { font-weight: 450; overflow-wrap: anywhere; white-space: normal; }
 .srow .val:has(.stext) { flex: 1; max-width: 270px; }
 
 /* ---- the models voice can use: what is ready first, the rest behind one button ---- */

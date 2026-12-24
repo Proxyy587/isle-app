@@ -765,6 +765,20 @@ pub fn watch(most: Duration) -> bool {
 /// When Isle last sent keys or clicks: Windows counts those as input too, so they have to be told apart.
 static OURS: AtomicU32 = AtomicU32::new(0);
 /// Seconds since the person last touched the keyboard or mouse.
+/// Windows tells only that there was input, not that it was the wheel.
+pub fn scrolled() -> f64 { 1e6 }
+/// A point of the last picture as a place on the desktop.
+pub fn desk(x: f64, y: f64) -> Option<(f64, f64)> { let p = lock(&VIEW).clone()?.point(x, y)?; Some((p.0 as f64, p.1 as f64)) }
+/// Where element `n` of the last look is on the desktop: x, y, width, height. Nothing for a password field.
+pub fn outline_of(n: u32) -> Option<(f64, f64, f64, f64)> {
+    let last = lock(&LAST);
+    let s = last.as_ref()?.items.get((n as usize).checked_sub(1)?)?;
+    unsafe {
+        if s.el.CurrentIsPassword().map(|b| b.as_bool()).unwrap_or(true) { return None; }
+        let r = s.el.CurrentBoundingRectangle().ok()?;
+        Some((r.left as f64, r.top as f64, (r.right - r.left) as f64, (r.bottom - r.top) as f64))
+    }
+}
 pub fn untouched() -> f64 {
     let mut i = LASTINPUTINFO { cbSize: std::mem::size_of::<LASTINPUTINFO>() as u32, dwTime: 0 };
     if !unsafe { GetLastInputInfo(&mut i) }.as_bool() { return 1e6; }
