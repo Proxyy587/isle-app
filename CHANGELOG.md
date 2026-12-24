@@ -7,7 +7,7 @@ Format: `- **Area:** what you can do now.` Use Added / Changed / Fixed. No inter
 ## Unreleased
 
 ### Added
-- **Several helpers at once (Mac):** ask for things that can be done side by side, such as "compare flights, hotels and the weather for Rome", and up to four helpers work at the same time. Each has a window and a coloured pointer with its name, and the notch shows how far they are. Stop one by name or all with Esc.
+- **Several helpers at once (Mac):** ask for things that can be done side by side, such as "compare flights, hotels and the weather for Rome", and up to four helpers work at the same time. Each has a window and a coloured pointer with its name, and the notch shows how far they are. Stop one by name or all with Esc. Say "close them" when you no longer need their windows.
 - **Show me how:** "show me how to do this" makes Isle point at the next thing to press and wait until you have done it.
 - **Press things by name:** "click Save" presses the button at once, without asking a model.
 - **Menus by name (Mac):** Isle can choose any command from an app's menus without clicking through them.
@@ -33,6 +33,7 @@ Format: `- **Area:** what you can do now.` Use Added / Changed / Fixed. No inter
 - **Website:** the "Buy me a coffee" pop-up now opens only after a download, never by itself. The floating reminder is gone.
 
 ### Fixed
+- **"Open my browser"** opens your default browser on a Mac again.
 - **Speaking to Isle right after it starts** no longer closes the notch when the greeting ends.
 - **Accessibility was asked for again and again:** after an update macOS could show Isle as switched on while it no longer counted. Isle now clears that old entry by itself, asks once, and carries on with what you asked for, also when it has to open again. Settings > Voice shows what is allowed.
 - **Dictated words are not lost** when Isle may not type yet: they are copied, ready to paste.
