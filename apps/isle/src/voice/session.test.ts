@@ -107,7 +107,7 @@ test("dictation types exactly what was said, and can be taken back", async () =>
   voice.key("dictate-down"); await settle(400); voice.key("dictate-up"); link.hear({ t: "final", text: "scratch that" }); await settle(20); expect(link.did[1]).toBe("keys backspace 23");
 });
 test("made-up names and wild values are refused", async () => {
-  link.reply.push('widget.add {"widget":"weather"}\nset {"key":"glowStrength","value":900}\nset {"key":"shareUsage","value":"on"}\nurl {"url":"file:///etc/passwd"}\nemail {"to":"a@b.co?bcc=x@y.z","body":"hi"}', "Sorry, none of that worked.");
+  link.reply.push('widget.add {"widget":"horoscope"}\nset {"key":"glowStrength","value":900}\nset {"key":"shareUsage","value":"on"}\nurl {"url":"file:///etc/passwd"}\nemail {"to":"a@b.co?bcc=x@y.z","body":"hi"}', "Sorry, none of that worked.");
   const before = JSON.stringify([screens.all(), stage.settings]); await voice.handle("do some odd things"); expect(JSON.stringify([screens.all(), stage.settings])).toBe(before); expect(link.did).toEqual([]);
 });
 test("email opens a draft with the text in it", async () => { link.reply.push('email {"to":"priya@example.com","subject":"Running late","body":"Hi Priya,\\n\\nI will be ten minutes late."}'); await voice.handle("tell Priya by email I will be ten minutes late"); expect(link.did[0]).toBe("url mailto:priya@example.com?subject=Running%20late&body=Hi%20Priya%2C%0D%0A%0D%0AI%20will%20be%20ten%20minutes%20late."); });

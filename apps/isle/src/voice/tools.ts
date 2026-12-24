@@ -165,7 +165,7 @@ const INTENTS: Record<string, [string, string]> = {
   "timer.start": ['{"seconds":300}', "start a countdown (no seconds: resume)"], "timer.pause": ["", ""], "timer.reset": ["", ""], "timer.add": ['{"seconds":60}', ""],
   stopwatch: ['{"cmd":"start|stop|reset"}', ""], "alarm.set": ['{"time":"07:30"}', "24-hour"], "alarm.off": ["", ""], music: ['{"cmd":"play|pause|next|prev"}', "the player that is running"],
   "volume.set": ['{"level":0-100}', ""], "volume.step": ['{"delta":-100..100}', ""], "volume.mute": ['{"muted":true}', ""], island: ['{"cmd":"open|close|expand|collapse"}', "the notch itself"],
-  "task.add": ['{"text":""}', ""], "note.add": ['{"text":""}', "add a line to the notepad"], theme: ['{"id":"midnight|graphite|dusk|moss|smoke|soft|terminal|pixel"}', ""], ask: ['{"what":"nowplaying|time|timer"}', ""],
+  "task.add": ['{"text":""}', ""], "note.add": ['{"text":""}', "add a line to the notepad"], theme: ['{"id":"midnight|graphite|dusk|moss|smoke|soft|terminal|pixel|harbour"}', ""], ask: ['{"what":"nowplaying|time|timer"}', ""],
 };
 const EDITS = new Set(["theme", "task.add", "note.add"]);
 

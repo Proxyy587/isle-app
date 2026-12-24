@@ -6,6 +6,20 @@ Format: `- **Area:** what you can do now.` Use Added / Changed / Fixed. No inter
 
 ## Unreleased
 
+## 2.0.0 - 2026-12-24
+
+The big one: a theme that lives with the sky, every widget redrawn for it, and a customise window that explains itself.
+
+### Added
+- **Harbour theme:** the island takes the colours of the sky, from dawn to night, in dots and pixels. All 30 widgets are redrawn for it: a little boat sails along your song, the timer is an hourglass, Focus is a lighthouse, the clock has hands made of steps, record covers are printed in the colours of the hour, and every card has the sea at its foot. It is the first one in Settings > Appearance.
+- **Weather:** a new widget. In the Harbour theme it is a living picture of a harbour in today's light and weather: the sun crosses the sky, rain leaves rings on the water, storms bring lightning, and at night the lighthouse turns. In every other theme it wears that theme: its colours, its font, and the day as one clear line. Drag along the hours to see the rest of the day. The number says °F or °C; click it to switch. It shows a sample day until you choose your town, and only then asks open-meteo.com for the forecast.
+- **How to customise:** Settings now shows that a right-click anywhere on the island opens the customise window, with a button that does the same, and the island says so itself the first few times.
+
+### Changed
+- **Customise window:** two clearly different halves. On the left is the shelf of widgets, sorted into Music, Time, Capture, Agents, System and Tools, each with its colour, and every widget has its name and icon above its picture. On the right are your screens and the one you are arranging. Point at a widget there to see its name.
+- **Click outside to finish:** a click anywhere outside the customise window saves what you did and brings the normal island back. Escape and Cancel still leave everything as it was.
+- **Pixel theme:** its icons are now real pixel icons.
+
 ## 0.1.23 - 2026-12-24
 
 ### Added

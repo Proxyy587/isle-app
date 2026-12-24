@@ -92,6 +92,28 @@ function fromFont(font: string, code: string): string | null {
   return got === missing ? null : got;
 }
 
+/** Shapes too fine for the coarse grid, drawn plainer for it. */
+const PLAIN: Partial<Record<GlyphName, string>> = {
+  gear: '<circle cx="12" cy="12" r="5" stroke-width="3.4"/><path stroke-width="3.4" stroke-linecap="butt" d="M12 1.6v4M12 18.4v4M1.6 12h4M18.4 12h4M4.6 4.6l2.9 2.9M16.5 16.5l2.9 2.9M4.6 19.4l2.9-2.9M16.5 7.5l2.9-2.9"/>',
+  tools: '<path stroke-width="4.2" stroke-linecap="butt" d="M3.4 20.6 13.2 10.8"/><path stroke-width="3.4" stroke-linecap="butt" d="M16.6 2.9A5 5 0 1 0 21.1 7.4"/>',
+};
+const asPicture = (n: GlyphName) => `data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="96" height="96" viewBox="0 0 24 24" fill="none" stroke="#000" stroke-width="2.3" stroke-linecap="square" stroke-linejoin="miter">${PLAIN[n] ?? G[n][2]}</svg>`)}`;
+let pixelled = false;
+/** The same glyphs as pixel art, for the themes that are drawn in dots: each picture is laid on a coarse grid, and a square
+ *  is on when enough of it is covered. Made once, the first time such a theme is chosen. */
+export async function usePixelGlyphs(): Promise<void> {
+  if (pixelled) return; pixelled = true; const N = 17, Z = 6, big = document.createElement("canvas"), out = document.createElement("canvas"); big.width = big.height = 96; out.width = out.height = N * Z;
+  const g = big.getContext("2d", { willReadFrequently: true }), o = out.getContext("2d"); if (!g || !o) return;
+  const rules: string[] = [];
+  for (const n of GLYPHS) {
+    const im = new Image(); im.src = asPicture(n); try { await im.decode(); } catch { continue; }
+    g.clearRect(0, 0, 96, 96); g.drawImage(im, 0, 0, 96, 96); const a = g.getImageData(0, 0, 96, 96).data; o.clearRect(0, 0, N * Z, N * Z); let any = 0;
+    for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) { let sum = 0, k = 0; for (let j = Math.floor((y * 96) / N); j < ((y + 1) * 96) / N; j++) for (let i = Math.floor((x * 96) / N); i < ((x + 1) * 96) / N; i++) { sum += a[(j * 96 + i) * 4 + 3]!; k++; } if (sum / k > 255 * 0.46) { o.fillRect(x * Z, y * Z, Z, Z); any++; } }
+    if (any > 5) { const u = out.toDataURL(); rules.push(`html:is([data-theme=harbour],[data-theme=pixel]) svg.g-${n}{background:currentColor;-webkit-mask:url("${u}") center/contain no-repeat;mask:url("${u}") center/contain no-repeat}html:is([data-theme=harbour],[data-theme=pixel]) svg.g-${n}>*{display:none}`); }
+  }
+  const style = document.createElement("style"); style.textContent = rules.join(""); document.head.append(style);
+}
+
 /** Ask the system for its own shapes and use them wherever a glyph is shown. Safe to call once at start. */
 export async function useSystemGlyphs(bridge: Pick<Bridge, "capabilities" | "symbols">): Promise<void> {
   const c = await bridge.capabilities(); if (!c.glyphs || c.glyphs === "own") return;

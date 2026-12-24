@@ -1,6 +1,7 @@
-# Every push to main that touches apps/isle publishes a new release automatically: the version becomes 0.1.<run number>,
+# Every push to main that touches apps/isle publishes a new release automatically: the version becomes 2.0.<n>, counting up from 2.0.0,
 # the apps are built for every system and `latest.json` is signed and uploaded, so installed copies find it within 6 hours
 # (or at next launch) and download it by themselves. A `v*` tag still works for a hand-picked version.
+# Run 24 of this workflow was 2.0.0; for a new line (2.1, 3.0) change both places that say so below.
 # A release stays a draft until all four builds succeed; only then is it published and marked "Latest".
 # Publishes Isle for macOS (Apple silicon and Intel), Windows and Linux, and the signed `latest.json` that installed copies
 # read to update themselves. For a hand-picked version push a tag: git tag v0.2.0 && git push origin v0.2.0
@@ -52,7 +53,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           NOTES: ${{ steps.notes.outputs.notes }}
         run: |
-          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then V="${GITHUB_REF_NAME#v}"; else V="0.1.${GITHUB_RUN_NUMBER}"; fi
+          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then V="${GITHUB_REF_NAME#v}"; else V="2.0.$((GITHUB_RUN_NUMBER - 24))"; fi
           ID=$(gh api "repos/$GITHUB_REPOSITORY/releases" -f tag_name="v$V" -f target_commitish="$GITHUB_SHA" -f name="Isle v$V" -f body="$NOTES"$'\n\n'"[Code signing policy](https://www.isleapp.site/code-signing/)" -F draft=true --jq .id)
           { echo "version=$V"; echo "id=$ID"; } >> "$GITHUB_OUTPUT"
 
@@ -75,7 +76,7 @@ jobs:
       - name: Version for this release
         shell: bash
         run: |
-          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then V="${GITHUB_REF_NAME#v}"; else V="0.1.${GITHUB_RUN_NUMBER}"; fi
+          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then V="${GITHUB_REF_NAME#v}"; else V="2.0.$((GITHUB_RUN_NUMBER - 24))"; fi
           echo "V=$V" >> "$GITHUB_ENV"
           V="$V" bun -e "const fs=require('fs'),f='apps/isle/src-tauri/tauri.conf.json',j=JSON.parse(fs.readFileSync(f,'utf8'));j.version=process.env.V;fs.writeFileSync(f,JSON.stringify(j,null,2)+'\n')"
           grep -m1 '"version"' apps/isle/src-tauri/tauri.conf.json

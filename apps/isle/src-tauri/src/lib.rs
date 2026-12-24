@@ -133,6 +133,34 @@ async fn lyrics(title: String, artist: String, duration: f64) -> Result<Option<L
     .map_err(|e| e.to_string())?
 }
 
+/// One question to a web service that answers with JSON. curl with an argv array (no shell), like lyrics.
+fn ask_json(url: &str, fields: &[(&str, String)]) -> Result<serde_json::Value, String> {
+    let mut args: Vec<String> = ["-s", "-f", "--max-time", "8", "-G", url, "-H", "User-Agent: Isle (notch app)"].map(String::from).to_vec();
+    for (k, v) in fields { args.push("--data-urlencode".into()); args.push(format!("{k}={v}")); }
+    let body = platform::run("curl", &args.iter().map(String::as_str).collect::<Vec<_>>()).ok_or("the weather service could not be reached")?;
+    serde_json::from_str(&body).map_err(|e| e.to_string())
+}
+/// Today's weather, hour by hour, from Open-Meteo. The spot is rounded to about a kilometre: more is not needed.
+#[tauri::command]
+async fn weather(lat: f64, lon: f64) -> Result<serde_json::Value, String> {
+    if !(lat.abs() <= 90.0 && lon.abs() <= 180.0) { return Err("no such place".into()); }
+    let fields = [("latitude", format!("{lat:.2}")), ("longitude", format!("{lon:.2}")), ("hourly", "temperature_2m,weather_code,cloud_cover,wind_speed_10m,precipitation_probability".into()), ("daily", "sunrise,sunset".into()), ("timezone", "auto".into()), ("forecast_days", "1".into())];
+    tauri::async_runtime::spawn_blocking(move || ask_json("https://api.open-meteo.com/v1/forecast", &fields)).await.map_err(|e| e.to_string())?
+}
+#[derive(serde::Serialize)]
+struct Town { name: String, #[serde(rename = "where")] place: String, lat: f64, lon: f64 }
+/// Towns by name, for choosing where the weather is for.
+#[tauri::command]
+async fn places(name: String) -> Result<Vec<Town>, String> {
+    let name: String = name.trim().chars().take(60).collect();
+    if name.chars().count() < 2 { return Ok(vec![]); }
+    let v = tauri::async_runtime::spawn_blocking(move || ask_json("https://geocoding-api.open-meteo.com/v1/search", &[("name", name), ("count", "5".into()), ("format", "json".into())])).await.map_err(|e| e.to_string())??;
+    let text = |t: &serde_json::Value, k: &str| t[k].as_str().unwrap_or("").to_string();
+    Ok(v["results"].as_array().map(|l| l.iter().filter_map(|t| Some(Town {
+        name: text(t, "name"), place: [text(t, "admin1"), text(t, "country")].into_iter().filter(|s| !s.is_empty()).collect::<Vec<_>>().join(", "), lat: t["latitude"].as_f64()?, lon: t["longitude"].as_f64()?,
+    })).collect()).unwrap_or_default())
+}
+
 /// Opt-in install ping (the person turned on "Share anonymous usage"; the UI only calls this then). Sends exactly
 /// {id, v, os, arch} to the website's counter and nothing else: no machine name, no usage, no files. curl with an argv
 /// array (no shell), like lyrics. `id` is the random install id made by the UI; anything that is not a UUID is refused.
@@ -462,6 +490,11 @@ fn tracker_wait(distance: f64, still: Duration) -> u64 {
     }
 }
 
+/// The customise window is open: a press outside the island closes it, so the page must hear about one.
+static OUTSIDE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+#[tauri::command]
+fn watch_outside(on: bool) { OUTSIDE.store(on, std::sync::atomic::Ordering::Relaxed); }
+
 /// Cursor tracking and window placement. Looks at the cursor often only while it is near the island, does nothing more when
 /// it has not moved, and tells the page only about movement on or right around the island.
 fn spawn_tracker(app: AppHandle) {
@@ -476,8 +509,15 @@ fn spawn_tracker(app: AppHandle) {
         let mut seen: Option<((f64, f64), Option<Rect>, bool)> = None; // what the last full look was based on
         let (mut full, mut moved) = (Instant::now(), Instant::now());
         let (mut wait, mut distance) = (0, f64::MAX);
+        let (mut watching, mut presses) = (false, 0);
         loop {
-            std::thread::sleep(Duration::from_millis(wait));
+            // Presses are counted, so a quick one is never missed. Looking more often only keeps "where" close to "when".
+            std::thread::sleep(Duration::from_millis(if watching { wait.min(30) } else { wait }));
+            let watch = OUTSIDE.load(std::sync::atomic::Ordering::Relaxed);
+            let count = if watch { platform::presses() } else { 0 };
+            let pressed = watch && watching && count != presses;
+            (watching, presses) = (watch, count);
+            if pressed { seen = None; }
             let Ok(pos) = app.cursor_position() else { wait = 125; continue };
             let hit = *shared.hit.lock().unwrap();
             let look = ((pos.x, pos.y), hit, last_inside && platform::pointer_down());
@@ -532,9 +572,11 @@ fn spawn_tracker(app: AppHandle) {
             let unit = if cfg!(target_os = "macos") { scale } else { 1.0 };
             *ISLAND.lock().unwrap() = hit.map(|r| [(origin_x + r.x * scale) / unit, (m.position().y as f64 + r.y * scale) / unit, r.w * scale / unit, r.h * scale / unit]);
             let down = inside && (look.2 || platform::pointer_down());
+            let on_it = inside && hit.is_some_and(|r| rx >= r.x && rx <= r.x + r.w && ry >= r.y && ry <= r.y + r.h);
+            if pressed && !on_it { let _ = app.emit("isle://outside", ()); }
             // While a drag is in progress near the top-center, accept it: the window must stop being click-through.
             let drag_zone = down && (rx - STAGE_W / 2.0).abs() < 190.0 && ry < 150.0;
-            let over = drag_zone || (inside && hit.map(|r| rx >= r.x && rx <= r.x + r.w && ry >= r.y && ry <= r.y + r.h).unwrap_or(false));
+            let over = drag_zone || on_it;
             if ignoring != Some(!over) {
                 ignoring = Some(!over);
                 let _ = win.set_ignore_cursor_events(!over);
@@ -588,7 +630,7 @@ pub fn run() {
             rx: 0,
             tx: 0,
         }))
-        .invoke_handler(tauri::generate_handler![tool_answer, capabilities, symbols, hook_test, set_hit_rect, media, media_command, taskbar_lyrics, lyrics, usage_ping, stats, battery, notch, belayd_send, belayd_connected, ask_answer, hook_info, agent_scan, haptic, beat_listen, mic_active, set_screenshot_copy, in_use, notifications, volume, set_volume, glass, drop_state, drop_pair_qr, drop_pair, drop_forget, drop_answer, drop_set_policy, drop_send, quit, copy_text, reveal, open_path, updater::set_auto_update, updater::update_now, updater::check_update, updater::restart, updater::app_version, assist::speech_support, assist::speech_start, assist::speech_stop, assist::speech_cancel, assist::say, assist::control_apps, assist::control_front, assist::control_open_app, assist::control_quit_app, assist::control_open_url, assist::control_keys, assist::control_type, assist::control_scroll, assist::control_read, assist::control_act, assist::control_allowed, assist::control_see, assist::control_point, assist::control_under, assist::control_focus, assist::control_watch, assist::control_rest, assist::control_seats, assist::control_locked, assist::control_tidy, assist::control_menu, assist::control_sit, assist::control_leave, assist::control_sight, assist::control_untouched, assist::control_window, assist::control_access, assist::control_wake, assist::saying, natural::natural_state, natural::natural_get, natural::natural_get_stop, natural::natural_remove, natural::natural_say, natural::natural_stop, assist::hand_show, assist::hand_say, assist::hand_brisk, assist::hand_draw, assist::hand_wipe, assist::on_call, assist::control_board, hand::hand_ready, files::file_write, files::file_pdf, files::file_find, files::file_list, files::file_read, files::file_move, files::file_trash, files::folder_make, files::file_open, assist::projects, assist::agent_start, assist::voice_escape, brain::brain_providers, brain::brain_set_key, brain::brain_warm, brain::brain_ask, brain::brain_cancel, brain::brain_usage, brain::brain_usage_clear, brain::brain_transcribe, thismac::disk, keep_awake, keep_awake_status, memos::memo_save, memos::memo_list, memos::memo_read, memos::memo_delete, disk_free, pick_colour])
+        .invoke_handler(tauri::generate_handler![tool_answer, capabilities, symbols, hook_test, set_hit_rect, watch_outside, media, media_command, taskbar_lyrics, lyrics, weather, places, usage_ping, stats, battery, notch, belayd_send, belayd_connected, ask_answer, hook_info, agent_scan, haptic, beat_listen, mic_active, set_screenshot_copy, in_use, notifications, volume, set_volume, glass, drop_state, drop_pair_qr, drop_pair, drop_forget, drop_answer, drop_set_policy, drop_send, quit, copy_text, reveal, open_path, updater::set_auto_update, updater::update_now, updater::check_update, updater::restart, updater::app_version, assist::speech_support, assist::speech_start, assist::speech_stop, assist::speech_cancel, assist::say, assist::control_apps, assist::control_front, assist::control_open_app, assist::control_quit_app, assist::control_open_url, assist::control_keys, assist::control_type, assist::control_scroll, assist::control_read, assist::control_act, assist::control_allowed, assist::control_see, assist::control_point, assist::control_under, assist::control_focus, assist::control_watch, assist::control_rest, assist::control_seats, assist::control_locked, assist::control_tidy, assist::control_menu, assist::control_sit, assist::control_leave, assist::control_sight, assist::control_untouched, assist::control_window, assist::control_access, assist::control_wake, assist::saying, natural::natural_state, natural::natural_get, natural::natural_get_stop, natural::natural_remove, natural::natural_say, natural::natural_stop, assist::hand_show, assist::hand_say, assist::hand_brisk, assist::hand_draw, assist::hand_wipe, assist::on_call, assist::control_board, hand::hand_ready, files::file_write, files::file_pdf, files::file_find, files::file_list, files::file_read, files::file_move, files::file_trash, files::folder_make, files::file_open, assist::projects, assist::agent_start, assist::voice_escape, brain::brain_providers, brain::brain_set_key, brain::brain_warm, brain::brain_ask, brain::brain_cancel, brain::brain_usage, brain::brain_usage_clear, brain::brain_transcribe, thismac::disk, keep_awake, keep_awake_status, memos::memo_save, memos::memo_list, memos::memo_read, memos::memo_delete, disk_free, pick_colour])
         .setup(|app| {
             platform::prepare_app(app.handle());
             if let Some(win) = app.get_webview_window("main") {
