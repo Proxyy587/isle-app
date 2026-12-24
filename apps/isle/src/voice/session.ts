@@ -13,7 +13,7 @@ import { known as recall } from "./memory";
 import { Diary } from "./diary";
 import { named as routine, routines, type Did } from "./routines";
 import { LEAD, effort, quickFirst } from "./effort";
-import { jobSystem, state, system, tips, type Mode } from "./prompt";
+import { early, jobSystem, state, system, tips, type Mode } from "./prompt";
 import { Recorder } from "./recorder";
 import { bridge } from "../platform/bridge";
 import { pointerFill } from "../hand/pointers";
@@ -737,7 +737,11 @@ export class VoiceSession implements Lender {
   private async plan(said: string, other: string, p: Model, front: string | null, own: boolean): Promise<Plan> {
     const s = this.stage.settings, by = this.visiting, had = by ? [] : this.turns, mode = this.mode, before = this.since.length && !by ? `Before this:\n${this.since.join("\n")}\n` : "", mine = s.voiceRemember && !by ? recall(front) : "";
     const ask = `<now>\n${state(this.stage, front)}\n${this.swarm ? `helpers at work: ${this.swarm.views().map((v) => `${v.name} (${v.state === "work" ? v.text || "working" : v.state})`).join(", ")}\n` : ""}${mine ? `${mine}\n` : ""}${s.voiceGuide ? "they want to be shown how, never have it done: point and explain with show and draw, one step at a time, and do not click or type yourself\n" : ""}${before}</now>\n${said}${other ? `\n(a second listener heard: ${other})` : ""}`;
-    const plain = (): Plan => ({ p, mode, sys: this.system(mode), lift: new Lift(this.who(said) === "fast"), ask, turns: [...had, { role: "user", text: ask }], looks: null, see: null });
+    const plain = (): Plan => {
+      // What the conversation has been told already need not be told again.
+      const told = had.map((t) => t.text).join("\n"), more = early(`${said} ${other}`, by ? [] : this.stage.specs()).split("\n\n").filter((x) => !x.split("\n").every((l) => told.includes(l))).join("\n\n"), full = more ? `${ask}\n\n${more}` : ask;
+      return { p, mode, sys: this.system(mode), lift: new Lift(this.who(said) === "fast"), ask: full, turns: [...had, { role: "user", text: full }], looks: null, see: null };
+    };
     if (!own || !s.voiceScreen || this.swarm || !aboutScreen(said, !had.length)) return plain();
     const eyes = p.sees && !this.blind; // never a question about a permission here: they may still be speaking
     if (!(await Promise.all([this.link.allowed(false), eyes ? this.link.sight(false) : true])).every(Boolean)) return plain();
@@ -747,7 +751,7 @@ export class VoiceSession implements Lender {
     return { p: q, mode: "normal", sys: this.jobs(), lift, ask: full, turns: [...had, { role: "user", text: `${full}\n${l.text}`, ...(l.image ? { image: l.image } : {}) }], looks, see };
   }
   /** What this job needs to know beyond the usual. */
-  private tips(said: string, front: string | null) { return tips(this.stage.settings.voiceGuide ? `${said} (show how)` : said, front ?? ""); }
+  private tips(said: string, front: string | null, told = "") { return tips(this.stage.settings.voiceGuide ? `${said} (show how)` : said, front ?? "", [told.includes("\nFILES\n") ? "files" : "", told.includes("\nCODING AGENTS\n") ? "agents" : ""]); }
   private request(id: string, p: Model, sys: string, turns: Turn[], mode: Mode, job: boolean) { return this.link.ask({ id, provider: p.id, model: p.model, system: sys, turns: p.id === "claude" ? turns : slim(turns), max_tokens: TOKENS[mode], what: job ? "job" : "ask", day: isoDay(), hour: new Date().getHours() }); }
 
   private async think(said: string, run: number, other = "", shown = said) {
@@ -826,7 +830,7 @@ export class VoiceSession implements Lender {
       if (see && !this.job) { // the first look: from here on it is a job, with the thinking model and no limit on steps
         this.job = { run, since: performance.now(), held: false, notes: [], granted: new Set(), looks: new Looks(), log: [] }; this.put({ job: true });
         // Fast mode keeps the quick model, as long as that one can see: it only needs to be told how a job goes.
-        sys = this.jobs(); mode = "normal"; lift = this.lift(said, p); if (!lift.quick) p = (await this.pick("normal").catch(() => null)) ?? p; if (run !== this.run) return; const tip = this.tips(said, front); if (tip) { results.push(tip); ask = `${ask}\n\n${tip}`; } env.job = this.solo(run, this.mode === "fast");
+        sys = this.jobs(); mode = "normal"; lift = this.lift(said, p); if (!lift.quick) p = (await this.pick("normal").catch(() => null)) ?? p; if (run !== this.run) return; const tip = this.tips(said, front, ask); if (tip) { results.push(tip); ask = `${ask}\n\n${tip}`; } env.job = this.solo(run, this.mode === "fast");
       }
       if (this.job && (picture || eyed)) this.job.looks.want = true; const again = cmds.join("\n");
       // Stuck: the same thing twice, nothing moving, or one failure after another. The stronger model has it for a while.
@@ -994,4 +998,4 @@ const LOCAL = /^(?:https?:\/\/)?(?:localhost|127\.0\.0\.1|\[::1\])(?::\d{1,5})?(
 /** Where passwords are kept. */
 const VAULT = /^(?:1password|passwords$|keychain access|bitwarden|dashlane|lastpass|keepass|proton pass|nordpass|enpass)/i;
 /** What "Only show me how" leaves to the person. */
-const TOUCHES = new Set(["type", "keys", "press", "focus", "fill", "click", "drag", "tap", "menu", "swarm", "chess", "email", "post", "event", "claude.start", "file.move", "file.trash"]);
+const TOUCHES = new Set(["type", "keys", "press", "focus", "fill", "click", "drag", "tap", "menu", "swarm", "chess", "slide", "email", "post", "event", "claude.start", "file.move", "file.trash"]);
