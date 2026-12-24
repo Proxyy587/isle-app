@@ -224,8 +224,9 @@ export const DEFAULTS: Settings = {
   voiceSpeak: false,
   voiceVoice: "",
   voiceCursor: true,
-  voicePointer: "arrow",
-  voicePointerColour: "black",
+  // Not the look of the system's own pointer, so nobody takes one for the other.
+  voicePointer: "soft",
+  voicePointerColour: "accent",
   voicePointerSay: false,
   voiceHands: "app",
   voicePolish: true,
@@ -289,8 +290,8 @@ export function normalize(raw: unknown): Settings {
   n.voiceLinger = clamp(n.voiceLinger, 2, 20);
   if (!["small", "regular", "large"].includes(n.voiceSize)) n.voiceSize = "small";
   if (!["app", "quick"].includes(n.voiceHands)) n.voiceHands = "app";
-  if (!POINTERS.some(([id]) => id === n.voicePointer)) n.voicePointer = "arrow";
-  if (!["black", "white", "accent"].includes(n.voicePointerColour)) n.voicePointerColour = "black";
+  if (!POINTERS.some(([id]) => id === n.voicePointer)) n.voicePointer = "soft";
+  if (!["black", "white", "accent"].includes(n.voicePointerColour)) n.voicePointerColour = "accent";
   if (!/^[\w.:-]{0,120}$/.test(n.voiceVoice)) n.voiceVoice = "";
   if (n.glowColor && !/^#[0-9a-f]{6}$/i.test(n.glowColor)) n.glowColor = "";
   if (!["fast", "normal"].includes(n.voiceMode)) n.voiceMode = "fast";
