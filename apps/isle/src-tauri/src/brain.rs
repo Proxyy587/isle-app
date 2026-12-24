@@ -67,7 +67,7 @@ pub struct Ask {
 #[serde(tag = "t", rename_all = "lowercase")]
 pub enum BrainEvent {
     Delta { id: String, text: String },
-    Done { id: String },
+    Done { id: String, used: Option<usage::Used> },
     Error { id: String, text: String },
 }
 
@@ -141,7 +141,7 @@ fn begin(mut ask: Ask, keys: store::Store, emit: Box<dyn Fn(BrainEvent) + Send +
         let id = job.id.clone();
         job.close(Some(match res {
             _ if job.stuck.load(Ordering::Relaxed) => BrainEvent::Error { id, text: "That took too long. Try again".into() },
-            Ok(()) => BrainEvent::Done { id },
+            Ok(()) => BrainEvent::Done { id, used: usage::came_to(&ask, &job.used.lock().unwrap(), job.wrote.load(Ordering::Relaxed)).map(|u| u.0) },
             Err(text) => BrainEvent::Error { id, text },
         }));
         JOBS.lock().unwrap().running.retain(|x| !Arc::ptr_eq(x, &job));

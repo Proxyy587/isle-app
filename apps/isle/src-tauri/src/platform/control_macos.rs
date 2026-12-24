@@ -1436,6 +1436,7 @@ pub fn pointer(kind: &str, from: (f64, f64), to: (f64, f64), held: &str) -> Resu
     let outside = || "That point is outside the picture".to_string();
     let (a, b) = (v.point(from.0, from.1).ok_or_else(outside)?, v.point(to.0, to.1).ok_or_else(outside)?);
     let flags = if held.trim().is_empty() { 0 } else { parse(&format!("{held}+a")).ok_or("Isle does not know those keys")?.0 };
+    if kind != "move" && [a, b].into_iter().any(|p| crate::on_island(p.x, p.y)) { return Err(crate::OWN.into()); }
     if kind != "move" && [a, b].into_iter().any(|p| owner_at(p).is_some_and(theirs)) { return Err(THEIRS.into()); }
     let source = source()?;
     let post = |kind: u32, p: Point, button: u32, count: i64| -> Result<(), String> {

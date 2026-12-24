@@ -845,6 +845,7 @@ pub fn pointer(kind: &str, from: (f64, f64), to: (f64, f64), held: &str) -> Resu
     if !v.whole && w.h != v.h { return Err("The window changed, so Isle left it alone".into()); }
     let outside = || "That point is outside the picture".to_string();
     let (a, b) = (v.point(from.0, from.1).ok_or_else(outside)?, v.point(to.0, to.1).ok_or_else(outside)?);
+    if kind != "move" && [a, b].into_iter().any(|p| crate::on_island(p.0 as f64, p.1 as f64)) { return Err(crate::OWN.into()); }
     let mouse = |flags: MOUSE_EVENT_FLAGS, dx: i32, dy: i32| send(&[INPUT { r#type: INPUT_MOUSE, Anonymous: INPUT_0 { mi: MOUSEINPUT { dx, dy, dwFlags: flags, ..Default::default() } } }]);
     let (vx, vy, vw, vh) = unsafe { (GetSystemMetrics(SM_XVIRTUALSCREEN), GetSystemMetrics(SM_YVIRTUALSCREEN), GetSystemMetrics(SM_CXVIRTUALSCREEN).max(2), GetSystemMetrics(SM_CYVIRTUALSCREEN).max(2)) };
     let put = |x: i32, y: i32| mouse(MOUSEEVENTF_MOVE | MOUSEEVENTF_ABSOLUTE | MOUSEEVENTF_VIRTUALDESK, (((x - vx) as i64 * 65536 + 32768) / vw as i64) as i32, (((y - vy) as i64 * 65536 + 32768) / vh as i64) as i32);

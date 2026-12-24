@@ -7,6 +7,7 @@ mod assist;
 mod belayd;
 mod brain;
 mod files;
+mod guest;
 mod hand;
 mod drop;
 mod memos;
@@ -405,6 +406,10 @@ async fn drop_forget(app: AppHandle, fp: String) -> Result<(), String> { drop_ge
 #[tauri::command]
 async fn drop_send(app: AppHandle, fp: String, paths: Vec<String>) -> Result<usize, String> { drop_get(&app).await?.send(&fp, paths).await }
 
+/// What came of a call from another agent (guest.rs).
+#[tauri::command]
+fn tool_answer(id: String, reply: serde_json::Value, guests: State<Arc<guest::Guests>>) -> bool { guest::answer(&guests, &id, reply) }
+
 #[tauri::command]
 fn ask_answer(id: String, allow: bool, asks: State<Arc<approvals::Asks>>) -> bool {
     approvals::answer(&asks, &id, allow)
@@ -413,7 +418,7 @@ fn ask_answer(id: String, allow: bool, asks: State<Arc<approvals::Asks>>) -> boo
 /// What the Agents page shows to set up Allow / Deny: whether the socket is up and the hook command to paste.
 #[tauri::command]
 fn hook_info(asks: State<Arc<approvals::Asks>>) -> serde_json::Value {
-    serde_json::json!({ "listening": approvals::listening(&asks), "connected": approvals::connected(), "command": approvals::hook_command() })
+    serde_json::json!({ "listening": approvals::listening(&asks), "connected": approvals::connected(), "command": approvals::hook_command(), "exe": approvals::exe() })
 }
 
 /// A pretend question through the real hook command, so Allow and Deny can be tried end to end without an agent.
@@ -523,6 +528,9 @@ fn spawn_tracker(app: AppHandle) {
             let near = inside && distance <= 0.0;
             wait = tracker_wait(distance, moved.elapsed());
             // Click-through everywhere except the island's own shape.
+            // In the units of the system's own pointer, for `on_island`.
+            let unit = if cfg!(target_os = "macos") { scale } else { 1.0 };
+            *ISLAND.lock().unwrap() = hit.map(|r| [(origin_x + r.x * scale) / unit, (m.position().y as f64 + r.y * scale) / unit, r.w * scale / unit, r.h * scale / unit]);
             let down = inside && (look.2 || platform::pointer_down());
             // While a drag is in progress near the top-center, accept it: the window must stop being click-through.
             let drag_zone = down && (rx - STAGE_W / 2.0).abs() < 190.0 && ry < 150.0;
@@ -542,12 +550,20 @@ fn spawn_tracker(app: AppHandle) {
     });
 }
 
+/// Where the island is on the screen right now.
+static ISLAND: std::sync::Mutex<Option<[f64; 4]>> = std::sync::Mutex::new(None);
+/// Isle's own buttons are the person's to press: whatever Isle clicks, for itself or for another agent, it never answers its own questions.
+pub(crate) fn on_island(x: f64, y: f64) -> bool { ISLAND.lock().unwrap().is_some_and(|[l, t, w, h]| x >= l && x <= l + w && y >= t && y <= t + h) }
+pub(crate) const OWN: &str = "That is Isle itself. Only the person presses anything there";
+
 pub fn run() {
     // Started by Claude Code as its permission hook: answer and exit, no window.
     if std::env::args().any(|a| a == "--isle-hook") {
         approvals::run_hook();
         return;
     }
+    // Started by an agent that may use Isle as a tool: speaks MCP until the agent is gone, no window.
+    if std::env::args().any(|a| a == "--isle-mcp") { guest::run(); return; }
     // Started by Isle itself to learn what macOS allows it now: answer and exit.
     if std::env::args().any(|a| a == "--isle-access") { platform::control::print_access(); return; }
     tauri::Builder::default()
@@ -564,6 +580,7 @@ pub fn run() {
         .manage(ClipLast::default())
         .manage(Arc::new(belayd::Link::default()))
         .manage(Arc::new(approvals::Asks::default()))
+        .manage(Arc::new(guest::Guests::default()))
         .manage(Mutex::new(Sampler {
             sys: sysinfo::System::new(),
             nets: sysinfo::Networks::new_with_refreshed_list(),
@@ -571,7 +588,7 @@ pub fn run() {
             rx: 0,
             tx: 0,
         }))
-        .invoke_handler(tauri::generate_handler![capabilities, symbols, hook_test, set_hit_rect, media, media_command, taskbar_lyrics, lyrics, usage_ping, stats, battery, notch, belayd_send, belayd_connected, ask_answer, hook_info, agent_scan, haptic, beat_listen, mic_active, set_screenshot_copy, in_use, notifications, volume, set_volume, glass, drop_state, drop_pair_qr, drop_pair, drop_forget, drop_answer, drop_set_policy, drop_send, quit, copy_text, reveal, open_path, updater::set_auto_update, updater::update_now, updater::check_update, updater::restart, updater::app_version, assist::speech_support, assist::speech_start, assist::speech_stop, assist::speech_cancel, assist::say, assist::control_apps, assist::control_front, assist::control_open_app, assist::control_quit_app, assist::control_open_url, assist::control_keys, assist::control_type, assist::control_scroll, assist::control_read, assist::control_act, assist::control_allowed, assist::control_see, assist::control_point, assist::control_under, assist::control_focus, assist::control_watch, assist::control_rest, assist::control_seats, assist::control_locked, assist::control_tidy, assist::control_menu, assist::control_sit, assist::control_leave, assist::control_sight, assist::control_untouched, assist::control_window, assist::control_access, assist::control_wake, assist::saying, natural::natural_state, natural::natural_get, natural::natural_get_stop, natural::natural_remove, natural::natural_say, natural::natural_stop, assist::hand_show, assist::hand_say, assist::hand_brisk, assist::hand_draw, assist::hand_wipe, assist::on_call, assist::control_board, hand::hand_ready, files::file_write, files::file_pdf, files::file_find, files::file_list, files::file_read, files::file_move, files::file_trash, files::folder_make, files::file_open, assist::projects, assist::agent_start, assist::voice_escape, brain::brain_providers, brain::brain_set_key, brain::brain_warm, brain::brain_ask, brain::brain_cancel, brain::brain_usage, brain::brain_usage_clear, brain::brain_transcribe, thismac::disk, keep_awake, keep_awake_status, memos::memo_save, memos::memo_list, memos::memo_read, memos::memo_delete, disk_free, pick_colour])
+        .invoke_handler(tauri::generate_handler![tool_answer, capabilities, symbols, hook_test, set_hit_rect, media, media_command, taskbar_lyrics, lyrics, usage_ping, stats, battery, notch, belayd_send, belayd_connected, ask_answer, hook_info, agent_scan, haptic, beat_listen, mic_active, set_screenshot_copy, in_use, notifications, volume, set_volume, glass, drop_state, drop_pair_qr, drop_pair, drop_forget, drop_answer, drop_set_policy, drop_send, quit, copy_text, reveal, open_path, updater::set_auto_update, updater::update_now, updater::check_update, updater::restart, updater::app_version, assist::speech_support, assist::speech_start, assist::speech_stop, assist::speech_cancel, assist::say, assist::control_apps, assist::control_front, assist::control_open_app, assist::control_quit_app, assist::control_open_url, assist::control_keys, assist::control_type, assist::control_scroll, assist::control_read, assist::control_act, assist::control_allowed, assist::control_see, assist::control_point, assist::control_under, assist::control_focus, assist::control_watch, assist::control_rest, assist::control_seats, assist::control_locked, assist::control_tidy, assist::control_menu, assist::control_sit, assist::control_leave, assist::control_sight, assist::control_untouched, assist::control_window, assist::control_access, assist::control_wake, assist::saying, natural::natural_state, natural::natural_get, natural::natural_get_stop, natural::natural_remove, natural::natural_say, natural::natural_stop, assist::hand_show, assist::hand_say, assist::hand_brisk, assist::hand_draw, assist::hand_wipe, assist::on_call, assist::control_board, hand::hand_ready, files::file_write, files::file_pdf, files::file_find, files::file_list, files::file_read, files::file_move, files::file_trash, files::folder_make, files::file_open, assist::projects, assist::agent_start, assist::voice_escape, brain::brain_providers, brain::brain_set_key, brain::brain_warm, brain::brain_ask, brain::brain_cancel, brain::brain_usage, brain::brain_usage_clear, brain::brain_transcribe, thismac::disk, keep_awake, keep_awake_status, memos::memo_save, memos::memo_list, memos::memo_read, memos::memo_delete, disk_free, pick_colour])
         .setup(|app| {
             platform::prepare_app(app.handle());
             if let Some(win) = app.get_webview_window("main") {
@@ -627,7 +644,7 @@ pub fn run() {
                 });
             }
             belayd::spawn(app.handle().clone(), app.state::<Arc<belayd::Link>>().inner().clone());
-            approvals::spawn(app.handle().clone(), app.state::<Arc<approvals::Asks>>().inner().clone());
+            approvals::spawn(app.handle().clone(), app.state::<Arc<approvals::Asks>>().inner().clone(), app.state::<Arc<guest::Guests>>().inner().clone());
             spawn_clipboard(app.handle().clone());
             #[cfg(target_os = "macos")]
             screenshots::spawn(app.handle().clone());

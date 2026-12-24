@@ -61,3 +61,15 @@ for (const t of ["write an email to Priya saying I will be late", "open Safari a
 
 test("key names", () => { expect(combo("command s")).toBe("cmd+s"); expect(combo("the enter key")).toBe("enter"); expect(combo("send")).toBeNull(); expect(combo("command")).toBeNull(); expect(combo("a b")).toBeNull(); });
 test("fast enough to run on every word", () => { const t = performance.now(); for (let i = 0; i < 500; i++) go(SAID[i % SAID.length]![0]); expect((performance.now() - t) / 500).toBeLessThan(2); });
+const kept: Known = { ...k, routines: [{ name: "Morning setup", steps: [{ t: "app", a: { name: "Notes" } }] }, { name: "Deep work", words: "close everything" }], last: { t: "scroll", a: { lines: 14 } } };
+const with2 = (t: string, more: Partial<Known> = {}) => instant(t, { ...kept, ...more }, now)?.map((c) => `${c.t} ${JSON.stringify(c.a)}`).join(" ; ") ?? null;
+for (const [t, want] of [
+  ["run my morning setup", 'routine.run {"name":"Morning setup"}'], ["Morning setup, please.", 'routine.run {"name":"Morning setup"}'], ["start deep work", 'routine.run {"name":"Deep work"}'], ["delete the deep work routine", 'routine.drop {"name":"the deep work"}'],
+  ["save this as my evening wind-down", 'routine.save {"name":"evening wind-down","which":"all"}'], ["save that as morning setup", 'routine.save {"name":"morning setup","which":"last"}'], ["save this as a routine called ship it", 'routine.save {"name":"ship it","which":"all"}'],
+  ["make a routine called Focus: open Notes and set the volume to 10", 'routine.save {"name":"Focus","do":"open Notes and set the volume to 10"}'],
+  ["again", 'scroll {"lines":14}'], ["a little more", 'scroll {"lines":5}'], ["a lot more", 'scroll {"lines":42}'], ["back a bit", 'scroll {"lines":-5}'], ["keep going", 'scroll {"lines":14}'],
+] as const) test(`kept things: ${t}`, () => expect(with2(t)).toBe(want));
+test("what looks like a routine and is none", () => {
+  for (const t of ["save this as a pdf", "save it as my draft", "save this as notes", "run the tests"]) expect(with2(t)?.startsWith("routine") ?? false).toBe(false);
+  expect(with2("again", { last: null })).toBeNull(); expect(with2("again", { last: { t: "app", a: { name: "Notes" } } })).toBeNull(); expect(with2("again", { last: { t: "music", a: { cmd: "next" } } })).toBe('music {"cmd":"next"}'); expect(with2("again", { last: { t: "music", a: { cmd: "pause" } } })).toBeNull();
+});

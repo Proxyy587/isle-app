@@ -2,6 +2,7 @@
 // Everything OS-specific is behind Rust commands; the UI asks for capabilities, never for the OS name.
 
 import { demoAssist, nativeAssist, type AssistLink } from "./assist";
+import type { Reply, Visit } from "../voice/guest";
 
 export interface Pointer { x: number; y: number; inside: boolean; down?: boolean }
 export interface Media { title: string; artist: string; album?: string; playing: boolean; position: number; duration: number; art?: string; app?: string }
@@ -36,7 +37,7 @@ export interface AskLink {
   onDone(cb: (id: string) => void): void;
   answer(id: string, allow: boolean): void;
   /** `connected`: an agent has asked through this copy of Isle before. `command`: what goes in the agent's own settings. */
-  info(): Promise<{ listening: boolean; connected: boolean; command: string }>;
+  info(): Promise<{ listening: boolean; connected: boolean; command: string; /** This program, as others start it. */ exe: string }>;
   /** Sends a pretend question through the real hook and gives back the answer. */
   test(): Promise<"allow" | "deny" | "none" | "failed">;
 }
@@ -52,6 +53,8 @@ export interface Bridge {
   /** Hearing, speaking, models, and acting in other apps (assist.ts). */
   assist: AssistLink;
   asks: AskLink;
+  /** Calls from other agents that use Isle as a tool, or null where there are none. */
+  tools: { onCall(f: (v: Visit) => void): void; onGone(f: (id: string) => void): void; answer(id: string, r: Reply): void } | null;
   /** Line transport to belayd (Belay's engine), when this shell can reach it. */
   belayd: Belayd | null;
   native: boolean;
@@ -170,8 +173,9 @@ function browserBridge(): Bridge {
       onAsk: (f) => askCbs.push(f), onDone: (f) => doneCbs.push(f),
       answer: (id, allow) => { doneCbs.forEach((f) => f(id)); answers.get(id)?.(allow ? "allow" : "deny"); answers.delete(id); },
       test: () => new Promise((res) => { const id = `h:demo:${Date.now()}`; answers.set(id, res); askCbs.forEach((f) => f({ id, session: "test", cwd: "Test question", tool: "Bash", summary: "echo hello from Isle" })); }),
-      info: async () => ({ listening: true, connected: false, command: '"/Applications/Isle.app/Contents/MacOS/isle" --isle-hook' }),
+      info: async () => ({ listening: true, connected: false, command: '"/Applications/Isle.app/Contents/MacOS/isle" --isle-hook', exe: "/Applications/Isle.app/Contents/MacOS/isle" }),
     },
+    tools: null,
     belayd: null,
     native: false,
     capabilities: async () => ({ hardwareNotch: false, haptics: false, media: demo, blur: false, docked: new URLSearchParams(location.search).has("docked"), taskbar: false, screenshots: demo, notifications: demo, glyphs: "own", push: false }),
@@ -281,6 +285,11 @@ function tauriBridge(): Bridge {
       answer: (id, allow) => { call("ask_answer", { id, allow }).catch(() => {}); },
       info: () => call("hook_info"),
       test: () => call("hook_test"),
+    },
+    tools: {
+      onCall: (f) => { import("@tauri-apps/api/event").then(({ listen }) => listen<Visit>("isle://tool", (e) => f(e.payload))); },
+      onGone: (f) => { import("@tauri-apps/api/event").then(({ listen }) => listen<string>("isle://tool-gone", (e) => f(e.payload))); },
+      answer: (id, reply) => { call("tool_answer", { id, reply }).catch(() => {}); },
     },
     belayd: {
       send: (type, data = {}) => { call("belayd_send", { line: JSON.stringify({ v: 1, id: `i${++n}`, type, data }) }).catch(() => {}); },
