@@ -6,6 +6,8 @@ Format: `- **Area:** what you can do now.` Use Added / Changed / Fixed. No inter
 
 ## Unreleased
 
+## 2.0.2 - 2026-12-25
+
 ### Added
 - **Dictation types while you speak:** the words appear where your cursor is as you say them, and the end puts right what was understood better later. Hold Control Option D (Ctrl Alt D), or tap it once and just talk: it ends after a pause. You can also say “start dictation”, or pick “Type what I say” from the menu bar icon.
 
