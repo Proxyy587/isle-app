@@ -48,3 +48,7 @@ test.concurrent("a tile that was read one place off is put right, and a missing 
   const f = new FakeSlide(1, undefined, readGrid("0 0 0 2 / 0 0 0 4 / 0 2 0 0 / 0 0 0 0")!), r = await slideOn(tray(f), { view: [900, 700], tiles: "0 0 0 2 / 0 0 4 0 / 0 2 0 0 / 0 0 0 0", moves: 2 }); expect(r.text).toBe("2 moves made"); expect(r.data).toContain(draw(f.grid));
   const h = new FakeSlide(1, undefined, readGrid("0 0 0 2 / 0 0 0 4 / 0 2 0 0 / 0 0 0 0")!), m = await slideOn(tray(h), { view: [900, 700], tiles: "0 0 0 2 / 0 0 0 0 / 0 2 0 0 / 0 0 0 0" }); expect(m.ok).toBe(false); expect(m.data).toContain("0 0 0 x / 0 0 0 x / 0 x 0 0 / 0 0 0 0");
 }, 30_000);
+test("a very slow computer still counts every move", async () => {
+  const f = new FakeSlide(17), now = performance.now.bind(performance); let ahead = 0; performance.now = () => now() + ahead; // every look seems to take four seconds
+  try { const r = await slideOn(tray(f, { see: async (x, y, s) => { ahead += 4000; return f.see(x, y, s); } }), { view: [900, 700], tiles: draw(f.grid), moves: 6 }); expect(r.text).toBe("6 moves made"); expect(f.moves).toBe(6); expect(r.data).toContain(draw(f.grid)); } finally { performance.now = now; }
+}, 30_000);
