@@ -6,6 +6,13 @@ Format: `- **Area:** what you can do now.` Use Added / Changed / Fixed. No inter
 
 ## Unreleased
 
+### Added
+- **Weather:** a new widget that is a small living picture: a harbour with a lighthouse, a sailing boat and the sea, in today's light and weather. The sun crosses the sky, rain leaves rings on the water, storms bring lightning, and at night the lighthouse turns. Drag along the hours to see the rest of the day. In four sizes; click the number for °C or °F. It shows a sample day until you choose your town, and only then asks open-meteo.com for the forecast.
+- **Harbour theme:** the whole island takes the colours of the sky, from dawn to night, with dotted shades, pixel icons and pixel numbers. Drag through the hours in the weather widget and everything goes along. In Settings > Appearance.
+
+### Changed
+- **Pixel theme:** its icons are now real pixel icons.
+
 ## 0.1.23 - 2026-12-24
 
 ### Added
