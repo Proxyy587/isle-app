@@ -15,7 +15,7 @@ mod oneshot;
 mod parse;
 pub mod pictures;
 mod store;
-mod tools;
+pub mod tools;
 #[cfg(test)]
 mod tests;
 

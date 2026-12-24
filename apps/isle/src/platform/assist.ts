@@ -3,6 +3,7 @@
 // developed and tested without a microphone or a model.
 
 import type { HandLook } from "./hand";
+import { speaker, type Natural } from "./natural";
 
 export interface SpeechSupport { available: boolean; onDevice: boolean; sharp?: boolean; permission: "granted" | "denied" | "ask"; hint: string }
 export type SpeechEvent = { t: "ready" } | { t: "partial"; text: string } | { t: "final"; text: string; other?: string } | { t: "level"; level: number } | { t: "error"; text: string };
@@ -43,6 +44,8 @@ export interface AssistLink {
   /** Is it still speaking? */
   saying(): Promise<boolean>;
   voices(): Promise<Voice[]>;
+  /** The natural voice that Isle can fetch. */
+  natural: Natural;
   /** Opens the place where the system offers better voices. */
   moreVoices(): void;
   apps(): Promise<string[]>;
@@ -108,8 +111,7 @@ export const nativeAssist = (call: Call): AssistLink => ({
   speechStop: () => call("speech_stop"),
   speechCancel: () => call("speech_cancel"),
   onSpeech: (cb) => listenTo<SpeechEvent>("isle://speech", cb),
-  say: (text, voice) => { void call("say", { text, voice }).catch(() => {}); },
-  saying: () => call("saying"),
+  ...speaker(call),
   voices: () => call("voices"),
   moreVoices: () => { void call("voices_more").catch(() => {}); },
   apps: () => call("control_apps"),
@@ -157,6 +159,7 @@ export const nativeAssist = (call: Call): AssistLink => ({
 });
 
 /** The browser stand-in keeps a list of what it was asked to do (`did`), which is what the hand tests look at. */
+const demoNatural = (): Natural => { let have: string[] = []; return { state: async () => ({ ready: have.length > 0, have, bytes: have.length ? 78e6 : 0 }), get: async (v, on) => { for (let i = 1; i <= 20; i++) { await new Promise((r) => setTimeout(r, 60)); on(i / 20); } have = [...have, v]; }, stop: () => {}, remove: async () => { have = []; } }; };
 export function demoAssist(): AssistLink & { did: string[]; reply: string[]; hear(e: SpeechEvent): void } {
   const speech: ((e: SpeechEvent) => void)[] = [], brain: ((e: BrainEvent) => void)[] = [], did: string[] = [], dead = new Set<string>();
   const note = async (s: string) => { did.push(s); };
@@ -165,7 +168,7 @@ export function demoAssist(): AssistLink & { did: string[]; reply: string[]; hea
     speechSupport: async (): Promise<SpeechSupport> => ({ available: true, onDevice: true, permission: "granted", hint: "" }),
     speechStart: async () => { setTimeout(() => link.hear({ t: "ready" }), 20); }, speechStop: async () => {}, speechCancel: async () => {},
     onSpeech: (f: (e: SpeechEvent) => void) => { speech.push(f); },
-    say: (t: string) => { if (t) void note(`say ${t}`); }, saying: async () => false, moreVoices: () => {}, voices: async (): Promise<Voice[]> => [{ id: "samantha", name: "Samantha", lang: "en-US", quality: 1 }],
+    say: (t: string) => { if (t) void note(`say ${t}`); }, saying: async () => false, natural: demoNatural(), moreVoices: () => {}, voices: async (): Promise<Voice[]> => [{ id: "samantha", name: "Samantha", lang: "en-US", quality: 1 }],
     apps: async () => ["Safari", "Notes", "Spotify", "Visual Studio Code", "Calendar", "Mail", "Terminal"], front: async () => "Safari",
     openApp: async (n: string) => { await note(`open ${n}`); return n; }, quitApp: async (n: string) => { await note(`quit ${n}`); return n; },
     openUrl: (u: string) => note(`url ${u}`), keys: (c: string, n: number) => note(`keys ${c} ${n}`), type: (t: string) => note(`type ${t}`), scroll: (n: number) => note(`scroll ${n}`),

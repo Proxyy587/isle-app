@@ -6,6 +6,7 @@ import { POINTERS, pointerFill, pointerSvg } from "../hand/pointers";
 import { esc, holdWhileTyping } from "../shell/ui";
 import { modelsHtml } from "./models";
 import type { Access, Provider, Voice } from "../platform/assist";
+import { FIRST_MB, MORE_MB, NATURAL, PREFIX, type NaturalState } from "../platform/natural";
 import { packById } from "../shell/packs";
 import { applyPack, canUndoPack, packCards, undoPack } from "./packs";
 import { clearClipboard } from "./clipboard";
@@ -21,6 +22,8 @@ export { settingSpecs, settingsIndex } from "./settings-rows";
 const SWATCHES = ["#0A84FF", "#30D158", "#FF9F0A", "#FF453A", "#BF5AF2", "#F5F5F7"];
 const HELLO = "Hi, I am Isle. Tell me what you need, and I will take care of it.";
 let lastGroup = "voice";
+/** A natural voice on its way. Goes on when Settings are closed. */
+let getting: { part: number } | null = null;
 /** The layout before the last delete or restore made here, for one Undo. */
 let undoScreens: Screen[] | null = null;
 export const SETTINGS_GROUP_EVENT = "isle:settings-group";
@@ -31,7 +34,7 @@ let undoReset: { id: string; was: Partial<Settings> } | null = null;
 export const settingsPage: Page = {
   id: "settings", name: "Settings", icon: "gear", width: 600,
   mount(el, ctx) {
-    let group = lastGroup, hasHaptics = false, hasHotkey = true, hasTaskbar = false, hasNotices = false, hasShots = false, version = "", brains: Provider[] | null = null, access: Access = { touch: true, see: true, reopen: false }, voices: Voice[] = [], open = "", moreModels = false, typing: "" | "voiceFastModel" | "voiceNormalModel" = "", query = "";
+    let group = lastGroup, hasHaptics = false, hasHotkey = true, hasTaskbar = false, hasNotices = false, hasShots = false, version = "", brains: Provider[] | null = null, access: Access = { touch: true, see: true, reopen: false }, voices: Voice[] = [], own: NaturalState = { ready: false, have: [], bytes: 0 }, open = "", moreModels = false, typing: "" | "voiceFastModel" | "voiceNormalModel" = "", query = "";
     const s = ctx.settings as unknown as Record<string, unknown>;
     el.innerHTML = `<div class="settings"><div class="sside"><label class="sfind">${glyph("search")}<input data-find placeholder="Search" aria-label="Search settings" spellcheck="false" autocomplete="off"></label><nav class="snav" data-nav></nav></div><div class="spanel" data-panel></div></div>`;
     const nav = el.querySelector<HTMLElement>("[data-nav]")!, panel = el.querySelector<HTMLElement>("[data-panel]")!;
@@ -61,11 +64,24 @@ export const settingsPage: Page = {
       const one = (on: boolean, name: string, why: string, k: string) => `<div class="pmt${on ? " on" : ""}"><i>${on ? '<svg viewBox="0 0 12 12"><path d="M2.5 6.3 5 8.8 9.5 3.6"/></svg>' : ""}</i><div><b>${name}</b><span>${why}</span></div>${on ? "" : `<button class="chip sm pri" ${k}>Allow…</button>`}</div>`;
       return `<div class="srow permit col"><div class="val">${one(access.touch, "Accessibility", "To click and type", "data-access")}${one(access.see, "Screen Recording", "To see the app it works in", "data-sight")}</div></div>`;
     };
-    /** The voice it speaks with, one to try, and the way to better ones. */
+    /** The voice it speaks with, one to try, and the way to a natural one. */
     const voiceHtml = (what: string) => {
-      if (!voices.length) return ""; const same = (n: string) => voices.filter((v) => v.name === n).length > 1, plainest = voices.every((v) => v.quality < 2);
+      const name = what.slice(what.indexOf("<b>"), what.indexOf("</b>") + 4), same = (n: string) => voices.filter((v) => v.name === n).length > 1, on = own.ready, got = getting;
+      const natural = on ? `<optgroup label="Natural">${NATURAL.map(([id, n]) => `<option value="${PREFIX}${id}"${st.voiceVoice === PREFIX + id || (!st.voiceVoice && own.have[0] === id) ? " selected" : ""}>${n}${own.have.includes(id) ? "" : `, ${MORE_MB} MB`}</option>`).join("")}</optgroup>` : "";
       const opts = voices.slice(0, 24).map((v) => `<option value="${esc(v.id)}"${v.id === st.voiceVoice ? " selected" : ""}>${esc(v.name)}${same(v.name) ? ` ${esc(v.lang)}` : ""}</option>`).join("");
-      return `<div class="srow"><div class="what">${what.slice(what.indexOf("<b>"), what.indexOf("</b>") + 4)}<span>${plainest ? "This Mac has only Apple's small voices so far. The natural ones are free: choose Get more, then Ava or Zoe (Premium)" : "Best first. It is spoken on this computer"}</span></div><div class="val"><select class="msel" data-voice aria-label="Voice"><option value="">Best there is</option>${opts}</select><button class="chip sm" data-tryvoice>Try</button><button class="chip sm${plainest ? " pri" : ""}" data-morevoices>Get more…</button></div></div>`;
+      const pick = natural || opts ? `<select class="msel" data-voice aria-label="Voice"${got ? " disabled" : ""}>${natural || `<option value="">Best there is</option>`}${on ? `<optgroup label="On this computer">${opts}</optgroup>` : opts}</select><button class="chip sm" data-tryvoice>Try</button>` : "";
+      const load = got ? `<div class="srow"><div class="what"><b>Getting the voice</b><span class="vbar" role="progressbar" aria-valuenow="${Math.round(got.part * 100)}"><i style="width:${(got.part * 100).toFixed(1)}%"></i></span></div><div class="val"><button class="chip sm" data-stopvoice>Stop</button></div></div>` : "";
+      if (on) return `<div class="srow"><div class="what">${name}<span>Natural voices by Kyutai, spoken on this computer. English only: other languages use the system's voice. <button class="lnk" data-dropvoice>Remove them</button></span></div><div class="val">${pick}</div></div>${load}`;
+      return `${pick ? `<div class="srow"><div class="what">${name}<span>From this computer. Best first</span></div><div class="val">${pick}<button class="chip sm" data-morevoices>More…</button></div></div>` : ""}${load || `<div class="srow"><div class="what"><b>Natural voice</b><span>Sounds like a person and works without the internet. In English. Downloads ${FIRST_MB} MB from Hugging Face, once</span></div><div class="val"><button class="chip sm pri" data-getvoice="${NATURAL[0]![0]}">Get it</button></div></div>`}`;
+    };
+    /** Fetches a natural voice, shows how far it is, and says hello with it. */
+    const getVoice = async (id: string) => {
+      if (getting) return; getting = { part: 0 }; draw();
+      try {
+        await bridge.assist.natural.get(id, (part) => { if (!getting) return; getting.part = part; const b = panel.querySelector<HTMLElement>(".vbar"); if (b) { b.setAttribute("aria-valuenow", String(Math.round(part * 100))); b.firstElementChild!.setAttribute("style", `width:${(part * 100).toFixed(1)}%`); } });
+        ctx.update({ voiceVoice: PREFIX + id }); bridge.assist.say(HELLO, PREFIX + id);
+      } catch (e) { if (String(e) !== "Stopped") ctx.toast(String(e)); }
+      getting = null; own = await bridge.assist.natural.state().catch(() => own); if (panel.isConnected && group === "voice") draw();
     };
     /** The models a person may already have, each with what it needs. The chosen one opens to show its two model names, or its key. */
     const brainHtml = (r: Row) => modelsHtml({ brains, current: st.voiceBrain, models: st, more: moreModels, open, typing }, r.hint ?? "");
@@ -123,7 +139,7 @@ export const settingsPage: Page = {
     };
     bridge.capabilities().then((c) => { hasHaptics = c.haptics; hasHotkey = !c.docked; hasTaskbar = c.taskbar; hasNotices = c.notifications; hasShots = c.screenshots; draw(); }).catch(() => {});
     /** Only when the group is looked at: finding the tools and asking local servers is not free. */
-    const look = (again = true): Promise<void> => { const found = bridge.assist.providers().then((p) => { brains = p; if (group === "voice") draw(); if (again && p.some((x) => x.id === "opencode" && x.ready && !x.models.length)) setTimeout(() => { if (group === "voice" && panel.isConnected) void look(false); }, 2500); }).catch(() => { brains = []; draw(); }); void permits(); void bridge.assist.voices().then((v) => { voices = v; if (group === "voice") draw(); }).catch(() => {}); return found; };
+    const look = (again = true): Promise<void> => { const found = bridge.assist.providers().then((p) => { brains = p; if (group === "voice") draw(); if (again && p.some((x) => x.id === "opencode" && x.ready && !x.models.length)) setTimeout(() => { if (group === "voice" && panel.isConnected) void look(false); }, 2500); }).catch(() => { brains = []; draw(); }); void permits(); void bridge.assist.natural.state().then((n) => { own = n; if (group === "voice") draw(); }).catch(() => {}); void bridge.assist.voices().then((v) => { voices = v; if (group === "voice") draw(); }).catch(() => {}); return found; };
     /** While something is missing it is looked at again and again, so the page follows the switch in System Settings. */
     let permitT = 0;
     const permits = async () => { clearTimeout(permitT); const a = await bridge.assist.access().catch(() => null); if (!panel.isConnected) return; if (a && (a.touch !== access.touch || a.see !== access.see || a.reopen !== access.reopen)) { access = a; if (group === "voice" && !panel.contains(document.activeElement?.closest("input[type=text], .stext, select") ?? null)) draw(); } if (group === "voice" && a && !(a.touch && a.see)) permitT = setTimeout(() => void permits(), 2500) as unknown as number; };
@@ -147,7 +163,7 @@ export const settingsPage: Page = {
       panel.querySelector(`[data-out="${k}"]`)!.textContent = r.fmt ? r.fmt(val) : String(val);
       ctx.update({ [k]: val, ...Object.fromEntries((r.also ?? []).map((a) => [a, val])) } as Partial<Settings>); resetChip();
     });
-    panel.addEventListener("change", (e) => { const t = e.target as HTMLInputElement; if (t.dataset.model) { const k = t.dataset.model as "voiceFastModel" | "voiceNormalModel"; t.blur(); if (t.value === "?") { typing = k; draw(); panel.querySelector<HTMLInputElement>(`[data-text="${k}"]`)?.focus(); } else ctx.update({ [k]: t.value }); return; } if (t.dataset.voice !== undefined) { ctx.update({ voiceVoice: t.value }); bridge.assist.say(HELLO, t.value); return; } if (t.dataset.text) { ctx.update({ [t.dataset.text]: t.value.trim() } as Partial<Settings>); if (typing === t.dataset.text) { typing = ""; draw(); } return; } if (t.dataset.mix) { const m = mix(); m[Number(t.dataset.mix)] = t.value; ctx.update({ glowMix: m.join(",") }); draw(); return; } if (t.dataset.colorpick !== undefined) { ctx.update({ glowColor: t.value }); draw(); } if (t.dataset.accentpick !== undefined) { ctx.update({ accent: t.value }); draw(); } });
+    panel.addEventListener("change", (e) => { const t = e.target as HTMLInputElement; if (t.dataset.model) { const k = t.dataset.model as "voiceFastModel" | "voiceNormalModel"; t.blur(); if (t.value === "?") { typing = k; draw(); panel.querySelector<HTMLInputElement>(`[data-text="${k}"]`)?.focus(); } else ctx.update({ [k]: t.value }); return; } if (t.dataset.voice !== undefined) { const id = t.value.startsWith(PREFIX) ? t.value.slice(PREFIX.length) : ""; if (id && !own.have.includes(id)) { t.blur(); void getVoice(id); return; } ctx.update({ voiceVoice: t.value }); bridge.assist.say(HELLO, t.value); return; } if (t.dataset.text) { ctx.update({ [t.dataset.text]: t.value.trim() } as Partial<Settings>); if (typing === t.dataset.text) { typing = ""; draw(); } return; } if (t.dataset.mix) { const m = mix(); m[Number(t.dataset.mix)] = t.value; ctx.update({ glowMix: m.join(",") }); draw(); return; } if (t.dataset.colorpick !== undefined) { ctx.update({ glowColor: t.value }); draw(); } if (t.dataset.accentpick !== undefined) { ctx.update({ accent: t.value }); draw(); } });
     panel.addEventListener("click", (e) => {
       const t = e.target as HTMLElement;
       const gt = t.closest<HTMLElement>("[data-goto]"); if (gt) { go(gt.dataset.goto!); return; }
@@ -196,6 +212,9 @@ export const settingsPage: Page = {
       if (t.closest("[data-access]")) { void bridge.assist.allowed(true).then(permits); ctx.toast("Switch Isle on in the window that opens"); return; }
       if (t.closest("[data-reopen]")) { bridge.assist.restart(); return; }
       if (t.closest("[data-tryvoice]")) { bridge.assist.say(HELLO, st.voiceVoice); return; }
+      const gv = t.closest<HTMLElement>("[data-getvoice]"); if (gv) { void getVoice(gv.dataset.getvoice!); return; }
+      if (t.closest("[data-stopvoice]")) { bridge.assist.natural.stop(); return; }
+      if (t.closest("[data-dropvoice]")) { bridge.assist.natural.remove().then(async () => { if (st.voiceVoice.startsWith(PREFIX)) ctx.update({ voiceVoice: "" }); own = await bridge.assist.natural.state(); draw(); ctx.toast("Natural voices removed"); }).catch((e) => ctx.toast(String(e))); return; }
       if (t.closest("[data-morevoices]")) { bridge.assist.moreVoices(); ctx.toast("Open System voice, then Manage Voices"); return; }
       if (t.closest("[data-moremodels]")) { moreModels = !moreModels; open = ""; draw(); return; }
       const su = t.closest<HTMLElement>("[data-setup], [data-changekey]");
