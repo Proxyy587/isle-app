@@ -84,10 +84,10 @@ const fail = (e: unknown, or: string) => no(short(String(e instanceof Error ? e.
 /** Buttons that send, pay, delete or agree. Pressing one always asks. */
 const FINAL = /\b(?:send|reply all|delete|remove|erase|trash|discard|pay|buy|purchase|order|check ?out|subscribe|unsubscribe|donate|transfer|submit|post|publish|tweet|share|confirm|accept|agree|allow|approve|authori[sz]e|grant|install|sign (?:out|up)|log ?out|deactivate|reset|format|block|report|book|apply|merge|deploy|call)\b/i;
 /** What was last seen and typed, for every one who works: Isle itself and each helper look at different windows. */
-const minds = new WeakMap<AssistLink, { read: Map<number, string>; at: Map<number, [number, number]>; typed: string }>();
-const mind = (l: AssistLink) => { let m = minds.get(l); if (!m) minds.set(l, (m = { read: new Map(), at: new Map(), typed: "" })); return m; };
+const minds = new WeakMap<AssistLink, { read: Map<number, string>; at: Map<number, [number, number]>; typed: string; view: [number, number] }>();
+const mind = (l: AssistLink) => { let m = minds.get(l); if (!m) minds.set(l, (m = { read: new Map(), at: new Map(), typed: "", view: [0, 0] })); return m; };
 /** The list from the last look, so that `press` knows the name behind a number. */
-export const looked = (link: AssistLink, l: { n: number; name: string; at?: [number, number] }[]) => { const m = mind(link); m.read = new Map(l.map((e) => [e.n, e.name])); m.at = new Map(l.flatMap((e) => (e.at ? [[e.n, e.at] as [number, [number, number]]] : []))); };
+export const looked = (link: AssistLink, l: { n: number; name: string; at?: [number, number] }[], see?: { width: number; height: number } | null) => { const m = mind(link); m.view = [see?.width ?? 0, see?.height ?? 0]; m.read = new Map(l.map((e) => [e.n, e.name])); m.at = new Map(l.flatMap((e) => (e.at ? [[e.n, e.at] as [number, [number, number]]] : []))); };
 /** A place in the last picture, given as pixels or as the number of a thing in the list. */
 /** A plain click on an element Isle knows only by name, because that look had no picture: it is pressed instead. */
 const byName = (link: AssistLink, a: Args) => !spotOf(link, a) && num(a.n) !== null && !a.with && !/^(?:double|triple|right)$/.test(str(a.kind));
@@ -357,8 +357,8 @@ export const TOOLS: Record<string, Tool> = {
     const r = await chess({ drag: a.drag }, hand);
     if (moved && !/the game is over/.test(r.data)) await link.watch(30).catch(() => false); return said(r);
   } },
-  slide: { args: '{"board":[left,top,size],"tiles":"2 0 0 0 / 0 0 0 4 / 0 0 0 0 / 0 2 0 0","moves":0,"goal":0}', about: "your 2048 player. board: only the square with its 16 places (not the window), in pixels of the last picture; tiles: the 16 numbers on it, row by row, 0 for empty. It reads the board and plays the whole game by itself without you. moves and goal (a tile, like 2048) only when they asked to stop there", deep: true, acts: true, async run(a, { link, job }) {
-    const n = 320; return said(await slideOn({ key: (w) => link.keys(w, 1), see: async (x, y, size) => ({ px: await link.board(x, y, size, n), n }), mine: job?.mine ?? (async () => true), note: job?.note }, { board: (Array.isArray(a.board) ? a.board : str(a.board).split(/[\s,]+/)).map(Number).filter(Number.isFinite), tiles: a.tiles, moves: num(a.moves) ?? 0, goal: num(a.goal) ?? 0 }));
+  slide: { args: '{"tiles":"2 0 0 0 / 0 0 0 4 / 0 0 0 0 / 0 2 0 0","moves":0,"goal":0}', about: "your 2048 player. tiles: the 16 numbers on the board, row by row, 0 for empty. It finds the board and plays the whole game by itself without you. moves and goal (a tile, like 2048) only when they asked to stop there", deep: true, acts: true, async run(a, { link, job }) {
+    const n = 320; return said(await slideOn({ key: (w) => link.keys(w, 1), see: async (x, y, size) => ({ px: await link.board(x, y, size, n), n }), mine: job?.mine ?? (async () => true), note: job?.note }, { view: mind(link).view, board: (Array.isArray(a.board) ? a.board : str(a.board).split(/[\s,]+/)).map(Number).filter(Number.isFinite), tiles: a.tiles, moves: num(a.moves) ?? 0, goal: num(a.goal) ?? 0 }));
   } },
   wordle: { args: '{"rows":"crane:bygbb slate:gbbyb","ideas":"moist point ..."}', about: "checks which of your ideas still fit and which is best. Give every finished row (g green, y yellow, b grey) and 15 or more real words", deep: true, run: (a) => said(wordle(a)) },
   press: { args: '{"n":3}', about: "press element #n from the last look; surer than a click", deep: true, acts: true, risk: (a, { link }) => { const n = mind(link).read.get(num(a.n) ?? -1) ?? ""; return FINAL.test(n) ? ready(n) : null; }, run: (a, e) => act(e, a, "press") },

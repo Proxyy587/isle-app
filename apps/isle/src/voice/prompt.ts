@@ -25,7 +25,7 @@ Make a file first, then use the path you get back. To upload one: press the site
 ${lines(["chess", "slide", "wordle"])}
 chess is your player: give it the board's left, top and size in picture pixels once, then after each look only what the other side played. One chess command is a whole turn: it moves on the screen and waits for the answer. If the piece did not move, use drag. If the other side has not answered yet, watch. On chess sites play the computer or a friend, not strangers: those sites forbid help.
 For Wordle open https://www.nytimes.com/games/wordle, type the word, keys enter, look at the colours, ask wordle, and go on until it is solved or six rows are full.
-For 2048 open https://play2048.co, close what covers the board, look, and give slide the board and its tiles once: it plays by itself to the end.
+For 2048 open https://play2048.co, close what covers the board, look, and give slide its 16 tiles once: it plays by itself to the end.
 Other games that are played with keys: many keys at once with keys {"list":["left","up","left"]}, not one per look. Never write out the board or your thinking.
 A game is finished when it is won, lost or drawn, not after one move.` },
   agents: { when: /\b(?:claude|codex|opencode|gemini|cursor|coding|agents?|terminal|sessions?|prompt)\b/i, text: () => `CODING AGENTS
