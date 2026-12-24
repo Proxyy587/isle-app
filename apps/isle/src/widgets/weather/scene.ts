@@ -8,7 +8,7 @@ export interface Shot {
   /** Seconds, for what moves. Stand still by never changing it. */
   t: number; hour: number; rise: number; set: number; mood: Mood; light: Light;
   /** The big number at the top right, how far it has appeared (0 to 1), and where. */
-  digits?: { text: string; from: string; k: number; x: number; y: number; s: number };
+  digits?: { text: string; from: string; /** F or C, small, beside the degree sign */ unit?: string; k: number; x: number; y: number; s: number };
   strip?: Strip;
   /** Height of the dark ground at the bottom, in pixels. */
   ground: number;
@@ -23,17 +23,20 @@ const noise = (x: number, y: number) => { const i = Math.floor(x), j = Math.floo
 const fbm = (x: number, y: number) => noise(x, y) * 0.55 + noise(x * 2.1 + 7, y * 2.1 + 3) * 0.3 + noise(x * 4.3 + 1, y * 4.3 + 9) * 0.15;
 
 /** Strokes on a 10 by 16 field, drawn with a round brush: a number of Isle's own, soft and heavy. */
-const STROKES: Record<string, number[][]> = {
+export const STROKES: Record<string, number[][]> = {
   "0": [[3, 1, 7, 1, 9, 4, 9, 12, 7, 15, 3, 15, 1, 12, 1, 4, 3, 1]], "1": [[2, 4, 5, 1, 5, 15], [2, 15, 8, 15]], "2": [[1, 4, 3, 1, 7, 1, 9, 4, 9, 6, 1, 15, 9, 15]],
   "3": [[1, 1, 9, 1, 5, 6.5, 8, 8, 9, 11, 7, 15, 3, 15, 1, 13]], "4": [[6.5, 1, 1, 10.5, 9, 10.5], [7, 7, 7, 15]], "5": [[9, 1, 2, 1, 1.5, 7, 6, 6.5, 9, 9, 9, 12, 6.5, 15, 3, 15, 1, 13.5]],
   "6": [[8, 1, 4, 3, 1, 8, 1, 12, 3, 15, 7, 15, 9, 12, 9, 10, 7, 7.5, 3, 7.5, 1, 10]], "7": [[1, 1, 9, 1, 4, 15]], "8": [[3, 1, 7, 1, 8.6, 3, 8.6, 5.4, 6.6, 7.6, 3.4, 7.6, 1.4, 5.4, 1.4, 3, 3, 1], [3.4, 7.6, 1, 10, 1, 13, 3, 15, 7, 15, 9, 13, 9, 10, 6.6, 7.6]],
-  "9": [[9, 6, 7, 8.5, 3, 8.5, 1, 6, 1, 4, 3, 1, 7, 1, 9, 4, 9, 8, 6, 13, 2, 15]], "-": [[1, 8.5, 6, 8.5]], "°": [[2.4, 1, 4.2, 1, 5.4, 2.4, 5.4, 4, 4.2, 5.4, 2.4, 5.4, 1.2, 4, 1.2, 2.4, 2.4, 1]],
+  "9": [[9, 6, 7, 8.5, 3, 8.5, 1, 6, 1, 4, 3, 1, 7, 1, 9, 4, 9, 8, 6, 13, 2, 15]], "-": [[1, 8.5, 6, 8.5]], F: [[1, 15, 1, 1, 8, 1], [1, 7.5, 6.5, 7.5]], C: [[9, 4, 7, 1, 3, 1, 1, 4, 1, 12, 3, 15, 7, 15, 9, 12]],
+  "°": [[2.4, 1, 4.2, 1, 5.4, 2.4, 5.4, 4, 4.2, 5.4, 2.4, 5.4, 1.2, 4, 1.2, 2.4, 2.4, 1]],
 };
 const ADV: Record<string, number> = { "1": 11, "-": 9, "°": 7 };
 export const digitsWidth = (t: string, s: number) => [...t].reduce((n, c) => n + (ADV[c] ?? 12.5), 0) * s;
+/** How wide the small F or C is beside the degree sign, with the space before it. */
+export const unitWidth = (u: string, s: number) => (u === "C" ? 6.9 : 5.7) * s;
 /** The pixels of a number, as a mask of its own size. */
-function letters(text: string, s: number): { w: number; h: number; on: Uint8Array } {
-  const pad = Math.ceil(s * 1.6) + 1, w = Math.ceil(digitsWidth(text, s)) + pad * 2, h = Math.ceil(16 * s) + pad * 2, on = new Uint8Array(w * h), r = s * 1.28; let x0 = pad;
+export function letters(text: string, s: number, brush = 1.28): { w: number; h: number; on: Uint8Array } {
+  const pad = Math.ceil(s * 1.6) + 1, w = Math.ceil(digitsWidth(text, s)) + pad * 2, h = Math.ceil(16 * s) + pad * 2, on = new Uint8Array(w * h), r = s * brush; let x0 = pad;
   for (const c of text) {
     for (const l of STROKES[c] ?? []) for (let i = 0; i + 3 < l.length; i += 2) {
       const ax = x0 + l[i]! * s, ay = pad + l[i + 1]! * s, bx = x0 + l[i + 2]! * s, by = pad + l[i + 3]! * s, dx = bx - ax, dy = by - ay, q = dx * dx + dy * dy || 1;
@@ -248,9 +251,14 @@ export class Scene {
   private number(d: NonNullable<Shot["digits"]>) {
     const one = (text: string, k: number, late: boolean) => {
       const key = `${text}/${d.s}`; let g = this.cache.get(key); if (!g) { if (this.cache.size > 60) this.cache.clear(); this.cache.set(key, (g = letters(text, d.s))); }
-      const x0 = Math.round(d.x - g.w), y0 = Math.round(d.y), sh = Math.max(1, Math.round(d.s * 0.75)), on = (x: number, y: number) => k >= 1 || (late ? BAYER[(y & 7) * 8 + (x & 7)]! < k : BAYER[(y & 7) * 8 + (x & 7)]! >= 1 - k);
+      const x0 = Math.round(d.x - g.w - (d.unit ? unitWidth(d.unit, d.s) : 0)), y0 = Math.round(d.y), sh = Math.max(1, Math.round(d.s * 0.75)), on = (x: number, y: number) => k >= 1 || (late ? BAYER[(y & 7) * 8 + (x & 7)]! < k : BAYER[(y & 7) * 8 + (x & 7)]! >= 1 - k);
       for (const [dx, val] of [[sh, 0], [0, 3]] as const) for (let y = 0; y < g.h; y++) for (let x = 0; x < g.w; x++) if (g.on[y * g.w + x] && on(x, y)) this.set(x0 + x + dx, y0 + y + dx, val);
     };
+    if (d.unit) {
+      const s = d.s * 0.56, key = `u${d.unit}/${d.s}`; let g = this.cache.get(key); if (!g) this.cache.set(key, (g = letters(d.unit, s, 1.5)));
+      const small = Math.ceil(s * 1.6) + 1, pad = Math.ceil(d.s * 1.6) + 1, x0 = Math.round(d.x - pad - unitWidth(d.unit, d.s) + 0.8 * d.s - small), y0 = Math.round(d.y) + pad - small, sh = Math.max(1, Math.round(d.s * 0.5));
+      for (const [dx, val] of [[sh, 0], [0, 3]] as const) for (let y = 0; y < g.h; y++) for (let x = 0; x < g.w; x++) if (g.on[y * g.w + x]) this.set(x0 + x + dx, y0 + y + dx, val);
+    }
     if (d.k < 1 && d.from && d.from !== d.text) one(d.from, 1 - d.k, false); one(d.text, d.from === d.text ? 1 : d.k, true);
   }
 }

@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test";
+import { heightAt, heights, range } from "./plain";
 import { digitsWidth, paint, Scene, type Shot } from "./scene";
 import { degrees, hourName, isDay, kindOf, lightAt, markAt, moodAt, nowThere, paletteAt, parseDay, sampleDay, words, type Day, type Kind } from "./sky";
 
@@ -35,4 +36,18 @@ describe("the picture", () => {
   });
   test("a number dissolves into the next", () => { const s = new Scene(120, 90, 0), at = (k: number) => Array.from(s.draw(shot(day, 9, { digits: { text: "8°", from: "7°", k, x: 116, y: 4, s: 2 } }))); expect(at(0.5)).not.toEqual(at(0)); expect(at(0.5)).not.toEqual(at(1)); expect(digitsWidth("-12°", 2)).toBeGreaterThan(digitsWidth("8°", 2)); });
   test("colours land in the picture", () => { const out = new Uint8ClampedArray(8); paint(Uint8Array.from([0, 3]), [[1, 2, 3], [0, 0, 0], [0, 0, 0], [250, 251, 252]], out); expect([...out]).toEqual([1, 2, 3, 255, 250, 251, 252, 255]); });
+});
+
+describe("outside the Harbour theme", () => {
+  test("the line stays in its picture, warmer is higher", () => {
+    const h = heights(day), t = day.hours.map((x) => x.temp), hot = t.indexOf(Math.max(...t)), cold = t.indexOf(Math.min(...t));
+    expect(Math.min(...h)).toBeGreaterThanOrEqual(0); expect(Math.max(...h)).toBeLessThanOrEqual(1); expect(h[hot]!).toBeLessThan(h[cold]!);
+    expect(heightAt(h, hot + 0.5)).toBeCloseTo(h[hot]!); for (let x = 0; x <= 24; x += 0.25) expect(heightAt(h, x)).toBeWithin(-0.1, 1.1);
+    const flat = heights({ ...day, hours: day.hours.map((x) => ({ ...x, temp: 7 })) }); expect(new Set(flat)).toEqual(new Set([0.5]));
+  });
+  test("high and low follow the unit", () => { const d = { ...day, hours: day.hours.map((x, i) => ({ ...x, temp: i })) }; expect([range(d, "c"), range(d, "f")]).toEqual(["High 23°, low 0°", "High 73°, low 32°"]); });
+});
+test("the small F or C is drawn beside the number", () => {
+  const s = new Scene(120, 90, 0), at = (unit?: string) => Array.from(s.draw(shot(day, 9, { digits: { text: "8°", from: "8°", unit, k: 1, x: 116, y: 4, s: 2 } })));
+  expect(at("F")).not.toEqual(at()); expect(at("F")).not.toEqual(at("C"));
 });
