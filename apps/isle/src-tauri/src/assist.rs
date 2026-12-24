@@ -45,6 +45,9 @@ pub async fn control_open_url(url: String) -> Result<(), String> { off(move || i
 pub async fn control_keys(seat: Option<u32>, combo: String, times: u32) -> Result<(), String> { at(seat, move || control::keys(&combo, times.clamp(1, 200))).await }
 #[tauri::command]
 pub async fn control_type(seat: Option<u32>, text: String) -> Result<(), String> { at(seat, move || control::type_text(&text.chars().take(20_000).collect::<String>())).await }
+/// Takes back what was just typed. False when it is no longer what stands before the cursor.
+#[tauri::command]
+pub async fn control_erase(text: String) -> Result<bool, String> { off(move || if text.is_empty() { Ok(true) } else { control::erase(&text) }).await }
 #[tauri::command]
 pub async fn control_scroll(seat: Option<u32>, lines: i32) -> Result<(), String> { at(seat, move || control::scroll(lines.clamp(-200, 200))).await }
 #[tauri::command]
