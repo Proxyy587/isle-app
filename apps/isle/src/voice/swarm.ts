@@ -151,7 +151,7 @@ export class Helper {
     if (!this.window) return { text: `${results.length ? `<results>\n${results.join("\n").slice(0, 12_000)}\n</results>\n` : ""}You have no window yet. If your task needs one, open an app or a web page first.`, image: "", changed: true };
     this.host.link.escape(true); let see: Awaited<ReturnType<AssistLink["see"]>> | null = null, why = "";
     for (let i = 0; i < 3 && !see && this.alive; i++) try { see = await this.raw.see(this.eyes, false, this.eyes && i === 0 ? part : undefined); } catch (e) { why = say(e, "The window could not be read"); await pause(400); }
-    this.tainted = true; looked(this.link, see?.elements ?? []); looked(this.raw, see?.elements ?? []);
+    this.tainted = true; looked(this.link, see?.elements ?? [], see); looked(this.raw, see?.elements ?? [], see);
     return { ...this.looks.take(see, why, part, results, idle), changed: !!see?.changed };
   }
   private stream(p: Pick, sys: string, turns: Turn[], line: (l: Line) => void): Promise<string> {

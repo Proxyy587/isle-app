@@ -82,11 +82,11 @@ function patch(g: Grey, f: Fit, i: number): Patch {
 const off = (a: Patch, b: Patch) => { let s = 0; for (let i = 0; i < a.length; i++) s += Math.abs(a[i]! - b[i]!); return s / a.length; };
 const spread = (l: number[]) => { const m = l.reduce((a, b) => a + b, 0) / l.length; return { m, sd: Math.sqrt(l.reduce((a, b) => a + (b - m) ** 2, 0) / l.length) }; };
 /** How well the board sits at `f`: the lines between the squares are all of one shade, the squares are another. */
-function sits(g: Grey, f: Fit, grid: Grid): number {
+function sits(g: Grey, f: Fit, grid: Grid | null): number {
   const c = f.size / 4, lines: number[] = [], sides: number[] = [], empty: number[] = []; let apart = 0;
   for (let l = 0; l <= 4; l++) for (let s = 0; s < 4; s++) for (const a of [0.3, 0.7]) for (const o of [-0.03, 0, 0.03]) { const at = (l + o) * c, on = (s + a) * c; (o ? sides : lines).push(dot(g, f.x + at, f.y + on), dot(g, f.x + on, f.y + at)); }
   const line = spread(lines), side = sides.reduce((n, v) => n + Math.min(20, Math.abs(v - line.m)), 0) / sides.length; // as wide on one side as on the other: that is the middle
-  for (let i = 0; i < 16; i++) { const ring: number[] = []; for (const [u, v] of [[0.14, 0.3], [0.14, 0.7], [0.86, 0.3], [0.86, 0.7], [0.3, 0.14], [0.7, 0.14], [0.3, 0.86], [0.7, 0.86]] as const) ring.push(dot(g, f.x + ((i & 3) + u) * c, f.y + ((i >> 2) + v) * c)); const r = spread(ring); apart += (Math.min(60, Math.abs(r.m - line.m)) - r.sd) / 16; if (!grid[i]) empty.push(r.m); }
+  for (let i = 0; i < 16; i++) { const ring: number[] = []; for (const [u, v] of [[0.14, 0.3], [0.14, 0.7], [0.86, 0.3], [0.86, 0.7], [0.3, 0.14], [0.7, 0.14], [0.3, 0.86], [0.7, 0.86]] as const) ring.push(dot(g, f.x + ((i & 3) + u) * c, f.y + ((i >> 2) + v) * c)); const r = spread(ring); apart += (Math.min(60, Math.abs(r.m - line.m)) - r.sd) / 16; if (grid && !grid[i]) empty.push(r.m); }
   return apart - line.sd * 2 - side * 2 - (empty.length > 1 ? spread(empty).sd : 0);
 }
 /** The same place to a hair: goes from the lines between the squares to both sides until the shade changes, and takes the middle. */
@@ -102,15 +102,38 @@ function centred(g: Grey, f: Fit): Fit {
   // A line through the three middles: how much wider, and how far to the side.
   const more = (x[2]! - x[0]! + y[2]! - y[0]!) / 4, side = (m: number[]) => (m[0]! + m[1]! + m[2]!) / 3 - 2 * more; return { x: f.x + side(x), y: f.y + side(y), size: f.size + 4 * more };
 }
+/** Where in a picture boards with these tiles could be, the likeliest first. Nobody has to say where it is. */
+export function seek(g: Grey, grid: Grid | null): { fit: Fit; score: number }[] {
+  const found: { fit: Fit; score: number }[] = [], px = g.px, n = g.n, a0 = grid ? grid.findIndex((v) => !v) : -1, a1 = grid ? grid.findIndex((v) => v) : -1;
+  for (let size = n * 0.98; size > n * 0.17; size *= 0.98) {
+    const c = size / 4, step = Math.max(1, c * 0.05);
+    for (let y = 0; y + size <= n; y += step) for (let x = 0; x + size <= n; x += step) {
+      // Quickly past everything that is no board: the crossings of its lines are of one shade, the squares are not.
+      const at = (u: number, v: number) => px[((y + v * c) | 0) * n + ((x + u * c) | 0)]!, line = at(2, 2); let ok = true;
+      for (let i = 1; ok && i < 4; i++) for (let j = 1; ok && j < 4; j++) ok = Math.abs(at(i, j) - line) < 12;
+      for (let i = 0; ok && i < 16; i++) ok = Math.abs(at((i & 3) + 0.16, (i >> 2) + 0.3) - line) > 6;
+      if (!ok || (a0 >= 0 && a1 >= 0 && Math.abs(at((a0 & 3) + 0.16, (a0 >> 2) + 0.3) - at((a1 & 3) + 0.16, (a1 >> 2) + 0.3)) < 5)) continue;
+      const fit = { x, y, size }, score = sits(g, fit, grid); if (score < 2) continue;
+      const near = found.findIndex((f) => Math.hypot(f.fit.x - x, f.fit.y - y) + Math.abs(f.fit.size - size) < c); if (near < 0) found.push({ fit, score }); else if (found[near]!.score < score) found[near] = { fit, score };
+    }
+  }
+  return found.sort((a, b) => b.score - a.score).slice(0, 4);
+}
 export interface Eye { fit: Fit; empty: Patch; known: Map<number, Patch> }
-/** Finds the board near where it was said to be and learns its looks from the tiles that were said to be there. */
-export function meet(g: Grey, grid: Grid, near: Fit): Eye | null {
+/** The exact place of the board near `near`; without a grid by its lines alone. */
+function place(g: Grey, grid: Grid | null, near: Fit): Fit | null {
   const c = near.size / 4; let fit = near, most = -Infinity;
   for (const reach of [0.42, 0.14, 0.05, 0.02, 0.01]) {
     const from = fit, d = [-1, -0.75, -0.5, -0.25, 0, 0.25, 0.5, 0.75, 1].map((x) => x * reach * c);
     for (const dx of d) for (const dy of d) for (const ds of d) { const t = { x: from.x + dx - ds / 2, y: from.y + dy - ds / 2, size: from.size + ds }, s = sits(g, t, grid); if (s > most) { most = s; fit = t; } }
   }
-  if (most < 4) return null; fit = centred(g, fit);
+  return most < 4 ? null : centred(g, fit);
+}
+/** Which squares have a number on them: an empty one is plain. */
+export function taken(g: Grey, near: Fit): boolean[] | null { const fit = place(g, null, near); return fit && Array.from({ length: 16 }, (_, i) => spread([...patch(g, fit, i)]).sd > 5); }
+/** Finds the board near where it was said to be and learns its looks from the tiles that were said to be there. */
+export function meet(g: Grey, grid: Grid, near: Fit): Eye | null {
+  const fit = place(g, grid, near); if (!fit) return null;
   const all = grid.map((_, i) => patch(g, fit, i)), free = all.filter((_, i) => !grid[i]); if (!free.length) return null;
   const empty = free[free.length >> 1]!, known = new Map<number, Patch>(); if (free.some((p) => off(p, empty) > 6)) return null;
   for (let i = 0; i < 16; i++) { const v = grid[i]!, p = all[i]!; if (!v) continue; if (off(p, empty) < 8) return null; const k = known.get(v); if (k && off(k, p) > 6) return null; known.set(v, p); }
@@ -144,21 +167,32 @@ export function whole(seen: Patch[], e: Eye): Grid | null { const g = seen.map((
 export interface Tray { key(w: Way): Promise<void>; see(x: number, y: number, size: number): Promise<Grey>; mine(): Promise<boolean>; note?(t: string): void }
 const pause = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 /** Plays on the screen until it is over, `moves` have been made or `goal` is there. */
-export async function slideOn(t: Tray, a: { board: number[]; tiles: unknown; moves?: number; goal?: number }): Promise<Said> {
+export async function slideOn(t: Tray, a: { /** The size of the last picture: the board is looked for in all of it. */ view?: [number, number]; board?: number[]; tiles: unknown; moves?: number; goal?: number }): Promise<Said> {
   let grid = readGrid(a.tiles); if (!grid) return { ok: false, text: "Could not read the tiles", data: 'tiles are the 16 numbers row by row, 0 for empty: "0 0 0 2 / 0 0 0 0 / 0 2 0 0 / 0 0 0 0"' };
-  if (a.board.length < 3) return { ok: false, text: "Where is the board?", data: "board is [left, top, size] of the whole square with all 16 squares, in pixels of the last picture" };
-  const [x, y, size] = a.board as [number, number, number]; let eye: Eye | null = null, area: [number, number, number] = [x, y, size];
+  let eye: Eye | null = null, area: [number, number, number] = [0, 0, 0], dark = "", seen: boolean[] | null = null;
   // With some room around it, for the place is only roughly known; with less when that would reach over the edge of the window.
-  const meets = async (room: number) => { area = [x - size * room, y - size * room, size * (1 + 2 * room)]; const g = await t.see(...area), k = g.n / area[2]; return meet(g, grid!, { x: size * room * k, y: size * room * k, size: size * k }); };
-  try { eye = await meets(0.12).catch(() => meets(0.03)).catch(() => meets(0)); } catch (e) { return { ok: false, text: "The board could not be read", data: `${String(e)}. Play it with keys, several moves in one line` }; }
-  if (!eye) return { ok: false, text: "The board did not match", data: "Those tiles are not what is at that place. board is only the square with the 16 places, not the window or the page. Close what covers the board, look again and give both exactly; if it fails twice, play with keys, several moves in one line" };
+  const near = async ([x, y, size]: number[], room = 0.12): Promise<Eye | null> => { area = [x! - size! * room, y! - size! * room, size! * (1 + 2 * room)]; let g: Grey; try { g = await t.see(...area); } catch (e) { if (room) return near([x!, y!, size!], room > 0.1 ? 0.03 : 0); dark = String(e); return null; } const k = g.n / area[2], at = { x: size! * room * k, y: size! * room * k, size: size! * k }, hit = meet(g, grid!, at); if (hit) return hit;
+    // The right numbers, one of them a place off: they belong, in the same order, where the numbers are.
+    const on = taken(g, at), all = grid!.filter(Boolean), n = on?.filter(Boolean).length ?? 0; if (!on || !n || n === 16) return null; if (n !== all.length) { seen = on; return null; } let i = 0; const put = on.map((x) => (x ? all[i++]! : 0)), eye2 = meet(g, put, at); if (eye2) grid = put; return eye2; };
+  const [w, h] = a.view ?? [0, 0], side = Math.min(w, h); let spots: { at: number[]; score: number }[] = [];
+  // What covered it may still be fading away, so it is looked for more than once.
+  for (let go = 0; !eye && go < 3; go++) {
+    if (go) await pause(600); spots = []; dark = "";
+    if (side > 60) try {
+      const steps = Math.ceil((Math.max(w, h) - side) / (side * 0.25)); for (let i = 0; i <= steps; i++) { const o = steps ? ((Math.max(w, h) - side) * i) / steps : 0, [x, y] = w > h ? [o, 0] : [0, o], g = await t.see(x!, y!, side), k = side / g.n; const hits = seek(g, grid); for (const f of hits.length ? hits : seek(g, null)) spots.push({ at: [x! + f.fit.x * k, y! + f.fit.y * k, f.fit.size * k], score: f.score }); }
+    } catch (e) { dark = String(e); }
+    spots.sort((p, q) => q.score - p.score); if (a.board && a.board.length > 2 && a.board[2]! > 40) spots.splice(3, 0, { at: a.board, score: 0 });
+    for (const p of spots.slice(0, 8)) if ((eye = await near(p.at))) break;
+  }
+  if (!eye && dark && !spots.length) return { ok: false, text: "The board could not be read", data: `${dark}. Play it with keys, several moves in one line` };
+  if (!eye) return { ok: false, text: "The board was not found", data: seen ? `There are numbers at x: ${[0, 4, 8, 12].map((i) => seen!.slice(i, i + 4).map((x) => (x ? "x" : "0")).join(" ")).join(" / ")}. Give the 16 numbers again so that they fit` : "No board with exactly those tiles is on the screen. Close what covers it, look again and give the 16 numbers exactly, row by row; if it fails twice, play with keys, several moves in one line" };
   const most = Math.max(1, a.moves || 1e6), goal = a.goal || 0; let count = 0, high = top(grid), stuck = 0;
   const back = (text: string, data: string): Said => ({ ok: true, text, data: `${data}\nMoves made: ${count}. Highest tile: ${top(grid!)}. The board: ${draw(grid!)}` });
   while (count < most) {
     if (goal && top(grid) >= goal) return back(`Got to ${goal}`, `${goal} is there`);
-    const w = choose(grid); if (!w) return back(`Game over, highest tile ${top(grid)}`, "The game is over: nothing can be pushed any more");
+    const way = choose(grid); if (!way) return back(`Game over, highest tile ${top(grid)}`, "The game is over: nothing can be pushed any more");
     if (!(await t.mine())) return back("Stopped", "the person wants something or used the computer");
-    const want = slide(grid, w); let next: Grid | null = null, last: Patch[] | null = null, still = false; await t.key(w);
+    const want = slide(grid, way); let next: Grid | null = null, last: Patch[] | null = null, still = false; await t.key(way);
     // A page can stop for a moment in the middle of a move: only a board that lies still as it was is given up on early.
     for (const from = performance.now(); !next && performance.now() - from < (still ? 1600 : 6000); ) {
       await pause(45); const seen = looks(await t.see(...area), eye), calm: boolean = !!last && seen.every((p, i) => off(p, last![i]!) < 1.2); last = seen; if (!calm) continue;

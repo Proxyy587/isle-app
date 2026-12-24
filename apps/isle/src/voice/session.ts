@@ -648,7 +648,7 @@ export class VoiceSession implements Lender {
     if (o.app) { if (VAULT.test(o.app)) return { text: "Isle shows no agent what is in there", error: true }; try { await this.link.openApp(o.app); await pause(500); } catch (e) { return { text: say(e, "Could not open that app"), error: true }; } }
     if (run !== this.run) return { text: "" }; this.put({ acts: [{ text: "Looking", state: "run" }] });
     const b = await this.barred(by, o.picture, run); if (b.why || run !== this.run) return { text: b.why, error: true }; const part = area(o.at);
-    let why = ""; for (let i = 0; i < 3; i++) { try { const see = await this.link.see(b.eyes, o.all, b.eyes ? part : undefined); looked(this.link, see.elements); this.diary.step(`Looked at ${see.app || "the screen"}`, true); const l = new Looks().take(see, "", part, [], 0); return { text: l.text, image: l.image }; } catch (e) { why = say(e, "The screen could not be read"); await pause(350); } if (run !== this.run) break; }
+    let why = ""; for (let i = 0; i < 3; i++) { try { const see = await this.link.see(b.eyes, o.all, b.eyes ? part : undefined); looked(this.link, see.elements, see); this.diary.step(`Looked at ${see.app || "the screen"}`, true); const l = new Looks().take(see, "", part, [], 0); return { text: l.text, image: l.image }; } catch (e) { why = say(e, "The screen could not be read"); await pause(350); } if (run !== this.run) break; }
     return { text: why, error: true };
   }
   private async lendAct(steps: Call[], picture: boolean, granted: Set<string>, by: string, run: number, same: boolean): Promise<Reply> {
@@ -772,7 +772,7 @@ export class VoiceSession implements Lender {
     let head = this.early1 && !this.early1.off && sameWords(this.early1.said, said) && nearly(said, other) ? this.early1 : null; if (!head) this.unlean();
     let plan = head ? await head.plan : null; if (run !== this.run) return; if (!plan || !head || head.off || head.events.some((e) => e.t === "error")) { this.unlean(); head = null; plan = await this.plan(said, other, p, front, shown === said); if (run !== this.run) return; }
     const led = !!head; p = plan.p; let { mode, sys, lift, turns, ask } = plan;
-    if (plan.looks) { this.job = { run, since: performance.now(), held: false, notes: [], granted: new Set(), looks: plan.looks, log: [] }; looked(this.link, plan.see!.elements); this.tainted = true; env.job = this.solo(run, this.mode === "fast"); }
+    if (plan.looks) { this.job = { run, since: performance.now(), held: false, notes: [], granted: new Set(), looks: plan.looks, log: [] }; looked(this.link, plan.see!.elements, plan.see); this.tainted = true; env.job = this.solo(run, this.mode === "fast"); }
     const asks = !!plan.looks && ASKS.test(said) && !DOES.test(said); // "where is the send button" must never press it
     let first = 0; const began = () => { if (first) return; first = performance.now() - from; clock({ ms: Math.round(first), ahead: led, screen: !!plan!.looks, at: Date.now() }); };
     let warmed = false, overheard = false, edited = false, last: Done | null = null, words = "", asked = false, idle = 0, was = "", acted = 0, fails = 0, bad = 0;
@@ -898,7 +898,7 @@ export class VoiceSession implements Lender {
     // Everything it needs is there: now its cursor comes out.
     this.reach();
     let see: Awaited<ReturnType<AssistLink["see"]>> | null = null, why = ""; for (let i = 0; i < 3 && !see; i++) { try { see = await this.link.see(eyes, whole, eyes && i === 0 ? part : undefined); } catch (e) { why = say(e, "The screen could not be read"); await new Promise((r) => setTimeout(r, 400)); } if (run !== this.run) return null; }
-    const notes = this.job?.notes.splice(0) ?? []; this.tainted = true; looked(this.link, see?.elements ?? []);
+    const notes = this.job?.notes.splice(0) ?? []; this.tainted = true; looked(this.link, see?.elements ?? [], see);
     const l = (this.job?.looks ?? new Looks()).take(see, why, part, results, idle);
     turns.push({ role: "user", ...(l.image ? { image: l.image } : {}), text: [l.text, ...notes.map((n) => `The person just said: ${n}\n(It changes or adds to what you are doing. If it was plainly not meant for you, take no notice.)`)].join("\n") });
     return { changed: !!see?.changed };
