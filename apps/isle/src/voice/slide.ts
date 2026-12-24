@@ -147,8 +147,10 @@ const pause = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 export async function slideOn(t: Tray, a: { board: number[]; tiles: unknown; moves?: number; goal?: number }): Promise<Said> {
   let grid = readGrid(a.tiles); if (!grid) return { ok: false, text: "Could not read the tiles", data: 'tiles are the 16 numbers row by row, 0 for empty: "0 0 0 2 / 0 0 0 0 / 0 2 0 0 / 0 0 0 0"' };
   if (a.board.length < 3) return { ok: false, text: "Where is the board?", data: "board is [left, top, size] of the whole square with all 16 squares, in pixels of the last picture" };
-  const [x, y, size] = a.board as [number, number, number], room = 0.12, area: [number, number, number] = [x - size * room, y - size * room, size * (1 + 2 * room)];
-  let eye: Eye | null, g: Grey; try { g = await t.see(...area); const k = g.n / area[2]; eye = meet(g, grid, { x: size * room * k, y: size * room * k, size: size * k }); } catch (e) { return { ok: false, text: "The board could not be read", data: `${String(e)}. Play it with keys, several moves in one line` }; }
+  const [x, y, size] = a.board as [number, number, number]; let eye: Eye | null = null, area: [number, number, number] = [x, y, size];
+  // With some room around it, for the place is only roughly known; with less when that would reach over the edge of the window.
+  const meets = async (room: number) => { area = [x - size * room, y - size * room, size * (1 + 2 * room)]; const g = await t.see(...area), k = g.n / area[2]; return meet(g, grid!, { x: size * room * k, y: size * room * k, size: size * k }); };
+  try { eye = await meets(0.12).catch(() => meets(0.03)).catch(() => meets(0)); } catch (e) { return { ok: false, text: "The board could not be read", data: `${String(e)}. Play it with keys, several moves in one line` }; }
   if (!eye) return { ok: false, text: "The board did not match", data: "Those tiles are not what is at that place. board is only the square with the 16 places, not the window or the page. Close what covers the board, look again and give both exactly; if it fails twice, play with keys, several moves in one line" };
   const most = Math.max(1, a.moves || 1e6), goal = a.goal || 0; let count = 0, high = top(grid), stuck = 0;
   const back = (text: string, data: string): Said => ({ ok: true, text, data: `${data}\nMoves made: ${count}. Highest tile: ${top(grid!)}. The board: ${draw(grid!)}` });
