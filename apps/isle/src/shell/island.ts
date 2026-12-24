@@ -481,10 +481,10 @@ export class Island {
     if (this.askEl.hidden !== twice) { this.askEl.hidden = twice; this.measure(); }
   }
   // ---- voice: comes down alone from the closed notch, and joins the bottom of the island when that is open
-  private voice: View = { k: "idle", rest: false, dictate: false, handsFree: false, heard: "", say: "", acts: [], ask: null, ok: true, job: false, tell: false, opening: false, open: false, aloud: false };
+  private voice: View = { k: "idle", rest: false, dictate: false, handsFree: false, heard: "", say: "", acts: [], ask: null, ok: true, job: false, tell: false, opening: false, open: false, aloud: false, helpers: [] };
   private voiceEl = document.createElement("div");
   private voiceHold: (() => void) | null = null; private voiceT = 0;
-  onVoice: ((a: "yes" | "no" | "stop") => void) | null = null;
+  onVoice: ((a: "yes" | "no" | "stop" | `stop:${number}`) => void) | null = null;
   /** Something to show below the notch. Resting between requests, voice is only an orb beside the camera. */
   private get talking() { return this.voice.k !== "idle" && !this.voice.rest; }
   setVoice(v: View) {
@@ -512,8 +512,8 @@ export class Island {
     const v = this.voice, e = this.voiceEl;
     if (!e.firstChild) { // built once: only the words change while someone is speaking
       e.className = "voicebar"; for (const t of ["mouseenter", "mouseleave"]) e.addEventListener(t, () => { if (e.classList.contains("mini")) requestAnimationFrame(() => this.measure()); }); e.setAttribute("role", "status"); e.setAttribute("aria-live", "polite");
-      e.innerHTML = `${voiceMark()}<div class="vmain"><p class="vheard"></p><p class="vsay"></p><div class="vacts"></div><div class="vask"><span></span><div><button class="chip sm" data-v="no"></button><button class="chip sm pri" data-v="yes"></button></div></div><button class="chip sm vfix" data-v="fix">Open settings</button><p class="vhint"></p></div><span class="vend"><span class="vmic" title="The microphone is open">${icons.mic}</span><button class="ibtn" data-v="stop" aria-label="Stop" title="Stop (Esc)">${icons.x}</button></span>`;
-      e.addEventListener("click", (ev) => { const b = (ev.target as HTMLElement).closest<HTMLElement>("[data-v]"); if (!b) return; ev.stopPropagation(); this.onVoice?.(b.dataset.v === "fix" ? "stop" : (b.dataset.v as "yes" | "no" | "stop")); if (b.dataset.v === "fix") { showSettingsGroup("voice"); this.reveal("settings"); } });
+      e.innerHTML = `${voiceMark()}<span class="vdots" aria-hidden="true"></span><div class="vmain"><p class="vheard"></p><p class="vsay"></p><div class="vacts"></div><div class="vcrew"></div><div class="vask"><span></span><div><button class="chip sm" data-v="no"></button><button class="chip sm pri" data-v="yes"></button></div></div><button class="chip sm vfix" data-v="fix">Open settings</button><p class="vhint"></p></div><span class="vend"><span class="vmic" title="The microphone is open">${icons.mic}</span><button class="ibtn" data-v="stop" aria-label="Stop" title="Stop (Esc)">${icons.x}</button></span>`;
+      e.addEventListener("click", (ev) => { const b = (ev.target as HTMLElement).closest<HTMLElement>("[data-v]"); if (!b) return; ev.stopPropagation(); this.onVoice?.(b.dataset.v === "fix" ? "stop" : (b.dataset.v as "yes" | "no" | "stop" | `stop:${number}`)); if (b.dataset.v === "fix") { showSettingsGroup("voice"); this.reveal("settings"); } });
     }
     const q = (c: string) => e.querySelector<HTMLElement>(c)!, put = (el: HTMLElement, t: string) => { if (el.textContent !== t) el.textContent = t; el.hidden = !t; };
     e.dataset.k = v.k; e.dataset.size = this.settings.voiceSize; e.classList.toggle("bad", !v.ok); q(".vm").dataset.m = markOf(v);
@@ -527,6 +527,11 @@ export class Island {
     // Once there is an answer in words, a list of what went well only repeats it.
     const list = v.ask || (v.say && (v.k === "done" || v.k === "listening")) ? [] : v.acts.filter((a) => a.text !== v.say).slice(-3);
     const acts = q(".vacts"), html = list.map((a) => `<span class="vact ${a.state}"><i>${a.state === "ok" ? CHECK : ""}</i><span>${esc(a.text)}</span></span>`).join(""); if (acts.dataset.h !== html) { acts.dataset.h = html; acts.innerHTML = html; } acts.hidden = !html;
+    // Helpers: a dot each beside the camera, and a line each when it is open. Only what changed is touched, so nothing flickers.
+    const crew = q(".vcrew"), dots = q(".vdots"), ids = v.helpers.map((h) => h.id).join();
+    if (crew.dataset.ids !== ids) { crew.dataset.ids = ids; dots.innerHTML = v.helpers.map((h) => `<i style="--c:${h.colour}"></i>`).join(""); crew.innerHTML = v.helpers.map((h) => `<div class="vh" style="--c:${h.colour}"><i>${CHECK}</i><b>${esc(h.name)}</b><span></span><button class="ibtn" data-v="stop:${h.id}" aria-label="Stop ${esc(h.name)}" title="Stop ${esc(h.name)}">${icons.x}</button></div>`).join(""); }
+    v.helpers.forEach((h, i) => { for (const x of [dots.children[i], crew.children[i]] as HTMLElement[]) x.dataset.s = h.state; const t = crew.children[i]!.querySelector("span")!; if (t.textContent !== h.text) t.textContent = h.text; });
+    crew.hidden = !v.helpers.length || !!v.ask; dots.hidden = !v.helpers.length; e.classList.toggle("crew", !!v.helpers.length && v.job && !v.ask);
     const ask = q(".vask"); ask.hidden = !v.ask; if (v.ask) { put(ask.children[0] as HTMLElement, v.ask.text); const [no, yes] = ask.querySelectorAll("button"); put(no!, v.ask.no); put(yes!, v.ask.yes); }
     this.voiceHint(v, empty);
     if (!e.isConnected) this.sheet.append(e);

@@ -149,6 +149,8 @@ export interface Settings {
   voicePointerSay: boolean;
   /** "app": it writes and clicks in the app itself, as a person would. "quick": it opens finished drafts where there is a shortcut. */
   voiceHands: "app" | "quick";
+  /** It asks before every step in another app, not only before what cannot be taken back. */
+  voiceAsk: boolean;
   /** What is dictated is tidied by the chosen model before it is typed. */
   voicePolish: boolean;
   /** "" follows the system, else a language tag such as en-GB. */
@@ -233,6 +235,7 @@ export const DEFAULTS: Settings = {
   voicePointerColour: "accent",
   voicePointerSay: false,
   voiceHands: "app",
+  voiceAsk: false,
   voicePolish: true,
   voiceScreen: true,
   voiceLang: "",

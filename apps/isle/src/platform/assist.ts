@@ -65,7 +65,11 @@ export interface AssistLink {
   /** Isle's own cursor comes out of the island for a job; `rest` sends it home. */
   hand(look: HandLook): void;
   /** A few words beside that cursor; empty shows that it is thinking. */
-  handSay(text: string): void;
+  handSay(text: string, stay?: boolean): void;
+  /** A command from the menus of the app in front, by its path. */
+  menu(path: string[]): Promise<string>;
+  /** Is the screen locked? */
+  locked(): Promise<boolean>;
   /** Fast mode: shorter ways and pauses. */
   brisk(on: boolean): void;
   files: Files;
@@ -102,12 +106,29 @@ export interface AssistLink {
   transcribe(wav: string, lang: string, vocab: string): Promise<string>;
   /** Escape stops Isle from anywhere, only while it is listening or working. */
   escape(on: boolean): void;
+  /** Can several helpers work side by side on this computer? */
+  seats(): Promise<boolean>;
+  /** The same link for one helper: everything it sees and does is in a window of its own, which it gets with `sit`. */
+  seat(n: number): SeatLink;
+}
+export interface SeatLink extends AssistLink {
+  /** An app, or a web page in a new browser window, as place `slot` of `of` on the screen. */
+  sit(app: string, url: string, slot: number, of: number): Promise<string>;
+  /** Done: its pointer goes home, a window that was the person's goes back to where it was. */
+  leave(): void;
 }
 
 type Call = <T>(cmd: string, args?: Record<string, unknown>) => Promise<T>;
 const listenTo = <T>(name: string, cb: (p: T) => void) => { void import("@tauri-apps/api/event").then(({ listen }) => listen<T>(name, (e) => cb(e.payload))); };
 
-export const nativeAssist = (call: Call): AssistLink => ({
+export function nativeAssist(call: Call): AssistLink {
+  const link = nativeLink(call);
+  return { ...link, seat: (seat) => ({ ...nativeLink((cmd, args) => call(cmd, SEATED.test(cmd) ? { ...args, seat } : args)),
+    sit: (app, url, slot, of) => call("control_sit", { seat, app, url, slot, of }), leave: () => { void call("control_leave", { seat }).catch(() => {}); } }) };
+}
+/** The commands that can be meant for one helper. */
+const SEATED = /^(?:control_(?:keys|type|scroll|read|act|see|point|under|menu|focus|watch|wake|window|front|board)|hand_(?:show|say))$/;
+const nativeLink = (call: Call): AssistLink => ({
   speechSupport: () => call("speech_support"),
   speechStart: (lang, vocab, over) => call("speech_start", { lang, vocab, over }),
   speechStop: () => call("speech_stop"),
@@ -128,7 +149,9 @@ export const nativeAssist = (call: Call): AssistLink => ({
   access: () => call("control_access"),
   restart: () => { void call("restart").catch(() => {}); },
   hand: (look) => { void call("hand_show", { look }).catch(() => {}); },
-  handSay: (text) => { void call("hand_say", { text }).catch(() => {}); },
+  handSay: (text, stay) => { void call("hand_say", { text, stay: !!stay }).catch(() => {}); },
+  menu: (path) => call("control_menu", { path }),
+  locked: () => call("control_locked"),
   brisk: (on) => { void call("hand_brisk", { on }).catch(() => {}); },
   files: {
     write: (folder, name, text) => call("file_write", { folder, name, text }), pdf: (folder, name, html) => call("file_pdf", { folder, name, html }),
@@ -158,6 +181,8 @@ export const nativeAssist = (call: Call): AssistLink => ({
   onBrain: (cb) => listenTo<BrainEvent>("isle://brain", cb),
   transcribe: (wav, lang, vocab) => call("brain_transcribe", { wav, lang, vocab }),
   escape: (on) => { void call("voice_escape", { on }).catch(() => {}); },
+  seats: () => call("control_seats"),
+  seat: () => { throw new Error("A helper has one seat"); },
 });
 
 /** The browser stand-in keeps a list of what it was asked to do (`did`), which is what the hand tests look at. */
@@ -185,7 +210,7 @@ export function demoAssist(): AssistLink & { did: string[]; reply: string[]; hea
     openUrl: (u: string) => note(`url ${u}`), keys: (c: string, n: number) => note(`keys ${c} ${n}`), type: (t: string) => note(`type ${t}`), scroll: (n: number) => note(`scroll ${n}`),
     read: async (): Promise<ScreenRead> => ({ app: "Safari", title: "Example", selection: "", elements: [{ n: 1, role: "button", name: "Send" }, { n: 2, role: "field", name: "Message" }] }),
     act: async (n: number, a: string, t: string) => { await note(`act ${a} ${n} ${t}`.trim()); return "ok"; }, allowed: async (_ask: boolean) => true,
-    access: async (): Promise<Access> => ({ touch: true, see: true, reopen: false }), restart: () => { did.push("restart"); }, hand: () => {}, handSay: () => {}, brisk: () => {}, board: async (): Promise<Uint8Array> => { throw new Error("no picture"); }, wake: () => {},
+    access: async (): Promise<Access> => ({ touch: true, see: true, reopen: false }), restart: () => { did.push("restart"); }, hand: () => {}, handSay: (_t: string, _stay?: boolean) => {}, menu: async (p: string[]) => { await note(`menu ${p.join(" > ")}`); return p.join(" > "); }, locked: async () => false, brisk: () => {}, board: async (): Promise<Uint8Array> => { throw new Error("no picture"); }, wake: () => {},
     files: {
       write: async (f: string, n: string, _t: string) => { await note(`write ${f}/${n}`); return `~/${f || "Downloads"}/${n}`; }, pdf: async (f: string, n: string, _h: string) => { await note(`pdf ${f}/${n}`); return `~/${f || "Downloads"}/${n}.pdf`; },
       find: async (n: string): Promise<FileItem[]> => [{ path: `~/Documents/${n}.pdf`, folder: false, bytes: 48_000 }], list: async (): Promise<FileItem[]> => [], read: async () => "Hello", move: async (a: string, b: string, c: boolean) => { await note(`${c ? "copy" : "move"} ${a} ${b}`); return b; },
@@ -214,6 +239,9 @@ export function demoAssist(): AssistLink & { did: string[]; reply: string[]; hea
     onBrain: (f: (e: BrainEvent) => void) => { brain.push(f); },
     usage: async () => book, clearUsage: async () => { book.days = {}; },
     transcribe: async () => "what time is it", escape: () => {},
+    seats: async () => true,
+    seat: (n: number): SeatLink => { const by = <A extends unknown[], T>(f: (...a: A) => Promise<T>) => async (...a: A): Promise<T> => { const at = did.length, out = await f(...a); for (let i = at; i < did.length; i++) if (!/^\d:/.test(did[i]!)) { did[i] = `${n}:${did[i]}`; break; } return out; };
+      return { ...link, keys: by(link.keys), type: by(link.type), act: by(link.act), point: by(link.point), see: by(link.see), sit: async (a, u, s, of) => { did.push(`${n}:sit ${a || u} ${s + 1}/${of}`); return a || "Brave Browser"; }, leave: () => { did.push(`${n}:leave`); } }; },
   };
   return link;
 }
