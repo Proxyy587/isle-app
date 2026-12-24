@@ -160,7 +160,7 @@ export class Helper {
       const stuck = () => setTimeout(() => { this.host.link.cancel(id); end(); rej(new Error("The model took too long")); }, 60_000); let t = stuck();
       const end = () => { clearTimeout(t); if (this.brainId === id) { this.brainId = ""; this.brain = null; } };
       this.brainId = id; this.brain = (e) => { if (e.t === "delta") { clearTimeout(t); t = stuck(); raw += e.text; rd.push(e.text).forEach(line); } else if (e.t === "done") { end(); rd.end().forEach(line); res(raw); } else { end(); rej(new Error(e.text)); } };
-      this.host.link.ask({ id, provider: p.id, model: p.model, system: sys, turns: p.id === "claude" ? turns : slim(turns), max_tokens: 3000, what: "job", day: isoDay() }).catch((e) => { end(); rej(e); });
+      this.host.link.ask({ id, provider: p.id, model: p.model, system: sys, turns: p.id === "claude" ? turns : slim(turns), max_tokens: 3000, what: "job", day: isoDay(), hour: new Date().getHours() }).catch((e) => { end(); rej(e); });
     });
   }
 }

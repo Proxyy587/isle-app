@@ -31,19 +31,36 @@ export function sumUp(book: UsedBook, span: Span, now = new Date()) {
 const USES: Record<UsedRow["what"], string> = { ask: "Questions and requests", job: "Working in your apps", dictate: "Tidying dictation" };
 const date = (d: string) => new Date(`${d}T12:00`).toLocaleDateString(undefined, { day: "numeric", month: "short" });
 const answers = (n: number) => `${n.toLocaleString()} ${n === 1 ? "answer" : "answers"}`;
-/** The line above the bars for one day, or for all of them. */
-export const readout = (day: string, s: Sum) => `${date(day)}: ${total(s) ? `${count(total(s))} tokens, ${answers(s.answers)}` : "nothing"}`;
+interface Slot { say: string; tokens: number; now: boolean }
+const hourly = (h: number) => new Date(2026, 0, 1, h).toLocaleTimeString(undefined, { hour: "numeric" });
+/** The bars: the hours of a day, or the days. A count that began a few days ago is not lost at the edge of an empty month. */
+export function slots(book: UsedBook, span: Span, l: Entry[] = [], now = new Date()): { by: "hour" | "day"; bars: Slot[]; from: string; missing: number } {
+  const u = sumUp(book, span, now), today = isoDay(now);
+  if (u.counted > 1) {
+    const bars = u.days.slice(-Math.max(7, u.counted)).map((d) => ({ say: `${date(d.day)}: ${total(d.sum) ? `${count(total(d.sum))} tokens, ${answers(d.sum.answers)}` : "nothing"}`, tokens: total(d.sum), now: d.day === today }));
+    return { by: "day", bars, from: date(u.days[u.days.length - bars.length]!.day), missing: 0 };
+  }
+  // What was counted before the hours were kept still has a time in the history, as far as the history goes back.
+  const kept = Array<number>(24).fill(0), told = Array<number>(24).fill(0);
+  for (const r of book.days[today] ?? []) for (const [h, n] of Object.entries(r.hours ?? {})) if (kept[Number(h)] !== undefined) kept[Number(h)]! += n;
+  for (const e of l) { const d = new Date(e.at); if (e.took && isoDay(d) === today) told[d.getHours()]! += e.took.input + e.took.output; }
+  const all = total(u.all), sum = (a: number[]) => a.reduce((x, y) => x + y, 0), most = kept.map((n, h) => Math.max(n, told[h]!)), use = sum(most) <= all ? most : kept, missing = Math.max(0, all - sum(use));
+  return { by: "hour", bars: use.map((n, h) => ({ say: `${hourly(h)}: ${n ? `${count(n)} tokens` : "nothing"}`, tokens: n, now: h === now.getHours() })), from: hourly(0), missing: missing > all * 0.03 ? missing : 0 };
+}
+/** The round number just above the highest bar, for the line across the top. */
+export function ceiling(n: number): number { const p = 10 ** Math.floor(Math.log10(Math.max(1, n))); return [1, 2, 3, 4, 5, 6, 8, 10].map((x) => x * p).find((x) => x >= n)!; }
 
-export function usageHtml(book: UsedBook | null, span: Span): string {
+export function usageHtml(book: UsedBook | null, span: Span, l: Entry[] = []): string {
   if (!book) return `<div class="scard"><div class="srow"><div class="what"><span>Adding it up…</span></div></div></div>`;
   const u = sumUp(book, span), all = total(u.all);
   if (!u.since) return `<div class="scard uempty"><b>Nothing used yet</b><span>Ask Isle something that needs a model, and what it used shows up here. Common requests such as timers and widgets need none.</span></div>`;
   const seg = `<div class="seg sm plain" data-span>${([["1", "Today"], ["7", "7 days"], ["30", "30 days"], ["all", "All"]] as const).map(([v, n]) => `<button type="button" data-spanv="${v}" aria-selected="${v === span}">${n}</button>`).join("")}</div>`;
-  const top = Math.max(1, ...u.days.map((d) => total(d.sum))), busy = u.days.length > 1, avg = u.counted > 1 ? `${count(all / u.counted)} a day on average` : "Counting began today";
-  const chart = busy ? `<div class="uread" data-uread data-rest="${esc(avg)}">${esc(avg)}</div><div class="ubars" style="--n:${u.days.length}">${u.days.map((d) => { const t = total(d.sum); return `<span class="ubar" tabindex="0" role="img" aria-label="${esc(readout(d.day, d.sum))}" data-day="${esc(readout(d.day, d.sum))}"><i style="height:${t ? Math.max(3, (t / top) * 100).toFixed(1) : 0}%"></i></span>`; }).join("")}</div><div class="uaxis"><span>${date(u.days[0]!.day)}</span><span>Today</span></div>` : "";
+  const c = slots(book, span, l), top = ceiling(Math.max(...c.bars.map((b) => b.tokens))), rest = `${all ? answers(u.all.answers) : span === "1" ? "Nothing used today" : "Nothing used in this time"}${u.all.answers ? `, ${count(all / u.all.answers)} each` : ""}${all && c.by === "day" ? ` · ${count(all / u.counted)} a day` : ""}`;
+  const chart = `<div class="uread" data-uread data-rest="${esc(rest)}">${esc(rest)}</div><div class="uplot"><span class="uline"><i>${all ? count(top) : ""}</i></span><span class="uline mid"><i>${all ? count(top / 2) : ""}</i></span><div class="ubars" style="--n:${c.bars.length}">${c.bars.map((b) => `<span class="ubar${b.now ? " now" : ""}" tabindex="0" role="img" aria-label="${esc(b.say)}" data-day="${esc(b.say)}"><i style="height:${b.tokens ? Math.max(3, (b.tokens / top) * 100).toFixed(1) : 0}%"></i></span>`).join("")}</div></div><div class="uaxis">${c.by === "hour" ? [0, 6, 12, 18].map((h) => `<span>${hourly(h)}</span>`).join("") + "<span></span>" : `<span>${c.from}</span><span>Today</span>`}</div>${c.missing ? `<p class="umiss">${count(c.missing)} of today is from before Isle kept the time, so it has no bar</p>` : ""}`;
+  const parts = ([["New", u.all.input - u.all.cached, "What the model read for the first time"], ["Read again", u.all.cached, "What the model still knew from the step before. It costs a fraction of new text"], ["Written", u.all.output, "What the model answered"]] as const);
+  const split = all ? `<div class="usplit" aria-hidden="true">${parts.map(([, n], i) => (n ? `<i data-p="${i}" style="flex-grow:${Math.max(n / all, 0.006).toFixed(4)}"></i>` : "")).join("")}</div><div class="ukey">${parts.map(([name, n, why], i) => `<div title="${why}"><i data-p="${i}"></i><span>${name}</span><b class="tnum">${count(n)}</b></div>`).join("")}</div>` : "";
   const rows = (l: [string, Sum][]) => l.map(([n, s]) => `<div class="urow"><b title="${esc(n)}">${esc(n)}</b><span>${answers(s.answers)}</span><em class="tnum">${count(total(s))}</em><i><u style="width:${all ? Math.max(1, (total(s) / all) * 100).toFixed(1) : 0}%"></u></i></div>`).join("") || `<div class="urow"><span>Nothing in this time</span></div>`;
-  return `<div class="scard ucard"><div class="uhead"><div><strong class="tnum">${count(all)}</strong><span>tokens</span></div>${seg}</div>${chart}
-<div class="ustats"><div><b class="tnum">${u.all.answers.toLocaleString()}</b><span>Answers</span></div><div><b class="tnum">${u.all.answers ? count(all / u.all.answers) : 0}</b><span>Per answer</span></div><div><b class="tnum">${count(all - u.all.cached)}</b><span>New</span></div><div title="What the model still knew from the step before. It costs a fraction of new text"><b class="tnum">${count(u.all.cached)}</b><span>Read again</span></div></div></div>
+  return `<div class="scard ucard"><div class="uhead"><div><strong class="tnum">${count(all)}</strong><span>tokens</span></div>${seg}</div>${chart}${split}</div>
 <h4>Models</h4><div class="scard ulist">${rows(u.models)}</div><h4>What for</h4><div class="scard ulist">${rows(u.uses.map(([k, s]) => [USES[k] ?? USES.ask, s]))}</div>
 <p class="unote">A token is about four letters; a picture of the screen is roughly a thousand. “Read again” is what the model still knew from the step before, and it costs a fraction of new text. Isle counts only what it asks for itself, since ${date(u.since)}, and the count stays on this computer. With Claude Code, Codex and the like it comes out of the plan you are signed in with; with a key, out of that account.${u.all.about ? ` ${answers(u.all.about)} estimated, because the service gave no numbers.` : ""} <button class="lnk" data-clearusage>Start again from zero</button></p>`;
 }

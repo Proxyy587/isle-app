@@ -46,6 +46,9 @@ pub struct Row {
     pub output: u64,
     /// Answers whose numbers are worked out from the length of the text, because nobody told.
     pub about: u64,
+    /// Tokens by the hour of the day, read and written together. Days counted by older versions have none.
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    pub hours: BTreeMap<u8, u64>,
 }
 #[derive(Serialize, Deserialize, Default, Clone, Debug)]
 #[serde(default)]
@@ -87,6 +90,7 @@ fn note_at(p: &Path, ask: &Ask, used: &Used, wrote: usize) {
     let i = day.iter().position(|r| r.provider == ask.provider && r.model == model && r.what == what).unwrap_or_else(|| { day.push(Row { provider: ask.provider.clone(), model, what: what.into(), ..Default::default() }); day.len() - 1 });
     let r = &mut day[i];
     (r.answers, r.input, r.cached, r.output, r.about) = (r.answers + 1, r.input + input, r.cached + cached, r.output + output, r.about + about as u64);
+    if let Some(h) = ask.hour.filter(|h| *h < 24) { *r.hours.entry(h).or_default() += input + output; }
     while b.days.len() > KEEP { b.days.pop_first(); }
     let _ = save(p, &b);
 }
@@ -115,15 +119,15 @@ mod tests {
     fn answers_add_up_by_day_model_and_purpose() {
         let p = std::env::temp_dir().join(format!("isle-usage-{}.json", std::process::id()));
         let _ = std::fs::remove_file(&p);
-        let mut a = Ask { id: "1".into(), provider: "claude".into(), model: "haiku".into(), system: "x".repeat(400), turns: vec![Turn { role: "user".into(), text: "y".repeat(40), image: None }], max_tokens: 9, what: "job".into(), day: "2026-12-24".into() };
+        let mut a = Ask { id: "1".into(), provider: "claude".into(), model: "haiku".into(), system: "x".repeat(400), turns: vec![Turn { role: "user".into(), text: "y".repeat(40), image: None }], max_tokens: 9, what: "job".into(), day: "2026-12-24".into(), hour: Some(9) };
         note_at(&p, &a, &is("claude-haiku-5-5", 100, 80, 7), 28);
-        note_at(&p, &a, &is("claude-haiku-5-5", 50, 0, 1), 400);
+        a.hour = Some(22); note_at(&p, &a, &is("claude-haiku-5-5", 50, 0, 1), 400); a.hour = Some(24); // no such hour
         note_at(&p, &a, &Used::default(), 40);
         note_at(&p, &a, &Used::default(), 0); // never began
         a.day = "../../x".into(); note_at(&p, &a, &is("m", 1, 0, 1), 4);
         let b = load_from(&p);
         assert_eq!(b.days.len(), 1);
-        assert_eq!(b.days["2026-12-24"], vec![Row { provider: "claude".into(), model: "claude-haiku-5-5".into(), what: "job".into(), answers: 2, input: 150, cached: 80, output: 107, about: 0 }, Row { provider: "claude".into(), model: "haiku".into(), what: "job".into(), answers: 1, input: 110, cached: 0, output: 10, about: 1 }]);
+        assert_eq!(b.days["2026-12-24"], vec![Row { provider: "claude".into(), model: "claude-haiku-5-5".into(), what: "job".into(), answers: 2, input: 150, cached: 80, output: 107, about: 0, hours: BTreeMap::from([(9, 107), (22, 150)]) }, Row { provider: "claude".into(), model: "haiku".into(), what: "job".into(), answers: 1, input: 110, cached: 0, output: 10, about: 1, hours: BTreeMap::new() }]);
         let _ = std::fs::remove_file(&p);
     }
 }

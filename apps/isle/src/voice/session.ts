@@ -728,7 +728,7 @@ export class VoiceSession implements Lender {
   }
   /** What this job needs to know beyond the usual. */
   private tips(said: string, front: string | null) { return tips(this.stage.settings.voiceGuide ? `${said} (show how)` : said, front ?? ""); }
-  private request(id: string, p: Model, sys: string, turns: Turn[], mode: Mode, job: boolean) { return this.link.ask({ id, provider: p.id, model: p.model, system: sys, turns: p.id === "claude" ? turns : slim(turns), max_tokens: TOKENS[mode], what: job ? "job" : "ask", day: isoDay() }); }
+  private request(id: string, p: Model, sys: string, turns: Turn[], mode: Mode, job: boolean) { return this.link.ask({ id, provider: p.id, model: p.model, system: sys, turns: p.id === "claude" ? turns : slim(turns), max_tokens: TOKENS[mode], what: job ? "job" : "ask", day: isoDay(), hour: new Date().getHours() }); }
 
   private async think(said: string, run: number, other = "", shown = said) {
     const s = this.stage.settings, from = this.partialAt && performance.now() - this.partialAt < 8000 ? this.partialAt : performance.now(); this.talked = ""; this.phone(); this.put({ k: "thinking", heard: shown }); void this.hark(); this.link.brisk(this.mode === "fast");
@@ -928,7 +928,7 @@ export class VoiceSession implements Lender {
     const got = await new Promise<boolean>((res) => {
       const done = (ok: boolean) => { clearTimeout(t); if (this.brainId === id) { this.brainId = ""; this.brain = null; } res(ok); }, t = setTimeout(() => { this.link.cancel(id); done(false); }, 4500 + heard.length * 6);
       this.brainId = id; this.brain = (e) => { if (e.t === "delta") raw += e.text; else done(e.t === "done"); };
-      this.link.ask({ id, provider: p.id, model: p.model, system: POLISH, turns: [{ role: "user", text: question(heard, other, { app: f?.app ?? "", title: f?.title ?? "", field: f?.name ?? "", before, names }) }], max_tokens: 2000, what: "dictate", day: isoDay() }).catch(() => done(false));
+      this.link.ask({ id, provider: p.id, model: p.model, system: POLISH, turns: [{ role: "user", text: question(heard, other, { app: f?.app ?? "", title: f?.title ?? "", field: f?.name ?? "", before, names }) }], max_tokens: 2000, what: "dictate", day: isoDay(), hour: new Date().getHours() }).catch(() => done(false));
     });
     const out = got ? same([rules, heard, other].filter(Boolean), raw, before) : null; if (!out) return rules;
     const d = dictation(out); return d.keys.length || d.scratch ? rules : out; // the keys were already taken off by the rules
