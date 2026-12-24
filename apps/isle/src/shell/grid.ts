@@ -2,6 +2,7 @@
 // arranging is the real thing. Cells are kept between redraws: a widget is only rebuilt when it is new or its size changed.
 import type { PageCtx } from "../pages/types";
 import { widget } from "../widgets/registry";
+import { dress } from "../widgets/harbour/dress";
 import type { Item } from "./screens";
 
 export interface Grid {
@@ -27,6 +28,7 @@ export function mountCell(i: Item, ctx: PageCtx): { el: HTMLElement; off: () => 
   el.className = `scell sz-${i.s} ${flush ? "flush" : "bslot"}`; el.dataset.w = i.w;
   let off = () => {};
   try { if (w) off = w.mount(el, cellCtx(ctx, full), i.s); } catch (e) { console.error(`widget ${i.w}`, e); el.innerHTML = `<div class="w-empty">This widget could not start</div>`; }
+  const bare = dress(el, i.w, i.s, ctx), stop = off; off = () => { stop(); bare(); };
   return { el, off };
 }
 

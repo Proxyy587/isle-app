@@ -2,6 +2,7 @@
 // The shape is a full-stage layer revealed through a spring-driven clip-path (compositor-friendly, no layout per frame);
 // content is laid out once at its natural size and the clip reveals it. The native window never resizes.
 
+import { wearSky } from "./harbour";
 import { notices } from "./notices";
 import { bridge, STAGE, type Battery, type Notch, type UpdateInfo } from "../platform/bridge";
 import { icons } from "./icons";
@@ -611,11 +612,11 @@ export class Island {
   }
   private toastEl = document.createElement("div");
   private toastTimer = 0;
-  toast(text: string) {
+  toast(text: string, ms = 1400) {
     if (!this.toastEl.isConnected) { this.toastEl.className = "toast"; this.sheet.append(this.toastEl); }
     this.toastEl.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>${text.replace(/</g, "&lt;")}`;
     this.toastEl.classList.remove("show"); void this.toastEl.offsetWidth; this.toastEl.classList.add("show");
-    clearTimeout(this.toastTimer); this.toastTimer = setTimeout(() => this.toastEl.classList.remove("show"), 1400) as unknown as number;
+    clearTimeout(this.toastTimer); this.toastTimer = setTimeout(() => this.toastEl.classList.remove("show"), ms) as unknown as number;
   }
 
   // ---- pages ----
@@ -707,9 +708,15 @@ export class Island {
     c.scrollIntoView({ block: "nearest" });
     if (this.motion() !== "none" && !c.classList.contains("flush")) c.animate([{ outline: "2px solid var(--accent)", outlineOffset: "-2px" }, { outline: "2px solid transparent", outlineOffset: "-2px" }], { duration: 1100, easing: "ease-in" });
   }
+  /** The first few times the island opens by hand, until the customise window has been used once: how to get there. */
+  private tellEdit() {
+    const seen = load("tip.edit", 0); if (seen > 3 || this.introOn || this.asking || this.voice || this.cur?.page.alone || this.cur?.page.id === "pack" || !bridge.native) return;
+    save("tip.edit", seen + 1); setTimeout(() => { if (this.machine.state === "open" && !this.cur?.page.alone) this.toast("Right-click to customise", 3200); }, 700);
+  }
   /** Open the editor on a screen (the one showing when left out). */
   edit(id?: string) {
     if (this.introOn || this.cur?.page.id === "edit") return;
+    save("tip.edit", 9);
     const at = id ?? this.cur?.page.id ?? "";
     editScreen(screens.get(at) ? at : this.first()); if (this.expandedOn) this.setExpanded(false);
     this.machine.openNow(); this.goto("edit");
@@ -823,6 +830,7 @@ export class Island {
     if (next === "open" && !this.asking) this.endAskOnly(); // opened by hand while the last question was still fading
     if (next === "open") {
       this.startClock(); this.root.setAttribute("data-open", ""); if (from !== "open" && this.machine.hovered) this.haptic("snap");
+      if (from !== "open" && this.machine.hovered) this.tellEdit();
       if (from !== "open") { // Staggering, but frequency of use wins: after the 40th open the rise-in is skipped, the island is simply there.
         let n = 0; try { n = (parseInt(localStorage.getItem("isle.opens") ?? "0", 10) || 0) + 1; localStorage.setItem("isle.opens", String(n)); } catch { /* ignore */ }
         if (n <= 40 && this.motion() !== "none") { this.root.classList.add("opening"); clearTimeout(this.openingT); this.openingT = setTimeout(() => this.root.classList.remove("opening"), 700) as unknown as number; }
@@ -1031,6 +1039,7 @@ export class Island {
     d.setProperty("--d", st.density === "compact" ? "0.82" : st.density === "comfortable" ? "1.18" : "1");
     root.dataset.theme = st.theme; root.dataset.glass = glass ? "1" : "0"; root.dataset.face = st.face; root.dataset.upper = st.statusUpper ? "1" : "0";
     if (!glass && this.lastGlass) { this.lastGlass = ""; bridge.glass(null, 0, false); }
+    wearSky(st);
     this.syncBeat();
   }
 }

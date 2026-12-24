@@ -62,6 +62,8 @@ export interface Bridge {
   /** The system's own symbol pictures by name, as PNG data URLs (macOS). Names it does not have are left out. */
   symbols(names: string[]): Promise<Record<string, string>>;
   onPointer(cb: (p: Pointer) => void): void;
+  /** Calls back when a mouse button is pressed anywhere but on the island, until it is released with what this returns. */
+  onOutside(cb: () => void): () => void;
   setHitRect(r: { x: number; y: number; w: number; h: number } | null): void;
   media(): Promise<Media | null>;
   /** What is playing may have changed: ask `media()` now. Fires only where `capabilities().push` is true. */
@@ -70,6 +72,10 @@ export interface Bridge {
   /** Look lyrics up (only after the owner opted in: it sends title, artist and length to lrclib.net). Null: none exist.
    *  Rejects when the service could not be reached, so the caller can try again. */
   lyrics(m: { title: string; artist: string; duration: number }): Promise<Lyrics | null>;
+  /** Today's forecast for a spot, as Open-Meteo sends it. Only for a town the person chose. Rejects when offline. */
+  weather(at: { lat: number; lon: number }): Promise<unknown>;
+  /** Towns with this name. Sends the name to Open-Meteo. */
+  places(name: string): Promise<{ name: string; where: string; lat: number; lon: number }[]>;
   /** Show or hide the current lyric line in the empty left part of the taskbar. Resolves to whether it is showing. */
   taskbarLyrics(on: boolean): Promise<boolean>;
   stats(): Promise<Stats | null>;
@@ -192,6 +198,10 @@ function browserBridge(): Bridge {
       document.documentElement.addEventListener("mouseleave", () => cb({ x: -1, y: -1, inside: false }));
     },
     haptic() {},
+    onOutside(cb) {
+      const down = (e: PointerEvent) => { if (!(e.target as Element).closest?.(".float")) cb(); };
+      document.addEventListener("pointerdown", down); return () => document.removeEventListener("pointerdown", down);
+    },
     setHitRect() {},
     async media() {
       if (!demo) return null;
@@ -201,6 +211,7 @@ function browserBridge(): Bridge {
       return { title: "Midnight Run", artist: "The Paper Kites", playing, position: pos, duration: 221, app: "Spotify", art: DEMO_ART };
     },
     onMediaChange() {},
+    async weather() { return null; }, async places(n) { return demo ? [{ name: n, where: "Sample", lat: 0, lon: 0 }] : []; },
     async lyrics() { return demo ? { synced: DEMO_LYRICS, plain: null } : null; },
     mediaCommand(c) {
       if (c === "playpause") playing = !playing;
@@ -299,6 +310,12 @@ function tauriBridge(): Bridge {
     native: true,
     capabilities: () => caps,
     symbols: (names) => call("symbols", { names }),
+    onOutside(cb) {
+      let stop = () => {}, over = false; const linux = /linux/i.test(navigator.platform); // no way to ask for the buttons there: a press elsewhere takes the keyboard away
+      call("watch_outside", { on: true }).catch(() => {}); if (linux) addEventListener("blur", cb);
+      import("@tauri-apps/api/event").then(({ listen }) => listen("isle://outside", () => cb())).then((off) => { if (over) off(); else stop = off; });
+      return () => { over = true; stop(); removeEventListener("blur", cb); call("watch_outside", { on: false }).catch(() => {}); };
+    },
     onPointer(cb) {
       import("@tauri-apps/api/event").then(({ listen }) => listen<Pointer>("isle://pointer", (e) => cb(e.payload)));
     },
@@ -306,6 +323,7 @@ function tauriBridge(): Bridge {
     media: () => call<Media | null>("media").catch(() => null),
     onMediaChange(cb) { import("@tauri-apps/api/event").then(({ listen }) => listen("isle://media", () => cb())); },
     mediaCommand(c) { call("media_command", { command: c }).catch(() => {}); },
+    weather: (at) => call<unknown>("weather", at), places: (name) => call("places", { name }),
     lyrics: (m) => call<Lyrics | null>("lyrics", m),
     taskbarLyrics: (on) => call<boolean>("taskbar_lyrics", { on }).catch(() => false),
     stats: () => call<Stats | null>("stats").catch(() => null),

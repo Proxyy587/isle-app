@@ -185,6 +185,13 @@ pub fn pointer_down() -> bool {
     NSEvent::pressedMouseButtons() & 1 != 0
 }
 
+/// How many times the main button went down since login, by the system's own count. Needs no permission.
+pub fn presses() -> u32 {
+    #[link(name = "CoreGraphics", kind = "framework")]
+    extern "C" { fn CGEventSourceCounterForEventType(state: i32, kind: u32) -> u32; }
+    unsafe { CGEventSourceCounterForEventType(0, 1).wrapping_add(CGEventSourceCounterForEventType(0, 3)) } // this session; left and right button down
+}
+
 /// Changes on every copy, so Isle can check for a new clipboard item without reading the contents.
 pub fn clipboard_change_token() -> Option<i64> {
     use objc2_app_kit::NSPasteboard;

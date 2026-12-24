@@ -36,7 +36,7 @@ export type Routed =
   | { kind: "unknown"; text: string };
 
 export const PAGE_NAMES = ["home", "clipboard", "shelf", "timer", "agents", "tools", "settings"];
-const THEME_IDS: ThemeId[] = ["midnight", "graphite", "dusk", "moss", "smoke", "soft", "terminal", "pixel"];
+const THEME_IDS: ThemeId[] = ["midnight", "graphite", "dusk", "moss", "smoke", "soft", "terminal", "pixel", "harbour"];
 
 const STRONG_WAKE = /^(?:(?:hey|ok|okay)\s+)?(?:isle|aisle|iles?|eyel|ile)\b[\s,.:;!?-]*/i;
 /** "I'll" starts real sentences ("I'll send it"): it only counts as the wake word when a command follows. */
