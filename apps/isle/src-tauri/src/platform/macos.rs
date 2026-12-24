@@ -40,6 +40,8 @@ pub fn configure_window(win: &WebviewWindow) {
 
 /// A window may be see-through and let clicks pass: Isle's own cursor can be shown.
 pub const SEES_THROUGH: bool = true;
+/// How much bigger than usual the person has made their pointer (Accessibility, Display): 1 to 4.
+pub fn pointer_size() -> f64 { unsafe extern "C" { fn isle_pointer_size() -> f64; } unsafe { isle_pointer_size() }.clamp(1.0, 4.0) }
 /// Puts a window on the screen without making Isle the active app.
 pub fn show_quietly(win: &WebviewWindow) {
     if let Ok(ptr) = win.ns_window() { let w: &objc2_app_kit::NSWindow = unsafe { &*(ptr as *const _) }; w.orderFrontRegardless(); }

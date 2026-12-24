@@ -2,6 +2,8 @@
 // as `bridge.assist`; nothing else imports the native side. In a plain browser a stand-in answers, so the voice code can be
 // developed and tested without a microphone or a model.
 
+import type { HandLook } from "./hand";
+
 export interface SpeechSupport { available: boolean; onDevice: boolean; sharp?: boolean; permission: "granted" | "denied" | "ask"; hint: string }
 export type SpeechEvent = { t: "ready" } | { t: "partial"; text: string } | { t: "final"; text: string; other?: string } | { t: "level"; level: number } | { t: "error"; text: string };
 export interface ScreenItem { n: number; role: string; name: string; value?: string; at?: [number, number] }
@@ -58,14 +60,18 @@ export interface AssistLink {
   /** Start Isle again. */
   restart(): void;
   /** Isle's own cursor comes out of the island for a job; `rest` sends it home. */
-  hand(look: { colours: string[]; mac: boolean; text: string }): void;
+  hand(look: HandLook): void;
   /** A few words beside that cursor; empty shows that it is thinking. */
   handSay(text: string): void;
+  /** Fast mode: shorter ways and pauses. */
+  brisk(on: boolean): void;
   files: Files;
   /** May Isle take pictures of the screen? */
   sight(ask: boolean): Promise<boolean>;
   /** `part`: x, y, width and height in the last picture, to see that alone and larger. */
   see(picture: boolean, whole: boolean, part?: [number, number, number, number]): Promise<Sight>;
+  /** A square of the last picture as `n` by `n` shades of grey, to read a game board without a model. */
+  board(x: number, y: number, size: number, n: number): Promise<Uint8Array>;
   /** click, double, triple, right, move or drag, in the pixels of the last picture. `held`: keys held down meanwhile. */
   point(kind: string, x: number, y: number, x2: number, y2: number, held?: string): Promise<void>;
   under(x: number, y: number): Promise<Spot | null>;
@@ -121,6 +127,7 @@ export const nativeAssist = (call: Call): AssistLink => ({
   restart: () => { void call("restart").catch(() => {}); },
   hand: (look) => { void call("hand_show", { look }).catch(() => {}); },
   handSay: (text) => { void call("hand_say", { text }).catch(() => {}); },
+  brisk: (on) => { void call("hand_brisk", { on }).catch(() => {}); },
   files: {
     write: (folder, name, text) => call("file_write", { folder, name, text }), pdf: (folder, name, html) => call("file_pdf", { folder, name, html }),
     find: (name) => call("file_find", { name }), list: (folder) => call("file_list", { folder }), read: (path) => call("file_read", { path }),
@@ -128,6 +135,7 @@ export const nativeAssist = (call: Call): AssistLink => ({
   },
   sight: (ask) => call("control_sight", { ask }),
   see: (picture, whole, part) => call("control_see", { picture, whole, part: part ?? null }),
+  board: async (x, y, size, n) => new Uint8Array(await call<ArrayBuffer>("control_board", { x, y, size, n })),
   point: (kind, x, y, x2, y2, held) => call("control_point", { kind, x, y, x2, y2, held: held ?? "" }),
   under: (x, y) => call("control_under", { x, y }),
   focus: () => call("control_focus"),
@@ -163,7 +171,7 @@ export function demoAssist(): AssistLink & { did: string[]; reply: string[]; hea
     openUrl: (u: string) => note(`url ${u}`), keys: (c: string, n: number) => note(`keys ${c} ${n}`), type: (t: string) => note(`type ${t}`), scroll: (n: number) => note(`scroll ${n}`),
     read: async (): Promise<ScreenRead> => ({ app: "Safari", title: "Example", selection: "", elements: [{ n: 1, role: "button", name: "Send" }, { n: 2, role: "field", name: "Message" }] }),
     act: async (n: number, a: string, t: string) => { await note(`act ${a} ${n} ${t}`.trim()); return "ok"; }, allowed: async (_ask: boolean) => true,
-    access: async (): Promise<Access> => ({ touch: true, see: true, reopen: false }), restart: () => { did.push("restart"); }, hand: () => {}, handSay: () => {}, wake: () => {},
+    access: async (): Promise<Access> => ({ touch: true, see: true, reopen: false }), restart: () => { did.push("restart"); }, hand: () => {}, handSay: () => {}, brisk: () => {}, board: async (): Promise<Uint8Array> => { throw new Error("no picture"); }, wake: () => {},
     files: {
       write: async (f: string, n: string, _t: string) => { await note(`write ${f}/${n}`); return `~/${f || "Downloads"}/${n}`; }, pdf: async (f: string, n: string, _h: string) => { await note(`pdf ${f}/${n}`); return `~/${f || "Downloads"}/${n}.pdf`; },
       find: async (n: string): Promise<FileItem[]> => [{ path: `~/Documents/${n}.pdf`, folder: false, bytes: 48_000 }], list: async (): Promise<FileItem[]> => [], read: async () => "Hello", move: async (a: string, b: string, c: boolean) => { await note(`${c ? "copy" : "move"} ${a} ${b}`); return b; },

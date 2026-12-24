@@ -80,6 +80,11 @@ pub fn control_rest() { control::unwatch(); crate::brain::pictures::clear(); cra
 #[tauri::command]
 pub async fn hand_show(app: AppHandle, look: serde_json::Value) { crate::hand::show(&app, look) }
 #[tauri::command]
+pub fn hand_brisk(on: bool) { crate::hand::set_brisk(on) }
+/// A square of the last picture in shades of grey, `n` by `n`, as plain bytes.
+#[tauri::command]
+pub async fn control_board(x: f64, y: f64, size: f64, n: usize) -> Result<tauri::ipc::Response, String> { off(move || control::board(x, y, size, n.clamp(16, 320))).await.map(tauri::ipc::Response::new) }
+#[tauri::command]
 pub fn hand_say(text: String) { crate::hand::say(&text.chars().take(60).collect::<String>()) }
 /// What the system lets Isle do now, and whether Isle has to start again before that counts.
 #[tauri::command]

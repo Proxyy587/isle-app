@@ -24,6 +24,8 @@ struct Proc {
     stdin: std::process::ChildStdin,
     stdout: std::process::ChildStdout,
     lines: Lines,
+    /// Its closing report on the last answer is still to come: that takes a second or more, and nobody needs it.
+    owed: bool,
     used: Instant,
     me: Owned,
     _prompt: Temp,
@@ -44,7 +46,7 @@ fn start(model: &str, system: &str) -> Result<Proc, String> {
     c.args(["--effort", "low", "--model", model, "--system-prompt-file"]).arg(&prompt.0);
     c.envs([("MAX_THINKING_TOKENS", "0"), ("CLAUDE_CODE_MAX_RETRIES", "1"), ("CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC", "1"), ("DISABLE_AUTOUPDATER", "1")]);
     let (me, stdin, stdout) = tools::spawn(c, false).map_err(|_| "Claude Code could not be started")?;
-    Ok(Proc { model: model.into(), system: system.into(), history: vec![], stdin, stdout, lines: Lines::default(), used: Instant::now(), me, _prompt: prompt })
+    Ok(Proc { model: model.into(), system: system.into(), history: vec![], stdin, stdout, lines: Lines::default(), owed: false, used: Instant::now(), me, _prompt: prompt })
 }
 
 fn same(a: &Turn, b: &Turn) -> bool { a.role == b.role && a.text.split_whitespace().eq(b.text.split_whitespace()) }
@@ -116,7 +118,7 @@ fn talk(p: &mut Proc, text: &str, image: Option<&str>, job: &Job, out: &mut dyn 
     let line = json!({ "type": "user", "message": { "role": "user", "content": content(text, image) } }).to_string() + "\n";
     if p.stdin.write_all(line.as_bytes()).and_then(|_| p.stdin.flush()).is_err() { return End::Lost; }
     let mut chunk = [0u8; 16 * 1024];
-    let (mut any, mut refused) = (false, false);
+    let (mut any, mut refused, mut whole) = (false, false, false);
     loop {
         let n = p.stdout.read(&mut chunk).unwrap_or(0);
         if n == 0 { return End::Lost; }
@@ -125,7 +127,17 @@ fn talk(p: &mut Proc, text: &str, image: Option<&str>, job: &Job, out: &mut dyn 
         while let Some(l) = p.lines.next() {
             let Ok(v) = serde_json::from_str::<Value>(&l) else { continue };
             match v["type"].as_str() {
-                Some("stream_event") => match anthropic_event(&v["event"]) { Piece::Text(t) if !t.is_empty() => { any = true; out(&t) }, Piece::Refused => refused = true, _ => {} },
+                Some("stream_event") => {
+                    if matches!(v["event"]["delta"]["stop_reason"].as_str(), Some("end_turn" | "stop_sequence")) { whole = true; }
+                    match anthropic_event(&v["event"]) {
+                        Piece::Text(t) if !t.is_empty() => { any = true; out(&t) }
+                        Piece::Refused => refused = true,
+                        // The answer is complete. It takes the next question at once, so there is nothing to wait for.
+                        Piece::End if whole && any && !refused => { p.owed = true; return End::Done; }
+                        _ => {}
+                    }
+                }
+                Some("result") if std::mem::take(&mut p.owed) && v["is_error"] != true => {} // about the answer before
                 Some("result") => {
                     let said = v["result"].as_str().unwrap_or("");
                     if v["is_error"] == true {

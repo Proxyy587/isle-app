@@ -1168,6 +1168,10 @@ html[data-theme=pixel] .rtag { border-radius: 0; }
 .pals { display: grid; grid-template-columns: repeat(auto-fill, minmax(58px, 1fr)); gap: 6px 4px; width: 100%; }
 .srow .val:has(> .pals) { width: 100%; }
 .pal { display: grid; justify-items: center; gap: 5px; padding: 6px 2px 5px; border-radius: 10px; color: var(--ink2); font-size: 11px; transition: background .15s, transform .12s; } .pal:hover { background: var(--t1); } .pal:active { transform: scale(.96); }
+.ptrs { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; width: 100%; } .srow .val:has(> .ptrs) { width: 100%; }
+.ptr { display: grid; justify-items: center; gap: 6px; padding: 3px 3px 7px; border-radius: 11px; color: var(--ink2); font-size: 11px; transition: transform .12s; } .ptr:active { transform: scale(.97); }
+.ptr i { display: grid; place-items: center; width: 100%; height: 46px; border-radius: 9px; background: linear-gradient(90deg, #e9e9ed 50%, #3a3a40 50%); overflow: hidden; } .ptr svg { flex: none; overflow: visible; translate: 4px 4px; } .ptr:is([data-pointer=arrow], [data-pointer=soft]) svg { translate: -.5px -2.5px; }
+.ptr[aria-checked=true] { color: var(--ink); } .ptr[aria-checked=true] i { box-shadow: 0 0 0 2px var(--accent); }
 .pal i { width: 26px; height: 26px; border-radius: 50%; box-shadow: inset 0 0 0 1px rgba(255,255,255,.16); }
 .pal[aria-checked=true] { color: var(--ink); background: var(--t2); } .pal[aria-checked=true] i { box-shadow: 0 0 0 2px var(--bg), 0 0 0 3.5px var(--ink); }
 .swatches.mix .swatch { position: relative; overflow: hidden; } .swatches.mix input { position: absolute; inset: -6px; width: 40px; height: 40px; opacity: 0; cursor: pointer; }

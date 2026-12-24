@@ -4,6 +4,7 @@ import { LAYOUTS } from "../shell/layout";
 import { PALETTES } from "../shell/glow";
 import type { GlyphName } from "../shell/glyphs";
 import type { Settings } from "../shell/settings";
+import { POINTERS } from "../hand/pointers";
 import { VOICE } from "../voice/flag";
 import type { Spec } from "../voice/names";
 
@@ -12,19 +13,22 @@ export type Row = Base & (
   | { kind: "choice"; opts: [string, string][] }
   | { kind: "range"; also?: (keyof Settings)[]; min: number; max: number; step: number; fmt?: (v: number) => string }
   | { kind: "text"; ph: string }
-  | { kind: "switch" | "swatch" | "color" | "palette" | "mix" | "theme" | "brain" | "access" | "packs" | "voice" });
+  | { kind: "switch" | "swatch" | "color" | "palette" | "mix" | "theme" | "brain" | "access" | "packs" | "voice" | "pointer" });
 export interface Card { title?: string; rows: Row[]; when?: (s: Settings) => boolean }
 export interface Group { id: string; name: string; tint: string; icon: GlyphName; about: string; cards: Card[]; /** A gap above it in the sidebar. */ gap?: boolean }
 
 const pct = (v: number) => `${Math.round(v * 100)}%`, ms = (v: number) => (v === 0 ? "None" : `${v} ms`), times = (v: number) => `${v.toFixed(v % 1 && (v * 100) % 10 ? 2 : 1)}×`;
-const lit = (s: Settings) => s.glow !== "off" || (VOICE && s.glowVoice), glowing = (s: Settings) => s.glow !== "off", talks = (s: Settings) => s.voice;
+const lit = (s: Settings) => s.glow !== "off" || (VOICE && s.glowVoice), glowing = (s: Settings) => s.glow !== "off", talks = (s: Settings) => s.voice, works = (s: Settings) => s.voice && s.voiceScreen;
 
 /** What matters most comes first: talking to it, then how it looks and opens, then its parts, then what is set once. */
 const ALL: Group[] = [
   { id: "voice", name: "Voice", tint: "#FF453A", icon: "mic", about: "Say what you want done on this computer, and Isle does it", cards: [
     { rows: [{ k: "voice", label: "Talk to Isle", kind: "switch", hint: "Hold Control+Option+V (Ctrl+Alt+V on a PC) and say it: “play chess until you win”, “email Priya that I am late”, “ask Claude to fix the login page”. Control+Option+D types what you say", find: "microphone dictation" },
       { k: "voiceScreen", label: "Control this computer", kind: "access", when: talks, hint: "See the app in front, click, type and carry on until it is done. You can stop it with Esc or by saying stop. It asks before it sends, pays or deletes", find: "accessibility permission screen recording act other apps click" },
-      { k: "voiceCursor", label: "Show its cursor", full: "Show Isle's cursor", kind: "switch", when: (s) => s.voice && s.voiceScreen, hint: "A second cursor shows where Isle is working. Yours goes back to where you left it", find: "pointer mouse animated" },
+      { k: "voiceCursor", label: "Show its pointer", full: "Show Isle's pointer", kind: "switch", when: works, hint: "A second pointer shows where Isle is working, as big as yours. Yours goes back to where you left it", find: "cursor mouse" },
+      { k: "voicePointer", label: "Pointer", full: "Isle's pointer", kind: "pointer", when: (s) => works(s) && s.voiceCursor, find: "cursor mouse shape arrow dot ring cross" },
+      { k: "voicePointerColour", label: "Pointer colour", kind: "choice", opts: [["black", "Black"], ["white", "White"], ["accent", "Accent"]], when: (s) => works(s) && s.voiceCursor, find: "cursor color" },
+      { k: "voicePointerSay", label: "Words beside it", full: "Words beside Isle's pointer", kind: "switch", when: (s) => works(s) && s.voiceCursor, hint: "What it is doing, in a small label. The notch says it either way", find: "label cursor" },
       { k: "voiceHands", label: "Emails and posts", kind: "choice", opts: [["app", "In the app"], ["quick", "Quick draft"]], when: (s) => s.voice && s.voiceScreen, hint: "In the app: it opens your mail and writes there while you watch. Quick draft: it opens a finished draft at once", find: "email post write compose link" }] },
     { title: "Dictation", when: talks, rows: [
       { k: "voicePolish", label: "Tidy what I dictate", kind: "switch", hint: "Your model sets the punctuation and takes out “um” and false starts before it is typed. What you dictate is sent to it. Off, or without a model: simple rules on this computer", find: "punctuation clean typing whisper flow" },
@@ -32,7 +36,7 @@ const ALL: Group[] = [
     ] },
     { title: "Conversation", when: talks, rows: [
       { k: "voiceStay", label: "After an answer", kind: "choice", opts: [["once", "Close"], ["follow", "Listen on"], ["always", "Stay on"]], hint: "Listen on: a few seconds for your next request. Stay on: until you say “stop listening”; after a pause it waits for “Hey Isle”", find: "stay open keep listening" },
-      { k: "voiceMode", label: "Mode", full: "Voice mode", kind: "choice", opts: [["fast", "Fast"], ["normal", "Normal"]], hint: "For short requests: Fast acts at once, Normal thinks first. Longer jobs always use the Normal model" },
+      { k: "voiceMode", label: "Mode", full: "Voice mode", kind: "choice", opts: [["fast", "Fast"], ["normal", "Normal"]], hint: "Fast: the quick model does the work and calls the stronger one only when it is stuck. Normal: the stronger one from the start" },
       { k: "voiceSpeak", label: "Read answers aloud", kind: "switch" },
       { k: "voiceVoice", label: "Voice", full: "Speaking voice", kind: "voice", when: (s) => s.voice && s.voiceSpeak, find: "narration speech sound female" },
     ] },
@@ -172,6 +176,7 @@ export function settingSpecs(): Spec[] {
   return GROUPS.flatMap(rowsOf).flatMap((r): Spec[] => {
     if (HANDS_ONLY.has(r.k) || seen.has(r.k)) return []; seen.add(r.k); const label = r.full ?? r.label;
     if (r.kind === "choice") return [{ k: r.k, label, kind: "choice", opts: r.opts }];
+    if (r.kind === "pointer") return [{ k: r.k, label, kind: "choice", opts: POINTERS }];
     if (r.kind === "palette") return [{ k: r.k, label, kind: "choice", opts: [...Object.entries(PALETTES).map(([id, p]) => [id, p.name] as [string, string]), ["accent", "Accent"]] }];
     if (r.kind === "range") return [{ k: r.k, label, kind: "range", min: r.min, max: r.max }];
     if (r.kind === "switch") return [{ k: r.k, label, kind: "switch" }];
