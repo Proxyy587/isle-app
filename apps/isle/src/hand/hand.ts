@@ -12,7 +12,7 @@ root.innerHTML = `<div class="haim"></div><div class="hcur"><div class="hbody"><
 const q = (c: string) => root.querySelector<HTMLElement>(c)!, cur = q(".hcur"), shape = q(".hshape"), tag = q(".htag"), words = q(".htag span"), keys = q(".hkeys"), aim = q(".haim");
 const calm = matchMedia("(prefers-reduced-motion: reduce)");
 
-let look: HandLook = { pointer: "arrow", fill: "#000000", mac: true }, at: P = { x: innerWidth / 2, y: 14 }, raf = 0, keysT = 0, aimT = 0;
+let look: HandLook = { pointer: "soft", fill: "#2F7BF2", mac: true }, at: P = { x: innerWidth / 2, y: 14 }, raf = 0, keysT = 0, aimT = 0;
 const home = (): P => ({ x: innerWidth / 2, y: 14 });
 const put = (p: P) => { at = p; cur.style.transform = `translate3d(${p.x.toFixed(1)}px,${p.y.toFixed(1)}px,0)`; const s = side(p, innerWidth, innerHeight); cur.classList.toggle("left", s.left); cur.classList.toggle("up", s.up); };
 put(at);

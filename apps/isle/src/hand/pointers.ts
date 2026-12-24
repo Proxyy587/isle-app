@@ -1,13 +1,13 @@
 // The shapes of Isle's own pointer, drawn in points around the spot they click (0, 0). They are as big as the system's.
 export type PointerId = "arrow" | "soft" | "dot" | "ring" | "cross";
 export type PointerColour = "black" | "white" | "accent";
-export const POINTERS: [PointerId, string][] = [["arrow", "Classic"], ["soft", "Modern"], ["dot", "Dot"], ["ring", "Ring"], ["cross", "Cross"]];
+export const POINTERS: [PointerId, string][] = [["soft", "Modern"], ["arrow", "Classic"], ["dot", "Dot"], ["ring", "Ring"], ["cross", "Cross"]];
 
 const ARROW = "M0 0V11.7L2.75 9.25 4.6 13.55A1.02 1.02 0 0 0 5.95 14.1L6.2 13.99A1.02 1.02 0 0 0 6.73 12.65L4.95 8.4H8.5Z", SOFT = "M.7 .7 4.1 11.9 6.6 6.6 11.9 4.1Z";
 /** Where the label starts, and what a press shrinks towards. */
 export const isArrow = (id: PointerId) => id === "arrow" || id === "soft";
 
-const isLight = (fill: string) => /^#f{3}(?:f{3})?$/i.test(fill);
+const isLight = (fill: string) => { const n = parseInt(fill.slice(1), 16); return fill.length === 7 && (n >> 16) * 0.3 + ((n >> 8) & 255) * 0.59 + (n & 255) * 0.11 > 215; };
 export const pointerEdge = (fill: string) => (isLight(fill) ? "#1d1d1f" : "#fff");
 /** `fill`: a colour. The thin edge around it is what keeps it visible on anything. */
 export function pointerSvg(id: PointerId, fill: string, size = 1): string {
