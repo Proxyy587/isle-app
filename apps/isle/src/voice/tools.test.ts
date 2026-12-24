@@ -20,3 +20,8 @@ test("only the last two looks are sent again", () => {
   const t = Array.from({ length: 4 }, (_, i) => ({ role: "user" as const, text: `<results>r${i}</results>\n<look>big ${i}</look>`, image: `p${i}` })), s = slim(t);
   expect(s.map((x) => x.image)).toEqual([undefined, undefined, "p2", "p3"]); expect(s[0]!.text).toBe("<results>r0</results>\n(an earlier look)"); expect(s[3]!.text).toContain("big 3");
 });
+test("many keys in one go, asked about when one of them sends, and stopped when the person takes over", async () => {
+  const { TOOLS } = await import("./tools"), did: string[] = [], link = { keys: async (k: string, n: number) => { did.push(`${k}x${n}`); }, focus: async () => ({ app: "Slack", title: "general", role: "field", name: "Message #general", secure: false }), under: async () => null }, env = (mine = true) => ({ link, job: { mine: async () => mine, note() {} } }) as never;
+  expect((await TOOLS.keys!.run({ list: ["left", "up", "left"] }, env())).ok).toBe(true); expect(did).toEqual(["leftx1", "upx1", "leftx1"]); expect(await TOOLS.keys!.risk!({ list: ["left", "up"] }, env(), false)).toBeNull(); expect(await TOOLS.keys!.risk!({ list: ["left", "cmd+q"] }, env(), false)).not.toBeNull();
+  did.length = 0; expect((await TOOLS.keys!.run({ list: Array(12).fill("left") }, env(false))).ok).toBe(false); expect(did.length).toBe(5);
+});
