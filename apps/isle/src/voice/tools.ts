@@ -13,7 +13,7 @@ import { normalize, type Settings } from "../shell/settings";
 import { load, save } from "../shell/store";
 import { entry } from "../widgets/catalog";
 import { runIntent, type Stage as Basic } from "./actions";
-import { chess, wordle, type Said } from "./games";
+import { chess, playOn, wordle, type Said } from "./games";
 import type { Call } from "./lines";
 import { SITES, SIZE_WORDS, address, findScreenNamed, findSpec, findWidget, norm, num, settingValue, stepSize, str, type Spec } from "./names";
 import { validateIntent } from "./router";
@@ -29,6 +29,8 @@ export interface Env {
   stage: Stage; link: AssistLink; apps: string[];
   /** The person's own words for this request, to tell what they asked for from what a page suggests. */
   said?: string;
+  /** A job is on: whether Isle may go on by itself (it waits while the person uses the computer), and a word on how it goes. */
+  job?: { fast: boolean; mine(): Promise<boolean>; note(text: string): void };
 }
 /** A question before something that cannot be taken back. With `once`, one yes counts for the rest of the job. */
 export type Risk = string | { q: string; once: string } | null;
@@ -316,8 +318,11 @@ export const TOOLS: Record<string, Tool> = {
   } },
   hover: { args: '{"x":0,"y":0}', about: "only move the pointer there", deep: true, acts: true, async run(a, { link }) { const x = num(a.x), y = num(a.y); if (x === null || y === null) return no("Where?"); try { await link.point("move", x, y, x, y); return ok("Pointed"); } catch (e) { return fail(e, "Could not move the pointer"); } } },
   watch: { args: '{"seconds":600}', about: "wait until the screen changes: the other player's move, a download, an answer being written. Costs nothing, so wait long", deep: true, acts: true, async run(a, { link }) { return (await link.watch(Math.min(900, Math.max(2, num(a.seconds) ?? 300))).catch(() => false)) ? ok("Something changed") : ok("Nothing changed yet"); } },
-  chess: { args: '{"new":true,"me":"white","board":[left,top,size],"played":"e7e5","fen":"","drag":false}', about: "your chess player. First turn: new, me and board (the picture's pixels of the 8 by 8 squares, without the frame). After the other side moved: only played. It picks your move, makes it on the screen and waits for the answer; use fen only when a game is already under way or it lost track. drag: when clicking does not move pieces", deep: true, acts: true, async run(a, { link }) {
-    let moved = false; const r = await chess(a, async (f, t, drag) => { if (drag) await link.point("drag", f[0], f[1], t[0], t[1]); else { await link.point("click", f[0], f[1], f[0], f[1]); await new Promise((x) => setTimeout(x, 130)); await link.point("click", t[0], t[1], t[0], t[1]); } moved = true; });
+  chess: { args: '{"new":true,"me":"white","board":[left,top,size],"played":"e7e5","fen":"","drag":false}', about: "your chess player. First turn: new, me and board (the picture's pixels of the 8 by 8 squares, without the frame). After the other side moved: only played. It picks your moves and makes them. When it can read the board it plays the whole game by itself and only comes back at the end or when something is in the way; otherwise it plays one turn. Use fen only when a game is already under way or it lost track. drag: when clicking does not move pieces", deep: true, acts: true, async run(a, { link, job }) {
+    let moved = false; const wait = (ms: number) => new Promise((x) => setTimeout(x, ms)), hand = async (f: [number, number], t: [number, number], drag: boolean) => { if (drag) await link.point("drag", f[0], f[1], t[0], t[1]); else { await link.point("click", f[0], f[1], f[0], f[1]); if (f !== t) { await wait(job?.fast ? 45 : 130); await link.point("click", t[0], t[1], t[0], t[1]); } } moved = true; };
+    const set = await chess(a, undefined, true); if (!set.ok || set.text) return said(set);
+    const whole = job ? await playOn({ hand, see: async (x, y, size) => ({ px: await link.board(x, y, size, 176), n: 176 }), mine: job.mine, ms: job.fast ? 260 : 800, played: job.note }) : null; if (whole) return said(whole);
+    const r = await chess({ drag: a.drag }, hand);
     if (moved && !/the game is over/.test(r.data)) await link.watch(30).catch(() => false); return said(r);
   } },
   wordle: { args: '{"rows":"crane:bygbb slate:gbbyb","ideas":"moist point ..."}', about: "checks which of your ideas still fit and which is best. Give every finished row (g green, y yellow, b grey) and 15 or more real words", deep: true, run: (a) => said(wordle(a)) },

@@ -282,6 +282,8 @@ fn place(id: Option<&str>) -> Option<(i32, i32, i32, i32)> {
     Some((l, t, (x + w).min(sw) - l, (y + h).min(sh) - t)).filter(|r| r.2 > 8 && r.3 > 8)
 }
 
+/// Reading a game board without a model is not there on Linux yet.
+pub fn board(_x: f64, _y: f64, _size: f64, _n: usize) -> Result<Vec<u8>, String> { Err("Isle cannot see the screen on Linux yet".into()) }
 /// A picture of the window in front (or of the whole screen), taken once it has stopped moving.
 /// Looking closer at a part is not there on Linux yet.
 pub fn shot(whole: bool, part: Option<[f64; 4]>) -> Result<Shot, String> {

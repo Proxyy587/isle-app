@@ -2,6 +2,7 @@ import { bridge } from "../platform/bridge";
 import { icons } from "../shell/icons";
 import { PALETTES, glowColours, parseMix, ring } from "../shell/glow";
 import { DEFAULTS, PRESETS, presetPatch, SETTINGS_KEY, THEMES, type Settings } from "../shell/settings";
+import { POINTERS, pointerFill, pointerSvg } from "../hand/pointers";
 import { esc, holdWhileTyping } from "../shell/ui";
 import { modelsHtml } from "./models";
 import type { Access, Provider, Voice } from "../platform/assist";
@@ -45,6 +46,7 @@ export const settingsPage: Page = {
       if (r.kind === "theme") return `<div class="themes">${THEMES.map((t) => { const P = PRESETS[t.id]; return `<button class="theme${P.surface === "glass" ? " glassy" : ""}" data-theme="${t.id}" role="radio" aria-checked="${v === t.id}" style="--tb:${P.bgColor};--ti:${P.ink};--ta:${P.accent};--tl:${P.live};--tr:${Math.round(14 * P.roundness)}px;--tf:${P.face === "pixel" ? "Pixelify Sans" : P.face === "mono" ? "ui-monospace, Menlo, monospace" : "inherit"}" title="${t.name}"><em class="mini"><u></u><u></u><u></u><s></s><s></s><s></s><s></s><i></i></em><b>${t.name}</b><span>Aa ${P.surface === "glass" ? "glass" : P.face === "pixel" ? "pixel" : P.face === "mono" ? "mono" : "solid"}</span></button>`; }).join("")}</div>`;
       if (r.kind === "color") { const cur = String(v ?? ""), own = !!cur && !SWATCHES.some((c) => c.toLowerCase() === cur.toLowerCase()); return `<div class="swatches dots">${SWATCHES.map((c) => `<button class="swatch" data-color="${c}" style="--c:${c}" role="radio" aria-checked="${cur.toLowerCase() === c.toLowerCase()}" aria-label="${c}"></button>`).join("")}<label class="swatch pick${own ? "" : " off"}" style="--c:${own ? cur : "#0A84FF"}" aria-label="Custom colour" title="Custom colour"><input type="color" data-colorpick value="${own ? cur : "#0A84FF"}"></label></div>`; }
       if (r.kind === "palette") return `<div class="pals" role="radiogroup" aria-label="Palette">${[...Object.entries(PALETTES).map(([id, p]) => [id, p.name]), ["accent", "Accent"], ["mix", "Custom"]].map(([id, n]) => `<button class="pal" data-pal="${id}" role="radio" aria-checked="${!st.glowColor && v === id}"><i style="background:${ring(glowColours({ glowColor: "", glowPalette: id as Settings["glowPalette"], glowMix: st.glowMix, accent: st.accent }))}"></i><span>${n}</span></button>`).join("")}</div>`;
+      if (r.kind === "pointer") return `<div class="ptrs" role="radiogroup" aria-label="Pointer">${POINTERS.map(([id, n]) => `<button class="ptr" data-pointer="${id}" role="radio" aria-checked="${v === id}"><i>${pointerSvg(id, pointerFill(st.voicePointerColour, st.accent))}</i><span>${n}</span></button>`).join("")}</div>`;
       if (r.kind === "mix") { const m = mix(); return `<div class="swatches dots mix">${m.map((c, i) => `<label class="swatch" style="--c:${c}" title="Change this colour" aria-label="Colour ${i + 1}"><input type="color" data-mix="${i}" value="${c}"></label>`).join("")}${m.length < 6 ? `<button class="swatch add" data-mixadd aria-label="Add a colour" title="Add a colour">+</button>` : ""}${m.length > 1 ? `<button class="swatch add" data-mixless aria-label="Remove the last colour" title="Remove the last colour">−</button>` : ""}</div>`; }
       if (r.kind === "text") return `<input class="stext" data-text="${r.k}" value="${esc(String(v ?? ""))}" placeholder="${esc(r.ph)}" maxlength="400" spellcheck="false" autocomplete="off">`;
       if (r.kind === "access") return `<button class="sw" role="switch" data-sw="${r.k}" aria-checked="${!!v}" aria-label="${esc(r.label)}"></button>`;
@@ -75,7 +77,7 @@ export const settingsPage: Page = {
       if (r.kind === "voice") return voiceHtml(what);
       if (r.kind === "packs") return `<div class="srow col bare"><div class="val">${packCards(st.pack)}</div><div class="what"><span>A pack replaces your screens. Undo brings them back</span></div>${canUndoPack() ? `<div class="val"><button class="chip sm" data-undopack>Undo last pack</button></div>` : ""}</div>`;
       if (r.kind === "theme") return `<div class="srow col bare"><div class="val">${ctl(r)}</div></div>`;
-      if (r.kind === "palette") return `<div class="srow col">${what}<div class="val">${ctl(r)}</div></div>`;
+      if (r.kind === "palette" || r.kind === "pointer") return `<div class="srow col">${what}<div class="val">${ctl(r)}</div></div>`;
       return `<div class="srow">${what}<div class="val">${ctl(r)}</div></div>`;
     };
     const has = (r: Row) => (r.k !== "haptics" || hasHaptics) && (r.k !== "taskbarLyrics" || hasTaskbar) && (r.k !== "sysNotices" || hasNotices) && (r.k !== "screenshotCopy" || hasShots);
@@ -157,7 +159,7 @@ export const settingsPage: Page = {
       const ch = t.closest<HTMLElement>("[data-v]");
       if (ch) { const k = (ch.parentElement as HTMLElement).dataset.choice!; ctx.update({ [k]: ch.dataset.v } as Partial<Settings>); ctx.haptic("tick"); draw(); return; }
       const sw = t.closest<HTMLElement>("[data-sw]");
-      if (sw) { const k = sw.dataset.sw!, on = sw.getAttribute("aria-checked") !== "true"; sw.setAttribute("aria-checked", String(on)); ctx.update({ [k]: on } as Partial<Settings>); tell(k, on); if (!query && (k === "voice" || k === "glowVoice" || k === "voiceSpeak" || k === "voiceScreen")) setTimeout(draw, 220); else resetChip(); return; }
+      if (sw) { const k = sw.dataset.sw!, on = sw.getAttribute("aria-checked") !== "true"; sw.setAttribute("aria-checked", String(on)); ctx.update({ [k]: on } as Partial<Settings>); tell(k, on); if (!query && (k === "voice" || k === "glowVoice" || k === "voiceSpeak" || k === "voiceScreen" || k === "voiceCursor")) setTimeout(draw, 220); else resetChip(); return; }
       const pk = t.closest<HTMLElement>("[data-pack]");
       if (pk) { const p = packById(pk.dataset.pack!); if (p) { applyPack(ctx, p); ctx.haptic("snap"); ctx.toast(`${p.name} pack`); draw(); } return; }
       if (t.closest("[data-undopack]")) { if (undoPack(ctx)) { ctx.toast("Pack undone"); draw(); } return; }
@@ -165,6 +167,8 @@ export const settingsPage: Page = {
       if (th) { ctx.update(presetPatch(th.dataset.theme as Settings["theme"])); ctx.haptic("tick"); draw(); return; }
       const co = t.closest<HTMLElement>("[data-color]");
       if (co) { ctx.update({ glowColor: co.dataset.color! }); ctx.haptic("tick"); draw(); return; }
+      const pt = t.closest<HTMLElement>("[data-pointer]");
+      if (pt) { ctx.update({ voicePointer: pt.dataset.pointer as Settings["voicePointer"] }); ctx.haptic("tick"); draw(); return; }
       const ac = t.closest<HTMLElement>("[data-accent]");
       if (ac) { ctx.update({ accent: ac.dataset.accent! }); ctx.haptic("tick"); draw(); return; }
       const pg = t.closest<HTMLElement>("[data-page]");

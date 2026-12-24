@@ -12,6 +12,7 @@ pub fn configure_window(win: &WebviewWindow) {
 
 /// Clicks do not pass through a window everywhere on Linux, so Isle's own cursor stays away.
 pub const SEES_THROUGH: bool = false;
+pub fn pointer_size() -> f64 { 1.0 }
 pub fn show_quietly(win: &WebviewWindow) { let _ = win.show(); }
 pub fn capabilities() -> Capabilities {
     Capabilities { hardware_notch: false, haptics: false, media: run("playerctl", &["--version"]).is_some(), blur: false, docked: true, taskbar: false, screenshots: false, notifications: false, glyphs: "own", push: false }

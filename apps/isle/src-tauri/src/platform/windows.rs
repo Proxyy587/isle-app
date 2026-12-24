@@ -12,6 +12,13 @@ pub fn configure_window(win: &WebviewWindow) {
 
 /// A window may be see-through and let clicks pass: Isle's own cursor can be shown.
 pub const SEES_THROUGH: bool = true;
+/// How much bigger than usual the person has made their pointer (Accessibility, Mouse pointer): 1 to 4.
+pub fn pointer_size() -> f64 {
+    use windows::Win32::System::Registry::{RegGetValueW, HKEY_CURRENT_USER, RRF_RT_REG_DWORD};
+    let (mut v, mut n) = (32u32, 4u32);
+    let _ = unsafe { RegGetValueW(HKEY_CURRENT_USER, windows::core::w!("Control Panel\\Cursors"), windows::core::w!("CursorBaseSize"), RRF_RT_REG_DWORD, None, Some(&mut v as *mut u32 as *mut _), Some(&mut n)) };
+    (v as f64 / 32.0).clamp(1.0, 4.0)
+}
 /// Puts a window on the screen without making Isle the active app.
 pub fn show_quietly(win: &WebviewWindow) {
     use windows::Win32::UI::WindowsAndMessaging::{ShowWindow, SW_SHOWNOACTIVATE};

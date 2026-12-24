@@ -255,6 +255,9 @@ private func fits(_ r: CGRect, _ edge: Int) -> (Int, Int) {
     out.update(from: grey, count: grey.count); return 0
 }
 
+/// The size the person gave their own pointer.
+@_cdecl("isle_pointer_size") public func pointerSize() -> Double { (CFPreferencesCopyAppValue("mouseDriverCursorSize" as CFString, "com.apple.universalaccess" as CFString) as? Double) ?? 1 }
+
 // ---- files --------------------------------------------------------------------------------------------------------
 
 /// Prints one page of HTML into a file. Lives until it is done; everything here happens on the main thread.

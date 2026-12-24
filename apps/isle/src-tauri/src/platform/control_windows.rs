@@ -644,9 +644,10 @@ impl View {
             ok.then_some(out)
         }
     }
-    fn glance(&self) -> Option<Vec<u8>> {
-        let (b, stride) = (self.copy(COLS, ROWS)?, ((COLS * 3 + 3) & !3) as usize);
-        Some((0..ROWS as usize).flat_map(|y| (0..COLS as usize).map(move |x| (y, x))).map(|(y, x)| { let i = y * stride + x * 3; ((b[i] as u32 * 29 + b[i + 1] as u32 * 150 + b[i + 2] as u32 * 77) >> 8) as u8 }).collect())
+    fn glance(&self) -> Option<Vec<u8>> { self.grey(COLS, ROWS) }
+    fn grey(&self, cols: i32, rows: i32) -> Option<Vec<u8>> {
+        let (b, stride) = (self.copy(cols, rows)?, ((cols * 3 + 3) & !3) as usize);
+        Some((0..rows as usize).flat_map(|y| (0..cols as usize).map(move |x| (y, x))).map(|(y, x)| { let i = y * stride + x * 3; ((b[i] as u32 * 29 + b[i + 1] as u32 * 150 + b[i + 2] as u32 * 77) >> 8) as u8 }).collect())
     }
 }
 
@@ -756,7 +757,7 @@ pub fn watch(most: Duration) -> bool {
     }
     while Instant::now() < until && WATCH.load(Ordering::Relaxed) == me {
         if v.glance().is_some_and(|g| differ(&v.grey, &g) > 0) { return true; }
-        std::thread::sleep(Duration::from_millis(450));
+        std::thread::sleep(Duration::from_millis(if hand::brisk() { 150 } else { 450 }));
     }
     false
 }
@@ -811,6 +812,15 @@ pub fn under(x: f64, y: f64) -> Option<Spot> {
     }
 }
 
+/// `n` by `n` shades of grey of a square of the last picture: a game board, looked at without a model.
+pub fn board(x: f64, y: f64, size: f64, n: usize) -> Result<Vec<u8>, String> {
+    let mut v = lock(&VIEW).clone().ok_or("Look at the screen first")?;
+    if !v.whole && front().is_none_or(|w| w.h != v.h) { return Err("The window changed, so Isle left it alone".into()); }
+    let (a, b) = (v.point(x, y).ok_or("That part is outside the picture")?, v.point(x + size, y + size).ok_or("That part is outside the picture")?);
+    (v.x, v.y, v.w, v.t) = (a.0, a.1, b.0 - a.0, b.1 - a.1);
+    v.grey(n as i32, n as i32).ok_or_else(|| NO_PICTURE.into())
+}
+
 /// "click", "double", "right", "move" or "drag" (from the first point to the second), in the pixels of the last picture.
 /// `held`: keys held down meanwhile; not on Windows yet.
 pub fn pointer(kind: &str, from: (f64, f64), to: (f64, f64), held: &str) -> Result<(), String> {
@@ -838,8 +848,9 @@ pub fn pointer(kind: &str, from: (f64, f64), to: (f64, f64), held: &str) -> Resu
     release_held();
     let own = hand::go(a.0 as f64, a.1 as f64, if kind == "move" { "" } else { "press" }, None);
     if own { put(a.0 - 3, a.1 - 2)?; put(a.0, a.1)?; } else { glide(now, a, 10)?; }
-    std::thread::sleep(Duration::from_millis(25));
-    let hold = Duration::from_millis(28);
+    let quick = hand::brisk();
+    std::thread::sleep(Duration::from_millis(if quick { 10 } else { 25 }));
+    let hold = Duration::from_millis(if quick { 14 } else { 28 });
     match kind {
         "move" => {}
         "right" => { hand::does("press", ""); mouse(MOUSEEVENTF_RIGHTDOWN, 0, 0)?; std::thread::sleep(hold); mouse(MOUSEEVENTF_RIGHTUP, 0, 0)?; }

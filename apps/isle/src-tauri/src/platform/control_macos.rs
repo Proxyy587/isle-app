@@ -598,7 +598,7 @@ pub fn type_text(text: &str) -> Result<(), String> {
     if into.as_ref().is_some_and(|i| i.secure()) { return Err(PASSWORD.into()); }
     if hand::on() {
         // Its cursor goes to where the words appear: the start of a small box, the top of a big one.
-        if let Some(r) = into.and_then(|i| i.rect).filter(|r| r.w > 4.0 && r.h > 4.0) { hand::go(r.x + (r.w * 0.5).min(70.0), r.y + (r.h * 0.5).min(26.0), "type", None); }
+        if let Some(r) = into.and_then(|i| i.rect).filter(|r| r.w > 4.0 && r.h > 4.0) { hand::aim(r.x, r.y, r.w, r.h); hand::go(r.x + (r.w * 0.5).min(70.0), r.y + (r.h * 0.5).min(26.0), "type", None); }
         hand::does("type", "");
     }
     let source = source()?;
@@ -731,7 +731,7 @@ fn value_of(el: &Cf, role: &str) -> String {
 struct Found { el: Cf, info: Info, role: &'static str, name: String, value: String }
 
 /// What `act` needs to find an element again and be sure it is still the same one.
-struct Seen { el: Cf, pid: i32, ax_role: String, label: String, role: &'static str, name: String, secure: bool, mid: Option<Point> }
+struct Seen { el: Cf, pid: i32, ax_role: String, label: String, role: &'static str, name: String, secure: bool, rect: Option<Rect> }
 static SEEN: Mutex<Vec<Seen>> = Mutex::new(Vec::new());
 
 fn app_el(pid: i32) -> Option<Cf> {
@@ -836,7 +836,7 @@ pub fn read_screen() -> Result<Screen, String> {
     let title = look(&win).map(|i| i.label).unwrap_or_default();
     let mut seen = vec![];
     let elements = found.into_iter().enumerate().map(|(i, f)| {
-        seen.push(Seen { el: f.el, pid: app.pid, secure: f.info.secure(), ax_role: f.info.role, label: f.info.label, role: f.role, name: f.name.clone(), mid: f.info.rect.map(|r| Point { x: r.x + r.w / 2.0, y: r.y + r.h / 2.0 }) });
+        seen.push(Seen { el: f.el, pid: app.pid, secure: f.info.secure(), ax_role: f.info.role, label: f.info.label, role: f.role, name: f.name.clone(), rect: f.info.rect });
         Element { n: i as u32 + 1, role: f.role, name: f.name, value: f.value, at: f.info.rect.and_then(|r| lock(&VIEW).as_ref()?.pixel(r.x + r.w / 2.0, r.y + r.h / 2.0)) }
     }).collect();
     *lock(&SEEN) = seen;
@@ -882,7 +882,7 @@ pub fn act(n: u32, action: &str, text: &str) -> Result<String, String> {
     let s = (n as usize).checked_sub(1).and_then(|i| seen.get(i)).ok_or(CHANGED)?;
     if s.secure { return Err(PASSWORD.into()); }
     if !unchanged(s) { return Err(CHANGED.into()); }
-    if let Some(m) = s.mid { if hand::go(m.x, m.y, if action == "press" { "press" } else { "" }, None) && action == "press" { hand::does("press", ""); } }
+    if let Some(r) = s.rect { hand::aim(r.x, r.y, r.w, r.h); if hand::go(r.x + r.w / 2.0, r.y + r.h / 2.0, if action == "press" { "press" } else { "" }, None) && action == "press" { hand::does("press", ""); } }
     // A press may open something heavy; the short time limit is only for reading.
     unsafe { AXUIElementSetMessagingTimeout(s.el.0, 1.0) };
     let press = || {
@@ -1010,7 +1010,7 @@ fn settle(v: &View, most: Duration) -> Option<Vec<u8>> {
     let until = Instant::now() + most;
     let mut last = v.glance()?;
     while Instant::now() < until {
-        std::thread::sleep(Duration::from_millis(90));
+        std::thread::sleep(Duration::from_millis(if hand::brisk() { 45 } else { 90 }));
         let now = v.glance()?;
         if differ(&last, &now) == 0 { return Some(now); }
         last = now;
@@ -1034,7 +1034,7 @@ pub fn shot(whole: bool, part: Option<[f64; 4]>) -> Result<Shot, String> {
     match unsafe { isle_region(app.pid, whole, o.as_mut_ptr()) } { 0 => {} 1 => return Err(NO_SIGHT.into()), _ => return Err("macOS could not take a picture of the screen".into()) }
     let before = lock(&VIEW).take();
     let mut v = View { display: o[0] as u32, corner: Point { x: o[1], y: o[2] }, part: Rect { x: o[3], y: o[4], w: o[5], h: o[6] }, px: (0, 0), pid: app.pid, whole, grey: vec![] };
-    v.grey = settle(&v, Duration::from_millis(1300)).unwrap_or_default();
+    v.grey = settle(&v, Duration::from_millis(if hand::brisk() { 600 } else { 1300 })).unwrap_or_default();
     let changed = before.is_none_or(|b| b.pid != v.pid || b.part != v.part || differ(&b.grey, &v.grey) > 0);
     take(v, EDGE, changed)
 }
@@ -1071,7 +1071,7 @@ pub fn watch(most: Duration) -> bool {
     }
     while Instant::now() < until && WATCH.load(std::sync::atomic::Ordering::Relaxed) == me {
         if v.glance().is_some_and(|g| differ(&v.grey, &g) > 0) { return true; }
-        std::thread::sleep(Duration::from_millis(450));
+        std::thread::sleep(Duration::from_millis(if hand::brisk() { 150 } else { 450 }));
     }
     false
 }
@@ -1114,6 +1114,28 @@ pub fn under(x: f64, y: f64) -> Option<Spot> {
     best
 }
 
+/// The button, field or link at a point, if it is one.
+fn outline(pid: i32, p: Point) -> Option<Rect> {
+    let mut out = std::ptr::null();
+    let e = unsafe { AXUIElementCopyElementAtPosition(app_el(pid)?.0, p.x as f32, p.y as f32, &mut out) };
+    let mut el = Cf::own(out).filter(|_| e == 0)?;
+    for _ in 0..3 {
+        let i = look(&el)?;
+        if !matches!(role(&i.role, &i.subrole).unwrap_or(""), "" | "text" | "row") { return i.rect; }
+        el = get_el(&el, "AXParent")?;
+    }
+    None
+}
+
+/// `n` by `n` shades of grey of a square of the last picture: a game board, looked at without a model.
+pub fn board(x: f64, y: f64, size: f64, n: usize) -> Result<Vec<u8>, String> {
+    let v = lock(&VIEW).clone().ok_or("Look at the screen first")?;
+    if front().is_none_or(|a| a.pid != v.pid) { return Err(CHANGED.into()); }
+    let (a, b) = (v.point(x, y).ok_or("That part is outside the picture")?, v.point(x + size, y + size).ok_or("That part is outside the picture")?);
+    let mut g = vec![0u8; n * n];
+    (unsafe { isle_glance(v.display, a.x - v.corner.x, a.y - v.corner.y, b.x - a.x, b.y - a.y, n as i32, n as i32, g.as_mut_ptr()) } == 0).then_some(g).ok_or_else(|| "macOS could not take a picture of the screen".into())
+}
+
 /// Where the person had left their pointer when Isle borrowed it for something that needs it to stay.
 static BORROWED: Mutex<Option<Point>> = Mutex::new(None);
 
@@ -1150,10 +1172,12 @@ pub fn pointer(kind: &str, from: (f64, f64), to: (f64, f64), held: &str) -> Resu
         Ok(())
     };
     let now = Cf::own(unsafe { CGEventCreate(std::ptr::null()) }).map_or(a, |e| unsafe { CGEventGetLocation(e.0) });
+    if hand::on() && kind != "drag" && kind != "move" && !v.whole { if let Some(r) = outline(v.pid, a) { hand::aim(r.x, r.y, r.w, r.h); } }
     let own = hand::go(a.x, a.y, if kind == "move" { "" } else { "press" }, None);
     if own { glide(5, Point { x: a.x - 6.0, y: a.y - 4.0 }, a, 3)?; } else { glide(5, now, a, 10)?; }
-    std::thread::sleep(Duration::from_millis(25));
-    let hold = Duration::from_millis(28);
+    let quick = hand::brisk();
+    std::thread::sleep(Duration::from_millis(if quick { 10 } else { 25 }));
+    let hold = Duration::from_millis(if quick { 14 } else { 28 });
     match kind {
         "move" => {}
         "right" => { hand::does("press", ""); post(3, a, 1, 1)?; std::thread::sleep(hold); post(4, a, 1, 1)?; }
@@ -1175,7 +1199,7 @@ pub fn pointer(kind: &str, from: (f64, f64), to: (f64, f64), held: &str) -> Resu
     if own {
         let mut away = lock(&BORROWED);
         // What opens on pointing would close again if the pointer left, so after a "move" it stays until the job is over.
-        if kind == "move" { away.get_or_insert(now); } else if away.is_none() { std::thread::sleep(Duration::from_millis(70)); post(5, now, 0, 0)?; }
+        if kind == "move" { away.get_or_insert(now); } else if away.is_none() { std::thread::sleep(Duration::from_millis(if quick { 25 } else { 70 })); post(5, now, 0, 0)?; }
     }
     Ok(())
 }

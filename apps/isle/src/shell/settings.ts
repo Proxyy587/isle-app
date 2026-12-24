@@ -23,6 +23,7 @@ export type DockLabels = "active" | "all" | "none";
 /** fast: act at once, short answers. normal: think, use several steps, check the result. */
 export type VoiceModeSetting = "fast" | "normal";
 export type Face = "system" | "mono" | "pixel";
+import { POINTERS, type PointerColour, type PointerId } from "../hand/pointers";
 import { PALETTE_IDS, parseMix, type PaletteId } from "./glow";
 import { DEFAULT_LAYOUT, normalizeLayout, type LayoutMode } from "./layout";
 /** The look-and-feel fields a theme sets in one go (Belay's Theme.swift presets, same names and numbers). */
@@ -139,6 +140,10 @@ export interface Settings {
   voiceVoice: string;
   /** Isle's own cursor shows where it works. */
   voiceCursor: boolean;
+  voicePointer: PointerId;
+  voicePointerColour: PointerColour;
+  /** A few words beside the pointer about what it is doing. */
+  voicePointerSay: boolean;
   /** "app": it writes and clicks in the app itself, as a person would. "quick": it opens finished drafts where there is a shortcut. */
   voiceHands: "app" | "quick";
   /** What is dictated is tidied by the chosen model before it is typed. */
@@ -219,6 +224,9 @@ export const DEFAULTS: Settings = {
   voiceSpeak: false,
   voiceVoice: "",
   voiceCursor: true,
+  voicePointer: "arrow",
+  voicePointerColour: "black",
+  voicePointerSay: false,
   voiceHands: "app",
   voicePolish: true,
   voiceScreen: true,
@@ -281,6 +289,8 @@ export function normalize(raw: unknown): Settings {
   n.voiceLinger = clamp(n.voiceLinger, 2, 20);
   if (!["small", "regular", "large"].includes(n.voiceSize)) n.voiceSize = "small";
   if (!["app", "quick"].includes(n.voiceHands)) n.voiceHands = "app";
+  if (!POINTERS.some(([id]) => id === n.voicePointer)) n.voicePointer = "arrow";
+  if (!["black", "white", "accent"].includes(n.voicePointerColour)) n.voicePointerColour = "black";
   if (!/^[\w.:-]{0,120}$/.test(n.voiceVoice)) n.voiceVoice = "";
   if (n.glowColor && !/^#[0-9a-f]{6}$/i.test(n.glowColor)) n.glowColor = "";
   if (!["fast", "normal"].includes(n.voiceMode)) n.voiceMode = "fast";

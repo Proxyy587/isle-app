@@ -1,4 +1,4 @@
-//! Isle's own cursor: a see-through window over the display Isle is working on, in which a pointer glides, presses and
+//! Isle's own pointer: a see-through window over the display Isle is working on, in which a pointer glides, presses and
 //! writes where Isle does. It is only a picture. The real clicks are made by `platform/control_*`, which call `go` first
 //! and wait until the picture has arrived. The window exists only while Isle is at work, so it costs nothing otherwise.
 #![cfg_attr(not(target_os = "macos"), allow(dead_code))]
@@ -18,6 +18,14 @@ struct Hand { app: AppHandle, look: Value, frame: Frame, at: (f64, f64) }
 struct Frame { x: f64, y: f64, w: f64, h: f64, k: f64 }
 
 static HAND: Mutex<Option<Hand>> = Mutex::new(None);
+/// The thing it goes to next, as x, y, width and height on the desktop: the page draws a thin line around it.
+static AIM: Mutex<Option<(f64, f64, f64, f64)>> = Mutex::new(None);
+/// Fast mode: shorter ways and shorter pauses. Also counts while no pointer is shown.
+static BRISK: AtomicBool = AtomicBool::new(false);
+pub fn set_brisk(on: bool) { BRISK.store(on, SeqCst); }
+pub fn brisk() -> bool { BRISK.load(SeqCst) }
+/// Only things with a clear outline: a line around half a window would say nothing.
+pub fn aim(x: f64, y: f64, w: f64, h: f64) { if on() && (6.0..=720.0).contains(&w) && (6.0..=260.0).contains(&h) { *AIM.lock().unwrap_or_else(|e| e.into_inner()) = Some((x, y, w, h)); } }
 /// The page has said that it listens.
 static READY: AtomicBool = AtomicBool::new(false);
 /// Goes up with every start and end, so a late goodbye never closes a window that is in use again.
@@ -33,7 +41,7 @@ fn frames(app: &AppHandle) -> Vec<Frame> {
 }
 fn holds(f: &Frame, x: f64, y: f64) -> bool { x >= f.x && y >= f.y && x < f.x + f.w && y < f.y + f.h }
 /// How long the glide takes: quick for short ways, never slow enough to wait for.
-pub fn pace(d: f64) -> u64 { (190.0 + d * 0.26).clamp(200.0, 560.0) as u64 }
+pub fn pace(d: f64, brisk: bool) -> u64 { if brisk { (70.0 + d * 0.11).clamp(80.0, 210.0) as u64 } else { (170.0 + d * 0.24).clamp(180.0, 480.0) as u64 } }
 
 fn place(win: &WebviewWindow, f: &Frame) {
     if cfg!(target_os = "macos") {
@@ -48,8 +56,9 @@ fn place(win: &WebviewWindow, f: &Frame) {
 fn tell(app: &AppHandle, v: Value) { let _ = app.emit_to(LABEL, "isle://hand", v); }
 
 /// Isle starts working: its cursor comes out of the island. `look` is passed on to the page (colours, first words).
-pub fn show(app: &AppHandle, look: Value) {
+pub fn show(app: &AppHandle, mut look: Value) {
     if !crate::platform::SEES_THROUGH { return; }
+    look["size"] = json!(crate::platform::pointer_size());
     TURN.fetch_add(1, SeqCst);
     let Some(f) = app.primary_monitor().ok().flatten().and_then(|m| { let p = m.position(); let all = frames(app); all.iter().find(|f| { let d = if cfg!(target_os = "macos") { m.scale_factor() } else { 1.0 }; f.x == p.x as f64 / d && f.y == p.y as f64 / d }).copied().or(all.first().copied()) }) else { return };
     let home = (f.x + f.w / 2.0, f.y + 16.0 * f.k);
@@ -91,7 +100,8 @@ pub fn on() -> bool { HAND.lock().unwrap_or_else(|e| e.into_inner()).is_some() }
 /// Glide to a place on the desktop and wait until it has arrived. False when there is no cursor to show.
 /// `ms`: a fixed time, for when the real pointer moves alongside; then it does not wait.
 pub fn go(x: f64, y: f64, how: &str, ms: Option<u64>) -> bool {
-    let (app, msg, wait) = {
+    let target = AIM.lock().unwrap_or_else(|e| e.into_inner()).take();
+    let (app, msg, wait, ring) = {
         let mut g = HAND.lock().unwrap_or_else(|e| e.into_inner());
         let Some(h) = g.as_mut() else { return false };
         if !holds(&h.frame, x, y) {
@@ -100,15 +110,16 @@ pub fn go(x: f64, y: f64, how: &str, ms: Option<u64>) -> bool {
                 h.frame = f;
             }
         }
-        let t = ms.unwrap_or_else(|| pace(((x - h.at.0).powi(2) + (y - h.at.1).powi(2)).sqrt() / h.frame.k));
+        let t = ms.unwrap_or_else(|| pace(((x - h.at.0).powi(2) + (y - h.at.1).powi(2)).sqrt() / h.frame.k, brisk()));
         h.at = (x, y);
         let f = h.frame;
-        (h.app.clone(), json!({ "t": "go", "x": (x - f.x) / f.k, "y": (y - f.y) / f.k, "ms": t, "how": how }), t)
+        (h.app.clone(), json!({ "t": "go", "x": (x - f.x) / f.k, "y": (y - f.y) / f.k, "ms": t, "how": how }), t, target.map(|r| json!({ "t": "aim", "x": (r.0 - f.x) / f.k, "y": (r.1 - f.y) / f.k, "w": r.2 / f.k, "h": r.3 / f.k })))
     };
     // The first time, the page may still be loading.
     for _ in 0..60 { if READY.load(SeqCst) { break } std::thread::sleep(Duration::from_millis(20)); }
+    if let Some(r) = ring { tell(&app, r); }
     tell(&app, msg);
-    if ms.is_none() { std::thread::sleep(Duration::from_millis(wait + 20)); }
+    if ms.is_none() { std::thread::sleep(Duration::from_millis(wait + if brisk() { 8 } else { 20 })); }
     true
 }
 /// Something that happens where the cursor already is: "press", "down", "up", "type", "scroll" or a key combination.
@@ -130,9 +141,10 @@ mod tests {
     use super::*;
     #[test]
     fn short_ways_are_quick_and_long_ones_never_drag_on() {
-        assert_eq!(pace(0.0), 200);
-        assert!(pace(400.0) > pace(100.0));
-        assert_eq!(pace(5000.0), 560);
+        assert_eq!(pace(0.0, false), 180);
+        assert!(pace(400.0, false) > pace(100.0, false));
+        assert_eq!(pace(5000.0, false), 480);
+        assert!(pace(5000.0, true) <= 210 && pace(0.0, true) >= 80);
     }
     #[test]
     fn a_point_belongs_to_one_display() {

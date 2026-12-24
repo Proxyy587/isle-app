@@ -189,6 +189,24 @@ test("a whole game of chess, played until it is over, however long that takes", 
   await voice.handle("play chess until you win"); link.ask = ask; expect(over(p)).toContain("White wins"); expect(voice.view.say).toBe("Checkmate, I won."); expect(looks).toBeGreaterThan(10); expect(voice.view.job).toBe(false);
 }, 90_000);
 
+test("fast mode stays with the quick model through a job, and calls the stronger one only when it is stuck", async () => {
+  stage.settings.voiceMode = "fast"; const used: string[] = [], quick: boolean[] = [], ask = link.ask; link.ask = (a) => { used.push(a.model); return ask(a); }; link.brisk = (on: boolean) => { quick.push(on); };
+  link.reply.push("look", 'click {"x":1,"y":1}', 'click {"x":2,"y":2}', "Sent it."); await voice.handle("press the two buttons there"); expect(new Set(used)).toEqual(new Set(["haiku"])); expect(quick).toContain(true);
+  used.length = 0; link.reply.length = 0; link.reply.push("look", 'click {"x":1,"y":1}', 'click {"x":1,"y":1}', "Done."); await voice.handle("press that button there"); expect(used.slice(0, 3)).toEqual(["haiku", "haiku", "haiku"]); expect(used.at(-1)).toBe("sonnet"); link.ask = ask;
+});
+
+test("a game whose board can be read off the screen needs the model only to find it and to say how it ended", async () => {
+  const { START, moves, over, parse, play } = await import("./chess"), { draw } = await import("./board.fake"); const { forgetGames } = await import("./games"); forgetGames();
+  let p = parse(START)!, from = -1, lit: number[] = [], seed = 7, asked = 0; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647; stage.settings.voiceMode = "fast";
+  link.point = async (_k, x, y) => {
+    const s = Math.floor((y - 100) / 80) * 8 + Math.floor((x - 300) / 80), m = moves(p).find((c) => c.from === from && c.to === s && (!c.promo || /q/i.test(c.promo))); if (!m) { from = s; return; } p = play(p, m); lit = [m.from, m.to]; from = -1;
+    if (!over(p)) setTimeout(() => { const l = moves(p), o = l[Math.floor(rnd() * l.length)]!; p = play(p, o); lit = [o.from, o.to]; }, 30);
+  };
+  link.board = async (x, y, s, n) => { const k = n / s; return draw(p, { x: (300 - x) * k, y: (100 - y) * k, size: 640 * k }, n, false, lit).px; };
+  const ask = link.ask; link.ask = async (a) => { asked++; link.reply.push(over(p) ? "Checkmate, I won." : asked === 1 ? "look" : 'chess {"new":true,"me":"white","board":[302,99,637]}'); return ask(a); };
+  await voice.handle("play chess until you win"); link.ask = ask; expect(over(p)).toContain("White wins"); expect(voice.view.say).toBe("Checkmate, I won."); expect(asked).toBeLessThan(6);
+}, 40_000);
+
 // ---- dictation, permissions, the cursor
 const dictated = async (text: string, other?: string) => { voice.key("dictate-down"); await settle(400); link.hear({ t: "ready" }); voice.key("dictate-up"); link.hear({ t: "final", text, other }); await until(() => voice.view.k === "done"); };
 test("dictation is tidied by the chosen model, which hears both versions", async () => {
