@@ -2,6 +2,7 @@
 // The shape is a full-stage layer revealed through a spring-driven clip-path (compositor-friendly, no layout per frame);
 // content is laid out once at its natural size and the clip reveals it. The native window never resizes.
 
+import { wearSky } from "./harbour";
 import { notices } from "./notices";
 import { bridge, STAGE, type Battery, type Notch, type UpdateInfo } from "../platform/bridge";
 import { icons } from "./icons";
@@ -1031,6 +1032,7 @@ export class Island {
     d.setProperty("--d", st.density === "compact" ? "0.82" : st.density === "comfortable" ? "1.18" : "1");
     root.dataset.theme = st.theme; root.dataset.glass = glass ? "1" : "0"; root.dataset.face = st.face; root.dataset.upper = st.statusUpper ? "1" : "0";
     if (!glass && this.lastGlass) { this.lastGlass = ""; bridge.glass(null, 0, false); }
+    wearSky(st);
     this.syncBeat();
   }
 }

@@ -5,7 +5,7 @@ import { load, save } from "../shell/store";
 import { timerSummary } from "../pages/timer";
 import { glyph } from "../shell/glyphs";
 import { register } from "./registry";
-import "./tasks"; import "./notes"; import "./clock"; import "./thismac"; import "./awake"; import "./metronome"; import "./tuner";
+import "./tasks"; import "./notes"; import "./clock"; import "./thismac"; import "./awake"; import "./metronome"; import "./tuner"; import "./weather/weather";
 
 // The built-in widgets beyond Tasks, Notepad, Clock and Agents: System, Time, Focus, Audio, Camera, Notifications.
 // Each one is a small live view that only works while the island is open.

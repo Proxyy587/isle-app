@@ -70,6 +70,10 @@ export interface Bridge {
   /** Look lyrics up (only after the owner opted in: it sends title, artist and length to lrclib.net). Null: none exist.
    *  Rejects when the service could not be reached, so the caller can try again. */
   lyrics(m: { title: string; artist: string; duration: number }): Promise<Lyrics | null>;
+  /** Today's forecast for a spot, as Open-Meteo sends it. Only for a town the person chose. Rejects when offline. */
+  weather(at: { lat: number; lon: number }): Promise<unknown>;
+  /** Towns with this name. Sends the name to Open-Meteo. */
+  places(name: string): Promise<{ name: string; where: string; lat: number; lon: number }[]>;
   /** Show or hide the current lyric line in the empty left part of the taskbar. Resolves to whether it is showing. */
   taskbarLyrics(on: boolean): Promise<boolean>;
   stats(): Promise<Stats | null>;
@@ -201,6 +205,7 @@ function browserBridge(): Bridge {
       return { title: "Midnight Run", artist: "The Paper Kites", playing, position: pos, duration: 221, app: "Spotify", art: DEMO_ART };
     },
     onMediaChange() {},
+    async weather() { return null; }, async places(n) { return demo ? [{ name: n, where: "Sample", lat: 0, lon: 0 }] : []; },
     async lyrics() { return demo ? { synced: DEMO_LYRICS, plain: null } : null; },
     mediaCommand(c) {
       if (c === "playpause") playing = !playing;
@@ -306,6 +311,7 @@ function tauriBridge(): Bridge {
     media: () => call<Media | null>("media").catch(() => null),
     onMediaChange(cb) { import("@tauri-apps/api/event").then(({ listen }) => listen("isle://media", () => cb())); },
     mediaCommand(c) { call("media_command", { command: c }).catch(() => {}); },
+    weather: (at) => call<unknown>("weather", at), places: (name) => call("places", { name }),
     lyrics: (m) => call<Lyrics | null>("lyrics", m),
     taskbarLyrics: (on) => call<boolean>("taskbar_lyrics", { on }).catch(() => false),
     stats: () => call<Stats | null>("stats").catch(() => null),
