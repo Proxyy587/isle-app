@@ -25,6 +25,13 @@ export async function copyHookSetup(ctx: PageCtx) {
   bridge.copy(JSON.stringify({ hooks: { PermissionRequest: [{ hooks: [{ type: "command", command, timeout: 120 }] }] } }, null, 2));
   ctx.toast("Copied. Paste it into ~/.claude/settings.json");
 }
+export type Setup = "claude" | "codex" | "json";
+/** How an agent learns of Isle: a line for its terminal, or the piece for its settings file. Isle writes neither itself. */
+export const toolSetup = (exe: string, how: Setup): string => how === "json" ? JSON.stringify({ mcpServers: { isle: { command: exe, args: ["--isle-mcp"] } } }, null, 2) : `${how === "claude" ? "claude mcp add --scope user isle --" : "codex mcp add isle --"} "${exe}" --isle-mcp`;
+export async function copyToolSetup(ctx: PageCtx, how: Setup) {
+  const { exe } = await bridge.asks.info(); bridge.copy(toolSetup(exe, how));
+  ctx.toast(how === "json" ? "Copied. Paste it into ~/.cursor/mcp.json" : "Copied. Run it once in a terminal");
+}
 /** Ask a pretend question through the real hook, so Allow and Deny can be tried without an agent. */
 export async function testHook(ctx: PageCtx) {
   const r = await bridge.asks.test().catch(() => "failed" as const);

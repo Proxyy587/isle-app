@@ -6,6 +6,17 @@ Format: `- **Area:** what you can do now.` Use Added / Changed / Fixed. No inter
 
 ## Unreleased
 
+## 0.1.23 - 2026-12-24
+
+### Added
+- **Isle as a tool for your coding agent:** Claude Code, Codex and Cursor can ask Isle to look at the screen, work in an app, point something out, or ask you a question in the notch. It is off until you turn it on in Settings > Agents, where you copy the setup for your agent. Each session asks you once before it sees anything, sending, paying and deleting still ask every time, and Esc stops it.
+- **Routines:** do something, say "save this as my morning setup", and later "run my morning setup". When the steps are clear it runs without a model. See, add and remove them in Settings > Voice > Routines.
+- **Again:** after scrolling, say "again", "a little more", "a lot more" or "back a bit".
+- **History:** Settings > AI usage lists the last 60 requests, what Isle did for each, who asked, and how many tokens it took. It stays on your computer, and you can switch it off or clear it.
+
+### Fixed
+- **Saying yes in the middle of a job:** a spoken "yes" could leave the job waiting for ever. It now goes on.
+
 ## 0.1.22 - 2026-12-24
 
 ### Added

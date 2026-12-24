@@ -7,6 +7,7 @@ import { screens } from "../shell/screenstore";
 import { music } from "../shell/music";
 import { timerControl } from "../pages/timer";
 import type { Spec } from "./names";
+import { routines } from "./routines";
 import { TOOLS, type Stage } from "./tools";
 
 export type Mode = "fast" | "normal";
@@ -160,5 +161,6 @@ export function state(st: Stage, front: string | null, now = new Date()): string
     ...screens.all().map((x) => `screen ${x.id} "${x.name}"${x.hidden ? " (hidden)" : ""}: ${x.items.map((i) => `${i.w}:${i.s}`).join(" ") || "empty"}`),
     `theme: ${String(s.theme)}, accent ${String(s.accent)}${changed.length ? `; changed settings: ${changed.join(", ")}` : ""}`,
     `music: ${m ? `${m.title} by ${m.artist}${m.playing ? "" : " (paused)"}` : "nothing"}; timer: ${t.running ? `${t.seconds} s left` : "off"}; open tasks: ${tasks}`,
+    ...(routines().length ? [`routines: ${routines().map((r) => r.name).join(", ")}`] : []),
   ].join("\n");
 }

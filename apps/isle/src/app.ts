@@ -15,6 +15,7 @@ import { setScanning, onAgentAsk, onAgentAskDone } from "./widgets/agents/store"
 import { PACK_ASKED_KEY } from "./pages/packs";
 import { settingSpecs, settingsPage } from "./pages/settings";
 import { VoiceSession } from "./voice/session";
+import { Guests } from "./voice/guest";
 import { VOICE } from "./voice/flag";
 
 const stage = document.getElementById("stage")!;
@@ -61,6 +62,9 @@ if (VOICE && !embed) {
   bridge.onVoiceKey((k) => voice.key(k));
   voice.onView((v) => island.setVoice(v)); voice.onLevel((l) => island.setVoiceLevel(l)); island.onVoice = (a) => voice.press(a);
   window.addEventListener("keydown", (e) => { if (e.key === "Escape" && voice.view.k !== "idle") { e.stopImmediatePropagation(); voice.cancel(); } }, true);
+  // Claude Code, Codex and the like may borrow Isle's eyes and hands, if that is switched on and the person lets them in.
+  const guests = new Guests(voice, () => island.ctx.settings.agentTools), t = bridge.tools;
+  t?.onCall((v) => { void guests.call(v).then((r) => t.answer(v.id, r)); }); t?.onGone((id) => guests.gone(id));
   (window as unknown as { isleVoice: VoiceSession }).isleVoice = voice; // the browser demo and hand tests drive it with isleVoice.handle("...")
 }
 if (embed) {

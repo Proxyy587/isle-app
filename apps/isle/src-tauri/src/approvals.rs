@@ -77,8 +77,8 @@ fn info_is_stale(path: &std::path::Path, own: u16) -> bool {
     }
 }
 
-fn token() -> String {
-    // Not a secret that protects data: it only stops other programs from queuing fake questions. Unpredictable enough.
+pub(crate) fn token() -> String {
+    // In a file only this user can read. It keeps other users and web pages away from the socket; whoever has it can still only ask.
     let mut b = [0u8; 16];
     let _ = std::fs::File::open("/dev/urandom").and_then(|mut f| f.read_exact(&mut b));
     if b == [0u8; 16] {
@@ -88,7 +88,13 @@ fn token() -> String {
     b.iter().map(|x| format!("{x:02x}")).collect()
 }
 
-pub fn spawn(app: AppHandle, asks: Arc<Asks>) {
+/// Where the running Isle listens, and the word it wants to hear first.
+pub(crate) fn address() -> Option<(u16, String)> {
+    let v = serde_json::from_str::<Value>(&std::fs::read_to_string(info_path()).ok()?).ok()?;
+    Some((u16::try_from(v["port"].as_u64()?).ok()?, v["token"].as_str()?.to_string()))
+}
+
+pub fn spawn(app: AppHandle, asks: Arc<Asks>, guests: Arc<crate::guest::Guests>) {
     let Ok(listener) = TcpListener::bind("127.0.0.1:0") else { return };
     let Ok(addr) = listener.local_addr() else { return };
     let tok = token();
@@ -119,17 +125,17 @@ pub fn spawn(app: AppHandle, asks: Arc<Asks>) {
         let mut n = 0u64;
         for conn in listener.incoming().flatten() {
             n += 1;
-            let (app, asks, tok) = (app.clone(), asks.clone(), tok.clone());
-            std::thread::spawn(move || serve(conn, app, asks, tok, n));
+            let (app, asks, guests, tok) = (app.clone(), asks.clone(), guests.clone(), tok.clone());
+            std::thread::spawn(move || serve(conn, app, asks, guests, tok, n));
         }
     });
 }
 
-fn serve(conn: TcpStream, app: AppHandle, asks: Arc<Asks>, tok: String, n: u64) {
+fn serve(conn: TcpStream, app: AppHandle, asks: Arc<Asks>, guests: Arc<crate::guest::Guests>, tok: String, n: u64) {
     let _ = conn.set_read_timeout(Some(Duration::from_secs(5)));
     let mut line = String::new();
     let Ok(rd) = conn.try_clone() else { return };
-    if BufReader::new(rd).take(64 * 1024).read_line(&mut line).is_err() {
+    if BufReader::new(rd).take(1 << 20).read_line(&mut line).is_err() {
         return;
     }
     let Ok(v) = serde_json::from_str::<Value>(&line) else { return };
@@ -137,6 +143,7 @@ fn serve(conn: TcpStream, app: AppHandle, asks: Arc<Asks>, tok: String, n: u64) 
     if v["token"].as_str() != Some(tok.as_str()) {
         return;
     }
+    if v["kind"] == "tool" { return crate::guest::serve(conn, app, guests, &v, n); }
     let s = |k: &str| v[k].as_str().unwrap_or("").chars().take(300).collect::<String>();
     if s("session") != TEST {
         let _ = std::fs::write(seen_path(), "");
@@ -178,11 +185,12 @@ pub fn listening(asks: &Asks) -> bool {
     *asks.live.lock().unwrap()
 }
 
-/// What goes in `~/.claude/settings.json`; shown to the user to paste, never written by Isle.
-pub fn hook_command() -> String {
-    let exe = std::env::current_exe().map(|p| p.to_string_lossy().to_string()).unwrap_or_else(|_| "isle".into());
-    format!("\"{exe}\" --isle-hook")
+/// This program as others can start it. An AppImage runs from a folder that is gone once it quits, so there it is the file itself.
+pub fn exe() -> String {
+    std::env::var("APPIMAGE").ok().filter(|p| !p.is_empty()).or_else(|| std::env::current_exe().ok().map(|p| p.to_string_lossy().to_string())).unwrap_or_else(|| "isle".into())
 }
+/// What goes in `~/.claude/settings.json`; shown to the user to paste, never written by Isle.
+pub fn hook_command() -> String { format!("\"{}\" --isle-hook", exe()) }
 
 /// Runs the hook command itself with a pretend request and reports what the agent would have been told.
 pub fn test() -> &'static str {
@@ -226,11 +234,8 @@ pub fn run_hook() {
     if needs_terminal(v["tool_name"].as_str().unwrap_or("")) {
         return;
     }
-    let Ok(info) = std::fs::read_to_string(info_path()) else { return };
-    let Ok(info) = serde_json::from_str::<Value>(&info) else { return };
-    let (Some(port), Some(tok)) = (info["port"].as_u64(), info["token"].as_str()) else { return };
-    let Ok(addr) = format!("127.0.0.1:{port}").parse() else { return };
-    let Ok(mut conn) = TcpStream::connect_timeout(&addr, Duration::from_millis(400)) else { return };
+    let Some((port, tok)) = address() else { return };
+    let Ok(mut conn) = TcpStream::connect_timeout(&([127, 0, 0, 1], port).into(), Duration::from_millis(400)) else { return };
     let tool = v["tool_name"].as_str().unwrap_or("tool");
     let req = serde_json::json!({
         "token": tok, "session": v["session_id"], "cwd": v["cwd"], "tool": tool,

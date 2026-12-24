@@ -85,6 +85,8 @@ export interface Settings {
   glowAgents: boolean;
   glowMic: boolean;
   agentScan: boolean;
+  /** Other agents may use Isle as a tool (voice/guest.ts). Each session still asks. */
+  agentTools: boolean;
   agentsPill: boolean;
   /** Download new versions in the background and say so in the notch. Off: Isle only tells you one exists. */
   autoUpdate: boolean;
@@ -149,6 +151,8 @@ export interface Settings {
   voiceGuide: boolean;
   /** What it was asked to remember goes along with each request. */
   voiceRemember: boolean;
+  /** Keep a list of what Isle did lately (voice/diary.ts). */
+  voiceDiary: boolean;
   /** Isle's own cursor shows where it works. */
   voiceCursor: boolean;
   voicePointer: PointerId;
@@ -212,6 +216,7 @@ export const DEFAULTS: Settings = {
   glowAgents: true,
   glowMic: true,
   agentScan: true,
+  agentTools: false,
   agentsPill: true,
   autoUpdate: true,
   shareUsage: false,
@@ -241,6 +246,7 @@ export const DEFAULTS: Settings = {
   voiceAhead: true,
   voiceGuide: false,
   voiceRemember: true,
+  voiceDiary: true,
   voiceCursor: true,
   // Not the look of the system's own pointer, so nobody takes one for the other.
   voicePointer: "soft",

@@ -10,7 +10,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 
 /// One answer. `input` is everything the model read, `cached` the part of it that it still knew.
-#[derive(Default, Clone, Debug, PartialEq)]
+#[derive(Serialize, Default, Clone, Debug, PartialEq)]
 pub struct Used { pub model: String, pub input: u64, pub cached: u64, pub output: u64 }
 
 impl Used {
@@ -65,21 +65,28 @@ fn save(p: &Path, b: &Book) -> std::io::Result<()> {
     std::fs::rename(&tmp, p)
 }
 
-/// Writes one answer down. `wrote`: how many letters came back. An answer that never began costs nothing.
-pub fn note(ask: &Ask, used: &Used, wrote: usize) { note_at(&file(), ask, used, wrote) }
-fn note_at(p: &Path, ask: &Ask, used: &Used, wrote: usize) {
-    if !day_ok(&ask.day) || (used.input == 0 && wrote == 0) { return; }
+/// What one answer came to, and whether that is worked out from the length of the text because nobody told. `wrote`: how many
+/// letters came back. An answer that never began costs nothing.
+pub fn came_to(ask: &Ask, used: &Used, wrote: usize) -> Option<(Used, bool)> {
+    if used.input == 0 && wrote == 0 { return None; }
     let about = used.input == 0;
     let input = if about { ask.turns.iter().map(|t| t.text.len() / 4 + if t.image.is_some() { 1200 } else { 0 }).sum::<usize>() as u64 + ask.system.len() as u64 / 4 } else { used.input };
     let output = used.output.max(wrote as u64 / 4); // cut off in the middle: the sum never came
-    let what = match ask.what.as_str() { w @ ("job" | "dictate") => w, _ => "ask" };
     let model = [&used.model, &ask.model].into_iter().find(|m| !m.is_empty()).cloned().unwrap_or_default();
+    Some((Used { model, input, cached: used.cached.min(input), output }, about))
+}
+/// Writes one answer down.
+pub fn note(ask: &Ask, used: &Used, wrote: usize) { note_at(&file(), ask, used, wrote) }
+fn note_at(p: &Path, ask: &Ask, used: &Used, wrote: usize) {
+    if !day_ok(&ask.day) { return; }
+    let Some((Used { model, input, cached, output }, about)) = came_to(ask, used, wrote) else { return };
+    let what = match ask.what.as_str() { w @ ("job" | "dictate") => w, _ => "ask" };
     let _one = WRITING.lock().unwrap();
     let mut b = load_from(p);
     let day = b.days.entry(ask.day.clone()).or_default();
     let i = day.iter().position(|r| r.provider == ask.provider && r.model == model && r.what == what).unwrap_or_else(|| { day.push(Row { provider: ask.provider.clone(), model, what: what.into(), ..Default::default() }); day.len() - 1 });
     let r = &mut day[i];
-    (r.answers, r.input, r.cached, r.output, r.about) = (r.answers + 1, r.input + input, r.cached + used.cached.min(input), r.output + output, r.about + about as u64);
+    (r.answers, r.input, r.cached, r.output, r.about) = (r.answers + 1, r.input + input, r.cached + cached, r.output + output, r.about + about as u64);
     while b.days.len() > KEEP { b.days.pop_first(); }
     let _ = save(p, &b);
 }
