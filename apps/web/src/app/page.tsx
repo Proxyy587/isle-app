@@ -4,7 +4,9 @@ import { Faq } from "@/components/Bits";
 import { GetIsle } from "@/components/GetIsle";
 import { Hero } from "@/components/Hero";
 import { Voice } from "@/components/Voice";
-import { Features } from "@/components/Landing";
+import { Day } from "@/components/Day";
+import { Play } from "@/components/Play";
+import { Tools } from "@/components/Tools";
 
 const FAQ: [string, string][] = [
   ["How do I open it?", "Hover the notch, or on a Mac press Control Option Space. Click away or press Escape to close it."],
@@ -22,7 +24,9 @@ export default function Home() {
       <main id="top">
         <Hero />
         <Voice />
-        <Features />
+        <Day />
+        <Play />
+        <Tools />
         <section id="faq"><div className="wrap split-2"><div><h2>Good questions.</h2><p className="fine">Something else? <a href={`${GH}/issues`} target="_blank" rel="noopener noreferrer">Open an issue on GitHub</a>.</p></div><Faq items={FAQ} /></div></section>
         <GetIsle />
       </main>

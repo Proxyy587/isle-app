@@ -1,7 +1,7 @@
-/* The landing page: words, the harbour with the real app in it, a sample of voice, four short answers, questions. */
+/* The landing page: words, the harbour with the real app in it, a sample of voice, a day, a game, the tools, questions. */
 .hero{position:relative;isolation:isolate;padding-top:clamp(48px,5vw,76px);text-align:center}
 .hero .wrap{display:grid;justify-items:center}
-.hero h1{max-width:14ch}
+.hero h1{max-width:17ch}
 .hero-line{margin:22px 0 32px;max-width:28em;font-size:clamp(18px,1.5vw,20px);line-height:1.5;color:var(--ink2);text-wrap:balance}
 .get-it{position:relative}
 .hero .fine{margin-top:18px}
@@ -12,15 +12,47 @@
 .screen iframe{position:absolute;top:0;left:8%;width:84%;height:100%}
 .row{display:flex;flex-wrap:wrap;justify-content:center;gap:4px;margin-bottom:28px}
 .head h2{max-width:none}.head:has(+.row){margin-bottom:28px}
-.row button{min-height:44px;padding:0 18px;clip-path:var(--step);font-size:17px;font-weight:500;color:var(--ink2);transition:color .2s,background .2s}
+.row button{min-height:44px;padding:0 18px;clip-path:var(--step);font-family:var(--pixel);font-size:18px;word-spacing:-.1em;color:var(--ink2);transition:color .2s,background .2s}
 .row button:hover{color:var(--ink)}.row button[aria-pressed=true]{background:var(--card);color:var(--ink)}.row button:focus-visible{outline-offset:-5px}
 .under{margin:24px auto 0;max-width:40em;text-align:center;font-size:16px;color:var(--ink2);text-wrap:balance}
 @media(max-width:700px){.screen{aspect-ratio:1/1.02}.screen iframe{width:150%;left:-25%}.row{margin:0 auto 22px;max-width:320px}.row button{padding:0 13px;font-size:16px}}
-/* the rest, in words */
-.more{display:grid;grid-template-columns:repeat(4,1fr);gap:32px clamp(28px,3vw,44px)}
-.more h3{font-size:19px}.more p{margin-top:10px;color:var(--ink2);font-size:16px}
-#features .under{margin-top:clamp(40px,4vw,56px)}
-@media(max-width:960px){.more{grid-template-columns:1fr 1fr}}@media(max-width:560px){.more{grid-template-columns:1fr}}
+/* a day at the harbour: the section is long, its picture stands still and scrolling turns the clock */
+.day{height:420svh;margin-top:var(--gap);padding:0}
+.day-in{position:sticky;top:var(--bar);height:calc(100svh - var(--bar));overflow:hidden;background:var(--card)}
+.day-in iframe{position:absolute;top:0;left:50%;width:min(960px,100%);height:min(560px,78%);transform:translateX(-50%)}
+.day-card{position:absolute;left:50%;bottom:clamp(16px,5svh,52px);transform:translateX(-50%);width:min(880px,100% - 40px);display:grid;grid-template-columns:auto 1fr auto;gap:36px;align-items:center;padding:26px 30px;background:var(--paper);clip-path:var(--step-l)}
+.day-time{font-size:clamp(52px,6vw,84px);line-height:1;letter-spacing:-.05em}
+.day-words{display:grid}.day-words>div{grid-area:1/1;visibility:hidden;opacity:0;transition:opacity .25s steps(4),visibility .25s}.day-words>.on{visibility:visible;opacity:1}
+.day-words h2{font-size:clamp(24px,2.3vw,32px)}.day-words p{margin-top:8px;color:var(--ink2);font-size:16.5px;max-width:27em}
+.day-dots{display:grid}.day-dots button{width:28px;height:24px;display:grid;place-items:center}.day-dots button::before{content:"";width:8px;height:8px;background:var(--line)}.day-dots button[aria-current]::before{background:var(--ink)}.day-dots button:hover::before{background:var(--sea)}
+@media(max-width:700px){.day-in iframe{width:150%;height:62%}.day-card{grid-template-columns:1fr auto;gap:12px 16px;padding:18px 20px}.day-words{grid-column:1/-1}.day-time{font-size:46px}.day-dots{display:flex}.day-words p{font-size:15.5px}}
+
+/* 2048 */
+.play{display:grid;grid-template-columns:1fr auto;gap:40px clamp(40px,7vw,110px);align-items:center;max-width:1100px}
+.play-say>p{margin-top:20px;max-width:27em;color:var(--ink2);font-size:18px}.play-say>.fine{margin-top:16px;font-size:15px}
+.play-do{display:flex;flex-wrap:wrap;gap:8px;margin-top:28px}
+.board{--c:clamp(68px,8.4vw,104px);--g:9px;position:relative;width:calc(4*var(--c) + 5*var(--g));height:calc(4*var(--c) + 5*var(--g));background:var(--card);clip-path:var(--step-l);outline:none}
+.board.mine{touch-action:none;cursor:grab}
+.board>*{position:absolute;left:var(--g);top:var(--g);width:var(--c);height:var(--c);transform:translate(calc(var(--x)*(var(--c) + var(--g))),calc(var(--y)*(var(--c) + var(--g))));clip-path:var(--step)}
+.board>i{background:var(--paper);opacity:.55}
+.board>b{transition:transform .11s steps(4);font-weight:400;z-index:2}.board>.gone{z-index:1}
+.board span{position:absolute;inset:0;display:grid;place-items:center;font-size:calc(var(--c)*.42);letter-spacing:-.05em;background:var(--tile);color:var(--on,var(--ink));clip-path:var(--step)}
+.board [data-long] span{font-size:calc(var(--c)*.32)}.board .new span{animation:tile-new .15s .08s steps(3) backwards}.board .grew span{animation:tile-grew .14s .08s steps(2)}
+@keyframes tile-new{from{transform:scale(0)}}@keyframes tile-grew{50%{transform:scale(1.07)}}
+.v1{--tile:var(--line)}.v2{--tile:color-mix(in srgb,var(--deep) 70%,var(--line))}.v3{--tile:var(--deep)}.v4{--tile:color-mix(in srgb,var(--deep) 62%,var(--sea))}.v5{--tile:color-mix(in srgb,var(--deep) 32%,var(--sea));--on:var(--paper)}.v6{--tile:var(--sea);--on:var(--paper)}.v7{--tile:color-mix(in srgb,var(--sea) 66%,var(--ink));--on:var(--paper)}.v8{--tile:color-mix(in srgb,var(--sea) 33%,var(--ink));--on:var(--paper)}.v9{--tile:var(--ink);--on:var(--paper)}.v10{--tile:#ffd27a;--on:#24160a}.v11,.v12{--tile:#ff9d5c;--on:#24160a}
+.score{display:grid;grid-template-columns:repeat(3,1fr);margin-top:18px}.score dt{font-size:15px;color:var(--ink2)}.score dd{margin:2px 0 0;font-size:28px;line-height:1.1}
+@media(max-width:860px){.play{grid-template-columns:1fr;justify-items:center;text-align:center}.play-say>p{margin-inline:auto}.play-do{justify-content:center}.board{--c:min(76px,(100vw - 86px)/4)}.score{text-align:left}}
+
+/* the tools, as they are drawn in the theme */
+.tools{display:flex;flex-wrap:wrap;justify-content:center;gap:12px 8px;max-width:1080px;margin-inline:auto}
+.tools button{display:grid;grid-template-rows:96px auto;gap:14px;justify-items:center;align-items:end;width:164px;padding:14px 8px 16px;clip-path:var(--step);color:var(--ink2);transition:background .15s,color .15s}
+.tools svg{transition:transform .16s steps(2)}.tools span{font-size:17px}
+.tools .on{background:var(--card);color:var(--ink)}.tools .on svg{transform:translateY(-5px)}.tools button:focus-visible{outline-offset:-5px}
+.d0{fill:var(--paper)}.d1{fill:var(--deep)}.d2{fill:var(--sea)}.d3{fill:var(--ink)}
+.two g{animation:swap 1.1s steps(1) infinite}.two g+g{animation-delay:-.55s}@keyframes swap{0%{visibility:visible}50%{visibility:hidden}}
+.tools-say{min-height:1.5em}#tools .under{margin-top:clamp(36px,4vw,56px)}
+@media(max-width:700px){#tools .head{position:sticky;top:var(--bar);z-index:3;margin-bottom:12px;padding:14px 0;gap:10px;background:var(--paper)}.tools-say{min-height:3em}.tools{gap:4px}.tools button{width:calc((100vw - 52px)/3);grid-template-rows:76px auto;gap:10px;padding:10px 2px 12px}.tools svg{transform:scale(.8);transform-origin:50% 100%}.tools .on svg{transform:scale(.8) translateY(-5px)}.tools span{font-size:14px}}
+@media(prefers-reduced-motion:reduce){.two g{animation:none}.two g+g{visibility:hidden}.board>b,.board span,.tools svg{transition:none;animation:none}}
 
 /* voice: the island listens, does it, answers */
 .orb{position:relative;display:inline-block;flex:none;width:1em;height:1em;border-radius:50%;overflow:hidden}.orb i{position:absolute;inset:-25%;background:var(--ring);animation:turn 2.4s linear infinite}
