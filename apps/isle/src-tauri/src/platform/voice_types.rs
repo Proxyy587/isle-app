@@ -20,8 +20,8 @@ pub struct SpeechSupport {
 #[derive(Serialize, Clone, Debug)]
 #[serde(tag = "t", rename_all = "lowercase")]
 pub enum SpeechEvent {
-    /// The microphone is open.
-    Ready,
+    /// The microphone is open. `clean`: what this computer plays is taken out of what it hears.
+    Ready { clean: bool },
     /// Everything heard so far (whole text, not a delta).
     Partial { text: String },
     /// `other`: the same words as a second engine heard them, or empty.
@@ -64,6 +64,10 @@ pub struct Sight {
     /// Something is different from the look before.
     pub changed: bool,
 }
+
+/// What the system lets Isle do. `reopen`: something was allowed that counts only once Isle has started again.
+#[derive(Serialize, Clone, Copy, Debug, Default)]
+pub struct Access { pub touch: bool, pub see: bool, pub reopen: bool }
 
 /// A picture on its way to a model.
 #[derive(Default)]

@@ -927,46 +927,74 @@ html[data-theme=pixel] .ctile, html[data-theme=pixel] .iv-stage, html[data-theme
 .tadd input::placeholder { color: var(--ink2); opacity: .8; } .tadd:focus-within { color: var(--ink); }
 @media (prefers-reduced-motion: reduce) { .tkb i, .tkb svg, .tkb span, .tkb s { transition: none; } }
 
-/* ---- voice: the mic glyph, level bars and the open-island bar ---- */
-.vorb { position: relative; width: 18px; height: 18px; border-radius: 50%; flex: none; overflow: hidden; transform: scale(calc(.84 + .34 * var(--lv, 0))); transition: transform 90ms linear; }
-.vorb::before { content: ""; position: absolute; inset: -4px; background: var(--ring); animation: turn 2.4s linear infinite; }
-.vorb::after { content: ""; position: absolute; inset: 0; border-radius: 50%; background: radial-gradient(circle at 36% 30%, rgba(255,255,255,.75), transparent 46%); }
-.vwave { display: inline-flex; align-items: center; justify-content: center; gap: 2px; width: 20px; height: 14px; color: var(--ink2); }
-.vwave s { width: 2.5px; height: 14px; border-radius: 2px; background: currentColor; transform: scaleY(calc(.22 + .6 * var(--lv, 0))); transition: transform .1s linear; }
-.vwave s:nth-child(2) { transform: scaleY(calc(.26 + .74 * var(--lv, 0))); } .vwave s:nth-child(3) { transform: scaleY(calc(.24 + .68 * var(--lv, 0))); }
-/* Orb, words, and the end cell (a small wave while it listens, else the close button). Beside a camera the orb and the end
-   cell sit in the band next to it, so the words below have the full width. */
-.voicebar { display: grid; grid-template-columns: 18px minmax(0, 1fr) 22px; gap: 10px; align-items: start; margin: 8px 18px 14px; padding: 10px 12px; border-radius: 14px; background: var(--t1); font-size: 13px; }
+/* ---- voice ----
+   One mark says who has the word: white bars move with the person's voice, bars in the accent colour are Isle talking, a
+   light running along small dots is work, two still bars are a question, then a tick. */
+.vm { position: relative; display: inline-flex; align-items: center; justify-content: center; gap: 2px; width: 22px; height: 18px; flex: none; color: var(--ink); }
+.vm s { width: 2.5px; height: 16px; border-radius: 2px; background: currentColor; transform: scaleY(.16); transition: transform .12s linear, opacity .2s, background-color .2s; }
+.vm svg { position: absolute; inset: 0; margin: auto; width: 15px; height: 15px; fill: none; stroke: var(--live); stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; stroke-dasharray: 12; stroke-dashoffset: 12; }
+.vm[data-m=hear] s { transform: scaleY(calc(.16 + var(--f, .6) * var(--lv, 0))); }
+.vm s:nth-of-type(1) { --f: .34; --d: 0ms; --h: .42; } .vm s:nth-of-type(2) { --f: .62; --d: 90ms; --h: .8; } .vm s:nth-of-type(3) { --f: .84; --d: 180ms; --h: 1; } .vm s:nth-of-type(4) { --f: .55; --d: 270ms; --h: .7; } .vm s:nth-of-type(5) { --f: .28; --d: 360ms; --h: .5; }
+.vm[data-m=talk] { color: var(--accent); } .vm[data-m=talk] s { animation: vtalk .84s ease-in-out var(--d) infinite alternate; }
+.vm[data-m=work] s { opacity: .36; animation: vwork 1.2s ease-in-out var(--d) infinite; }
+.vm[data-m=ask] s { opacity: 0; } .vm[data-m=ask] s:nth-of-type(2), .vm[data-m=ask] s:nth-of-type(4) { opacity: 1; transform: scaleY(.62); }
+.vm[data-m=ok] s { opacity: 0; } .vm[data-m=ok] svg { stroke-dashoffset: 0; transition: stroke-dashoffset .28s var(--ease) .06s; }
+.vm[data-m=bad] { color: #FF9F0A; } .vm[data-m=bad] s:not(:nth-of-type(3)) { opacity: 0; } .vm[data-m=bad] s:nth-of-type(3) { height: 9px; transform: translateY(-2.5px); } .vm[data-m=bad]::after { content: ""; position: absolute; left: 50%; bottom: 1.5px; width: 2.5px; height: 2.5px; margin-left: -1.25px; border-radius: 50%; background: currentColor; }
+@keyframes vtalk { from { transform: scaleY(.2); } to { transform: scaleY(var(--h)); } }
+@keyframes vwork { 0%, 55%, 100% { opacity: .36; } 22% { opacity: 1; } }
+/* Mark, words, and the end cell. Beside a camera the mark and the end cell sit in the band next to it, so the words below
+   have the full width. */
+.voicebar { display: grid; grid-template-columns: 22px minmax(0, 1fr) auto; gap: 12px; align-items: start; margin: 8px 18px 14px; padding: 10px 12px; border-radius: 14px; background: var(--t1); font-size: 13px; }
 .sheet.asking > .voicebar { margin: 0; padding: 0; background: none; }
 .sheet.asking.notch-layout > .voicebar { display: block; }
-.sheet.asking.notch-layout > .voicebar > .vorb { position: absolute; left: var(--px, 38px); top: calc((var(--nh, 32px) - 18px) / 2); }
-.sheet.asking.notch-layout > .voicebar > .vend { position: absolute; right: var(--px, 38px); top: calc((var(--nh, 32px) - 22px) / 2); }
-.sheet.asking.notch-layout:has(> .voicebar) { padding-top: calc(var(--nh, 32px) + 2px); padding-bottom: 12px; }
+.sheet.asking.notch-layout > .voicebar > .vm { position: absolute; left: var(--px, 38px); top: calc((var(--nh, 32px) - 18px) / 2); }
+.sheet.asking.notch-layout > .voicebar > .vend { position: absolute; right: calc(var(--px, 38px) - 5px); top: calc((var(--nh, 32px) - 22px) / 2); }
+.sheet.asking.notch-layout:has(> .voicebar) { padding-top: calc(var(--nh, 32px) + 4px); padding-bottom: 14px; }
 .sheet.asking > .askbar + .voicebar, .sheet.asking > .voicebar + .askbar { margin-top: 10px; }
-.vmain { display: grid; grid-template-columns: minmax(0, 1fr); gap: 5px; min-width: 0; }
+.vmain { display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; min-width: 0; }
 .voicebar p { margin: 0; }
-.vend { position: relative; display: grid; place-items: center; width: 22px; height: 22px; margin-top: -2px; } .vend > * { grid-area: 1 / 1; }
-.vend .ibtn { width: 22px; height: 22px; color: var(--ink3); } .vend .ibtn svg { width: 11px; height: 11px; }
-.voicebar:not([data-k=listening]) .vwave, .vend:hover .vwave, .voicebar:hover .vwave { opacity: 0; }
-.voicebar[data-k=listening]:not(:hover) .vend .ibtn:not(:focus-visible) { opacity: 0; }
+.vend { display: flex; align-items: center; gap: 5px; height: 22px; margin-top: -2px; }
+.vend .ibtn { width: 22px; height: 22px; color: var(--ink2); } .vend .ibtn svg { width: 11px; height: 11px; }
+.vmic { display: grid; place-items: center; color: var(--ink3); } .vmic svg { width: 13px; height: 13px; }
+.voicebar[data-k=listening] .vmic { color: var(--ink); }
 .vheard { line-height: 1.42; font-weight: 500; color: var(--ink); max-height: 4.26em; overflow: hidden; overflow-wrap: anywhere; text-wrap: pretty; }
-.vheard.ph { color: var(--ink3); }
-.voicebar:is([data-k=thinking], [data-k=working], [data-k=confirm], [data-k=done]) .vheard { font-size: .9em; font-weight: 400; color: var(--ink3); white-space: nowrap; text-overflow: ellipsis; }
-.vsay { line-height: 1.46; color: var(--ink); max-height: 12em; overflow-y: auto; scrollbar-width: none; white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; -webkit-user-select: text; }
-.voicebar.bad .vsay { color: var(--ink2); }
-.vacts { display: flex; flex-wrap: wrap; gap: 3px 12px; }
-.vact { display: inline-flex; align-items: center; gap: 6px; min-width: 0; max-width: 100%; color: var(--ink2); font-size: .92em; line-height: 1.5; animation: rise .25s var(--ease) both; }
+.vheard.ph { color: var(--ink2); }
+.voicebar:is([data-k=thinking], [data-k=working], [data-k=confirm], [data-k=done]) .vheard { font-size: .88em; font-weight: 400; color: var(--ink2); white-space: nowrap; text-overflow: ellipsis; }
+.vsay { line-height: 1.46; color: var(--ink); max-height: 12em; overflow-y: auto; scrollbar-width: none; white-space: pre-wrap; overflow-wrap: anywhere; text-wrap: pretty; user-select: text; -webkit-user-select: text; }
+.vacts { display: grid; gap: 3px; }
+.vact { display: flex; align-items: center; gap: 8px; min-width: 0; color: var(--ink); line-height: 1.5; animation: rise .25s var(--ease) both; }
 .vact > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.vact i { width: 5px; height: 5px; border-radius: 50%; background: var(--live); flex: none; } .vact.run i { animation: breathe 1s ease-in-out infinite; } .vact.bad i { background: #FF9F0A; }
-.vask { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 7px; color: var(--ink); } .vask span { flex: 1 1 150px; line-height: 1.4; overflow-wrap: anywhere; }
-.vask div { display: flex; gap: 7px; flex: none; }
-.vask .chip { flex: none; height: 25px; padding: 0 13px; background: var(--t2); color: var(--ink); } .vask .chip.pri { background: var(--live); color: #000; }
+.vact i { display: grid; place-items: center; width: 13px; height: 13px; flex: none; } .vact i svg { width: 13px; height: 13px; fill: none; stroke: var(--live); stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+.vact.run { color: var(--ink2); } .vact:is(.run, .bad) i::before { content: ""; width: 5px; height: 5px; border-radius: 50%; background: var(--ink2); } .vact.run i::before { animation: breathe 1s ease-in-out infinite; } .vact.bad i::before { background: #FF9F0A; }
+.vask { display: grid; gap: 10px; color: var(--ink); } .vask > span { line-height: 1.42; font-weight: 500; overflow-wrap: anywhere; text-wrap: pretty; }
+.vask div { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.vask .chip { justify-content: center; height: 32px; padding: 0 12px; border-radius: 10px; font-size: 13px; background: var(--t2); color: var(--ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .vask .chip.pri { background: var(--ink); color: var(--bg, #000); font-weight: 600; }
+.voicebar .vfix { justify-self: start; height: 28px; margin-top: 2px; padding: 0 12px; background: var(--t2); color: var(--ink); }
+.vhint { font-size: .85em; line-height: 1.4; color: var(--ink2); animation: vhint .3s ease-out both; } .vask + .vfix + .vhint { margin-top: 0; }
+@keyframes vhint { from { opacity: 0; } }
 .voicebar[data-size=regular] { font-size: 14px; } .voicebar[data-size=large] { font-size: 15.5px; }
 .voicebar [hidden] { display: none; }
-/* Working in another app: only the light and the stop button, inside the notch. Pointing at it brings the words down. */
-.voicebar.mini:not(:hover) > .vmain { display: none; } .voicebar.mini:not(:hover) { grid-template-columns: 18px 22px; justify-content: space-between; }
+/* Helpers side by side: each has the colour of its pointer. */
+.vdots { display: inline-flex; align-items: center; gap: 5px; height: 18px; } .vdots i { width: 7px; height: 7px; border-radius: 50%; background: var(--c); transition: opacity .2s; }
+.vdots i[data-s=work] { animation: breathe 1.4s ease-in-out infinite; } .vdots i:nth-child(2) { animation-delay: .2s; } .vdots i:nth-child(3) { animation-delay: .4s; } .vdots i:nth-child(4) { animation-delay: .6s; }
+.vdots i[data-s=wait], .vdots i[data-s=stopped] { opacity: .35; } .vdots i[data-s=ask] { box-shadow: 0 0 0 2px var(--bg, #000), 0 0 0 3.5px var(--c); }
+.voicebar:not(.crew) > .vdots { display: none; } .voicebar.crew > .vm { display: none; } .voicebar.crew { grid-template-columns: auto minmax(0, 1fr) auto; }
+.voicebar.crew:not(.mini) > .vdots { grid-column: 1; } .sheet.asking.notch-layout > .voicebar > .vdots { position: absolute; left: var(--px, 38px); top: calc((var(--nh, 32px) - 18px) / 2); }
+.vcrew { display: grid; grid-template-columns: 14px auto minmax(0, 1fr) 18px; gap: 7px 8px; }
+.vh { display: grid; grid-column: 1 / -1; grid-template-columns: subgrid; align-items: start; line-height: 1.45; animation: rise .25s var(--ease) both; }
+.vh > i { display: grid; place-items: center; width: 14px; height: 1.45em; } .vh > i::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: var(--c); } .vh > i svg { display: none; width: 14px; height: 14px; fill: none; stroke: var(--c); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.vh[data-s=done] > i::before { display: none; } .vh[data-s=done] > i svg { display: block; } .vh[data-s=work] > i::before { animation: breathe 1.4s ease-in-out infinite; } .vh:is([data-s=stopped], [data-s=bad]) > i::before { opacity: .4; }
+.vh > b { max-width: 9em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; color: var(--ink); }
+.vh > span { color: var(--ink2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .vh[data-s=done] > span { color: var(--ink); white-space: normal; overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 5; -webkit-box-orient: vertical; user-select: text; -webkit-user-select: text; } .vh[data-s=bad] > span { color: #FF9F0A; white-space: normal; }
+.vh .ibtn { width: 18px; height: 18px; margin-top: .08em; color: var(--ink3); opacity: 0; transition: opacity .15s; } .vh .ibtn svg { width: 9px; height: 9px; } .vh:hover .ibtn, .vh .ibtn:focus-visible { opacity: 1; } .vh:is([data-s=done], [data-s=bad], [data-s=stopped]) .ibtn { display: none; }
+/* At work in another app: the mark and the way to stop it, beside the camera. */
+.voicebar.mini:not(:hover) > .vmain { display: none; } .voicebar.mini:not(:hover) { grid-template-columns: 22px auto; justify-content: space-between; }
 .sheet.asking.notch-layout:has(> .voicebar.mini:not(:hover)):not(:has(> .askbar)) { padding-top: var(--nh, 32px); padding-bottom: 0; }
-@media (prefers-reduced-motion: reduce) { .vorb::before, .vact.run i { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .vdots i, .vh, .vh > i::before, .vm s, .vact.run i::before, .vhint { animation: none !important; } .vm[data-m=talk] s { transform: scaleY(calc(var(--h) * .7)); } }
+
+.srow.permit { padding-top: 0; border-top: 0; } .srow.permit .val { display: grid; gap: 6px; width: 100%; } .srow.permit:not(.col) { padding-top: 10px; } .srow.permit:not(.col) .val { width: auto; }
+.pmt { display: flex; align-items: center; gap: 10px; padding: 8px 10px; border-radius: 10px; background: var(--t1); text-align: left; } .pmt > div { flex: 1; min-width: 0; display: grid; } .pmt b { font-size: 12px; font-weight: 550; } .pmt span { font-size: 11px; color: var(--ink2); }
+.pmt > i { flex: none; width: 16px; height: 16px; border-radius: 50%; border: 1.5px solid var(--ink3); } .pmt.on > i { border: 0; background: var(--live); } .pmt svg { display: block; width: 16px; height: 16px; fill: none; stroke: #000; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
 
 .stext { width: 100%; min-width: 0; padding: 6px 9px; border-radius: 8px; border: 1px solid color-mix(in srgb, var(--ink) 14%, transparent); background: color-mix(in srgb, var(--ink) 6%, transparent); color: var(--ink); font: inherit; font-size: 12px; }
 .stext:focus { outline: 1.5px solid var(--accent); }
@@ -1009,7 +1037,7 @@ html[data-theme=pixel] .ctile, html[data-theme=pixel] .iv-stage, html[data-theme
 .pk-tabs svg { width: 13px; height: 13px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
 .pack[aria-checked="true"] .pk-tabs { color: var(--pa); }
 .packpage { padding: 6px 0 0; display: grid; grid-template-columns: minmax(0, 1fr); overflow-y: auto; gap: 8px; }
-.hello { display: flex; align-items: center; gap: 14px; padding: 12px 16px; border-radius: 14px; background: var(--t1); } .hello .vorb { width: 30px; height: 30px; transform: none; }
+.hello { display: flex; align-items: center; gap: 14px; padding: 12px 16px; border-radius: 14px; background: var(--t1); } .hello .vm { width: 34px; height: 28px; zoom: 1.5; }
 .hello b { font-size: 14px; font-weight: 600; } .packpage .hello p { margin: 3px 0 0; color: var(--ink2); line-height: 1.5; } .hello kbd { font: inherit; font-weight: 600; color: var(--ink); }
 .packpage .packs { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 .packpage h3 { margin: 0; font-size: 15px; font-weight: 600; }
@@ -1164,6 +1192,31 @@ html[data-theme=pixel] .rtag { border-radius: 0; }
 .pals { display: grid; grid-template-columns: repeat(auto-fill, minmax(58px, 1fr)); gap: 6px 4px; width: 100%; }
 .srow .val:has(> .pals) { width: 100%; }
 .pal { display: grid; justify-items: center; gap: 5px; padding: 6px 2px 5px; border-radius: 10px; color: var(--ink2); font-size: 11px; transition: background .15s, transform .12s; } .pal:hover { background: var(--t1); } .pal:active { transform: scale(.96); }
+.vbar { display: block; height: 4px; margin-top: 8px; border-radius: 2px; background: var(--t2, rgba(255,255,255,.12)); overflow: hidden; } .vbar i { display: block; height: 100%; border-radius: 2px; background: var(--accent); transition: width .2s linear; }
+.lnk { padding: 0; color: var(--ink2); font: inherit; text-decoration: underline; text-underline-offset: 2px; }
+.vmic svg { fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
+.vkeys { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; padding: 2px 0 10px; } .vkeys div { display: flex; flex-wrap: wrap; align-items: center; align-content: flex-start; gap: 4px; padding: 10px; border-radius: 10px; background: var(--t1); } .vkeys span { flex: 1 0 100%; margin-top: 4px; font-size: 11px; line-height: 1.4; color: var(--ink2); }
+.vkeys kbd { display: inline-grid; place-items: center; min-width: 24px; height: 24px; padding: 0 6px; border-radius: 7px; background: var(--t2); box-shadow: inset 0 -1px 0 rgba(0,0,0,.35), 0 0 0 .5px rgba(255,255,255,.08); color: var(--ink); font: 600 12px/1 inherit; font-family: inherit; }
+.vready { display: flex; align-items: center; gap: 8px; margin: 0; padding: 0 0 11px; font-size: 11.5px; color: var(--ink2); } .vready i { display: grid; } .vready svg { width: 13px; height: 13px; fill: none; stroke: var(--live); stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+.vcs { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; width: 100%; } .srow .val:has(> .vcs) { width: 100%; }
+.vc { position: relative; display: grid; justify-items: center; align-content: start; gap: 5px; padding: 12px 4px 9px; border-radius: 11px; background: var(--t1); color: var(--ink2); transition: transform .12s, background-color .15s; } .vc:hover { background: var(--t2); } .vc:active { transform: scale(.97); }
+.vc b { font-size: 12px; font-weight: 500; } .vc[aria-checked=true] { color: var(--ink); box-shadow: inset 0 0 0 1.5px var(--accent); } .vc > span { font-size: 10px; color: var(--ink3); } .vc .vbar { width: 70%; margin: 3px 0 0; }
+.vc .vm { color: inherit; } .vc .vm[data-m=rest] s { transform: scaleY(calc(var(--h) * .6)); } .vc .vm[data-m=talk] { color: var(--accent); }
+.vc:nth-child(2) .vm s:nth-of-type(2) { --h: 1; } .vc:nth-child(2) .vm s:nth-of-type(3) { --h: .55; } .vc:nth-child(3) .vm s:nth-of-type(4) { --h: 1; } .vc:nth-child(3) .vm s:nth-of-type(1) { --h: .7; } .vc:nth-child(4) .vm s:nth-of-type(3) { --h: .7; } .vc:nth-child(4) .vm s:nth-of-type(5) { --h: .9; } .vc:nth-child(5) .vm s:nth-of-type(1) { --h: .9; } .vc:nth-child(5) .vm s:nth-of-type(4) { --h: .4; }
+/* ---- AI usage: one number, one bar a day in one colour, then two plain lists */
+.scard.ucard { padding: 14px; } .uhead { display: flex; align-items: center; justify-content: space-between; gap: 12px; } .uhead > div:first-child { display: flex; align-items: baseline; gap: 6px; } .uhead strong { font-size: 28px; font-weight: 600; letter-spacing: -.02em; line-height: 1.1; } .uhead span { font-size: 12px; color: var(--ink2); }
+.uread { margin-top: 14px; font-size: 11.5px; color: var(--ink2); font-variant-numeric: tabular-nums; }
+.ubars { display: grid; grid-template-columns: repeat(var(--n), minmax(0, 1fr)); height: 84px; margin-top: 8px; box-shadow: 0 1px 0 var(--t2); } .ubar { display: flex; align-items: flex-end; justify-content: center; height: 100%; padding: 0 1px; outline: none; }
+.ubar i { display: block; width: 100%; max-width: 18px; border-radius: 3px 3px 0 0; background: var(--accent); opacity: .75; transition: opacity .12s; } .ubar:is(:hover, :focus-visible) i { opacity: 1; } .ubars:hover .ubar:not(:hover) i { opacity: .4; }
+.uaxis { display: flex; justify-content: space-between; margin-top: 6px; font-size: 10.5px; color: var(--ink3); }
+.ustats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin-top: 14px; } .ustats div { display: grid; gap: 1px; } .ustats b { font-size: 14px; font-weight: 600; } .ustats span { font-size: 11px; color: var(--ink2); }
+.scard.ulist { padding: 4px 14px; } .urow { display: grid; grid-template-columns: minmax(0, 1fr) auto 52px; align-items: baseline; gap: 4px 12px; padding: 9px 0; font-size: 12.5px; } .urow + .urow { box-shadow: 0 -1px 0 var(--t1); } .urow b { font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .urow span { font-size: 11px; color: var(--ink2); } .urow em { font-style: normal; font-weight: 600; text-align: right; }
+.urow i { grid-column: 1 / -1; height: 3px; border-radius: 2px; background: var(--t1); overflow: hidden; } .urow u { display: block; height: 100%; border-radius: 2px; background: var(--accent); opacity: .75; }
+.unote { margin: 10px 2px 4px; font-size: 11px; line-height: 1.5; color: var(--ink2); text-wrap: pretty; } .uempty { display: grid; gap: 4px; padding: 16px 14px; } .uempty b { font-size: 13px; font-weight: 600; } .uempty span { font-size: 11.5px; line-height: 1.5; color: var(--ink2); }
+.ptrs { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; width: 100%; } .srow .val:has(> .ptrs) { width: 100%; }
+.ptr { display: grid; justify-items: center; gap: 6px; padding: 3px 3px 7px; border-radius: 11px; color: var(--ink2); font-size: 11px; transition: transform .12s; } .ptr:active { transform: scale(.97); }
+.ptr i { display: grid; place-items: center; width: 100%; height: 46px; border-radius: 9px; background: linear-gradient(90deg, #e9e9ed 50%, #3a3a40 50%); overflow: hidden; } .ptr svg { flex: none; overflow: visible; translate: 4px 4px; } .ptr:is([data-pointer=arrow], [data-pointer=soft]) svg { translate: -.5px -2.5px; }
+.ptr[aria-checked=true] { color: var(--ink); } .ptr[aria-checked=true] i { box-shadow: 0 0 0 2px var(--accent); }
 .pal i { width: 26px; height: 26px; border-radius: 50%; box-shadow: inset 0 0 0 1px rgba(255,255,255,.16); }
 .pal[aria-checked=true] { color: var(--ink); background: var(--t2); } .pal[aria-checked=true] i { box-shadow: 0 0 0 2px var(--bg), 0 0 0 3.5px var(--ink); }
 .swatches.mix .swatch { position: relative; overflow: hidden; } .swatches.mix input { position: absolute; inset: -6px; width: 40px; height: 40px; opacity: 0; cursor: pointer; }

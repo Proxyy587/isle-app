@@ -1,0 +1,25 @@
+/* Isle's own pointer: a plain one, the size of the system's. Only transform and opacity move; nothing here can be clicked. */
+#stage.hand { inset: 0; left: 0; width: 100vw; height: 100vh; transform: none; outline: 0 !important; }
+.hand * { pointer-events: none; }
+
+.hcur { position: absolute; left: 0; top: 0; width: 0; height: 0; will-change: transform; }
+.hbody { position: absolute; left: 0; top: 0; opacity: 0; transform: scale(.5); transform-origin: 0 0; transition: opacity .18s var(--ease), transform .26s var(--ease); }
+.hcur.on .hbody { opacity: 1; transform: none; }
+.hshape { position: absolute; left: 0; top: 0; transform-origin: calc(12px * var(--hsize, 1)) calc(12px * var(--hsize, 1)); transition: transform .12s var(--ease); }
+.hshape svg { display: block; overflow: visible; filter: drop-shadow(0 1px 1.2px rgba(0,0,0,.3)); }
+.hcur.down .hshape { transform: scale(.88); }
+
+/* What it aims at: one thin line with a hair of the other shade outside, so it shows on anything. */
+.haim { position: absolute; opacity: 0; transform: scale(1.03); border: 1.5px solid var(--hfill); box-shadow: 0 0 0 1px var(--hedge, rgba(255,255,255,.8)); transition: opacity .16s var(--ease), transform .2s var(--ease); }
+.haim.on { opacity: .9; transform: none; }
+.htap { position: absolute; left: -11px; top: -11px; width: 22px; height: 22px; border-radius: 50%; border: 1.5px solid var(--hfill); box-shadow: 0 0 0 1px var(--hedge, rgba(255,255,255,.8)); }
+
+.htag { position: absolute; left: calc(14px * var(--hsize, 1)); top: calc(17px * var(--hsize, 1)); display: inline-flex; align-items: center; gap: 6px; max-width: 220px; height: 21px; padding: 0 8px; border-radius: 7px; background: rgba(20,20,22,.94); color: #f5f5f7; font-size: 11.5px; font-weight: 500; white-space: nowrap; }
+.hcur:not(.named) .htag:not(:has(kbd)):has(span:empty), .htag b:empty { display: none; }
+/* Several at once: each has its colour, and its name goes with it. */
+.htag b { font-weight: 650; } .hcur.named .htag { padding: 0 9px; border-radius: 11px; background: var(--hfill); color: #fff; } .hcur.named .htag span { opacity: .86; } .hcur.named .hkeys kbd { color: #fff; }
+.hcur.left .htag { left: auto; right: 6px; } .hcur.up .htag { top: auto; bottom: 8px; }
+.htag span { overflow: hidden; text-overflow: ellipsis; } .htag span:empty, .hkeys:empty { display: none; }
+.hkeys { display: inline-flex; gap: 3px; font-style: normal; }
+.hkeys kbd { font: 500 11.5px var(--font); color: rgba(245,245,247,.78); }
+@media (prefers-reduced-motion: reduce) { .hbody, .haim { transition: opacity .2s; transform: none; } }

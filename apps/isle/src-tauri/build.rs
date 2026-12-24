@@ -33,6 +33,6 @@ fn swift() {
     for l in libs {
         if std::path::Path::new(&format!("{lib}/lib{l}.tbd")).exists() { println!("cargo:rustc-link-arg=-Wl,-weak-l{l}"); }
     }
-    for f in ["Speech", "ScreenCaptureKit", "AVFoundation", "AVFAudio", "CoreMedia", "ImageIO", "CoreGraphics", "Foundation"] { println!("cargo:rustc-link-arg=-Wl,-weak_framework,{f}"); }
+    for f in ["Speech", "ScreenCaptureKit", "AVFoundation", "AVFAudio", "CoreMedia", "ImageIO", "CoreGraphics", "Foundation", "AppKit", "WebKit", "PDFKit"] { println!("cargo:rustc-link-arg=-Wl,-weak_framework,{f}"); }
     println!("cargo:rustc-link-arg=-Wl,-rpath,/usr/lib/swift");
 }

@@ -1,6 +1,7 @@
 //! Doing things in other apps on Windows: open, type, press, read.
 //! UNVERIFIED: type checked only, never run on a Windows PC yet.
 use super::voice_types::*;
+use crate::hand;
 use pure::{Key, best, same_app};
 use std::sync::atomic::{AtomicU32, AtomicU64, Ordering};
 use std::sync::{Mutex, Once};
@@ -559,6 +560,9 @@ fn in_front(w: &Win) -> bool { (unsafe { GetForegroundWindow() }) == w.hwnd() ||
 
 /// True when the system lets Isle type and read other apps. Windows has no permission for this.
 pub fn allowed(_ask: bool) -> bool { true }
+pub fn access() -> Access { Access { touch: true, see: true, reopen: false } }
+pub fn print_access() {}
+pub fn give_back() {}
 
 /// Brings one window of an app forward, by a word from its title.
 pub fn raise_window(app: &str, title: &str) -> Result<String, String> {
@@ -640,9 +644,10 @@ impl View {
             ok.then_some(out)
         }
     }
-    fn glance(&self) -> Option<Vec<u8>> {
-        let (b, stride) = (self.copy(COLS, ROWS)?, ((COLS * 3 + 3) & !3) as usize);
-        Some((0..ROWS as usize).flat_map(|y| (0..COLS as usize).map(move |x| (y, x))).map(|(y, x)| { let i = y * stride + x * 3; ((b[i] as u32 * 29 + b[i + 1] as u32 * 150 + b[i + 2] as u32 * 77) >> 8) as u8 }).collect())
+    fn glance(&self) -> Option<Vec<u8>> { self.grey(COLS, ROWS) }
+    fn grey(&self, cols: i32, rows: i32) -> Option<Vec<u8>> {
+        let (b, stride) = (self.copy(cols, rows)?, ((cols * 3 + 3) & !3) as usize);
+        Some((0..rows as usize).flat_map(|y| (0..cols as usize).map(move |x| (y, x))).map(|(y, x)| { let i = y * stride + x * 3; ((b[i] as u32 * 29 + b[i + 1] as u32 * 150 + b[i + 2] as u32 * 77) >> 8) as u8 }).collect())
     }
 }
 
@@ -694,14 +699,23 @@ fn jpeg(b: &[u8], w: i32, h: i32) -> windows::core::Result<Vec<u8>> {
 pub fn sight_allowed(_ask: bool) -> bool { true }
 
 /// A picture of the window in front (or of the whole display), taken once it has stopped moving.
-pub fn shot(whole: bool) -> Result<Shot, String> {
+/// `part` (x, y, w, h in the last picture): only that, as big as it gets, to read small things.
+pub fn shot(whole: bool, part: Option<[f64; 4]>) -> Result<Shot, String> {
     let w = front().ok_or("No app is in front")?;
     if secret(&app_of(&w)) { return Err(format!("Isle does not look at {}", app_of(&w))); }
     mta();
     let mut info = MONITORINFO { cbSize: std::mem::size_of::<MONITORINFO>() as u32, ..Default::default() };
     if !unsafe { GetMonitorInfoW(MonitorFromWindow(w.hwnd(), MONITOR_DEFAULTTONEAREST), &mut info) }.as_bool() { return Err(NO_PICTURE.into()); }
     let m = info.rcMonitor;
-    let r = if whole { m } else { frame(&w).map_or(m, |r| RECT { left: r.left.max(m.left), top: r.top.max(m.top), right: r.right.min(m.right), bottom: r.bottom.min(m.bottom) }) };
+    let near = match part {
+        None => None,
+        Some([x, y, pw, ph]) => {
+            let v = lock(&VIEW).clone().filter(|v| v.h == w.h).ok_or("Look at the whole of it first")?;
+            let (a, b) = (v.point(x.max(0.0), y.max(0.0)).ok_or("That part is outside the picture")?, v.point((x + pw).min(v.px.0 as f64), (y + ph).min(v.px.1 as f64)).ok_or("That part is outside the picture")?);
+            Some(RECT { left: a.0, top: a.1, right: b.0, bottom: b.1 })
+        }
+    };
+    let r = if let Some(r) = near { r } else if whole { m } else { frame(&w).map_or(m, |r| RECT { left: r.left.max(m.left), top: r.top.max(m.top), right: r.right.min(m.right), bottom: r.bottom.min(m.bottom) }) };
     let (rw, rh) = (r.right - r.left, r.bottom - r.top);
     if rw < 8 || rh < 8 { return Err("Its window is minimised or off the screen".into()); }
     let k = (EDGE as f64 / rw.max(rh) as f64).min(1.0);
@@ -743,7 +757,7 @@ pub fn watch(most: Duration) -> bool {
     }
     while Instant::now() < until && WATCH.load(Ordering::Relaxed) == me {
         if v.glance().is_some_and(|g| differ(&v.grey, &g) > 0) { return true; }
-        std::thread::sleep(Duration::from_millis(450));
+        std::thread::sleep(Duration::from_millis(if hand::brisk() { 150 } else { 450 }));
     }
     false
 }
@@ -798,9 +812,21 @@ pub fn under(x: f64, y: f64) -> Option<Spot> {
     }
 }
 
+/// `n` by `n` shades of grey of a square of the last picture: a game board, looked at without a model.
+pub fn board(x: f64, y: f64, size: f64, n: usize) -> Result<Vec<u8>, String> {
+    let mut v = lock(&VIEW).clone().ok_or("Look at the screen first")?;
+    if !v.whole && front().is_none_or(|w| w.h != v.h) { return Err("The window changed, so Isle left it alone".into()); }
+    let (a, b) = (v.point(x, y).ok_or("That part is outside the picture")?, v.point(x + size, y + size).ok_or("That part is outside the picture")?);
+    (v.x, v.y, v.w, v.t) = (a.0, a.1, b.0 - a.0, b.1 - a.1);
+    v.grey(n as i32, n as i32).ok_or_else(|| NO_PICTURE.into())
+}
+
 /// "click", "double", "right", "move" or "drag" (from the first point to the second), in the pixels of the last picture.
-pub fn pointer(kind: &str, from: (f64, f64), to: (f64, f64)) -> Result<(), String> {
+/// `held`: keys held down meanwhile; not on Windows yet.
+pub fn pointer(kind: &str, from: (f64, f64), to: (f64, f64), held: &str) -> Result<(), String> {
+    if !held.trim().is_empty() { return Err("Holding a key while clicking does not work on Windows yet".into()); }
     let v = lock(&VIEW).clone().ok_or("Look at the screen first")?;
+    if kind == "show" { let p = v.point(from.0, from.1).ok_or("That point is outside the picture")?; return if hand::go(p.0 as f64, p.1 as f64, "", None) { Ok(()) } else { Err("The pointer is off".into()) }; }
     let w = target()?;
     if !v.whole && w.h != v.h { return Err("The window changed, so Isle left it alone".into()); }
     let outside = || "That point is outside the picture".to_string();
@@ -821,26 +847,41 @@ pub fn pointer(kind: &str, from: (f64, f64), to: (f64, f64)) -> Result<(), Strin
     let mut now = POINT::default();
     let now = if unsafe { GetCursorPos(&mut now) }.is_ok() { (now.x, now.y) } else { a };
     release_held();
-    glide(now, a, 10)?;
-    std::thread::sleep(Duration::from_millis(25));
-    let hold = Duration::from_millis(28);
+    let own = hand::go(a.0 as f64, a.1 as f64, if kind == "move" { "" } else { "press" }, None);
+    if own { put(a.0 - 3, a.1 - 2)?; put(a.0, a.1)?; } else { glide(now, a, 10)?; }
+    let quick = hand::brisk();
+    std::thread::sleep(Duration::from_millis(if quick { 10 } else { 25 }));
+    let hold = Duration::from_millis(if quick { 14 } else { 28 });
     match kind {
         "move" => {}
-        "right" => { mouse(MOUSEEVENTF_RIGHTDOWN, 0, 0)?; std::thread::sleep(hold); mouse(MOUSEEVENTF_RIGHTUP, 0, 0)?; }
+        "right" => { hand::does("press", ""); mouse(MOUSEEVENTF_RIGHTDOWN, 0, 0)?; std::thread::sleep(hold); mouse(MOUSEEVENTF_RIGHTUP, 0, 0)?; }
         "drag" => {
+            hand::does("down", "");
             mouse(MOUSEEVENTF_LEFTDOWN, 0, 0)?;
             std::thread::sleep(Duration::from_millis(90));
+            hand::go(b.0 as f64, b.1 as f64, "drag", Some(240));
             let moved = glide(a, b, 22);
             std::thread::sleep(Duration::from_millis(70));
             mouse(MOUSEEVENTF_LEFTUP, 0, 0)?; // let go whatever happened on the way
+            hand::does("up", "");
             moved?;
         }
-        _ => for _ in 0..(if kind == "double" { 2 } else { 1 }) { mouse(MOUSEEVENTF_LEFTDOWN, 0, 0)?; std::thread::sleep(hold); mouse(MOUSEEVENTF_LEFTUP, 0, 0)?; std::thread::sleep(hold); }
+        _ => for _ in 0..(match kind { "double" => 2, "triple" => 3, _ => 1 }) { hand::does("press", ""); mouse(MOUSEEVENTF_LEFTDOWN, 0, 0)?; std::thread::sleep(hold); mouse(MOUSEEVENTF_LEFTUP, 0, 0)?; std::thread::sleep(hold); }
     }
     Ok(())
 }
 
 /// Everything that can be tested without Windows.
+/// Helpers with a window each: only on macOS so far.
+pub fn seats() -> bool { false }
+pub fn sit(_app: &str, _url: &str, _slot: usize, _of: usize) -> Result<String, String> { Err("Several helpers at once work only on macOS so far".into()) }
+pub fn leave() {}
+pub fn seated() -> bool { false }
+pub fn tidy_up() -> usize { 0 }
+/// Not known here yet.
+pub fn locked() -> bool { false }
+pub fn menu(_path: &[String]) -> Result<String, String> { Err("Menus by name work only on macOS so far. Use the keyboard or a click".into()) }
+
 mod pure {
     // ---- Matching a spoken name. Kept the same as in control_linux.rs. ----
     /// Lower case words only: "Notepad++" -> "notepad plus plus".
@@ -983,8 +1024,7 @@ mod pure {
 
     /// Edit boxes, combo boxes and documents take typed text.
     pub fn can_type(kind: i32) -> bool { matches!(kind, 50003 | 50004 | 50030) }
-
-    #[cfg(test)]
+#[cfg(test)]
     mod tests {
         use super::*;
         const APPS: &[&str] = &["Calculator", "Command Prompt", "File Explorer", "Firefox", "Google Chrome", "Microsoft Edge", "Notepad", "Notepad++", "PowerPoint", "Settings", "Spotify", "Terminal", "Visual Studio 2022", "Visual Studio Code", "WhatsApp", "Word", "WordPad"];

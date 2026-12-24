@@ -266,6 +266,9 @@ impl View {
     }
 }
 
+pub fn access() -> Access { let see = sight_allowed(false); Access { touch: allowed(false), see, reopen: false } }
+pub fn print_access() {}
+pub fn give_back() {}
 pub fn sight_allowed(_ask: bool) -> bool { !wayland() && has("xdotool") && has("import") }
 
 /// Where a window is, or the whole screen without one.
@@ -279,8 +282,12 @@ fn place(id: Option<&str>) -> Option<(i32, i32, i32, i32)> {
     Some((l, t, (x + w).min(sw) - l, (y + h).min(sh) - t)).filter(|r| r.2 > 8 && r.3 > 8)
 }
 
+/// Reading a game board without a model is not there on Linux yet.
+pub fn board(_x: f64, _y: f64, _size: f64, _n: usize) -> Result<Vec<u8>, String> { Err("Isle cannot see the screen on Linux yet".into()) }
 /// A picture of the window in front (or of the whole screen), taken once it has stopped moving.
-pub fn shot(whole: bool) -> Result<Shot, String> {
+/// Looking closer at a part is not there on Linux yet.
+pub fn shot(whole: bool, part: Option<[f64; 4]>) -> Result<Shot, String> {
+    if part.is_some() { return Err("Isle cannot look closer on Linux yet".into()); }
     if !sight_allowed(false) { return Err("Seeing the screen needs X11 with xdotool and ImageMagick".into()); }
     let app = front_app().unwrap_or_default().to_lowercase();
     if ["1password", "bitwarden", "keepass", "seahorse", "kwalletmanager", "enpass"].iter().any(|s| app.contains(s)) { return Err("Isle does not look at password managers".into()); }
@@ -341,7 +348,10 @@ pub fn focus_spot() -> Option<Spot> {
 pub fn under(_x: f64, _y: f64) -> Option<Spot> { None }
 
 /// "click", "double", "right", "move" or "drag" (from the first point to the second), in the pixels of the last picture.
-pub fn pointer(kind: &str, from: (f64, f64), to: (f64, f64)) -> Result<(), String> {
+/// `held`: keys held down meanwhile; not on Linux yet.
+pub fn pointer(kind: &str, from: (f64, f64), to: (f64, f64), held: &str) -> Result<(), String> {
+    if !held.trim().is_empty() { return Err("Holding a key while clicking does not work on Linux yet".into()); }
+    if kind == "show" { return Err("Pointing something out does not work on Linux yet".into()); }
     let v = lock(&VIEW).clone().ok_or("Look at the screen first")?;
     if !v.id.is_empty() && super::run("xdotool", &["getactivewindow"]).as_deref() != Some(v.id.as_str()) { return Err("The window changed, so Isle left it alone".into()); }
     let outside = || "That point is outside the picture".to_string();
@@ -353,6 +363,7 @@ pub fn pointer(kind: &str, from: (f64, f64), to: (f64, f64)) -> Result<(), Strin
         "move" => {}
         "right" => args.extend(["click", "3"]),
         "double" => args.extend(["click", "--repeat", "2", "--delay", "60", "1"]),
+        "triple" => args.extend(["click", "--repeat", "3", "--delay", "60", "1"]),
         "drag" => args.extend(["mousedown", "1", "sleep", "0.09", "mousemove", &mx, &my, "sleep", "0.06", "mousemove", &bx, &by, "sleep", "0.08", "mouseup", "1"]),
         _ => args.extend(["click", "1"]),
     }
@@ -360,6 +371,16 @@ pub fn pointer(kind: &str, from: (f64, f64), to: (f64, f64)) -> Result<(), Strin
 }
 
 /// Everything that can be tested without Linux.
+/// Helpers with a window each: only on macOS so far.
+pub fn seats() -> bool { false }
+pub fn sit(_app: &str, _url: &str, _slot: usize, _of: usize) -> Result<String, String> { Err("Several helpers at once work only on macOS so far".into()) }
+pub fn leave() {}
+pub fn seated() -> bool { false }
+pub fn tidy_up() -> usize { 0 }
+/// Not known here yet.
+pub fn locked() -> bool { false }
+pub fn menu(_path: &[String]) -> Result<String, String> { Err("Menus by name work only on macOS so far. Use the keyboard or a click".into()) }
+
 mod pure {
     // ---- .desktop files ----
     #[derive(Clone, Debug, Default, PartialEq)]
@@ -565,8 +586,7 @@ mod pure {
         a.extend(held.iter().rev().map(|h| format!("{h}:0")));
         Some(a)
     }
-
-    #[cfg(test)]
+#[cfg(test)]
     mod tests {
         use super::*;
         fn v(a: &[&str]) -> Vec<String> { a.iter().map(|s| s.to_string()).collect() }

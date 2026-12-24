@@ -1,6 +1,7 @@
 // Every option the user can change (docs/isle/customization.md). Phase 1 holds the shell subset; groups are added as
 // features land. Unknown keys in a stored file are kept, never dropped.
 
+import { NATURAL, PREFIX } from "../platform/natural";
 export type OpenOn = "hover" | "click" | "hover+click" | "hotkey";
 export type OpenStyle = "grow" | "drop" | "fade" | "none";
 export type IdleState = "hidden" | "sliver" | "activity";
@@ -23,6 +24,7 @@ export type DockLabels = "active" | "all" | "none";
 /** fast: act at once, short answers. normal: think, use several steps, check the result. */
 export type VoiceModeSetting = "fast" | "normal";
 export type Face = "system" | "mono" | "pixel";
+import { POINTERS, type PointerColour, type PointerId } from "../hand/pointers";
 import { PALETTE_IDS, parseMix, type PaletteId } from "./glow";
 import { DEFAULT_LAYOUT, normalizeLayout, type LayoutMode } from "./layout";
 /** The look-and-feel fields a theme sets in one go (Belay's Theme.swift presets, same names and numbers). */
@@ -133,8 +135,24 @@ export interface Settings {
   voiceNormalModel: string;
   /** Read answers aloud. */
   voiceSpeak: boolean;
+  /** Speaking is enough to interrupt: the microphone stays open while Isle talks, asks and works. */
+  voiceCut: boolean;
   /** May read the window in front when a request needs it. */
   voiceScreen: boolean;
+  /** Which voice; empty takes the best one there is. */
+  voiceVoice: string;
+  /** Isle's own cursor shows where it works. */
+  voiceCursor: boolean;
+  voicePointer: PointerId;
+  voicePointerColour: PointerColour;
+  /** A few words beside the pointer about what it is doing. */
+  voicePointerSay: boolean;
+  /** "app": it writes and clicks in the app itself, as a person would. "quick": it opens finished drafts where there is a shortcut. */
+  voiceHands: "app" | "quick";
+  /** It asks before every step in another app, not only before what cannot be taken back. */
+  voiceAsk: boolean;
+  /** What is dictated is tidied by the chosen model before it is typed. */
+  voicePolish: boolean;
   /** "" follows the system, else a language tag such as en-GB. */
   voiceLang: string;
   /** Names and jargon, comma separated, so they are spelled right. */
@@ -209,6 +227,16 @@ export const DEFAULTS: Settings = {
   voiceFastModel: "",
   voiceNormalModel: "",
   voiceSpeak: false,
+  voiceCut: true,
+  voiceVoice: "",
+  voiceCursor: true,
+  // Not the look of the system's own pointer, so nobody takes one for the other.
+  voicePointer: "soft",
+  voicePointerColour: "accent",
+  voicePointerSay: false,
+  voiceHands: "app",
+  voiceAsk: false,
+  voicePolish: true,
   voiceScreen: true,
   voiceLang: "",
   voiceVocab: "",
@@ -268,6 +296,10 @@ export function normalize(raw: unknown): Settings {
   if (!["once", "follow", "always"].includes(n.voiceStay)) n.voiceStay = "follow";
   n.voiceLinger = clamp(n.voiceLinger, 2, 20);
   if (!["small", "regular", "large"].includes(n.voiceSize)) n.voiceSize = "small";
+  if (!["app", "quick"].includes(n.voiceHands)) n.voiceHands = "app";
+  if (!POINTERS.some(([id]) => id === n.voicePointer)) n.voicePointer = "soft";
+  if (!["black", "white", "accent"].includes(n.voicePointerColour)) n.voicePointerColour = "accent";
+  if (!NATURAL.some(([v]) => n.voiceVoice === PREFIX + v)) n.voiceVoice = "";
   if (n.glowColor && !/^#[0-9a-f]{6}$/i.test(n.glowColor)) n.glowColor = "";
   if (!["fast", "normal"].includes(n.voiceMode)) n.voiceMode = "fast";
   // v15: voice arrived, and the glow became one you can see. The old stored values were defaults nobody had chosen on a page.

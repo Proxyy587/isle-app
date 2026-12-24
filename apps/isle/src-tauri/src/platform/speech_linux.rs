@@ -11,7 +11,7 @@ pub fn support() -> SpeechSupport {
     SpeechSupport { available: false, on_device: false, sharp: false, permission: "ask", hint: NONE_HERE.into() }
 }
 /// Open the microphone and stream `isle://speech` events. Returns at once.
-pub fn start(_app: &AppHandle, _lang: &str, _vocab: &[String]) -> Result<(), String> { Err(NONE_HERE.into()) }
+pub fn start(_app: &AppHandle, _lang: &str, _vocab: &[String], _over: bool) -> Result<(), String> { Err(NONE_HERE.into()) }
 /// The person finished: one last `final` event follows.
 pub fn stop() {}
 /// Forget everything: no event follows.
@@ -22,7 +22,9 @@ enum Voice { Quiet, Dispatcher, Espeak(Child) }
 static VOICE: Mutex<Voice> = Mutex::new(Voice::Quiet);
 
 /// Read `text` aloud with the system voice, replacing whatever is being said.
-pub fn say(text: &str) {
+/// The system chooses the voice here, so there is nothing to pick from yet.
+pub fn saying() -> bool { false }
+pub fn say(text: &str, _voice: &str) {
     let mut v = VOICE.lock().unwrap_or_else(|e| e.into_inner());
     hush(&mut v);
     let text = text.trim();

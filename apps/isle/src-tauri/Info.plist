@@ -8,6 +8,12 @@
   <string>Isle listens only while you hold the voice key, press Talk, or have the Tuner open. Your speech is turned into text on this Mac when macOS can do that, and the sound is not kept. If you add your own key for a speech service and choose it, the recording is sent there to be turned into text and Isle does not keep it.</string>
   <key>NSSpeechRecognitionUsageDescription</key>
   <string>Isle turns what you say into text so you can dictate and ask for things. It happens on this Mac when macOS can do that for your language; otherwise macOS sends the sound to Apple to do it. Isle keeps no recording.</string>
+  <key>NSDownloadsFolderUsageDescription</key>
+  <string>Isle puts files you ask for here, and finds the ones you name.</string>
+  <key>NSDocumentsFolderUsageDescription</key>
+  <string>Isle works with files here only when you ask it to.</string>
+  <key>NSDesktopFolderUsageDescription</key>
+  <string>Isle works with files here only when you ask it to.</string>
   <key>NSCameraUsageDescription</key>
   <string>Isle shows a mirror and takes a snapshot only when you open the Camera card. Nothing is recorded or sent anywhere.</string>
   <key>NSAppleEventsUsageDescription</key>

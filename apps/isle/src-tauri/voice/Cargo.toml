@@ -1,0 +1,9 @@
+[package]
+name = "isle-voice"
+version = "0.1.0"
+edition = "2021"
+description = "Isle's natural voice: runs Kyutai's Pocket TTS (18M) on the processor, with nothing but the standard library"
+publish = false
+
+[dependencies]
+serde_json = "1"

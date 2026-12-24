@@ -56,7 +56,7 @@ const SAID: [string, string][] = [
 for (const [t, want] of SAID) test(`at once: ${t}`, () => expect(go(t)).toBe(want));
 
 // These need thinking. Acting on half of one would be worse than waiting for the model.
-for (const t of ["write an email to Priya saying I will be late", "open Safari and find me a good hotel in Rome", "what is the capital of France", "make my home screen good for studying", "reply to this and say thanks", "open the file I was working on", "add a screen called Focus with a timer and tasks", "remove that", "press send", "add milk", "play something that suits rain", "play chess", "play Wordle", "play chess until it is over", "play a game of chess against the computer", "search for flights to Rome and book the cheapest", "delete everything", "summarise this page and add it to my notes", ""])
+for (const t of ["write an email to Priya saying I will be late", "open Safari and find me a good hotel in Rome", "what is the capital of France", "make my home screen good for studying", "reply to this and say thanks", "open the file I was working on", "add a screen called Focus with a timer and tasks", "remove that", "press it", "click the second one", "add milk", "play something that suits rain", "play chess", "play Wordle", "play chess until it is over", "play a game of chess against the computer", "search for flights to Rome and book the cheapest", "delete everything", "summarise this page and add it to my notes", ""])
   test(`left to the model: ${t}`, () => expect(go(t)).toBeNull());
 
 test("key names", () => { expect(combo("command s")).toBe("cmd+s"); expect(combo("the enter key")).toBe("enter"); expect(combo("send")).toBeNull(); expect(combo("command")).toBeNull(); expect(combo("a b")).toBeNull(); });

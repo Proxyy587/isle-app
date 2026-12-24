@@ -3,7 +3,7 @@ const g = globalThis as unknown as Record<string, unknown>;
 g.location ??= { search: "" }; const kept = new Map<string, string>(); g.localStorage ??= { getItem: (k: string) => kept.get(k) ?? null, setItem: (k: string, v: string) => { kept.set(k, v); }, removeItem: (k: string) => { kept.delete(k); }, clear: () => kept.clear() }; g.window ??= Object.assign(new EventTarget(), { matchMedia: () => ({ matches: false, addEventListener() {} }) });
 g.document ??= { documentElement: { dataset: {}, style: { setProperty() {} } }, querySelectorAll: () => [], createElement: () => ({ style: {}, dataset: {}, classList: { add() {}, toggle() {} } }), addEventListener() {} }; g.addEventListener ??= () => {}; g.matchMedia ??= () => ({ matches: false, addEventListener() {} });
 const { enterRisk, findFolder } = await import("./tools");
-const { slim } = await import("./session");
+const { slim } = await import("./steps");
 const at = (app: string, title: string, role: string, name: string, secure = false) => enterRisk({ app, title, role, name, secure });
 
 test("enter asks only where it sends, runs or signs in", () => {
