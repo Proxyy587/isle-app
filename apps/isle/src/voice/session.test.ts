@@ -377,3 +377,6 @@ test("what it was asked to remember goes along, in its app only, and can be take
   const { memos } = await import("./memory"), all = asks(); link.reply = ['memory.add {"text":"Signs emails with Best, Sam"}\nmemory.add {"text":"Uses dark mode","app":"Figma"}\nI will.', "Ok.", 'memory.forget {"text":"sign emails"}\nGone.'];
   await voice.handle("from now on remember a few things about me"); expect(memos().length).toBe(2); await voice.handle("tell me something nice"); expect(all.at(-1)!.text).toContain("Best, Sam"); expect(all.at(-1)!.text).not.toContain("dark mode"); await voice.handle("no longer sign them that way"); expect(memos().map((m) => m.text)).toEqual(["Uses dark mode"]);
 });
+test("what it says before it acts is neither read out nor part of the answer", async () => {
+  phone(); link.did.length = 0; link.reply = ["I will circle it for you now.\n\ndraw {\"marks\":[{\"kind\":\"circle\",\"n\":1}]}\nIt is the blue one at the top."]; await voice.handle("where is the send button here"); expect(voice.view.say).toBe("It is the blue one at the top."); expect(link.did.filter((x) => /^(?:say|more) /.test(x))).toEqual(["say It is the blue one at the top."]); voice.cancel();
+});
