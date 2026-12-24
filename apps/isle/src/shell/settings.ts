@@ -17,7 +17,7 @@ export type Glow = "off" | "subtle" | "full";
 /** The six screens Isle ships with (shell/screens.ts has what is on them). */
 export const PAGE_IDS = ["home", "clipboard", "shelf", "timer", "agents", "tools"];
 export type Feel = "snappy" | "balanced" | "soft";
-export type ThemeId = "midnight" | "graphite" | "dusk" | "moss" | "smoke" | "soft" | "terminal" | "pixel";
+export type ThemeId = "midnight" | "graphite" | "dusk" | "moss" | "smoke" | "soft" | "terminal" | "pixel" | "harbour";
 export type Surface = "solid" | "glass";
 export type Density = "compact" | "regular" | "comfortable";
 export type DockLabels = "active" | "all" | "none";
@@ -39,6 +39,8 @@ export const PRESETS: Record<ThemeId, Look> = {
   soft: { ...MID, scale: 1.05, statusUpper: false, roundness: 1.5, density: "comfortable", widthPct: 109, blur: 10, bounce: 0.18, speed: 0.85 },
   terminal: { ...MID, face: "mono", live: "#7CE38B", accent: "#2E9E4B", roundness: 0.6, density: "compact", blur: 0, bounce: 0, speed: 1.3 },
   pixel: { ...MID, bgColor: "#0B1020", ink: "#FFFFFF", accent: "#4CC9F0", live: "#7BFF6B", roundness: 0, face: "pixel", blur: 0, bounce: 0, shadow: 0.7, statusUpper: false },
+  // Its colours are only where it starts: they follow the sky (shell/harbour.ts).
+  harbour: { ...MID, bgColor: "#0D2239", ink: "#FFFAEC", accent: "#93D2EE", live: "#8FE3B4", shadow: 0.55, statusUpper: false },
 };
 export const THEMES: { id: ThemeId; name: string }[] = (Object.keys(PRESETS) as ThemeId[]).map((id) => ({ id, name: id[0]!.toUpperCase() + id.slice(1) }));
 
