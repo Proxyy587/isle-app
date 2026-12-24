@@ -16,6 +16,7 @@ test("nothing yet is said plainly, and names cannot break the page", () => { exp
 test("there is always a chart: one day by its hours, short histories without a month of nothing", () => {
   const day = { ...row("claude-haiku-5-5", "job", 900, 100), hours: { "9": 400, "21": 100 } }, one: UsedBook = { days: { "2026-12-24": [day] } };
   for (const s of ["1", "7", "30", "all"] as const) { const c = slots(one, s, [], now); expect([c.by, c.bars.length, c.bars[9]!.tokens, c.missing]).toEqual(["hour", 24, 400, 500]); }
+  const old = slots({ days: { "2026-12-24": [row("a", "job", 900, 100)] } }, "1", [], now); expect([old.by, old.bars.length, old.bars[6]!.tokens]).toEqual(["day", 7, 1000]);
   const at = new Date(2026, 11, 24, 15, 5).getTime(), took = { model: "x", input: 480, cached: 0, output: 20, answers: 1 }, told = slots(one, "1", [{ at, said: "x", did: [], say: "", how: "ok", ms: 1, took }], now); expect([told.bars[15]!.tokens, told.missing]).toEqual([500, 0]);
   const three: UsedBook = { days: { "2026-12-22": [row("a", "ask", 10, 1)], "2026-12-24": [day] } }, c = slots(three, "30", [], now); expect([c.by, c.bars.length, c.bars.at(-1)!.now]).toEqual(["day", 7, true]);
   expect([0, 7, 41_000, 1_000_000, 5_100_000].map(ceiling)).toEqual([1, 8, 50_000, 1_000_000, 6_000_000]);

@@ -56,9 +56,10 @@ export const newsPage: Page = {
 
     // It stays for a while so that it is seen, and as long as somebody reads it; nobody there, it folds up and comes back next time.
     let release: (() => void) | null = ctx.hold(); const free = () => { release?.(); release = null; }, t = setTimeout(free, 15_000);
-    const seen = () => { newsSeen(); }; el.addEventListener("pointermove", seen, { once: true });
+    let met = false; const seen = () => { met = true; newsSeen(); }; el.addEventListener("pointermove", seen, { once: true });
     const close = () => { seen(); free(); ctx.goto(screens.ids()[0]!); };
-    const outside = bridge.onOutside(close), key = (e: KeyboardEvent) => { if (e.key === "Escape") { e.preventDefault(); e.stopImmediatePropagation(); close(); } }; window.addEventListener("keydown", key, true);
+    // Busy elsewhere, and never came to look: out of the way, and once more another time.
+    const outside = bridge.onOutside(() => { if (met) close(); else { free(); ctx.goto(screens.ids()[0]!); } }), key = (e: KeyboardEvent) => { if (e.key === "Escape") { e.preventDefault(); e.stopImmediatePropagation(); close(); } }; window.addEventListener("keydown", key, true);
     el.addEventListener("click", (e) => { const x = e.target as HTMLElement, d = x.closest<HTMLElement>("[data-do]"); if (d) { seen(); ctx.haptic("success"); ITEMS[Number(d.dataset.do)]!.go(ctx); if (d.dataset.do === "0") { d.classList.add("on"); d.querySelector("em")!.textContent = "On"; } } else if (x.closest("[data-close]")) close(); });
     return () => { cancelAnimationFrame(raf); clearTimeout(t); free(); outside(); window.removeEventListener("keydown", key, true); };
   },

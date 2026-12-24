@@ -36,15 +36,17 @@ const hourly = (h: number) => new Date(2026, 0, 1, h).toLocaleTimeString(undefin
 /** The bars: the hours of a day, or the days. A count that began a few days ago is not lost at the edge of an empty month. */
 export function slots(book: UsedBook, span: Span, l: Entry[] = [], now = new Date()): { by: "hour" | "day"; bars: Slot[]; from: string; missing: number } {
   const u = sumUp(book, span, now), today = isoDay(now);
-  if (u.counted > 1) {
+  const byDay = (u: ReturnType<typeof sumUp>) => {
     const bars = u.days.slice(-Math.max(7, u.counted)).map((d) => ({ say: `${date(d.day)}: ${total(d.sum) ? `${count(total(d.sum))} tokens, ${answers(d.sum.answers)}` : "nothing"}`, tokens: total(d.sum), now: d.day === today }));
-    return { by: "day", bars, from: date(u.days[u.days.length - bars.length]!.day), missing: 0 };
-  }
+    return { by: "day", bars, from: date(u.days[u.days.length - bars.length]!.day), missing: 0 } as const;
+  };
+  if (u.counted > 1) return byDay(u);
   // What was counted before the hours were kept still has a time in the history, as far as the history goes back.
   const kept = Array<number>(24).fill(0), told = Array<number>(24).fill(0);
   for (const r of book.days[today] ?? []) for (const [h, n] of Object.entries(r.hours ?? {})) if (kept[Number(h)] !== undefined) kept[Number(h)]! += n;
   for (const e of l) { const d = new Date(e.at); if (e.took && isoDay(d) === today) told[d.getHours()]! += e.took.input + e.took.output; }
   const all = total(u.all), sum = (a: number[]) => a.reduce((x, y) => x + y, 0), most = kept.map((n, h) => Math.max(n, told[h]!)), use = sum(most) <= all ? most : kept, missing = Math.max(0, all - sum(use));
+  if (missing > all / 2) return { ...byDay(sumUp(book, "7", now)), missing }; // hours that are mostly unknown say nothing; the days do
   return { by: "hour", bars: use.map((n, h) => ({ say: `${hourly(h)}: ${n ? `${count(n)} tokens` : "nothing"}`, tokens: n, now: h === now.getHours() })), from: hourly(0), missing: missing > all * 0.03 ? missing : 0 };
 }
 /** The round number just above the highest bar, for the line across the top. */
@@ -55,8 +57,8 @@ export function usageHtml(book: UsedBook | null, span: Span, l: Entry[] = []): s
   const u = sumUp(book, span), all = total(u.all);
   if (!u.since) return `<div class="scard uempty"><b>Nothing used yet</b><span>Ask Isle something that needs a model, and what it used shows up here. Common requests such as timers and widgets need none.</span></div>`;
   const seg = `<div class="seg sm plain" data-span>${([["1", "Today"], ["7", "7 days"], ["30", "30 days"], ["all", "All"]] as const).map(([v, n]) => `<button type="button" data-spanv="${v}" aria-selected="${v === span}">${n}</button>`).join("")}</div>`;
-  const c = slots(book, span, l), top = ceiling(Math.max(...c.bars.map((b) => b.tokens))), rest = `${all ? answers(u.all.answers) : span === "1" ? "Nothing used today" : "Nothing used in this time"}${u.all.answers ? `, ${count(all / u.all.answers)} each` : ""}${all && c.by === "day" ? ` · ${count(all / u.counted)} a day` : ""}`;
-  const chart = `<div class="uread" data-uread data-rest="${esc(rest)}">${esc(rest)}</div><div class="uplot"><span class="uline"><i>${all ? count(top) : ""}</i></span><span class="uline mid"><i>${all ? count(top / 2) : ""}</i></span><div class="ubars" style="--n:${c.bars.length}">${c.bars.map((b) => `<span class="ubar${b.now ? " now" : ""}" tabindex="0" role="img" aria-label="${esc(b.say)}" data-day="${esc(b.say)}"><i style="height:${b.tokens ? Math.max(3, (b.tokens / top) * 100).toFixed(1) : 0}%"></i></span>`).join("")}</div></div><div class="uaxis">${c.by === "hour" ? [0, 6, 12, 18].map((h) => `<span>${hourly(h)}</span>`).join("") + "<span></span>" : `<span>${c.from}</span><span>Today</span>`}</div>${c.missing ? `<p class="umiss">${count(c.missing)} of today is from before Isle kept the time, so it has no bar</p>` : ""}`;
+  const c = slots(book, span, l), top = ceiling(Math.max(...c.bars.map((b) => b.tokens))), rest = `${all ? answers(u.all.answers) : span === "1" ? "Nothing used today" : "Nothing used in this time"}${u.all.answers ? `, ${count(all / u.all.answers)} each` : ""}${all && u.counted > 1 ? ` · ${count(all / u.counted)} a day` : ""}`;
+  const chart = `<div class="uread" data-uread data-rest="${esc(rest)}">${esc(rest)}</div><div class="uplot"><span class="uline"><i>${all ? count(top) : ""}</i></span><span class="uline mid"><i>${all ? count(top / 2) : ""}</i></span><div class="ubars" style="--n:${c.bars.length}">${c.bars.map((b) => `<span class="ubar${b.now ? " now" : ""}" tabindex="0" role="img" aria-label="${esc(b.say)}" data-day="${esc(b.say)}"><i style="height:${b.tokens ? Math.max(3, (b.tokens / top) * 100).toFixed(1) : 0}%"></i></span>`).join("")}</div></div><div class="uaxis">${c.by === "hour" ? [0, 6, 12, 18].map((h) => `<span>${hourly(h)}</span>`).join("") + "<span></span>" : `<span>${c.from}</span><span>Today</span>`}</div>${c.missing ? `<p class="umiss">${c.by === "day" ? "The hours of a day show here from tomorrow" : `${count(c.missing)} of today has no bar: it is from before Isle kept the time`}</p>` : ""}`;
   const parts = ([["New", u.all.input - u.all.cached, "What the model read for the first time"], ["Read again", u.all.cached, "What the model still knew from the step before. It costs a fraction of new text"], ["Written", u.all.output, "What the model answered"]] as const);
   const split = all ? `<div class="usplit" aria-hidden="true">${parts.map(([, n], i) => (n ? `<i data-p="${i}" style="flex-grow:${Math.max(n / all, 0.006).toFixed(4)}"></i>` : "")).join("")}</div><div class="ukey">${parts.map(([name, n, why], i) => `<div title="${why}"><i data-p="${i}"></i><span>${name}</span><b class="tnum">${count(n)}</b></div>`).join("")}</div>` : "";
   const rows = (l: [string, Sum][]) => l.map(([n, s]) => `<div class="urow"><b title="${esc(n)}">${esc(n)}</b><span>${answers(s.answers)}</span><em class="tnum">${count(total(s))}</em><i><u style="width:${all ? Math.max(1, (total(s) / all) * 100).toFixed(1) : 0}%"></u></i></div>`).join("") || `<div class="urow"><span>Nothing in this time</span></div>`;
