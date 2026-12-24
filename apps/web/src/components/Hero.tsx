@@ -1,11 +1,14 @@
 "use client";
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { APP, sendAll } from "@/lib/config";
-import { Scene } from "./Scene";
+import { festive } from "@/lib/harbour/sky";
+import { Harbour, Settled, Snow } from "./Harbour";
 import { SplitButton } from "./Site";
 
-/** Centred: the line, what it does, the download, then the real app on a screen. */
+/** The line, what it does, the download, then the real app hanging over its harbour. */
 export function Hero() {
+  const [xmas, setXmas] = useState(false);
+  useEffect(() => setXmas(festive()), []);
   // The app plays its intro and rests as a closed notch, then opens.
   useEffect(() => {
     let t: ReturnType<typeof setTimeout>;
@@ -15,12 +18,13 @@ export function Hero() {
     return () => clearTimeout(t);
   }, []);
   return (
-    <section className="hero"><div className="wrap">
+    <section className="hero"><Snow /><div className="wrap">
       <h1>The notch, finally doing something.</h1>
       <p className="hero-line">Ask it for something and it gets it done in your apps. It keeps your music, clipboard and timers there too.</p>
-      <SplitButton />
-      <p className="fine">Free and open source. No account.</p>
-      <div className="lid"><Scene scene="day" className="screen"><iframe id="hero-f" data-isle title="Isle, running live with sample data" src={`${APP}?demo&embed&fill&intro&notch&theme=midnight&page=home`} /></Scene></div>
+      <div className="get-it"><Settled deep={2} seed={3} /><SplitButton /></div>
+      <p className="fine">{xmas ? "Merry Christmas. It’s free and open source." : "Free and open source. No account."}</p>
+      <div className="shore"><Settled /><div className="screen"><Harbour rock={0.155} sun={0.88} boat={0.8} /><iframe id="hero-f" data-isle title="Isle, running live with sample data" src={`${APP}?demo&embed&fill&intro&notch&theme=harbour&page=home`} /></div></div>
+      <p className="under">This is the real app with sample data. Go ahead and use it.</p>
     </div></section>
   );
 }

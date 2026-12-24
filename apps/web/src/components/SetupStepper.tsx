@@ -4,7 +4,7 @@ import Link from "next/link";
 import { icons } from "@/components/Icons";
 import { APP, sendAll } from "@/lib/config";
 import { detect } from "@/lib/release";
-import { Scene as Wall } from "./Scene";
+import { Harbour } from "./Harbour";
 
 type Os = "mac" | "win" | "linux";
 const OSES: [Os, string][] = [["mac", "macOS"], ["win", "Windows"], ["linux", "Linux"]];
@@ -91,10 +91,11 @@ export function SetupStepper() {
           ))}
         </ol>
       </div>
-      <Wall scene={page === "agents" ? "dunes" : page === "settings" ? "ridge" : "day"} className="sx-stage">
+      <div className="sx-stage">
+        <Harbour rock={0.2} sun={0.86} boat={0.66} />
         <div className="sx-art" style={{ opacity: page ? 0 : 1 }}>{!page && <Scene key={`${cur}${os}`} step={cur} os={os} />}</div>
-        <iframe id="st-f" key={os} data-isle title="Isle, running live with sample data" inert={!page} style={{ opacity: page ? 1 : 0 }} src={`${APP}?demo&embed&fill&${os === "mac" ? "notch" : "docked"}&theme=midnight&page=home`} />
-      </Wall>
+        <iframe id="st-f" key={os} data-isle title="Isle, running live with sample data" inert={!page} style={{ opacity: page ? 1 : 0 }} src={`${APP}?demo&embed&fill&${os === "mac" ? "notch" : "docked"}&theme=harbour&page=home`} />
+      </div>
     </div>
   );
 }

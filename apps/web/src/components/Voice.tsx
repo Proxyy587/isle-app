@@ -1,6 +1,6 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
-import { Scene } from "./Scene";
+import { Harbour } from "./Harbour";
 
 /* Voice: what you say, what it did, what it answers. The wording is the app's own (apps/isle/src/voice/tools.ts). A sample: nothing is recorded or run. */
 const SAID: { name: string; q: string; did: string[]; say: string }[] = [
@@ -41,7 +41,7 @@ export function Voice() {
     <section id="voice"><div className="wrap">
       <div className="head"><h2>Say it. It gets done.</h2><p>Hold <kbd>Control</kbd> <kbd>Option</kbd> <kbd>V</kbd> and talk. Isle opens apps, clicks and types until the job is finished.</p></div>
       <div className="row" role="group" aria-label="Try a request">{SAID.map((x, k) => <button key={x.name} type="button" aria-pressed={k === i} onClick={() => pick(k)}>{x.name}</button>)}</div>
-      <div className="lid"><Scene scene="night" className="screen say-sea">
+      <div className="shore"><div className="screen say-sea"><Harbour rock={0.85} sun={0.13} boat={0.24} />
         <div className={`say-at${live ? " live" : ""}`} ref={box}>
           <div className="say-glow" aria-hidden="true"><i /></div>
           <div className="say" style={{ height: h }}>
@@ -53,8 +53,8 @@ export function Voice() {
             </div>
           </div>
         </div>
-      </Scene></div>
-      <p className="under">A sample, nothing is recorded here. Isle asks before it sends, pays or deletes anything, and Escape stops it.</p>
+      </div></div>
+      <p className="under">Isle asks before it sends, pays or deletes anything, and Escape stops it.</p>
     </div>
     </section>
   );
