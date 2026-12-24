@@ -7,6 +7,11 @@ Format: `- **Area:** what you can do now.` Use Added / Changed / Fixed. No inter
 ## Unreleased
 
 ### Added
+- **Several helpers at once (Mac):** ask for things that can be done side by side, such as "compare flights, hotels and the weather for Rome", and up to four helpers work at the same time. Each has a window and a coloured pointer with its name, and the notch shows how far they are. Stop one by name or all with Esc.
+- **Show me how:** "show me how to do this" makes Isle point at the next thing to press and wait until you have done it.
+- **Press things by name:** "click Save" presses the button at once, without asking a model.
+- **Menus by name (Mac):** Isle can choose any command from an app's menus without clicking through them.
+- **Ask before every step:** a switch in Settings > Voice for people who want to approve everything.
 - **Talk to it like on the phone:** speak while Isle is talking, thinking or working and it stops, listens and does what you say instead. Switch it off in Settings > Voice > Interrupt by speaking.
 - **Say yes:** when Isle asks before it sends, deletes or changes something, answer with your voice. "Yeah, allow it" does it, "no" leaves it, and anything unclear never counts as a yes.
 - **AI usage:** Settings has a page with the tokens Isle has used, by day, by model and by what they were for. It counts from this version on, only what Isle itself asked for, and stays on your computer.
@@ -17,6 +22,8 @@ Format: `- **Area:** what you can do now.` Use Added / Changed / Fixed. No inter
 - **Closer looks:** it can enlarge part of the screen to read small text and hit small buttons, select with a triple click, and hold Shift or Command while it clicks and drags.
 
 ### Changed
+- **Far fewer tokens:** a long job now sends only what changed on the screen, forgets old pictures, and goes back to the quick model as soon as the stronger one has helped it along.
+- **Safer (Mac):** Isle never answers a macOS window that asks for a permission or a password, and it stops listening when the screen is locked.
 - **Fast mode is much faster:** the quick model now does whole jobs and calls the stronger one only when it is stuck, and Isle starts the next step the moment an answer is complete, about a second sooner each time with Claude Code. In both modes.
 - **Chess at full speed:** Isle reads the board off the screen itself and answers within a second or so, without asking a model for every move.
 - **Dictation reads as if you had typed it:** with a model chosen, punctuation is set, "um" and false starts go, and "at five, no, at six" becomes "at 6". Without one, simple rules on your computer do the basics and "comma", "question mark" and "new paragraph" work. Line breaks never send a chat message or run a command.
