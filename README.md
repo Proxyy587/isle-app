@@ -40,6 +40,6 @@ Releases are built by GitHub Actions; see the [code signing policy](CODE_SIGNING
 
 ## Credits
 
-The natural voice is [Pocket TTS](https://huggingface.co/kyutai/pocket-tts) by Kyutai (CC BY 4.0). Its voices come from the [VCTK corpus](https://datashare.ed.ac.uk/handle/10283/3443) (CC BY 4.0), Alba Mackenna (CC BY 4.0) and Caro Davy (public domain).
+The natural voice is [Pocket TTS](https://huggingface.co/kyutai/pocket-tts) by Kyutai (CC BY 4.0). Its voices come from the [VCTK corpus](https://datashare.ed.ac.uk/handle/10283/3443) (CC BY 4.0).
 
 Status: the macOS app is in daily testing; Windows and Linux compile in CI but have not been run by hand. Design notes and project docs are kept privately and are not part of this repository.
