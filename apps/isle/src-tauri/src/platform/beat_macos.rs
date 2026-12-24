@@ -448,6 +448,18 @@ pub fn mic_running() -> bool {
     }
 }
 
+/// Somebody else is using a microphone, so there is a call or a recording going on. The system's own listeners do not count,
+/// apart from the few that carry calls.
+pub fn others_listen() -> bool {
+    const CALLS: [&str; 7] = ["com.apple.FaceTime", "com.apple.facetime", "com.apple.avconferenced", "com.apple.WebKit", "com.apple.Safari", "com.apple.VoiceMemos", "com.apple.QuickTimePlayerX"];
+    let me = std::process::id();
+    unsafe { process_objects("") }.into_iter().any(|p| {
+        if number(p, b"piri", b"glob") != Some(1) || number(p, b"ppid", b"glob") == Some(me) { return false; }
+        let id = unsafe { cfstring_prop(p, fourcc(b"pbid")) }.unwrap_or_default();
+        !id.is_empty() && !id.starts_with("app.isle.") && (!id.starts_with("com.apple.") || CALLS.iter().any(|c| id.starts_with(c)))
+    })
+}
+
 fn start_engine(bundle: &str) -> Result<Engine, String> {
     autoreleasepool(|_| unsafe {
         let procs = process_objects(bundle);
