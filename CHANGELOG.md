@@ -6,8 +6,10 @@ Format: `- **Area:** what you can do now.` Use Added / Changed / Fixed. No inter
 
 ## Unreleased
 
+## 2.0.3 - 2026-12-25
+
 ### Added
-- **2048 plays itself:** say “play 2048” and Isle looks at the board once, then plays the whole game on its own, without asking your model for every move.
+- **2048 plays itself:** say “play 2048” and Isle reads the board once, then plays the whole game on its own, without asking your model for every move.
 
 ### Changed
 - **Fewer tokens:** every request sends about a quarter less text. Settings, files and coding agents are explained to the model only when you ask for something they are needed for.
