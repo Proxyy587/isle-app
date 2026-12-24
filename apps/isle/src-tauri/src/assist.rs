@@ -105,6 +105,36 @@ pub fn hand_brisk(on: bool) { crate::hand::set_brisk(on) }
 pub async fn control_board(seat: Option<u32>, x: f64, y: f64, size: f64, n: usize) -> Result<tauri::ipc::Response, String> { at(seat, move || control::board(x, y, size, n.clamp(16, 320))).await.map(tauri::ipc::Response::new) }
 #[tauri::command]
 pub fn hand_say(seat: Option<u32>, text: String, stay: Option<bool>) { seat::with(seat.unwrap_or(0), || crate::hand::say(&text.chars().take(90).collect::<String>(), stay == Some(true))) }
+/// One thing to draw: around element `n` of the last look, or at places in the last picture.
+#[derive(serde::Deserialize)]
+pub struct Drawn { kind: String, #[serde(default)] n: Option<u32>, #[serde(default)] at: Vec<f64>, #[serde(default)] text: String, #[serde(default)] colour: String }
+#[tauri::command]
+pub async fn hand_draw(app: AppHandle, marks: Vec<Drawn>, add: bool) -> Result<(), String> {
+    crate::hand::know(&app);
+    off(move || {
+        let marks = marks.into_iter().take(24).map(|m| {
+            let kind = match m.kind.as_str() { "circle" | "box" | "underline" | "cross" | "arrow" | "line" | "note" => m.kind, _ => return Err("Isle does not know that shape".to_string()) };
+            // An arrow that only has a target: the page picks the side it comes from.
+            let line = kind == "arrow" || kind == "line";
+            let kind = if line && m.at.len() != 4 { "point".to_string() } else { kind };
+            let at = match (m.n, m.at.as_slice()) {
+                (Some(n), []) => { let r = control::outline_of(n).ok_or("That is no longer there")?; [r.0, r.1, r.2, r.3] }
+                (_, [x, y, w, h]) if !line => { let (a, b) = (control::desk(*x, *y).ok_or(OUTSIDE)?, control::desk(x + w, y + h).ok_or(OUTSIDE)?); [a.0, a.1, b.0 - a.0, b.1 - a.1] }
+                (_, [x, y, w, h]) => { let (a, b) = (control::desk(*x, *y).ok_or(OUTSIDE)?, control::desk(*w, *h).ok_or(OUTSIDE)?); [a.0, a.1, b.0, b.1] }
+                (_, [x, y]) => { let a = control::desk(*x, *y).ok_or(OUTSIDE)?; [a.0, a.1, 0.0, 0.0] }
+                _ => return Err("Where should that go?".into()),
+            };
+            Ok(crate::hand::Mark { kind, at, text: m.text.chars().filter(|c| !c.is_control()).take(120).collect(), colour: m.colour.chars().take(12).collect() })
+        }).collect::<Result<Vec<_>, String>>()?;
+        crate::hand::draw(&app, marks, add)
+    }).await
+}
+const OUTSIDE: &str = "That point is outside the picture";
+#[tauri::command]
+pub async fn hand_wipe() { let _ = off(|| { crate::hand::wipe(); Ok(()) }).await; }
+/// Is another app using the microphone, as in a call?
+#[tauri::command]
+pub async fn on_call() -> bool { off(|| Ok(crate::platform::on_call())).await.unwrap_or(false) }
 /// What the system lets Isle do now, and whether Isle has to start again before that counts.
 #[tauri::command]
 pub async fn control_access() -> control_types::Access { off(|| Ok(control::access())).await.unwrap_or_default() }

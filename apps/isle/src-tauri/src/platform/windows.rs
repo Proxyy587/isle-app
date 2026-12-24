@@ -481,6 +481,9 @@ pub fn mic_active() -> bool {
     consent_user("microphone").is_some()
 }
 
+/// Somebody else is using a microphone, so there is a call or a recording going on.
+pub fn on_call() -> bool { consent_user("microphone").is_some() }
+
 pub fn in_use() -> super::InUse {
     super::InUse { mic: consent_user("microphone"), camera: consent_user("webcam") }
 }

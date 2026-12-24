@@ -339,6 +339,10 @@ pub fn watch(most: Duration) -> bool {
 
 /// X11 cannot tell the person's input from Isle's own, so this never makes Isle wait.
 pub fn untouched() -> f64 { 1e6 }
+pub fn scrolled() -> f64 { 1e6 }
+/// Isle's see-through window does not work here yet, so nothing is drawn.
+pub fn desk(_x: f64, _y: f64) -> Option<(f64, f64)> { None }
+pub fn outline_of(_n: u32) -> Option<(f64, f64, f64, f64)> { None }
 
 /// The window that has the keys. What kind of place the cursor is in is not known here, so it counts as a text box: better one question too many.
 pub fn focus_spot() -> Option<Spot> {

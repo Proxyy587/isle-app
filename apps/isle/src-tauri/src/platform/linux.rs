@@ -149,6 +149,9 @@ pub fn mic_active() -> bool {
     false
 }
 
+/// Not known here yet.
+pub fn on_call() -> bool { false }
+
 pub fn beat_listen(_app: &AppHandle, _player: Option<&str>) -> bool {
     false
 }
