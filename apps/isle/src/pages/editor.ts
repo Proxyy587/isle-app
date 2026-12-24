@@ -5,7 +5,7 @@ import { GROUPS, SIZE_NAME, entry, type CatalogEntry, type Size } from "../widge
 import { allWidgets } from "../widgets/registry";
 import { SCREEN_GLYPHS, glyph, type GlyphName } from "../shell/glyphs";
 import { grid, mountCell, previewCtx } from "../shell/grid";
-import { MAX_SCREENS, addItem, addScreen, blankScreens, defaultScreens, moveItem, moveScreen, patchScreen, removeItem, removeScreen, resizeItem, type Screen } from "../shell/screens";
+import { MAX_SCREENS, addItem, addScreen, blankScreens, defaultScreens, moveItem, moveScreen, patchScreen, removeItem, removeScreen, resizeItem, type Item, type Screen } from "../shell/screens";
 import { screens } from "../shell/screenstore";
 import { bridge } from "../platform/bridge";
 import { esc } from "../shell/ui";
@@ -81,6 +81,28 @@ export const editorPage: Page = {
         else if (!p && was.size) c.animate([{ opacity: 0, transform: "scale(.92)" }, { opacity: 1, transform: "none" }], { duration: 200, easing: "ease-out" });
       }
       $("[data-empty]").hidden = s.items.length > 0; fit();
+    };
+
+    /** Where a widget has to stand in the list to end up under the pointer: every place is tried on the real grid, so rows, gaps and
+     *  sizes are what they will be. It stays where it is while the pointer is still over it, or two widgets would trade places forever. */
+    const spot = (w: string, list: Item[], x: number, y: number): number => {
+      const r = g.el.getBoundingClientRect(), k = r.width / CANVAS_W || 1, px = (x - r.left) / k, py = (y - r.top) / k, me = g.cell(w); if (!me) return -1;
+      const gap = () => { const l = me.offsetLeft, t = me.offsetTop, w2 = me.offsetWidth, h = me.offsetHeight; return Math.hypot(Math.max(l - px, 0, px - l - w2), 4 * Math.max(t - py, 0, py - t - h)) * 1000 + Math.hypot(l + w2 / 2 - px, t + h / 2 - py); };
+      const mine = list.findIndex((i) => i.w === w), rest = list.filter((i) => i.w !== w); let best = mine, low = gap(); if (low < 1000) return mine;
+      for (let n = 0; n <= rest.length; n++) {
+        if (n === mine) continue; [...rest.slice(0, n), { w }, ...rest.slice(n)].forEach((i, o) => { const c = g.cell(i.w); if (c) c.style.order = String(o); });
+        const d = gap(); if (d < low - 1) { low = d; best = n; }
+      }
+      for (const i of list) { const c = g.cell(i.w); if (c) c.style.order = ""; } return best;
+    };
+    /** What follows the pointer: the widget itself, a little smaller. */
+    const lifted = (w: string, from: HTMLElement | undefined): HTMLElement => {
+      const c = entry(w)!, box = document.createElement("div"); box.className = "ed-ghost";
+      if (!from) { box.innerHTML = `<i class="wico" style="--tint:${c.tint}">${glyph(c.glyph)}</i>${esc(c.name)}`; return box; }
+      const r = from.getBoundingClientRect(), k = r.width / from.offsetWidth || 1, copy = from.cloneNode(true) as HTMLElement, to = copy.querySelectorAll("canvas");
+      from.querySelectorAll("canvas").forEach((a, i) => { try { to[i]!.getContext("2d")!.drawImage(a, 0, 0); } catch { /* an empty picture */ } });
+      copy.querySelector(".ed-h")?.remove(); copy.classList.remove("sel", "lift"); Object.assign(copy.style, { width: `${from.offsetWidth}px`, height: `${from.offsetHeight}px`, transform: `scale(${k})`, transformOrigin: "0 0", position: "absolute", left: "0", top: "0" });
+      box.className = "ed-ghost pic"; Object.assign(box.style, { width: `${r.width}px`, height: `${r.height}px` }); box.append(copy); return box;
     };
 
     // ---- everything around it
@@ -194,9 +216,9 @@ export const editorPage: Page = {
       const move = (ev: PointerEvent) => {
         if (!ghost) {
           if (Math.hypot(ev.clientX - sx, ev.clientY - sy) < 6) return;
-          dragged = true; ghost = document.createElement("div"); ghost.className = "ed-ghost";
-          const c = w ? entry(w)! : null, s = tabId ? base.find((x) => x.id === tabId)! : null;
-          ghost.innerHTML = c ? `<i class="wico" style="--tint:${c.tint}">${glyph(c.glyph)}</i>${esc(c.name)}` : `${glyph(s!.icon)}${esc(s!.name)}`;
+          dragged = true; const tabOf = tabId ? base.find((x) => x.id === tabId)! : null;
+          if (w) ghost = lifted(w, cell ?? add?.querySelector<HTMLElement>(".scell") ?? undefined); else { ghost = document.createElement("div"); ghost.className = "ed-ghost"; ghost.innerHTML = `${glyph(tabOf!.icon)}${esc(tabOf!.name)}`; }
+          if (cell) { sel = null; paintCanvas(temp, w!); }
           document.body.append(ghost); stopDrag = () => finish(false);
         }
         ghost.style.left = `${ev.clientX}px`; ghost.style.top = `${ev.clientY}px`;
@@ -206,18 +228,13 @@ export const editorPage: Page = {
           return;
         }
         if (over !== hot) { hot?.classList.remove("hot"); hot = over; hot?.classList.add("hot"); }
-        const inside = !!at?.closest("[data-canvas]"); canvas.classList.toggle("into", inside);
+        const inside = !!at?.closest(".ed-screen"); canvas.classList.toggle("into", inside);
         if (!inside) { if (add && temp !== base) { temp = base; paintCanvas(base); } return; }
         const box = canvas.getBoundingClientRect(); if (ev.clientY > box.bottom - 28) canvas.scrollTop += 8; else if (ev.clientY < box.top + 28) canvas.scrollTop -= 8;
-        if (ev.timeStamp - lastAt < 200) return; // let the last move settle, or two widgets of different sizes trade places forever
-        const under = at?.closest<HTMLElement>(".scell"), list = now(temp).items, mine = list.findIndex((i) => i.w === w);
-        let to = -1;
-        if (under && under.dataset.w !== w) {
-          const r = under.getBoundingClientRect(), n = list.filter((i) => i.w !== w).findIndex((i) => i.w === under.dataset.w);
-          to = n + (ev.clientX > r.left + r.width / 2 ? 1 : 0);
-        } else if (!under && mine < 0) to = list.length;
-        if (to < 0 || to === mine) return;
-        const next = mine < 0 ? addItem(temp, cur, w!, to) : moveItem(temp, cur, w!, cur, to); if (next === temp) return;
+        if (ev.timeStamp - lastAt < 90) return;
+        let next = temp; if (!now(temp).items.some((i) => i.w === w)) { next = addItem(temp, cur, w!); if (next === temp) return; paintCanvas(next, w); }
+        const list = now(next).items, to = spot(w!, list, ev.clientX, ev.clientY); if (to >= 0 && to !== list.findIndex((i) => i.w === w)) next = moveItem(next, cur, w!, cur, to);
+        if (next === temp) return;
         lastAt = ev.timeStamp; temp = next; paintCanvas(temp, w);
       };
       const up = () => finish(true), cancel = () => finish(false);
