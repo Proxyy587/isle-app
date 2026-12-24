@@ -5,6 +5,7 @@
 //! need the person's permission (Accessibility); opening apps and addresses does not.
 use super::voice_types::*;
 use crate::hand;
+use crate::seat::{self, Each};
 use objc2::rc::{autoreleasepool, Retained};
 use objc2::runtime::{AnyClass, AnyObject};
 use objc2::msg_send;
@@ -16,6 +17,8 @@ use std::time::{Duration, Instant};
 
 const NOT_ALLOWED: &str = "Isle is not allowed to do that yet. Turn Isle on in System Settings > Privacy & Security > Accessibility";
 const NO_FRONT: &str = "There is no app in front";
+const NO_WINDOW: &str = "Open an app or a web page first";
+fn none() -> String { if seat::now() == 0 { NO_FRONT } else { NO_WINDOW }.into() }
 const PASSWORD: &str = "That is a password field. Isle leaves those to you";
 const CHANGED: &str = "The screen has changed. Look at it again first";
 
@@ -73,6 +76,7 @@ extern "C" {
     fn AXIsProcessTrustedWithOptions(options: Ref) -> u8;
     fn AXUIElementCreateApplication(pid: i32) -> Ref;
     fn AXUIElementCreateSystemWide() -> Ref;
+    fn AXUIElementGetPid(el: Ref, pid: *mut i32) -> i32;
     fn AXUIElementGetTypeID() -> usize;
     fn AXUIElementSetMessagingTimeout(el: Ref, secs: f32) -> i32;
     fn AXUIElementCopyAttributeValue(el: Ref, name: Ref, out: *mut Ref) -> i32;
@@ -83,9 +87,12 @@ extern "C" {
     fn AXUIElementPerformAction(el: Ref, name: Ref) -> i32;
     fn AXUIElementCopyElementAtPosition(app: Ref, x: f32, y: f32, out: *mut Ref) -> i32;
     fn AXValueGetTypeID() -> usize;
+    fn AXValueCreate(kind: u32, value: *const c_void) -> Ref;
     fn AXValueGetValue(v: Ref, kind: u32, out: *mut c_void) -> u8;
     fn CGEventSourceCreate(state: i32) -> Ref;
     fn CGEventCreate(source: Ref) -> Ref;
+    fn CGSessionCopyCurrentDictionary() -> Ref;
+    fn CFDictionaryGetValue(d: Ref, key: Ref) -> Ref;
     fn CGEventCreateKeyboardEvent(source: Ref, code: u16, down: bool) -> Ref;
     fn CGEventCreateScrollWheelEvent(source: Ref, unit: u32, wheels: u32, wheel1: i32, ...) -> Ref;
     fn CGEventKeyboardSetUnicodeString(e: Ref, len: usize, s: *const u16);
@@ -108,6 +115,7 @@ extern "C" {
     fn UCKeyTranslate(layout: *const u8, code: u16, action: u16, mods: u32, kbd: u32, options: u32, dead: *mut u32, max: usize, len: *mut usize, out: *mut u16) -> i32;
 }
 extern "C" {
+    fn proc_name(pid: i32, buffer: *mut c_void, size: u32) -> i32;
     static _dispatch_main_q: c_void;
     fn dispatch_async_f(queue: *const c_void, ctx: *mut c_void, work: extern "C" fn(*mut c_void));
     fn pthread_main_np() -> i32;
@@ -330,8 +338,14 @@ unsafe fn workspace() -> Option<Retained<AnyObject>> { msg_send![AnyClass::get(c
 
 fn me() -> i32 { std::process::id() as i32 }
 
-/// The app in front. When that is Isle itself, the one behind it, which still owns the menu bar.
+/// The app this seat works in: a helper's own, otherwise the one in front.
 fn front() -> Option<Running> {
+    if seat::now() == 0 { return really_front(); }
+    let pid = lock(&BOUND).get(&seat::now())?.pid;
+    autoreleasepool(|_| unsafe { running(msg_send![AnyClass::get(c"NSRunningApplication")?, runningApplicationWithProcessIdentifier: pid]) })
+}
+/// The app in front. When that is Isle itself, the one behind it, which still owns the menu bar.
+fn really_front() -> Option<Running> {
     autoreleasepool(|_| unsafe {
         let w = workspace()?;
         let first = running(msg_send![&*w, frontmostApplication]);
@@ -522,10 +536,55 @@ pub fn access() -> Access {
     Access { touch, see, reopen }
 }
 
+const THEIRS: &str = "That is a window of macOS that asks for a permission or a password. Only the person can answer it";
+/// Windows in which macOS asks for a password or a permission. Isle never answers those.
+fn theirs(pid: i32) -> bool {
+    let mut b = [0u8; 64];
+    let n = unsafe { proc_name(pid, b.as_mut_ptr() as *mut c_void, b.len() as u32) }.clamp(0, 64) as usize;
+    asks_for_rights(&String::from_utf8_lossy(&b[..n]))
+}
+fn asks_for_rights(process: &str) -> bool { ["SecurityAgent", "UserNotificationCenter", "universalAccessAuthWarn", "coreautha", "coreauthd", "CoreServicesUIAgent", "LocalAuthenticationRemoteService", "authorizationhost"].iter().any(|n| process.starts_with(n)) }
+/// Whose window is on top at a point.
+fn owner_at(p: Point) -> Option<i32> {
+    let all = Cf::own(unsafe { AXUIElementCreateSystemWide() })?;
+    let mut out = std::ptr::null();
+    let e = unsafe { AXUIElementCopyElementAtPosition(all.0, p.x as f32, p.y as f32, &mut out) };
+    let (el, mut pid) = (Cf::own(out).filter(|_| e == 0)?, 0);
+    (unsafe { AXUIElementGetPid(el.0, &mut pid) } == 0).then_some(pid)
+}
+/// The screen is locked, so nobody who is allowed to can be talking to Isle.
+pub fn locked() -> bool {
+    let Some(d) = Cf::own(unsafe { CGSessionCopyCurrentDictionary() }) else { return false };
+    let v = unsafe { CFDictionaryGetValue(d.0, Cf::str("CGSSessionScreenIsLocked").0) };
+    !v.is_null() && unsafe { CFEqual(v, kCFBooleanTrue) != 0 }
+}
+
+/// Chooses a command from the menus of the app in front, by its path. The menus do not even open.
+pub fn menu(path: &[String]) -> Result<String, String> {
+    if !allowed(false) { return Err(NOT_ALLOWED.into()); }
+    if path.is_empty() || path.len() > 5 { return Err("Which menu command?".into()); }
+    let app = front().ok_or_else(none)?;
+    let plain = |s: &str| words(s).join(" ");
+    let mut at = app_el(app.pid).and_then(|a| get_el(&a, "AXMenuBar")).ok_or_else(|| format!("{} has no menus", app.name))?;
+    for (i, step) in path.iter().enumerate() {
+        // Below the bar every level has a menu in between.
+        let items: Vec<Cf> = if i == 0 { kids(&at, "AXChildren") } else { kids(&at, "AXChildren").iter().flat_map(|m| kids(m, "AXChildren")).collect() };
+        let named: Vec<(String, Cf)> = items.into_iter().filter_map(|c| Some((get(&c, "AXTitle")?.text()?, c))).filter(|(t, _)| !t.is_empty()).collect();
+        let want = plain(step);
+        let hit = named.iter().position(|(t, _)| plain(t) == want).or_else(|| { let mut like = named.iter().enumerate().filter(|(_, (t, _))| plain(t).starts_with(&want)); let one = like.next(); one.filter(|_| like.next().is_none()).map(|(i, _)| i) });
+        let Some(hit) = hit.filter(|_| !want.is_empty()) else { return Err(format!("There is no {step} here. There is: {}", named.iter().map(|(t, _)| t.as_str()).take(40).collect::<Vec<_>>().join(", "))) };
+        at = named.into_iter().nth(hit).map(|(_, c)| c).ok_or("That menu changed")?;
+    }
+    if get(&at, "AXEnabled").is_some_and(|v| unsafe { CFEqual(v.0, kCFBooleanTrue) == 0 }) { return Err(format!("{} is grey just now", path[path.len() - 1])); }
+    match unsafe { AXUIElementPerformAction(at.0, Cf::str("AXPress").0) } { 0 | -25204 => Ok(path.join(" > ")), _ => Err("That menu command did not work".into()) }
+}
+
 /// Permission, and an app that will receive the keys: if Isle itself is active, the app behind it comes forward first.
 fn target() -> Result<Running, String> {
     if !allowed(false) { return Err(NOT_ALLOWED.into()); }
-    let app = front().ok_or(NO_FRONT)?;
+    let app = front().ok_or_else(none)?;
+    if theirs(app.pid) { return Err(THEIRS.into()); }
+    if seat::now() != 0 { return raise(app); }
     let in_front = || autoreleasepool(|_| unsafe { running(msg_send![&*workspace()?, frontmostApplication]) }).is_some_and(|r| r.pid == app.pid);
     if in_front() { return Ok(app); }
     let _: bool = unsafe { msg_send![&*app.app, activateWithOptions: 0usize] };
@@ -554,6 +613,7 @@ fn source() -> Result<Cf, String> { Cf::own(unsafe { CGEventSourceCreate(-1) }).
 
 /// "cmd+shift+t", "enter", "f5". `cmd` means Control on Windows and Linux.
 pub fn keys(combo: &str, times: u32) -> Result<(), String> {
+    let _floor = seat::floor();
     let (mut flags, key) = parse(combo).ok_or_else(|| format!("Isle does not know the key {}", combo.trim()))?;
     target()?;
     let code = match key {
@@ -593,6 +653,7 @@ fn pieces(text: &str) -> Vec<Piece> {
 
 /// Types into the app in front without touching the clipboard.
 pub fn type_text(text: &str) -> Result<(), String> {
+    let _floor = seat::floor();
     let app = target()?;
     let into = focused(app.pid).and_then(|el| look(&el));
     if into.as_ref().is_some_and(|i| i.secure()) { return Err(PASSWORD.into()); }
@@ -615,6 +676,7 @@ pub fn type_text(text: &str) -> Result<(), String> {
 
 /// Lines, positive is down. The wheel turns over the front window even when the pointer is up at the notch.
 pub fn scroll(lines: i32) -> Result<(), String> {
+    let _floor = seat::floor();
     let app = target()?;
     let frame = window(app.pid).and_then(|w| look(&w)).and_then(|i| i.rect);
     hand::does("scroll", if lines < 0 { "up" } else { "down" });
@@ -732,7 +794,7 @@ struct Found { el: Cf, info: Info, role: &'static str, name: String, value: Stri
 
 /// What `act` needs to find an element again and be sure it is still the same one.
 struct Seen { el: Cf, pid: i32, ax_role: String, label: String, role: &'static str, name: String, secure: bool, rect: Option<Rect> }
-static SEEN: Mutex<Vec<Seen>> = Mutex::new(Vec::new());
+static SEEN: Each<Vec<Seen>> = Each::new();
 
 fn app_el(pid: i32) -> Option<Cf> {
     // One slow app must not hold Isle up: every question to it gives up quickly.
@@ -742,6 +804,7 @@ fn app_el(pid: i32) -> Option<Cf> {
 }
 
 fn window(pid: i32) -> Option<Cf> {
+    if seat::now() != 0 { return own_window(pid); }
     let app = app_el(pid)?;
     get_el(&app, "AXFocusedWindow").or_else(|| get_el(&app, "AXMainWindow")).or_else(|| kids(&app, "AXWindows").into_iter().next())
 }
@@ -816,8 +879,8 @@ static WOKEN: Mutex<Vec<i32>> = Mutex::new(Vec::new());
 pub fn read_screen() -> Result<Screen, String> {
     if !allowed(false) { return Err(NOT_ALLOWED.into()); }
     let until = Instant::now() + BUDGET;
-    let app = front().ok_or(NO_FRONT)?;
-    lock(&SEEN).clear();
+    let app = front().ok_or_else(none)?;
+    lock(&SEEN.mine()).clear();
     let win = window(app.pid).ok_or_else(|| format!("{} has no open window that Isle can read", app.name))?;
     let mut found = walk(&win, until);
     // Browsers and apps built like one describe their page only when asked to. Ask once per app, then look again.
@@ -832,14 +895,14 @@ pub fn read_screen() -> Result<Screen, String> {
             }
         }
     }
-    let selection = focused(app.pid).filter(|el| look(el).is_some_and(|i| !i.secure())).and_then(|el| get(&el, "AXSelectedText")).and_then(|t| t.text()).unwrap_or_default();
+    let selection = focused(app.pid).filter(|_| seat::now() == 0).filter(|el| look(el).is_some_and(|i| !i.secure())).and_then(|el| get(&el, "AXSelectedText")).and_then(|t| t.text()).unwrap_or_default();
     let title = look(&win).map(|i| i.label).unwrap_or_default();
-    let mut seen = vec![];
+    let (mut seen, v) = (vec![], view());
     let elements = found.into_iter().enumerate().map(|(i, f)| {
         seen.push(Seen { el: f.el, pid: app.pid, secure: f.info.secure(), ax_role: f.info.role, label: f.info.label, role: f.role, name: f.name.clone(), rect: f.info.rect });
-        Element { n: i as u32 + 1, role: f.role, name: f.name, value: f.value, at: f.info.rect.and_then(|r| lock(&VIEW).as_ref()?.pixel(r.x + r.w / 2.0, r.y + r.h / 2.0)) }
+        Element { n: i as u32 + 1, role: f.role, name: f.name, value: f.value, at: f.info.rect.and_then(|r| v.as_ref()?.pixel(r.x + r.w / 2.0, r.y + r.h / 2.0)) }
     }).collect();
-    *lock(&SEEN) = seen;
+    *lock(&SEEN.mine()) = seen;
     Ok(Screen { app: app.name, title, selection, elements })
 }
 
@@ -878,7 +941,8 @@ fn focus(s: &Seen) -> bool {
 /// Act on element `n` of the last `read_screen`: "press", "focus" or "set" (with `text`). Refuses if it changed.
 pub fn act(n: u32, action: &str, text: &str) -> Result<String, String> {
     if !allowed(false) { return Err(NOT_ALLOWED.into()); }
-    let seen = lock(&SEEN);
+    let mine = SEEN.mine();
+    let seen = lock(&mine);
     let s = (n as usize).checked_sub(1).and_then(|i| seen.get(i)).ok_or(CHANGED)?;
     if s.secure { return Err(PASSWORD.into()); }
     if !unchanged(s) { return Err(CHANGED.into()); }
@@ -913,32 +977,44 @@ pub fn act(n: u32, action: &str, text: &str) -> Result<String, String> {
                 if a == b { return done; }
             }
             // Type it instead, but only when the keys are sure to land in this field.
+            let _floor = seat::floor();
+            if seat::now() != 0 { return Err("That needs the keys".into()); } // the helper asks again with "type" when it is its turn
             if front().is_none_or(|f| f.pid != s.pid) || !focus(s) { return Err(format!("{} cannot be filled in", s.name)); }
             keys("cmd+a", 1)?;
             if text.is_empty() { keys("backspace", 1)? } else { type_text(text)? }
             done
         }
-        ("set", _) => Err(format!("{} is not something to type in", s.name)),
+        ("type", "field") => {
+            let _floor = seat::floor();
+            target()?;
+            if !focus(s) { return Err(format!("{} cannot be filled in", s.name)); }
+            keys("cmd+a", 1)?;
+            if text.is_empty() { keys("backspace", 1)? } else { type_text(text)? }
+            Ok(format!("Filled in {}", s.name))
+        }
+        ("set" | "type", _) => Err(format!("{} is not something to type in", s.name)),
         _ => Err("Isle does not know that action".into()),
     }
 }
 
 /// Brings one window of an app forward, by a word from its title.
 pub fn raise_window(app: &str, title: &str) -> Result<String, String> {
+    let _floor = seat::floor();
     let name = open_app(app)?;
-    if title.trim().is_empty() { return Ok(name); }
+    if title.trim().is_empty() { return if seat::now() == 0 { Ok(name) } else { Err("Which window? Give a word of its title".into()) }; }
     if !allowed(false) { return Err(NOT_ALLOWED.into()); }
     let until = Instant::now() + Duration::from_secs(3);
     let mut titles = vec![];
     while Instant::now() < until {
         std::thread::sleep(Duration::from_millis(80));
-        let Some(f) = front().filter(|f| f.name == name) else { continue };
+        let Some(f) = really_front().filter(|f| f.name == name) else { continue };
         let Some(a) = app_el(f.pid) else { continue };
         titles = kids(&a, "AXWindows").into_iter().filter_map(|w| Some((look(&w)?.label, w))).collect::<Vec<_>>();
         let want = title.trim().to_lowercase();
         if let Some((t, w)) = titles.iter().find(|(t, _)| t.to_lowercase().contains(&want)) {
             unsafe { AXUIElementPerformAction(w.0, Cf::str("AXRaise").0) };
             set(w, "AXMain", unsafe { kCFBooleanTrue });
+            if seat::now() != 0 { bind(f.pid, Cf::keep(w.0).ok_or(NO_WINDOW)?, false)?; }
             return Ok(format!("{name}, {t}"));
         }
         if !titles.is_empty() { break; }
@@ -960,20 +1036,186 @@ pub fn in_terminal(dir: &Path, program: &Path, prompt: &str) -> Result<(), Strin
     Err("macOS could not open a terminal".into())
 }
 
+// ---- seats ---------------------------------------------------------------------------------------------------------
+
+/// The window a helper works in. `made`: it was opened for this helper; otherwise `was` is where the person had it.
+struct Bound { pid: i32, win: Cf, slot: (usize, usize), made: bool, was: Option<Rect> }
+static BOUND: Mutex<std::collections::BTreeMap<u32, Bound>> = Mutex::new(std::collections::BTreeMap::new());
+
+fn is(a: &Cf, b: &Cf) -> bool { unsafe { CFEqual(a.0, b.0) != 0 } }
+fn windows(pid: i32) -> Vec<Cf> { app_el(pid).map(|a| kids(&a, "AXWindows")).unwrap_or_default().into_iter().filter(|w| look(w).is_some_and(|i| i.subrole == "AXStandardWindow" || (i.subrole.is_empty() && i.role == "AXWindow"))).collect() }
+/// Another helper is working in this window.
+fn taken(w: &Cf) -> bool { lock(&BOUND).iter().any(|(s, b)| *s != seat::now() && is(&b.win, w)) }
+
+/// The window of this seat, or the dialog that has come up over it.
+fn own_window(pid: i32) -> Option<Cf> {
+    let (mine, alone) = { let b = lock(&BOUND); let me = b.get(&seat::now()).filter(|x| x.pid == pid)?; (Cf::keep(me.win.0)?, !b.iter().any(|(s, x)| *s != seat::now() && x.pid == pid)) };
+    let front = app_el(pid).and_then(|a| get_el(&a, "AXFocusedWindow"));
+    if alone { if let Some(f) = front.as_ref().filter(|f| look(f).is_some_and(|i| matches!(i.subrole.as_str(), "AXDialog" | "AXSystemDialog"))) { return Cf::keep(f.0); } }
+    if look(&mine).is_some() { return Some(mine); }
+    // It was closed. The app may have put another one in its place.
+    let next = front.into_iter().chain(windows(pid)).find(|w| !taken(w))?;
+    if let Some(b) = lock(&BOUND).get_mut(&seat::now()) { b.win = Cf::keep(next.0)?; }
+    Some(next)
+}
+
+/// This seat's window in front, and the keys going to it.
+fn raise(app: Running) -> Result<Running, String> {
+    let w = own_window(app.pid).ok_or(NO_WINDOW)?;
+    let there = || really_front().is_some_and(|f| f.pid == app.pid) && app_el(app.pid).and_then(|a| get_el(&a, "AXFocusedWindow").or_else(|| get_el(&a, "AXMainWindow"))).is_some_and(|m| is(&m, &w) || look(&m).is_some_and(|i| matches!(i.role.as_str(), "AXSheet") || matches!(i.subrole.as_str(), "AXDialog" | "AXSystemDialog")));
+    if there() { return Ok(app); }
+    unsafe { AXUIElementPerformAction(w.0, Cf::str("AXRaise").0) };
+    set(&w, "AXMain", unsafe { kCFBooleanTrue });
+    if let Some(a) = app_el(app.pid) { set(&a, "AXFrontmost", unsafe { kCFBooleanTrue }); }
+    let _: bool = unsafe { msg_send![&*app.app, activateWithOptions: 0usize] };
+    for i in 0..60 {
+        std::thread::sleep(Duration::from_millis(10));
+        if there() { return Ok(app); }
+        if i == 25 { set(&w, "AXFocused", unsafe { kCFBooleanTrue }); unsafe { AXUIElementPerformAction(w.0, Cf::str("AXRaise").0) }; }
+    }
+    Err(format!("{} did not come to the front", app.name))
+}
+
+fn put(w: &Cf, r: Rect) {
+    let v = |kind: u32, p: Point| Cf::own(unsafe { AXValueCreate(kind, &p as *const Point as *const c_void) });
+    // Smaller first, then in place, then the size again: a window is not allowed to hang over the edge on its way.
+    for (name, kind, p) in [("AXSize", 2, Point { x: r.w, y: r.h }), ("AXPosition", 1, Point { x: r.x, y: r.y }), ("AXSize", 2, Point { x: r.w, y: r.h })] { if let Some(v) = v(kind, p) { set(w, name, v.0); } }
+}
+
+const SECRETS: [&str; 12] = ["1Password", "1Password 7", "Passwords", "Keychain Access", "Bitwarden", "Dashlane", "LastPass", "KeePassXC", "Proton Pass", "NordPass", "Enpass", "Isle"];
+
+fn bind(pid: i32, win: Cf, made: bool) -> Result<(), String> {
+    if taken(&win) { return Err("Another helper is working in that window".into()); }
+    let was = look(&win).and_then(|i| i.rect).filter(|_| !made);
+    let mut all = lock(&BOUND);
+    let slot = all.get(&seat::now()).map_or((0, 1), |b| b.slot);
+    let old = all.remove(&seat::now());
+    // The same window again keeps what is known about it; another one goes back to where it was.
+    let (made, was) = match old { Some(o) if is(&o.win, &win) => (o.made, o.was), Some(Bound { win: w, made: false, was: Some(r), .. }) => { put(&w, r); (made, was) } _ => (made, was) };
+    all.insert(seat::now(), Bound { pid, win, slot, made, was });
+    Ok(())
+}
+fn place() { if let Some(b) = lock(&BOUND).get(&seat::now()) { if let (true, Some(f)) = (b.slot.1 > 1, hand::free()) { let r = seat::tile(b.slot.0, b.slot.1, f); put(&b.win, Rect { x: r.0, y: r.1, w: r.2, h: r.3 }); } } }
+
+/// Browsers that open an address in a window of its own when asked to.
+fn opens_windows(app: &Path) -> bool { app.file_stem().and_then(|n| n.to_str()).is_some_and(|n| ["Google Chrome", "Google Chrome Beta", "Google Chrome Canary", "Brave Browser", "Brave Browser Beta", "Microsoft Edge", "Chromium", "Vivaldi", "Opera"].contains(&n)) }
+fn pid_of(name: &str) -> Option<i32> {
+    autoreleasepool(|_| unsafe {
+        let list: Option<Retained<AnyObject>> = msg_send![&*workspace()?, runningApplications];
+        let list = list?; let n: usize = msg_send![&*list, count];
+        (0..n).filter_map(|i| running(msg_send![&*list, objectAtIndex: i])).find(|r| r.name == name).map(|r| r.pid)
+    })
+}
+fn wait_for<T>(most: u64, mut f: impl FnMut() -> Option<T>) -> Option<T> {
+    let until = Instant::now() + Duration::from_millis(most);
+    loop { if let Some(x) = f() { return Some(x); } if Instant::now() >= until { return None; } std::thread::sleep(Duration::from_millis(60)); }
+}
+/// A window that was not there before.
+fn fresh_window(name: &str, before: &[Cf], most: u64) -> Option<(i32, Cf)> { wait_for(most, || { let pid = pid_of(name)?; windows(pid).into_iter().find(|w| !before.iter().any(|b| is(b, w)) && !taken(w)).map(|w| (pid, w)) }) }
+
+/// Whether helpers can work side by side on this system.
+pub fn seats() -> bool { true }
+
+/// A helper sits down at its window: an app by name, or a web page in a browser window of its own. `slot` of `of` says
+/// where on the screen it goes.
+pub fn sit(app: &str, url: &str, slot: usize, of: usize) -> Result<String, String> {
+    if seat::now() == 0 { return Err("Only a helper has a seat".into()); }
+    if !allowed(false) { return Err(NOT_ALLOWED.into()); }
+    let _floor = seat::floor();
+    let web = !url.is_empty();
+    let have = front();
+    let path = if web { default_browser() } else { None };
+    let stem = |p: &Path| p.file_stem().map_or(String::new(), |n| n.to_string_lossy().into_owned());
+    let name = if web { stem(path.as_deref().ok_or("There is no browser on this Mac")?) } else { String::new() };
+    // The page goes into the window it already has.
+    if web && have.as_ref().is_some_and(|h| h.name == name) {
+        keys("cmd+l", 1)?; std::thread::sleep(Duration::from_millis(90)); type_text(url)?; keys("del", 1)?; keys("enter", 1)?;
+        return Ok(name);
+    }
+    let (name, pid, win, made) = if web {
+        let path = path.unwrap();
+        let before = pid_of(&name).map(windows).unwrap_or_default();
+        if opens_windows(&path) {
+            let _ = std::process::Command::new("/usr/bin/open").args(["-g", "-n", "-a"]).arg(&path).args(["--args", "--new-window", url]).status();
+            let (pid, w) = fresh_window(&name, &before, 9000).ok_or_else(|| format!("{name} did not open a window"))?;
+            (name, pid, w, true)
+        } else {
+            open(path.as_os_str());
+            let (pid, w) = another(&name, &before)?;
+            bind(pid, Cf::keep(w.0).ok_or(NO_WINDOW)?, true)?;
+            keys("cmd+l", 1)?; std::thread::sleep(Duration::from_millis(120)); type_text(url)?; keys("del", 1)?; keys("enter", 1)?;
+            (name, pid, w, true)
+        }
+    } else {
+        // Which app that is has to be known before anything of it is touched.
+        let names: Vec<String> = installed().into_iter().map(|(n, _)| n).collect();
+        if best_match(app, &names).is_some_and(|(i, _)| SECRETS.contains(&names[i].as_str())) { return Err("Helpers stay out of that app".into()); }
+        let name = open_app(app)?;
+        if have.as_ref().is_some_and(|h| h.name == name) && own_window(have.as_ref().map_or(0, |h| h.pid)).is_some() { return Ok(name); }
+        let pid = wait_for(8000, || pid_of(&name).filter(|p| really_front().is_some_and(|f| f.pid == *p))).ok_or_else(|| format!("{name} did not open"))?;
+        // The person's own browser window stays theirs. Any other app: the window that is there, if nobody has it.
+        let browser = default_browser().is_some_and(|p| stem(&p) == name);
+        let there = if browser { None } else { wait_for(2500, || { let all = windows(pid); if all.is_empty() { None } else { Some(all) } }).and_then(|all| all.into_iter().find(|w| !taken(w))) };
+        match there { Some(w) => (name, pid, w, false), None => { let before = windows(pid); let (pid, w) = another(&name, &before)?; (name, pid, w, true) } }
+    };
+    bind(pid, win, made)?;
+    if let Some(b) = lock(&BOUND).get_mut(&seat::now()) { b.slot = (slot, of); }
+    place();
+    Ok(name)
+}
+/// A new window of the app in front, with its own shortcut for that.
+fn another(name: &str, before: &[Cf]) -> Result<(i32, Cf), String> {
+    if let Some(x) = fresh_window(name, before, if before.is_empty() { 2500 } else { 0 }) { return Ok(x); }
+    seat::with(0, || keys("cmd+n", 1))?;
+    fresh_window(name, before, 4000).ok_or_else(|| format!("{name} did not open another window"))
+}
+/// The helper is done. A window that was the person's goes back to where they had it; one that was made stays, with the result in it.
+pub fn leave() {
+    unwatch(); SEEN.forget(); VIEW.forget();
+    if let Some(b) = lock(&BOUND).remove(&seat::now()) { if let (false, Some(r)) = (b.made, b.was) { put(&b.win, r); } }
+}
+/// Any helper at work?
+pub fn seated() -> bool { !lock(&BOUND).is_empty() }
+
+/// A plain click on something that can be pressed by name needs neither the real pointer nor the app in front.
+fn quiet_click(v: &View, at: (f64, f64)) -> Result<bool, String> {
+    let p = v.point(at.0, at.1).ok_or("That point is outside the picture")?;
+    let mut out = std::ptr::null();
+    let Some(app) = app_el(v.pid) else { return Ok(false) };
+    let e = unsafe { AXUIElementCopyElementAtPosition(app.0, p.x as f32, p.y as f32, &mut out) };
+    let Some(mut el) = Cf::own(out).filter(|_| e == 0) else { return Ok(false) };
+    for _ in 0..4 {
+        let Some(i) = look(&el) else { return Ok(false) };
+        if i.secure() { return Err(PASSWORD.into()); }
+        if matches!(role(&i.role, &i.subrole), Some("button" | "link" | "checkbox" | "tab")) {
+            if let Some(r) = i.rect { hand::aim(r.x, r.y, r.w, r.h); }
+            if hand::go(p.x, p.y, "press", None) { hand::does("press", ""); }
+            unsafe { AXUIElementSetMessagingTimeout(el.0, 1.0) };
+            return Ok(matches!(unsafe { AXUIElementPerformAction(el.0, Cf::str("AXPress").0) }, 0 | -25204));
+        }
+        match get_el(&el, "AXParent") { Some(up) => el = up, None => return Ok(false) }
+    }
+    Ok(false)
+}
+
 // ---- eyes and pointer ---------------------------------------------------------------------------------------------
 
 unsafe extern "C" {
     fn isle_see_allowed(ask: bool) -> bool;
-    fn isle_region(pid: i32, whole: bool, out: *mut f64) -> i32;
-    fn isle_see(display: u32, x: f64, y: f64, w: f64, h: f64, edge: i32, quality: f32, out: *mut *mut c_void, len: *mut isize, wide: *mut i32, high: *mut i32) -> i32;
-    fn isle_glance(display: u32, x: f64, y: f64, w: f64, h: f64, cols: i32, rows: i32, out: *mut u8) -> i32;
+    fn isle_region(pid: i32, whole: bool, own: *const f64, out: *mut f64) -> i32;
+    fn isle_see(only: i32, display: u32, x: f64, y: f64, w: f64, h: f64, edge: i32, quality: f32, out: *mut *mut c_void, len: *mut isize, wide: *mut i32, high: *mut i32) -> i32;
+    fn isle_glance(only: i32, display: u32, x: f64, y: f64, w: f64, h: f64, cols: i32, rows: i32, out: *mut u8) -> i32;
     fn free(p: *mut c_void);
 }
 
 /// The part of a display that was last looked at. Points in its picture mean nothing without it.
 #[derive(Clone, Debug, Default)]
-struct View { display: u32, corner: Point, part: Rect, px: (i32, i32), pid: i32, whole: bool, grey: Vec<u8> }
-static VIEW: Mutex<Option<View>> = Mutex::new(None);
+struct View {
+    /// The app whose windows alone are in the picture, or 0 for everything there is.
+    only: i32,
+    display: u32, corner: Point, part: Rect, px: (i32, i32), pid: i32, whole: bool, grey: Vec<u8> }
+static VIEW: Each<Option<View>> = Each::new();
+fn view() -> Option<View> { lock(&VIEW.mine()).clone() }
 
 impl View {
     /// A place on the desktop as a place in the picture, or None when it is outside.
@@ -989,7 +1231,7 @@ impl View {
     fn glance(&self) -> Option<Vec<u8>> {
         let mut g = vec![0u8; COLS * ROWS];
         let r = &self.part;
-        (unsafe { isle_glance(self.display, r.x, r.y, r.w, r.h, COLS as i32, ROWS as i32, g.as_mut_ptr()) } == 0).then_some(g)
+        (unsafe { isle_glance(self.only, self.display, r.x, r.y, r.w, r.h, COLS as i32, ROWS as i32, g.as_mut_ptr()) } == 0).then_some(g)
     }
 }
 const COLS: usize = 96;
@@ -1021,9 +1263,9 @@ fn settle(v: &View, most: Duration) -> Option<Vec<u8>> {
 /// A picture of the app in front (or of the whole display), taken once it has stopped moving.
 /// `part` (x, y, w, h in the last picture): only that, as big as it gets, to read small things.
 pub fn shot(whole: bool, part: Option<[f64; 4]>) -> Result<Shot, String> {
-    let app = front().ok_or(NO_FRONT)?;
+    let app = front().ok_or_else(none)?;
     if let Some([x, y, w, h]) = part {
-        let mut v = lock(&VIEW).clone().filter(|v| v.pid == app.pid).ok_or("Look at the whole of it first")?;
+        let mut v = view().filter(|v| v.pid == app.pid).ok_or("Look at the whole of it first")?;
         let (a, b) = (v.point(x.max(0.0), y.max(0.0)).ok_or("That part is outside the picture")?, v.point((x + w).min(v.px.0 as f64), (y + h).min(v.px.1 as f64)).ok_or("That part is outside the picture")?);
         if b.x - a.x < 8.0 || b.y - a.y < 8.0 { return Err("That part is too small".into()); }
         v.part = Rect { x: a.x - v.corner.x, y: a.y - v.corner.y, w: b.x - a.x, h: b.y - a.y };
@@ -1031,9 +1273,12 @@ pub fn shot(whole: bool, part: Option<[f64; 4]>) -> Result<Shot, String> {
         return take(v, -EDGE, true);
     }
     let mut o = [0f64; 7];
-    match unsafe { isle_region(app.pid, whole, o.as_mut_ptr()) } { 0 => {} 1 => return Err(NO_SIGHT.into()), _ => return Err("macOS could not take a picture of the screen".into()) }
-    let before = lock(&VIEW).take();
-    let mut v = View { display: o[0] as u32, corner: Point { x: o[1], y: o[2] }, part: Rect { x: o[3], y: o[4], w: o[5], h: o[6] }, px: (0, 0), pid: app.pid, whole, grey: vec![] };
+    // A helper sees its own window and nothing of what lies around or over it.
+    let own = if seat::now() == 0 { None } else { Some(window(app.pid).and_then(|w| look(&w)).and_then(|i| i.rect).ok_or(NO_WINDOW)?) };
+    let whole = whole && own.is_none();
+    match unsafe { isle_region(app.pid, whole, own.as_ref().map_or(std::ptr::null(), |r| r as *const Rect as *const f64), o.as_mut_ptr()) } { 0 => {} 1 => return Err(NO_SIGHT.into()), _ => return Err("macOS could not take a picture of the screen".into()) }
+    let before = lock(&VIEW.mine()).take();
+    let mut v = View { only: if own.is_some() { app.pid } else { 0 }, display: o[0] as u32, corner: Point { x: o[1], y: o[2] }, part: Rect { x: o[3], y: o[4], w: o[5], h: o[6] }, px: (0, 0), pid: app.pid, whole, grey: vec![] };
     v.grey = settle(&v, Duration::from_millis(if hand::brisk() { 600 } else { 1300 })).unwrap_or_default();
     let changed = before.is_none_or(|b| b.pid != v.pid || b.part != v.part || differ(&b.grey, &v.grey) > 0);
     take(v, EDGE, changed)
@@ -1042,23 +1287,24 @@ pub fn shot(whole: bool, part: Option<[f64; 4]>) -> Result<Shot, String> {
 fn take(mut v: View, edge: i32, changed: bool) -> Result<Shot, String> {
     let (mut p, mut len) = (std::ptr::null_mut(), 0isize);
     let r = &v.part;
-    let e = unsafe { isle_see(v.display, r.x, r.y, r.w, r.h, edge, 0.62, &mut p, &mut len, &mut v.px.0, &mut v.px.1) };
+    let e = unsafe { isle_see(v.only, v.display, r.x, r.y, r.w, r.h, edge, 0.62, &mut p, &mut len, &mut v.px.0, &mut v.px.1) };
     if e != 0 || p.is_null() { return Err("macOS could not take a picture of the screen".into()); }
     let jpeg = unsafe { std::slice::from_raw_parts(p.cast::<u8>(), len as usize) }.to_vec();
     unsafe { free(p) };
     let (width, height) = v.px;
-    *lock(&VIEW) = Some(v);
+    *lock(&VIEW.mine()) = Some(v);
     Ok(Shot { jpeg, width, height, changed })
 }
 
 /// Goes up when nobody waits for a change any more.
-static WATCH: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
-pub fn unwatch() { WATCH.fetch_add(1, std::sync::atomic::Ordering::Relaxed); }
+static WATCH: Each<u64> = Each::new();
+fn next_watch() -> u64 { let m = WATCH.mine(); let mut n = lock(&m); *n += 1; *n }
+pub fn unwatch() { next_watch(); }
 
 /// Waits until what was last looked at changes, without a model in the loop. True when it did.
 pub fn watch(most: Duration) -> bool {
-    let me = WATCH.fetch_add(1, std::sync::atomic::Ordering::Relaxed) + 1;
-    let Some(mut v) = lock(&VIEW).clone() else { std::thread::sleep(Duration::from_millis(500)); return false };
+    let me = next_watch();
+    let Some(mut v) = view() else { std::thread::sleep(Duration::from_millis(500)); return false };
     let mut until = Instant::now() + most;
     // What Isle did itself just before does not count: let that come to rest and wait for the next change. That one may
     // already have come and gone, so then the wait is short and a new look tells.
@@ -1069,7 +1315,7 @@ pub fn watch(most: Duration) -> bool {
         for _ in 0..12 { let Some(g) = v.glance() else { break }; let still = differ(&last, &g) == 0; last = g; if still { break; } std::thread::sleep(Duration::from_millis(90)); }
         v.grey = last;
     }
-    while Instant::now() < until && WATCH.load(std::sync::atomic::Ordering::Relaxed) == me {
+    while Instant::now() < until && *lock(&WATCH.mine()) == me {
         if v.glance().is_some_and(|g| differ(&v.grey, &g) > 0) { return true; }
         std::thread::sleep(Duration::from_millis(if hand::brisk() { 150 } else { 450 }));
     }
@@ -1089,6 +1335,8 @@ fn spot(el: &Cf, app: String) -> Option<Spot> {
 /// Where typing would go now.
 pub fn focus_spot() -> Option<Spot> {
     if !allowed(false) { return None; }
+    let _floor = seat::floor();
+    if seat::now() != 0 { target().ok()?; } // an app tells only where its front window has the cursor
     let app = front()?;
     let title = window(app.pid).and_then(|w| look(&w)).map(|i| i.label).unwrap_or_default();
     let s = focused(app.pid).and_then(|el| spot(&el, app.name.clone())).unwrap_or(Spot { app: app.name, ..Default::default() });
@@ -1098,7 +1346,7 @@ pub fn focus_spot() -> Option<Spot> {
 /// What a click at a point of the picture would hit: the nearest thing that can be pressed, or what is there.
 pub fn under(x: f64, y: f64) -> Option<Spot> {
     if !allowed(false) { return None; }
-    let v = lock(&VIEW).clone()?;
+    let v = view()?;
     let (p, app) = (v.point(x, y)?, app_el(v.pid)?);
     let mut out = std::ptr::null();
     let e = unsafe { AXUIElementCopyElementAtPosition(app.0, p.x as f32, p.y as f32, &mut out) };
@@ -1129,11 +1377,11 @@ fn outline(pid: i32, p: Point) -> Option<Rect> {
 
 /// `n` by `n` shades of grey of a square of the last picture: a game board, looked at without a model.
 pub fn board(x: f64, y: f64, size: f64, n: usize) -> Result<Vec<u8>, String> {
-    let v = lock(&VIEW).clone().ok_or("Look at the screen first")?;
+    let v = view().ok_or("Look at the screen first")?;
     if front().is_none_or(|a| a.pid != v.pid) { return Err(CHANGED.into()); }
     let (a, b) = (v.point(x, y).ok_or("That part is outside the picture")?, v.point(x + size, y + size).ok_or("That part is outside the picture")?);
     let mut g = vec![0u8; n * n];
-    (unsafe { isle_glance(v.display, a.x - v.corner.x, a.y - v.corner.y, b.x - a.x, b.y - a.y, n as i32, n as i32, g.as_mut_ptr()) } == 0).then_some(g).ok_or_else(|| "macOS could not take a picture of the screen".into())
+    (unsafe { isle_glance(v.only, v.display, a.x - v.corner.x, a.y - v.corner.y, b.x - a.x, b.y - a.y, n as i32, n as i32, g.as_mut_ptr()) } == 0).then_some(g).ok_or_else(|| "macOS could not take a picture of the screen".into())
 }
 
 /// Where the person had left their pointer when Isle borrowed it for something that needs it to stay.
@@ -1145,12 +1393,20 @@ static BORROWED: Mutex<Option<Point>> = Mutex::new(None);
 /// With Isle's own cursor on the screen that is the one people watch: the real pointer jumps over for the click only and
 /// goes back to where the person had it.
 pub fn pointer(kind: &str, from: (f64, f64), to: (f64, f64), held: &str) -> Result<(), String> {
-    let v = lock(&VIEW).clone().ok_or("Look at the screen first")?;
+    let v = view().ok_or("Look at the screen first")?;
+    if kind == "quiet" { return if quiet_click(&v, from)? { Ok(()) } else { Err("That needs the pointer".into()) }; }
+    let _floor = seat::floor();
+    if kind == "show" {
+        let p = v.point(from.0, from.1).ok_or("That point is outside the picture")?;
+        if let Some(r) = outline(v.pid, p) { hand::aim(r.x, r.y, r.w, r.h); }
+        return if hand::go(p.x, p.y, "", None) { Ok(()) } else { Err("The pointer is off".into()) };
+    }
     let front = target()?;
     if !v.whole && front.pid != v.pid { return Err(CHANGED.into()); }
     let outside = || "That point is outside the picture".to_string();
     let (a, b) = (v.point(from.0, from.1).ok_or_else(outside)?, v.point(to.0, to.1).ok_or_else(outside)?);
     let flags = if held.trim().is_empty() { 0 } else { parse(&format!("{held}+a")).ok_or("Isle does not know those keys")?.0 };
+    if kind != "move" && [a, b].into_iter().any(|p| owner_at(p).is_some_and(theirs)) { return Err(THEIRS.into()); }
     let source = source()?;
     let post = |kind: u32, p: Point, button: u32, count: i64| -> Result<(), String> {
         let e = Cf::own(unsafe { CGEventCreateMouseEvent(source.0, kind, p, button) }).ok_or("macOS refused to move the pointer")?;
@@ -1215,6 +1471,14 @@ const NO_SIGHT: &str = "Isle is not allowed to see the screen yet. Turn Isle on 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn permission_windows_are_left_alone() {
+        for p in ["SecurityAgent", "UserNotificationCenter", "coreautha"] { assert!(asks_for_rights(p)); }
+        for p in ["Safari", "Notes", "", "System Settings"] { assert!(!asks_for_rights(p)); }
+        assert!(!theirs(std::process::id() as i32));
+        locked(); // must not crash
+    }
 
     #[test]
     fn picture_and_desktop_agree() {

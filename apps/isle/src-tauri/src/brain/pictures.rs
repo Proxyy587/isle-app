@@ -3,7 +3,8 @@
 use std::collections::VecDeque;
 use std::sync::{Arc, Mutex};
 
-const KEPT: usize = 4;
+/// Four helpers and Isle itself may each be waiting for an answer about one.
+const KEPT: usize = 8;
 type Kept = (String, Arc<Vec<u8>>);
 static ALL: Mutex<(u64, VecDeque<Kept>)> = Mutex::new((0, VecDeque::new()));
 
@@ -23,8 +24,8 @@ pub fn clear() { ALL.lock().unwrap().1.clear(); }
 mod tests {
     #[test]
     fn only_the_last_few_stay() {
-        let names: Vec<String> = (0..6u8).map(|i| super::put(vec![i])).collect();
+        let names: Vec<String> = (0..10u8).map(|i| super::put(vec![i])).collect();
         assert!(super::get(&names[0]).is_none() && super::get(&names[1]).is_none());
-        assert_eq!(super::get(&names[5]).unwrap()[0], 5);
+        assert_eq!(super::get(&names[9]).unwrap()[0], 9);
     }
 }
