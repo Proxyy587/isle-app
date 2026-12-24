@@ -6,6 +6,8 @@ Format: `- **Area:** what you can do now.` Use Added / Changed / Fixed. No inter
 
 ## Unreleased
 
+## 0.1.21 - 2026-12-24
+
 ### Added
 - **Several helpers at once (Mac):** ask for things that can be done side by side, such as "compare flights, hotels and the weather for Rome", and up to four helpers work at the same time. Each has a window and a coloured pointer with its name, and the notch shows how far they are. Stop one by name or all with Esc. Say "close them" when you no longer need their windows.
 - **Show me how:** "show me how to do this" makes Isle point at the next thing to press and wait until you have done it.
