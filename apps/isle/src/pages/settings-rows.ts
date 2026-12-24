@@ -13,7 +13,7 @@ export type Row = Base & (
   | { kind: "choice"; opts: [string, string][] }
   | { kind: "range"; also?: (keyof Settings)[]; min: number; max: number; step: number; fmt?: (v: number) => string }
   | { kind: "text"; ph: string }
-  | { kind: "switch" | "swatch" | "color" | "palette" | "mix" | "theme" | "brain" | "access" | "packs" | "voice" | "pointer" | "talk" });
+  | { kind: "switch" | "swatch" | "color" | "palette" | "mix" | "theme" | "brain" | "access" | "packs" | "voice" | "pointer" | "talk" | "ahead" | "memory" });
 export interface Card { title?: string; rows: Row[]; when?: (s: Settings) => boolean }
 export interface Group { id: string; name: string; tint: string; icon: GlyphName; about: string; cards: Card[]; /** A gap above it in the sidebar. */ gap?: boolean }
 
@@ -28,15 +28,18 @@ const ALL: Group[] = [
       { k: "voiceSpeak", label: "Speak to me", full: "Speak answers and questions", kind: "switch", hint: "Answers and questions, out loud", find: "read answers aloud narration" },
       { k: "voiceVoice", label: "Voice", full: "Speaking voice", kind: "voice", when: (s) => s.voice && s.voiceSpeak, find: "narration speech sound female anna eve mary jane vera" },
       { k: "voiceCut", label: "Interrupt by speaking", kind: "switch", hint: "Like a call: talk over it, say yes to a question, or change what it is doing. The microphone stays on until it has finished", find: "barge in cut off stop talking microphone" },
+      { k: "voiceCalls", label: "Quiet in calls", kind: "switch", hint: "Says nothing out loud while another app uses the microphone, and listens only for “Isle”", find: "meeting zoom teams facetime silent mute" },
     ] },
     { title: "Conversation", when: talks, rows: [
       { k: "voiceStay", label: "After an answer", kind: "choice", opts: [["once", "Close"], ["follow", "Listen on"], ["always", "Stay on"]], hint: "Stay on: until you say “stop listening”. After a pause it waits for “Hey Isle”", find: "stay open keep listening" },
       { k: "voiceMode", label: "Mode", full: "Voice mode", kind: "choice", opts: [["fast", "Fast"], ["normal", "Normal"]], hint: "Fast: the quick model, with the stronger one when it is stuck" },
+      { k: "voiceAhead", label: "Head start", kind: "ahead", hint: "Your model starts thinking at your first short pause. If you go on, that is thrown away, which costs a few more tokens", find: "speed fast quick latency" },
     ] },
     { title: "In your apps", when: talks, rows: [
       { k: "voiceScreen", label: "Control this computer", kind: "access", hint: "See, click and type until it is done. It asks before it sends, pays or deletes. Esc or “stop” ends it", find: "accessibility permission screen recording act other apps click" },
       { k: "voiceHands", label: "Emails and posts", kind: "choice", opts: [["app", "In the app"], ["quick", "Quick draft"]], when: works, hint: "Written while you watch, or opened as a finished draft", find: "email post write compose link" },
       { k: "voiceAsk", label: "Ask before every step", kind: "switch", when: works, hint: "Otherwise only before it sends, pays or deletes", find: "approve permission careful confirm" },
+      { k: "voiceGuide", label: "Only show me how", kind: "switch", when: works, hint: "It points, draws and explains. You do the clicking", find: "teach learn guide tutorial tutor" },
       { k: "voiceCursor", label: "Show its pointer", full: "Show Isle's pointer", kind: "switch", when: works, hint: "A second pointer shows where it is working. Yours stays yours", find: "cursor mouse" },
       { k: "voicePointer", label: "Shape", full: "Isle's pointer", kind: "pointer", when: (s) => works(s) && s.voiceCursor, find: "cursor mouse shape arrow dot ring cross" },
       { k: "voicePointerColour", label: "Colour", full: "Pointer colour", kind: "choice", opts: [["accent", "Accent"], ["black", "Black"], ["white", "White"]], when: (s) => works(s) && s.voiceCursor, find: "cursor color" },
@@ -46,6 +49,7 @@ const ALL: Group[] = [
       { k: "voicePolish", label: "Tidy what I dictate", kind: "switch", hint: "Your model sets the punctuation and drops “um” and false starts. What you dictate is sent to it", find: "punctuation clean typing whisper flow" },
       { k: "voiceVocab", label: "Names and words", kind: "text", ph: "Priya, Kubernetes, Figma", hint: "So they are spelled right", find: "spelling vocabulary dictionary" },
     ] },
+    { title: "Memory", when: talks, rows: [{ k: "voiceRemember", label: "Remember what I ask it to", kind: "memory", hint: "Say “remember that…”. Kept on this computer, and sent to your model with each request", find: "notes facts preferences about me forget" }] },
     { title: "Model", when: talks, rows: [{ k: "voiceBrain", label: "Model", full: "Voice model", kind: "brain", hint: "Common requests never leave Isle. The rest go to the model you pick: your words, what is on the notch and pictures of the app it works in. Never sound", find: "claude codex openrouter ollama ai key" }] },
     { title: "Panel", when: talks, rows: [
       { k: "voiceSize", label: "Size", full: "Voice panel size", kind: "choice", opts: [["small", "Small"], ["regular", "Regular"], ["large", "Large"]] },

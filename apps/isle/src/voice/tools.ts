@@ -14,6 +14,8 @@ import { load, save } from "../shell/store";
 import { entry } from "../widgets/catalog";
 import { runIntent, type Stage as Basic } from "./actions";
 import { chess, playOn, wordle, type Said } from "./games";
+import { forgetMemo, keep, memos, MOST } from "./memory";
+import type { InkKind } from "../hand/ink";
 import type { Call } from "./lines";
 import { SITES, SIZE_WORDS, address, findScreenNamed, findSpec, findWidget, norm, num, settingValue, stepSize, str, type Spec } from "./names";
 import { validateIntent } from "./router";
@@ -350,6 +352,18 @@ export const TOOLS: Record<string, Tool> = {
     const p = spotOf(link, a), text = str(a.text, 90); if (!p) return no("Show what?"); try { await link.point("show", ...p, ...p); } catch (e) { return fail(e, "Could not point there"); }
     link.handSay(text || "Here", true); job?.note(text || "Here"); link.handSay(text || "Here", true); const did = await link.watch(180).catch(() => false); link.handSay(""); return did ? ok(`Showed “${short(text, 40)}”; the screen changed`) : ok("They have not done it yet");
   } },
+  draw: { args: '{"marks":[{"kind":"circle|box|underline|cross|arrow|line|note","n":3 or "at":[x,y,width,height],"text":"Due Friday","colour":"red"}],"add":false}', about: "draw on the screen for them, around element #n or at a place in the last picture. arrow and line can go from one point to another: at [x1,y1,x2,y2]. text: a few words beside it. add: keep what is drawn. It presses nothing and stays until they say clear it", deep: true, async run(a, { link }) {
+    const l = (Array.isArray(a.marks) ? a.marks : [a]).slice(0, 12).flatMap((x) => { const m = (x ?? {}) as Args, k = norm(str(m.kind)), kind = (/^(?:ring|oval|ellipse)$/.test(k) ? "circle" : /^(?:rect|rectangle|highlight|square)$/.test(k) ? "box" : /^(?:x|strike)$/.test(k) ? "cross" : /^(?:text|label|words)$/.test(k) ? "note" : k) as InkKind, n = num(m.n), at = (Array.isArray(m.at) ? m.at : [m.x, m.y]).map(Number).filter(Number.isFinite).slice(0, 4);
+      return /^(?:circle|box|underline|cross|arrow|line|note)$/.test(kind) && (n !== null || at.length === 2 || at.length === 4) ? [{ kind, ...(n !== null ? { n } : {}), at: n !== null ? [] : at, text: str(m.text, 120), colour: norm(str(m.colour ?? m.color, 12)) }] : []; });
+    if (!l.length) return no("Draw what, and where?"); try { await link.draw(l, a.add === true); return ok(l.length === 1 ? "Drew it" : `Drew ${l.length} marks`); } catch (e) { return fail(e, "Could not draw that"); }
+  } },
+  "draw.clear": { args: "", about: "", own: true, run(_a, { link }) { link.wipe(); return ok("Cleared"); } },
+  done: { args: '{"say":"Saved as Trip","expect":"Trip"}', about: "the last line of a job, when the commands just before it surely finish it. Isle looks for expect on the screen by itself; when it is there, the job is over and you need no other look", deep: true, run: () => ok("Checking") },
+  "memory.add": { args: '{"text":"Signs emails with Best, Sam","app":""}', about: "only when they ask you to remember something from now on, about themselves or how they like things. app: when it counts in one app only", risk: (a, e, tainted) => (tainted && !norm(e.said ?? "").includes(norm(str(a.text, 240)).slice(0, 24)) ? `Remember “${short(str(a.text, 240), 90)}” from now on?` : null), run(a) {
+    const t = str(a.text, 240); if (!t) return no("Remember what?"); if (/\b(?:password|passcode|pin (?:code|number|is)|card number|cvv|secret key|api key)\b/i.test(t)) return no("I do not keep passwords or codes");
+    return keep(t, str(a.app, 60)) ? ok(`I will remember: ${short(t, 60)}`) : no(memos().length >= MOST ? "My memory is full. Remove something in Settings, Voice" : "Could not keep that");
+  } },
+  "memory.forget": { args: '{"text":"how I sign emails"}', about: "take something out of what they asked you to remember", run(a) { const g = forgetMemo(str(a.text, 200)); return g.length ? ok(g.length === 1 ? `Forgot: ${short(g[0]!, 60)}` : `Forgot ${g.length} things`) : no("I have nothing like that. Settings, Voice shows all of it"); } },
   tap: { args: "", about: "", own: true, acts: true, risk: (a) => (FINAL.test(str(a.name)) ? ready(str(a.name, 50)) : null), async run(a, { link }) {
     const want = norm(str(a.name, 60)), s = await link.read().catch(() => null), can = (s?.elements ?? []).filter((e) => e.role !== "text" && e.name), is = can.filter((e) => norm(e.name) === want), one = is.length ? is : can.filter((e) => norm(e.name).startsWith(`${want} `));
     // The question was asked about the words that were said. A longer name that sends, pays or deletes goes to the model, which asks about that name.

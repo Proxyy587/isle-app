@@ -33,12 +33,13 @@ export class Player {
   get busy() { return this.making || (!!this.ctx && this.ctx.state === "running" && this.ctx.currentTime < this.at); }
 
   /** `make` hands over the sound piece by piece and settles after the last. Fails when nothing could be played. */
-  async play(make: (piece: (b: ArrayBuffer | number[]) => void) => Promise<void>): Promise<void> {
-    this.stop(); const turn = ++this.turn; clearTimeout(this.restT); this.making = true;
+  /** `on`: it follows what is playing, without a gap. */
+  async play(make: (piece: (b: ArrayBuffer | number[]) => void) => Promise<void>, on = false): Promise<void> {
+    on &&= !!this.out; if (!on) this.stop(); const turn = on ? this.turn : ++this.turn; clearTimeout(this.restT); this.making = true;
     try {
       const ctx = (this.ctx ??= new AudioContext({ sampleRate: RATE, latencyHint: "interactive" })); if (ctx.state !== "running") await Promise.race([ctx.resume(), new Promise((r) => setTimeout(r, 600))]);
       if ((ctx.state as string) !== "running") throw new Error("no sound"); if (turn !== this.turn) return;
-      const out = (this.out = ctx.createGain()); out.connect(ctx.destination); this.at = 0;
+      const out = on && this.out ? this.out : (this.out = ctx.createGain()); if (!on) { out.connect(ctx.destination); this.at = 0; }
       await make((b) => {
         if (turn !== this.turn) return; const s = new Int16Array(b instanceof ArrayBuffer ? b : new Uint8Array(b).buffer); if (!s.length) return;
         const buf = ctx.createBuffer(1, s.length, RATE), d = buf.getChannelData(0); for (let i = 0; i < s.length; i++) d[i] = s[i]! / 32768;
@@ -70,9 +71,16 @@ export function speaker(call: Call) {
     void system("", ""); let heard = false;
     await player.play(async (piece) => { const on = await channel<ArrayBuffer | number[]>((b) => { heard = true; piece(b); }); await call("natural_say", { text, voice: v, on }); }).catch(() => { if (me === last && !heard) return system(text, ""); });
   };
+  let line: Promise<unknown> = Promise.resolve(); // what is being said, and what comes after it
+  /** One more sentence behind the last. */
+  const more = async (text: string, voice: string, me: number) => {
+    if (me !== last || !text.trim()) return; const v = pickNatural(text, voice, have ?? []);
+    while (me === last && ((!v && player.busy) || (await call<boolean>("saying").catch(() => false)))) await new Promise((r) => setTimeout(r, 50)); if (me !== last) return;
+    if (!v) return system(text, voice); await player.play(async (piece) => { const on = await channel<ArrayBuffer | number[]>(piece); await call("natural_say", { text, voice: v, on }); }, true).catch(() => {});
+  };
   const natural: Natural = {
     state, get: async (voice, on) => { await call("natural_get", { voice, on: await channel<number>(on) }); await state(); }, stop: () => { void call("natural_get_stop").catch(() => {}); },
     remove: async () => { player.stop(); await call("natural_remove"); await state(); },
   };
-  return { say: (text: string, voice: string) => { coming++; void say(text, voice).finally(() => { coming--; }); }, saying: async () => coming > 0 || player.busy || (await call<boolean>("saying")), natural };
+  return { say: (text: string, voice: string) => { coming++; line = say(text, voice).finally(() => { coming--; }); }, sayMore: (text: string, voice: string) => { coming++; const me = last; line = line.then(() => more(text, voice, me)).catch(() => {}).finally(() => { coming--; }); }, saying: async () => coming > 0 || player.busy || (await call<boolean>("saying")), natural };
 }

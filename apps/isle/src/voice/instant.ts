@@ -7,7 +7,7 @@ import { COLOURS, SITES, SIZE_WORDS, address, findApp, findScreenNamed, findSpec
 import { matchCommand } from "./router";
 import { FILLERS } from "./spoken";
 
-export interface Known { screens: Screen[]; current: string; apps: string[]; specs: Spec[]; /** Helpers have been at work in this conversation. */ crew?: boolean }
+export interface Known { screens: Screen[]; current: string; apps: string[]; specs: Spec[]; /** Helpers have been at work in this conversation. */ crew?: boolean; /** Something is drawn on the screen. */ ink?: boolean }
 
 const POLITE = /^(?:(?:hey|hi|ok|okay)\s+)?(?:isle|aisle|jarvis)?[\s,.!]*(?:(?:please|now|just|so|and|then|can you|could you|would you|will you|i want you to|i want to|i d like to|id like to|let s|lets|go ahead and)\s+)*/i;
 const TAIL = /[\s,]*(?:please|for me|right now|thanks|thank you|okay|ok)?[\s.!?]*$/i;
@@ -36,6 +36,8 @@ function single(raw: string, k: Known, now: Date): Call[] | null {
   if ((m = said.match(/^(?:type|dictate)(?:\s+(?:out|in))?[\s:,]+([\s\S]+)$/i))) return one("type", { text: m[1]! });
 
   if (/^close (?:both|all|both of them|all of them|them|them all|the helpers?|(?:both |all )?(?:of )?(?:the |those |these |their )?(?:helper s? ?)?windows|the windows (?:of )?(?:the helpers|they|you) ?(?:opened)?)$/.test(s) && k.crew) return one("helper.close");
+
+  if (k.ink && /^(?:clear|wipe|erase|remove|delete|hide)(?: off| away)?(?: (?:it|that|this|them|all|everything|(?:the |that |this |your |all )*(?:drawings?|marks?|lines?|circles?|arrows?|ink|screen|notes?)))?(?: off| away)?$/.test(s)) return one("draw.clear");
 
   // Screens
   if ((m = said.match(/^(?:add|create|make|open|new)\s+(?:me\s+)?(?:a\s+|an\s+)?(?:new\s+)?(?:screen|page|tab)\s+(?:called|named|for)\s+(.{1,24})$/i)) && !/\b(?:with|and|that)\b/i.test(m[1]!)) return one("screen.add", { name: m[1]! });

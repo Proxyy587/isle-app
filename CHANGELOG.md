@@ -6,6 +6,19 @@ Format: `- **Area:** what you can do now.` Use Added / Changed / Fixed. No inter
 
 ## Unreleased
 
+## 0.1.22 - 2026-12-24
+
+### Added
+- **Draws on your screen:** ask "where do I export this?" or "circle the total" and Isle draws rings, arrows, underlines and short notes right on top of what you see. It is only a picture: you can click through it. It goes when you say "clear it", scroll or change apps. On Mac and Windows.
+- **Only show me how:** a switch in Settings > Voice for learning. Isle points, draws and explains, and leaves the clicking to you.
+- **Memory:** say "remember that I sign emails with Best, Sam", for everything or for one app. Settings > Voice > Memory shows all of it, and you can add or remove anything. It is kept on your computer and sent to your model with your requests.
+- **Quiet in calls:** while another app uses your microphone, Isle says nothing out loud and listens only for its name. On Mac and Windows.
+
+### Changed
+- **Answers start sooner:** your model begins to think at your first short pause, Isle looks at the screen while you finish speaking, and it reads the first sentence aloud while the rest is still being written. Nothing is done before you have finished. Switch it off in Settings > Voice > Head start.
+- **Fewer steps:** when a job is plainly done, Isle checks that itself instead of asking the model to look once more.
+- **Keys in the right place:** a key pasted under the wrong provider is recognised and saved for the right one.
+
 ## 0.1.21 - 2026-12-24
 
 ### Added

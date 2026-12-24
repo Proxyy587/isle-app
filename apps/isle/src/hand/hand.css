@@ -22,4 +22,8 @@
 .htag span { overflow: hidden; text-overflow: ellipsis; } .htag span:empty, .hkeys:empty { display: none; }
 .hkeys { display: inline-flex; gap: 3px; font-style: normal; }
 .hkeys kbd { font: 500 11.5px var(--font); color: rgba(245,245,247,.78); }
+/* The drawing: a pen line with a thin edge of the other shade under it, so it reads on light and on dark. */
+.hink { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; opacity: 1; transition: opacity .22s var(--ease); } .hink.off { opacity: 0; }
+.hink path { fill: none; stroke-linecap: round; stroke-linejoin: round; } .hink .ie { stroke: var(--iedge); stroke-width: 5.6; } .hink .il { stroke: var(--ink); stroke-width: 3.4; }
+.hink .it { fill: var(--ink); stroke: var(--iedge); stroke-width: 3.2; paint-order: stroke; stroke-linejoin: round; font: 600 21px/1.18 "Bradley Hand", "Segoe Print", "Ink Free", "Comic Neue", cursive; }
 @media (prefers-reduced-motion: reduce) { .hbody, .haim { transition: opacity .2s; transform: none; } }

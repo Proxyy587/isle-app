@@ -31,6 +31,8 @@ function pick(p: Provider, k: ModelKey, label: string, at: number, v: ModelView)
   return `<label class="mpick"><span>${label}</span>${field}</label>`;
 }
 
+/** Whose key this is, as far as its beginning tells. Pasted in the wrong place it would be sent to the wrong company. */
+export const keyOwner = (key: string): string | null => { const k = key.trim(); return k.startsWith("sk-ant-") ? "anthropic" : k.startsWith("sk-or-") ? "openrouter" : k.startsWith("gsk_") ? "groq" : /^AIza[\w-]{20,}$/.test(k) ? "google" : /^sk-(?:proj|svcacct|admin)-/.test(k) ? "openai" : null; };
 const keyForm = (p: Provider) => `<div class="keyrow">${p.id === "custom" ? `<input class="stext" data-base placeholder="https://… /v1" aria-label="Server address" autocomplete="off" spellcheck="false">` : ""}<input class="stext" type="password" data-key placeholder="${p.ready ? "Paste a new key" : "Paste your key"}" aria-label="Key" autocomplete="off" spellcheck="false"><button class="chip sm pri" data-savekey="${p.id}">Save</button></div>`;
 
 /** One you can use now. The chosen one also shows its models. */
