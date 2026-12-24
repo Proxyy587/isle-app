@@ -6,9 +6,23 @@ Format: `- **Area:** what you can do now.` Use Added / Changed / Fixed. No inter
 
 ## Unreleased
 
+### Added
+- **Isle has its own cursor:** when it works in your apps, a second cursor glides out of the notch, clicks, types and says what it is doing. Your own pointer goes back to where you left it. Switch it off in Settings > Voice. On a Mac and on Windows.
+- **It writes in the app itself:** "email Priya that I am late" opens your mail, presses Compose and writes it there while you watch, instead of opening a finished link. Prefer the quick draft? Settings > Voice > Emails and posts.
+- **Files by voice:** "make a PDF of my resume, put it in Downloads and show me", "find last month's invoice", "rename this", "read that contract and tell me the notice period". Nothing is ever written over, deleting means the Trash and asks first, and keys, passwords and app data are out of reach. PDFs on a Mac.
+- **Closer looks:** it can enlarge part of the screen to read small text and hit small buttons, select with a triple click, and hold Shift or Command while it clicks and drags.
+- **A voice you choose:** Settings > Voice has a list of voices with a Try button, and a way to Apple's free natural ones.
+
 ### Changed
+- **Dictation reads as if you had typed it:** with a model chosen, punctuation is set, "um" and false starts go, and "at five, no, at six" becomes "at 6". Without one, simple rules on your computer do the basics and "comma", "question mark" and "new paragraph" work. Line breaks never send a chat message or run a command.
+- **Reading aloud** starts with the clearest voice on your computer, not the system's default.
 - **Website:** a shorter, simpler front page. The real app at the top, voice, six pages, five Packs, and that is nearly all of it.
 - **Website:** the "Buy me a coffee" pop-up now opens only after a download, never by itself. The floating reminder is gone.
+
+### Fixed
+- **Accessibility was asked for again and again:** after an update macOS could show Isle as switched on while it no longer counted. Isle now clears that old entry by itself, asks once, and carries on with what you asked for, also when it has to open again. Settings > Voice shows what is allowed.
+- **Dictated words are not lost** when Isle may not type yet: they are copied, ready to paste.
+- **Listening** is only shown once the microphone is really open, which takes a moment with wireless headphones.
 
 ## 0.1.20 - 2026-12-23
 
