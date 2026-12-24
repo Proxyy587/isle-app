@@ -6,6 +6,22 @@ Format: `- **Area:** what you can do now.` Use Added / Changed / Fixed. No inter
 
 ## Unreleased
 
+## 2.0.1 - 2026-12-24
+
+### Added
+- **What's new, as a poster:** after an update Isle shows once what it brought, with a button on each thing to try it. Settings > General > What's new brings it back.
+- **Lyrics in small:** the line being sung, in one column beside your music. It was only medium and large before.
+
+### Changed
+- **Far fewer tokens:** a job in your apps now reads roughly 40% less in our test of a 20-step form. Isle sends a new picture only when the list of what is on the screen does not say it all, tells the model only what this job needs, and forgets old looks sooner.
+- **The right model for each task:** in Normal mode the strong model is kept for what needs thought, such as writing, planning and design. It finds the way in longer jobs and hands the plain steps to the quick one, which also answers short requests.
+- **AI usage:** always has a chart now, by the hour for one day and by the day for longer, with a scale beside it. A bar below shows how much was new, read again (which costs a fraction) and written.
+- **Dragging in the customise window:** the widget itself follows your pointer, a dashed place shows where it will land, and the others make room for it, in whichever row you point at.
+
+### Fixed
+- **AI usage was cut off:** a long request in the history stretched the page to twice its width, so the chart and the buttons for the time were out of sight.
+- **The tip about right-clicking** never came up. It does now, the first few times Isle opens.
+
 ## 2.0.0 - 2026-12-24
 
 The big one: a theme that lives with the sky, every widget redrawn for it, and a customise window that explains itself.

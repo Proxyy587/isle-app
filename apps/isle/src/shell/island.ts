@@ -24,6 +24,7 @@ import { findScreen } from "./screens";
 import { screens } from "./screenstore";
 import { screenPage, widgetPage } from "../pages/screen";
 import { editorPage, editScreen } from "../pages/editor";
+import { newsDue, newsPage } from "../pages/news";
 import { entry } from "../widgets/catalog";
 import { beat } from "./beat";
 import { moveSel, rank, type Entry } from "./palette";
@@ -97,7 +98,7 @@ export class Island {
   readonly ctx: PageCtx;
 
   constructor(private stage: HTMLElement, private settings: Settings, settingsPage: Page) {
-    for (const p of [settingsPage, introPage, packPage, editorPage]) this.all.set(p.id, p);
+    for (const p of [settingsPage, introPage, packPage, editorPage, newsPage]) this.all.set(p.id, p);
     settings.pages = screens.ids(); screens.subscribe(() => this.onScreens());
     this.ctx = {
       settings, update: (patch) => this.update(patch),
@@ -708,9 +709,14 @@ export class Island {
     c.scrollIntoView({ block: "nearest" });
     if (this.motion() !== "none" && !c.classList.contains("flush")) c.animate([{ outline: "2px solid var(--accent)", outlineOffset: "-2px" }, { outline: "2px solid transparent", outlineOffset: "-2px" }], { duration: 1100, easing: "ease-in" });
   }
+  /** The poster about the release (news.ts): by itself once after an update, or when asked for. */
+  news(byItself = false) {
+    if (byItself && (!newsDue() || this.introOn || this.asking || this.talking || this.upEl.isConnected || this.cur?.page.alone)) return;
+    if (this.expandedOn) this.setExpanded(false); this.machine.openNow(); this.goto("news");
+  }
   /** The first few times the island opens by hand, until the customise window has been used once: how to get there. */
   private tellEdit() {
-    const seen = load("tip.edit", 0); if (seen > 3 || this.introOn || this.asking || this.voice || this.cur?.page.alone || this.cur?.page.id === "pack" || !bridge.native) return;
+    const seen = load("tip.edit", 0); if (seen > 3 || this.introOn || this.asking || this.talking || this.cur?.page.alone || this.cur?.page.id === "pack" || !bridge.native) return;
     save("tip.edit", seen + 1); setTimeout(() => { if (this.machine.state === "open" && !this.cur?.page.alone) this.toast("Right-click to customise", 3200); }, 700);
   }
   /** Open the editor on a screen (the one showing when left out). */
@@ -830,7 +836,7 @@ export class Island {
     if (next === "open" && !this.asking) this.endAskOnly(); // opened by hand while the last question was still fading
     if (next === "open") {
       this.startClock(); this.root.setAttribute("data-open", ""); if (from !== "open" && this.machine.hovered) this.haptic("snap");
-      if (from !== "open" && this.machine.hovered) this.tellEdit();
+      if (from !== "open" && this.machine.hovered) { if (newsDue() && bridge.native && this.cur?.page.id !== "news") setTimeout(() => { if (this.machine.state === "open") this.news(true); }, 60); else this.tellEdit(); }
       if (from !== "open") { // Staggering, but frequency of use wins: after the 40th open the rise-in is skipped, the island is simply there.
         let n = 0; try { n = (parseInt(localStorage.getItem("isle.opens") ?? "0", 10) || 0) + 1; localStorage.setItem("isle.opens", String(n)); } catch { /* ignore */ }
         if (n <= 40 && this.motion() !== "none") { this.root.classList.add("opening"); clearTimeout(this.openingT); this.openingT = setTimeout(() => this.root.classList.remove("opening"), 700) as unknown as number; }

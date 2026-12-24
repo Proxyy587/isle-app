@@ -60,6 +60,9 @@ pub struct Ask {
     pub what: String,
     #[serde(default)]
     pub day: String,
+    /// 0 to 23, on the person's clock.
+    #[serde(default)]
+    pub hour: Option<u8>,
 }
 
 /// Emitted as `isle://brain`.

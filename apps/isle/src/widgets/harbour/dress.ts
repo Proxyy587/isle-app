@@ -36,6 +36,7 @@ export function dress(el: HTMLElement, id: string, size: string, ctx: PageCtx): 
     const sea = Math.min(22, Math.round(H * 0.24)), t = ctx.preview ? 0 : frame;
     for (let y = 0; y < sea; y++) for (let x = 0; x < W; ) { const near = y / sea, len = 2 + Math.floor(hash(x, y * 7) * (3 + near * 9)); if (hash(x + (y % 3), y * 13 + 1) < 0.1 + near * 0.42) { g.fillStyle = near > 0.45 && hash(x, y) > 0.86 ? ink[1]! : ink[4]!; g.fillRect((x + t * (y % 2 ? 1 : -1) + W) % W, H - sea + y, len, 1); } x += len + 2; }
     if (id === "clock") { dial(g, Math.round(W / 2), Math.round(H * 0.45), Math.min(24, Math.round(H * 0.32)), ink); return; }
+    if (id === "lyrics" && W < 110) return; // in one column the words need the whole width
     const d = weather.day(), pic = id === "time" ? SKY[isDay(d, weather.now()) ? "sun" : "moon"] : (ART[id]?.[still() ? 0 : frame % 2] ?? ART[id]?.[0]); if (!pic) return;
     const tile = !!el.querySelector(":scope > .wico"), z = tile ? 2 : 1, w = Math.max(...pic.map((r) => r.length)) * z, x0 = tile ? 8 : W - w - 6, y0 = tile ? 8 : 6;
     el.style.setProperty("--pic", `${w * DOT + 8}px`); // what else stands in that corner moves over
