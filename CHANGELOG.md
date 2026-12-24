@@ -7,8 +7,11 @@ Format: `- **Area:** what you can do now.` Use Added / Changed / Fixed. No inter
 ## Unreleased
 
 ### Added
+- **Talk to it like on the phone:** speak while Isle is talking, thinking or working and it stops, listens and does what you say instead. Switch it off in Settings > Voice > Interrupt by speaking.
+- **Say yes:** when Isle asks before it sends, deletes or changes something, answer with your voice. "Yeah, allow it" does it, "no" leaves it, and anything unclear never counts as a yes.
+- **AI usage:** Settings has a page with the tokens Isle has used, by day, by model and by what they were for. It counts from this version on, only what Isle itself asked for, and stays on your computer.
 - **Isle has its own pointer:** when it works in your apps, a second pointer glides out of the notch and draws a thin line around what it is about to use. It is as big as your own but has its own shape and colour, so you can tell them apart, and yours goes back to where you left it. Pick its shape (Classic, Modern, Dot, Ring or Cross) and its colour, or switch it off, in Settings > Voice. On a Mac and on Windows.
-- **A natural voice:** Isle can read answers aloud with a voice that sounds like a person, spoken on your computer without the internet. Ten voices to choose from, in English. It is a download of 78 MB, once, only when you press Get it: Settings > Voice > Read answers aloud.
+- **A natural voice:** Isle can read answers aloud with a voice that sounds like a person, spoken on your computer without the internet. Five voices to choose from, in English: Anna, Eve, Mary, Jane and Vera. It is a download of 78 MB, once, only when you press Get it: Settings > Voice.
 - **It writes in the app itself:** "email Priya that I am late" opens your mail, presses Compose and writes it there while you watch, instead of opening a finished link. Prefer the quick draft? Settings > Voice > Emails and posts.
 - **Files by voice:** "make a PDF of my resume, put it in Downloads and show me", "find last month's invoice", "rename this", "read that contract and tell me the notice period". Nothing is ever written over, deleting means the Trash and asks first, and keys, passwords and app data are out of reach. PDFs on a Mac.
 - **Closer looks:** it can enlarge part of the screen to read small text and hit small buttons, select with a triple click, and hold Shift or Command while it clicks and drags.
@@ -17,11 +20,13 @@ Format: `- **Area:** what you can do now.` Use Added / Changed / Fixed. No inter
 - **Fast mode is much faster:** the quick model now does whole jobs and calls the stronger one only when it is stuck, and Isle starts the next step the moment an answer is complete, about a second sooner each time with Claude Code. In both modes.
 - **Chess at full speed:** Isle reads the board off the screen itself and answers within a second or so, without asking a model for every move.
 - **Dictation reads as if you had typed it:** with a model chosen, punctuation is set, "um" and false starts go, and "at five, no, at six" becomes "at 6". Without one, simple rules on your computer do the basics and "comma", "question mark" and "new paragraph" work. Line breaks never send a chat message or run a command.
-- **Reading aloud** starts with the clearest voice on your computer, not the system's default. Settings > Voice has the list, with a Try button.
+- **The voice panel is new:** one small sign shows who has the word: white bars move with your voice, coloured bars are Isle talking, dots are work. Questions have buttons that say what they do, and an error takes you straight to the setting that fixes it.
+- **Settings > Voice is shorter:** the two keys to remember and what is still missing come first, and the voices are tiles you tap to hear. The long list of system voices is gone; they only step in for other languages.
 - **Website:** a shorter, simpler front page. The real app at the top, voice, six pages, five Packs, and that is nearly all of it.
 - **Website:** the "Buy me a coffee" pop-up now opens only after a download, never by itself. The floating reminder is gone.
 
 ### Fixed
+- **Speaking to Isle right after it starts** no longer closes the notch when the greeting ends.
 - **Accessibility was asked for again and again:** after an update macOS could show Isle as switched on while it no longer counted. Isle now clears that old entry by itself, asks once, and carries on with what you asked for, also when it has to open again. Settings > Voice shows what is allowed.
 - **Dictated words are not lost** when Isle may not type yet: they are copied, ready to paste.
 - **Listening** is only shown once the microphone is really open, which takes a moment with wireless headphones.
