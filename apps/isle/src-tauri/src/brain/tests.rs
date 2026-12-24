@@ -24,7 +24,7 @@ fn server(n: usize, f: impl Fn(usize, String, TcpStream) + Send + 'static) -> St
     at
 }
 fn question(id: &str, provider: &str, model: &str, turns: &[(&str, &str)]) -> Ask {
-    Ask { id: id.into(), provider: provider.into(), model: model.into(), system: "Be brief.".into(), turns: turns.iter().map(|(r, t)| Turn { role: r.to_string(), text: t.to_string(), image: None }).collect(), max_tokens: 200 }
+    Ask { id: id.into(), provider: provider.into(), model: model.into(), system: "Be brief.".into(), turns: turns.iter().map(|(r, t)| Turn { role: r.to_string(), text: t.to_string(), image: None }).collect(), max_tokens: 200, what: String::new(), day: "2026-01-01".into() }
 }
 fn listen(ask: Ask, base: &str) -> Receiver<(Instant, BrainEvent)> {
     let (tx, rx) = channel();
@@ -184,6 +184,7 @@ fn a_parent_session_does_not_leak_in() {
 #[test]
 #[ignore]
 fn live_claude() {
+    let _ = usage::clear();
     let time = |id: &str, model: &str, turns: &[(&str, &str)]| {
         let t = Instant::now();
         let rx = listen(question(id, "claude", model, turns), "");
@@ -222,6 +223,8 @@ fn live_claude() {
     println!("cancel took {:?}", t.elapsed());
     std::thread::sleep(Duration::from_millis(300));
     assert_eq!(claude::ready(), [0]);
+    std::thread::sleep(Duration::from_millis(300)); // the last line is written after the answer is out
+    let used = usage::all(); println!("{used:?}"); assert!(used.days["2026-01-01"].iter().any(|r| r.provider == "claude" && r.answers >= 15 && r.about == 0 && r.output > 0));
 }
 
 #[test]

@@ -74,6 +74,8 @@ pub fn body(id: &str, model: &str, system: &str, turns: &[Turn], max: u32, plain
         b[if matches!(id, "openai" | "groq") || (id == "custom" && plain) { "max_completion_tokens" } else { "max_tokens" }] = max.into();
         if !system.is_empty() { msgs.insert(0, json!({ "role": "system", "content": system })); }
     }
+    // Says at the end how much was used. Unknown to some servers, so it goes with the extras.
+    if id != "anthropic" && !plain { b["stream_options"] = json!({ "include_usage": true }); }
     b["messages"] = msgs.into();
     if let (false, Value::Object(x)) = (plain, extra) { b.as_object_mut().unwrap().extend(x); }
     b
@@ -138,6 +140,7 @@ fn attempt(t: &Target, ask: &Ask, job: &Job, plain: bool, out: &mut dyn FnMut(&s
         lines.push(&chunk[..n]);
         while let Some(l) = lines.next() {
             if let Some(s) = l.strip_prefix(STATUS) { status = s.trim().parse().unwrap_or(0); continue; }
+            job.count(|u| u.line(&l));
             match read(&l) {
                 Piece::Text(x) => { let x = think.push(&x); say(&x, &mut any) }
                 Piece::End => { say(&think.end(), &mut any); return if any { Ok(()) } else { Err(Bad::Other(format!("{} sent an empty answer. Try again", t.name))) }; }
@@ -167,7 +170,7 @@ pub fn ask(t: &Target, ask: &Ask, job: &Job, out: &mut dyn FnMut(&str)) -> Resul
     // A model that does not know one of the speed settings says so with a 400. Ask again without them.
     if let (Err(Bad::Said(r)), false) = (&res, any || job.stopped()) {
         let m = r.message.to_lowercase();
-        if matches!(r.status, 400 | 422) && ["reason", "effort", "think", "max_tokens", "max_completion_tokens", "unsupported", "unknown", "unrecognized", "not permitted", "extra"].iter().any(|w| m.contains(w)) {
+        if matches!(r.status, 400 | 422) && ["reason", "effort", "think", "max_tokens", "max_completion_tokens", "unsupported", "unknown", "unrecognized", "not permitted", "extra", "stream_options"].iter().any(|w| m.contains(w)) {
             res = attempt(t, ask, job, true, out);
         }
     }
