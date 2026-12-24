@@ -380,3 +380,7 @@ test("what it was asked to remember goes along, in its app only, and can be take
 test("what it says before it acts is neither read out nor part of the answer", async () => {
   phone(); link.did.length = 0; link.reply = ["I will circle it for you now.\n\ndraw {\"marks\":[{\"kind\":\"circle\",\"n\":1}]}\nIt is the blue one at the top."]; await voice.handle("where is the send button here"); expect(voice.view.say).toBe("It is the blue one at the top."); expect(link.did.filter((x) => /^(?:say|more) /.test(x))).toEqual(["say It is the blue one at the top."]); voice.cancel();
 });
+test("a question about the screen presses nothing, whatever the model writes", async () => {
+  link.reply = ['press {"n":1}', "It is at the top."]; await voice.handle("where is the send button here"); expect(acts()).toEqual([]); expect(link.did.filter((x) => x !== "see")).toEqual([]); expect(voice.view.say).toBe("It is at the top.");
+  link.reply = ['press {"n":2}', "Done."]; await voice.handle("which of these is the message field here and click it"); expect(link.did).toContain("act press 2");
+});

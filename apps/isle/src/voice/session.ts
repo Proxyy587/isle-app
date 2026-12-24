@@ -639,6 +639,7 @@ export class VoiceSession {
     let plan = head ? await head.plan : null; if (run !== this.run) return; if (!plan || !head || head.off || head.events.some((e) => e.t === "error")) { this.unlean(); head = null; plan = await this.plan(said, other, p, front, shown === said); if (run !== this.run) return; }
     p = plan.p; let { mode, sys, lift, turns } = plan; const { ask } = plan;
     if (plan.looks) { this.job = { run, since: performance.now(), held: false, notes: [], granted: new Set(), looks: plan.looks, log: [] }; looked(this.link, plan.see!.elements); this.tainted = true; env.job = this.solo(run, this.mode === "fast"); }
+    const asks = !!plan.looks && ASKS.test(said) && !DOES.test(said); // "where is the send button" must never press it
     let first = 0; const began = () => { if (first) return; first = performance.now() - from; clock({ ms: Math.round(first), ahead: !!head, screen: !!plan!.looks, at: Date.now() }); };
     let warmed = false, overheard = false, edited = false, last: Done | null = null, words = "", asked = false, idle = 0, was = "", acted = 0, fails = 0, bad = 0;
     for (let step = 0; this.job || step < STEPS[mode]; step++) {
@@ -660,6 +661,7 @@ export class VoiceSession {
           }
           if (c.t === "look") { see = more = refused = true; whole = c.a.all === true; part = area(c.a.at); cmds.push(part ? `look ${part.join()}` : "look"); return; } // what follows it was written without having seen anything
           if (this.job && !(await this.turnIsMine(run, !!tool.acts))) { if (run === this.run) { results.push("the person used the computer just now, so nothing more of this was done: look at how it is"); refused = see = more = true; } return; }
+          if (asks && TOUCHES.has(c.t)) { cmds.push(c.t); results.push(`${c.t}: failed, not done: they only asked a question. Answer it, and draw if pointing helps`); refused = more = see = true; return; }
           if (tool.edits && !edited) { edited = true; snapshot(this.stage); }
           if (this.job && (c.t === "show" || (tool.acts && !this.stage.settings.voiceGuide))) this.reach();
           const d = await this.do(c, env, this.tainted, false, run); if (d.ok) { last = d.show || !last ? d : { ...d, show: last.show }; }
@@ -839,5 +841,7 @@ const NEEDS = "Isle needs Accessibility for that. Ask again to turn it on";
 const NAMED = /^(?:(?:hey|ok|okay)[\s,]+)?(?:isle|aisle|iles?|eyel)\b|^(?:hey|ok|okay)[\s,]+(?:i'll|ill)\b/i;
 /** What the "May act in other apps" switch covers. */
 const ELSEWHERE = new Set(["type", "keys", "scroll", "press", "focus", "fill", "click", "drag", "hover", "window", "swarm", "menu", "show", "tap", "draw"]);
+/** A question, and one that also wants something done. */
+const ASKS = /^(?:(?:and|so|ok|okay|hey|please|wait)[\s,]+)*(?:where|what|why|which|who|whose)\b/i, DOES = /\b(?:and|then|if so)\b.*\b(?:open|click|press|send|write|reply|fill|change|do|pick|choose|select|close|delete|add|type|answer|fix|save|go)\b/i;
 /** What "Only show me how" leaves to the person. */
 const TOUCHES = new Set(["type", "keys", "press", "focus", "fill", "click", "drag", "tap", "menu", "swarm", "chess", "email", "post", "event", "claude.start", "file.move", "file.trash"]);
