@@ -26,6 +26,10 @@ struct Proc {
     lines: Lines,
     /// Its closing report on the last answer is still to come: that takes a second or more, and nobody needs it.
     owed: bool,
+    /// It was greeted (`greet`), and what it says to that is still to come.
+    greeted: bool,
+    /// The greeting has been sent once; its connection is open.
+    open: bool,
     used: Instant,
     me: Owned,
     _prompt: Temp,
@@ -46,7 +50,7 @@ fn start(model: &str, system: &str) -> Result<Proc, String> {
     c.args(["--effort", "low", "--model", model, "--system-prompt-file"]).arg(&prompt.0);
     c.envs([("MAX_THINKING_TOKENS", "0"), ("CLAUDE_CODE_MAX_RETRIES", "1"), ("CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC", "1"), ("DISABLE_AUTOUPDATER", "1")]);
     let (me, stdin, stdout) = tools::spawn(c, false).map_err(|_| "Claude Code could not be started")?;
-    Ok(Proc { model: model.into(), system: system.into(), history: vec![], stdin, stdout, lines: Lines::default(), owed: false, used: Instant::now(), me, _prompt: prompt })
+    Ok(Proc { model: model.into(), system: system.into(), history: vec![], stdin, stdout, lines: Lines::default(), owed: false, greeted: false, open: false, used: Instant::now(), me, _prompt: prompt })
 }
 
 fn same(a: &Turn, b: &Turn) -> bool { a.role == b.role && a.text.split_whitespace().eq(b.text.split_whitespace()) }
@@ -60,20 +64,29 @@ pub fn known(history: &[Turn], turns: &[Turn]) -> Option<usize> {
     (0..history.len()).map(|skip| &history[skip..]).find(|h| h.len() < turns.len() && turns.len() - h.len() <= fresh && h.iter().zip(turns).all(|(a, b)| same(a, b))).map(|h| h.len())
 }
 
-/// Have a process ready for a new conversation. Does nothing when there is one.
-pub fn warm(model: &str, system: &str) {
+/// Have a process ready for a new conversation. Does nothing when there is one. `greet`: somebody has begun to speak.
+pub fn warm(model: &str, system: &str, greet: bool) {
     let model = model_or_default(model);
     let mut gone = Vec::new();
     let mut p = POOL.lock().unwrap();
     for x in std::mem::take(&mut p.ready) { if x.me.0.alive() && ((x.model == model && x.system == system) || x.busy()) { p.ready.push(x) } else { gone.push(x) } }
     match p.ready.iter_mut().find(|x| x.history.is_empty() && x.model == model && x.system == system) {
-        Some(x) => x.used = Instant::now(),
-        None => if let Ok(x) = start(model, system) { keep(&mut p, x, &mut gone); },
+        Some(x) => { x.used = Instant::now(); if greet { x.greet(); } }
+        None => if let Ok(mut x) = start(model, system) { if greet { x.greet(); } keep(&mut p, x, &mut gone); },
     }
     drop(p); // stopping the old ones waits for them, so not while others need the pool
 }
 
 impl Proc {
+    /// The first request of a process opens its connection, which takes half a second or more, sometimes two. So it gets a
+    /// word to answer while the person is still speaking, once: nearly all of it is read from the cache. It is counted with
+    /// the first answer.
+    fn greet(&mut self) {
+        if self.open || !self.history.is_empty() { return; }
+        self.open = true;
+        let line = json!({ "type": "user", "message": { "role": "user", "content": "(The microphone was opened. Nothing has been said yet: answer with a single dot.)" } }).to_string() + "\n";
+        self.greeted = self.stdin.write_all(line.as_bytes()).and_then(|_| self.stdin.flush()).is_ok();
+    }
     /// It answered a moment ago: somebody is acting on that and will be back with the next question. Helpers that work
     /// side by side each have one.
     fn busy(&self) -> bool { !self.history.is_empty() && self.used.elapsed() < Duration::from_secs(25) }
@@ -131,6 +144,7 @@ fn talk(p: &mut Proc, text: &str, image: Option<&str>, job: &Job, out: &mut dyn 
     if p.stdin.write_all(line.as_bytes()).and_then(|_| p.stdin.flush()).is_err() { return End::Lost; }
     let mut chunk = [0u8; 16 * 1024];
     let (mut any, mut refused, mut whole) = (false, false, false);
+    let mut before = super::usage::Used::default();
     loop {
         let n = p.stdout.read(&mut chunk).unwrap_or(0);
         if n == 0 { return End::Lost; }
@@ -138,6 +152,13 @@ fn talk(p: &mut Proc, text: &str, image: Option<&str>, job: &Job, out: &mut dyn 
         p.lines.push(&chunk[..n]);
         while let Some(l) = p.lines.next() {
             let Ok(v) = serde_json::from_str::<Value>(&l) else { continue };
+            if p.greeted { // the answer to the greeting is for nobody
+                if v["type"] == "stream_event" {
+                    before.take(&v["event"]);
+                    if v["event"]["type"] == "message_stop" { (p.greeted, p.owed) = (false, true); }
+                } else if v["type"] == "result" { p.greeted = false; } // it went wrong; the question will tell why
+                continue;
+            }
             match v["type"].as_str() {
                 Some("stream_event") => {
                     if v["event"]["type"] == "message_start" || v["event"]["type"] == "message_delta" { job.count(|u| u.take(&v["event"])); }
@@ -146,7 +167,11 @@ fn talk(p: &mut Proc, text: &str, image: Option<&str>, job: &Job, out: &mut dyn 
                         Piece::Text(t) if !t.is_empty() => { any = true; out(&t) }
                         Piece::Refused => refused = true,
                         // The answer is complete. It takes the next question at once, so there is nothing to wait for.
-                        Piece::End if whole && any && !refused => { p.owed = true; return End::Done; }
+                        Piece::End if whole && any && !refused => {
+                            p.owed = true;
+                            job.count(|u| { u.input += before.input; u.cached += before.cached; u.output += before.output; });
+                            return End::Done;
+                        }
                         _ => {}
                     }
                 }
@@ -179,7 +204,7 @@ pub fn ask(ask: &Ask, job: &Job, out: &mut dyn FnMut(&str)) -> Result<(), String
         let end = talk(&mut p, &text, image, job, &mut |s| { answer.push_str(s); out(s) });
         if job.stopped() {
             drop(p); // it was cut off in the middle; have another ready, people usually speak again at once
-            warm(model, &ask.system);
+            warm(model, &ask.system, false); // not greeted: the next question would have to wait for that
             return Ok(());
         }
         match end {

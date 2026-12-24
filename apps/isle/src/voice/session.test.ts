@@ -106,6 +106,23 @@ test("dictation types exactly what was said, and can be taken back", async () =>
   expect(link.did).toEqual(["type Add lyrics to the song."]); expect(home()).not.toContain("lyrics:l");
   voice.key("dictate-down"); await settle(400); voice.key("dictate-up"); link.hear({ t: "final", text: "scratch that" }); await settle(20); expect(link.did[1]).toBe("keys backspace 23");
 });
+test("on an engine that knows its words, dictation types while you speak", async () => {
+  link.speechSupport = async () => ({ available: true, onDevice: true, sharp: true, permission: "granted", hint: "" }); let asked = 0; const ask = link.ask; link.ask = async (a) => { asked++; return ask(a); };
+  voice.key("dictate-down"); await settle(400); link.hear({ t: "ready" }); link.hear({ t: "partial", text: "I will be ten", firm: "I will be ten" }); await settle(20); expect(link.did).toEqual(["type I will be"]);
+  link.hear({ t: "partial", text: "I will be ten minutes late", firm: "I will be ten minutes late" }); await settle(20); expect(link.did[1]).toBe("type  ten minutes"); voice.key("dictate-up"); link.hear({ t: "final", text: "I will be 10 minutes late." }); await settle(20);
+  expect(link.did.slice(2)).toEqual(["erase ten minutes", "type 10 minutes late."]); expect(voice.view.acts[0]!.text).toBe("Typed"); expect(asked).toBe(0); link.ask = ask;
+  await settle(400); voice.key("dictate-down"); await settle(400); voice.key("dictate-up"); link.hear({ t: "final", text: "scratch that" }); await settle(20); expect(link.did.at(-1)).toBe("keys backspace 26");
+});
+test("dictation started by a tap, from the menu or by asking for it ends by itself after a pause", async () => {
+  stage.settings.voicePolish = false; let stops = 0; const stop = link.speechStop; link.speechStop = async () => { stops++; }; voice.key("dictate-down"); await settle(20); voice.key("dictate-up"); await settle(20); expect(voice.view).toMatchObject({ k: "listening", dictate: true, handsFree: true });
+  link.hear({ t: "ready" }); link.hear({ t: "partial", text: "see you soon" }); await settle(2000); expect(stops).toBe(0); await settle(1300); expect(stops).toBe(1); link.hear({ t: "final", text: "See you soon." }); await settle(20); expect(link.did).toEqual(["type See you soon."]); link.speechStop = stop;
+  voice.cancel(); voice.key("dictate-tap"); await settle(20); expect(voice.view).toMatchObject({ k: "listening", dictate: true, handsFree: true }); voice.cancel();
+  await voice.handle("start dictation"); expect(voice.view).toMatchObject({ k: "listening", dictate: true, handsFree: true }); voice.cancel();
+});
+test("words that could not be typed are never lost", async () => {
+  stage.settings.voicePolish = false; const type = link.type; link.type = async () => { throw new Error("Notes did not come to the front. Click it and try again"); };
+  voice.key("dictate-down"); await settle(400); voice.key("dictate-up"); link.hear({ t: "final", text: "See you soon." }); await settle(20); expect(voice.view.ok).toBe(false); expect(voice.view.say).toContain("copied"); link.type = type;
+});
 test("made-up names and wild values are refused", async () => {
   link.reply.push('widget.add {"widget":"horoscope"}\nset {"key":"glowStrength","value":900}\nset {"key":"shareUsage","value":"on"}\nurl {"url":"file:///etc/passwd"}\nemail {"to":"a@b.co?bcc=x@y.z","body":"hi"}', "Sorry, none of that worked.");
   const before = JSON.stringify([screens.all(), stage.settings]); await voice.handle("do some odd things"); expect(JSON.stringify([screens.all(), stage.settings])).toBe(before); expect(link.did).toEqual([]);

@@ -196,22 +196,23 @@ fn live_claude() {
     };
     let mid = |v: &[(u128, u128)]| { let m = |f: fn(&(u128, u128)) -> u128| { let mut x: Vec<_> = v.iter().map(f).collect(); x.sort(); x[x.len() / 2] }; (m(|a| a.0), m(|a| a.1)) };
     let model = std::env::var("MODEL").unwrap_or("haiku".into());
-    let (mut cold, mut ready, mut next) = (vec![], vec![], vec![]);
+    let (mut cold, mut ready, mut greeted, mut next) = (vec![], vec![], vec![], vec![]);
     for i in 0..5 {
         let q = format!("Say in one short sentence what the number {} is known for.", 40 + i);
         let (f, t, _) = time("l", &model, &[("user", &q)]); // no process knows this conversation: a cold start
         cold.push((f, t));
-        warm("claude", &model, "Be brief.");
-        std::thread::sleep(Duration::from_millis(1500));
+        warm("claude", &model, "Be brief.", i % 2 == 0); // greeted or not, the answer must be the one to the question
+        std::thread::sleep(Duration::from_millis(2600));
         assert!(claude::ready().contains(&0));
         let (f, t, a) = time("l", &model, &[("user", &q)]);
-        ready.push((f, t));
+        assert!(a.len() > 8, "{a}");
+        if i % 2 == 0 { greeted.push((f, t)) } else { ready.push((f, t)) }
         let (f, t, b) = time("l", &model, &[("user", &q), ("assistant", &a), ("user", "And one more fact, just as short.")]);
         next.push((f, t));
-        assert_eq!(claude::ready(), [4], "the same process went on");
+        assert!(claude::ready().contains(&4), "the same process went on"); // one that has just answered may be waiting beside it
         if i == 0 { println!("{a} | {b}"); }
     }
-    println!("{model}, first text / whole answer in ms\ncold  {cold:?} median {:?}\nready {ready:?} median {:?}\nnext  {next:?} median {:?}", mid(&cold), mid(&ready), mid(&next));
+    println!("{model}, first text / whole answer in ms\ncold  {cold:?} median {:?}\nready {ready:?} median {:?}\ngreeted {greeted:?} median {:?}\nnext  {next:?} median {:?}", mid(&cold), mid(&ready), mid(&greeted), mid(&next));
 
     // It remembers, and a cancel in the middle leaves a fresh one ready.
     let (_, _, a) = time("l", &model, &[("user", "My cat is called Pixel."), ("assistant", "Nice name."), ("user", "What is my cat called? One word.")]);
@@ -222,7 +223,7 @@ fn live_claude() {
     cancel("stop");
     println!("cancel took {:?}", t.elapsed());
     std::thread::sleep(Duration::from_millis(300));
-    assert_eq!(claude::ready(), [0]);
+    assert!(claude::ready().contains(&0));
     std::thread::sleep(Duration::from_millis(300)); // the last line is written after the answer is out
     let used = usage::all(); println!("{used:?}"); assert!(used.days["2026-01-01"].iter().any(|r| r.provider == "claude" && r.answers >= 15 && r.about == 0 && r.output > 0));
 }

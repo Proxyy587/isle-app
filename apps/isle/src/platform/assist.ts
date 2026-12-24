@@ -7,7 +7,7 @@ import type { InkKind } from "../hand/ink";
 import { speaker, type Natural } from "./natural";
 
 export interface SpeechSupport { available: boolean; onDevice: boolean; sharp?: boolean; permission: "granted" | "denied" | "ask"; hint: string }
-export type SpeechEvent = { t: "ready"; clean?: boolean } | { t: "partial"; text: string } | { t: "final"; text: string; other?: string } | { t: "level"; level: number } | { t: "error"; text: string };
+export type SpeechEvent = { t: "ready"; clean?: boolean } | { t: "partial"; text: string; /** The beginning of it that will hardly change any more. */ firm?: string } | { t: "final"; text: string; other?: string } | { t: "level"; level: number } | { t: "error"; text: string };
 export interface ScreenItem { n: number; role: string; name: string; value?: string; at?: [number, number] }
 export interface ScreenRead { app: string; title: string; selection: string; elements: ScreenItem[] }
 /** One look at the app in front: its numbered list, and the name of a picture when Isle may take one. */
@@ -61,6 +61,8 @@ export interface AssistLink {
   openUrl(url: string): Promise<void>;
   keys(combo: string, times: number): Promise<void>;
   type(text: string): Promise<void>;
+  /** Takes back text that was just typed. False, and nothing done, when that is not what stands before the cursor. */
+  erase(text: string): Promise<boolean>;
   scroll(lines: number): Promise<void>;
   read(): Promise<ScreenRead>;
   act(n: number, action: "press" | "focus" | "set", text: string): Promise<string>;
@@ -108,7 +110,8 @@ export interface AssistLink {
   agentStart(agent: string, folder: string, prompt: string): Promise<void>;
   providers(): Promise<Provider[]>;
   setKey(provider: string, key: string, base: string): Promise<void>;
-  warm(provider: string, model: string, system: string): void;
+  /** `greet`: the person has begun to speak, so its connection is opened too. */
+  warm(provider: string, model: string, system: string, greet?: boolean): void;
   ask(a: Ask): Promise<void>;
   cancel(id: string): void;
   usage(): Promise<UsedBook>;
@@ -154,7 +157,7 @@ const nativeLink = (call: Call): AssistLink => ({
   quitApp: (name) => call("control_quit_app", { name }),
   openUrl: (url) => call("control_open_url", { url }),
   keys: (combo, times) => call("control_keys", { combo, times }),
-  type: (text) => call("control_type", { text }),
+  type: (text) => call("control_type", { text }), erase: (text) => call<boolean>("control_erase", { text }),
   scroll: (lines) => call("control_scroll", { lines }),
   read: () => call("control_read"),
   act: (n, action, text) => call("control_act", { n, action, text }),
@@ -187,7 +190,7 @@ const nativeLink = (call: Call): AssistLink => ({
   agentStart: (agent, folder, prompt) => call("agent_start", { agent, folder, prompt }),
   providers: () => call("brain_providers"),
   setKey: (provider, key, base) => call("brain_set_key", { provider, key, base }),
-  warm: (provider, model, system) => { void call("brain_warm", { provider, model, system }).catch(() => {}); },
+  warm: (provider, model, system, greet = false) => { void call("brain_warm", { provider, model, system, greet }).catch(() => {}); },
   ask: (ask) => call("brain_ask", { ask }),
   cancel: (id) => { void call("brain_cancel", { id }).catch(() => {}); },
   usage: () => call("brain_usage"),
@@ -223,7 +226,7 @@ export function demoAssist(): AssistLink & { did: string[]; reply: string[]; hea
     say: (t: string) => { if (t) void note(`say ${t}`); }, sayMore: (t: string) => { void note(`more ${t}`); }, saying: async () => false, natural: demoNatural(),
     apps: async () => ["Safari", "Notes", "Spotify", "Visual Studio Code", "Calendar", "Mail", "Terminal"], front: async () => "Safari",
     openApp: async (n: string) => { await note(`open ${n}`); return n; }, quitApp: async (n: string) => { await note(`quit ${n}`); return n; },
-    openUrl: (u: string) => note(`url ${u}`), keys: (c: string, n: number) => note(`keys ${c} ${n}`), type: (t: string) => note(`type ${t}`), scroll: (n: number) => note(`scroll ${n}`),
+    openUrl: (u: string) => note(`url ${u}`), keys: (c: string, n: number) => note(`keys ${c} ${n}`), type: (t: string) => note(`type ${t}`), erase: async (t: string) => { await note(`erase ${t}`); return true; }, scroll: (n: number) => note(`scroll ${n}`),
     read: async (): Promise<ScreenRead> => ({ app: "Safari", title: "Example", selection: "", elements: [{ n: 1, role: "button", name: "Send" }, { n: 2, role: "field", name: "Message" }] }),
     act: async (n: number, a: string, t: string) => { await note(`act ${a} ${n} ${t}`.trim()); return "ok"; }, allowed: async (_ask: boolean) => true,
     access: async (): Promise<Access> => ({ touch: true, see: true, reopen: false }), restart: () => { did.push("restart"); }, hand: () => {}, handSay: (_t: string, _stay?: boolean) => {}, draw: async (m: Drawn[], add: boolean) => { await note(`draw${add ? " more" : ""} ${m.map((x) => `${x.kind} ${x.n ?? x.at.join(",")}${x.text ? ` ${x.text}` : ""}`).join("; ")}`); }, wipe: () => { did.push("wipe"); }, onCall: async () => false,

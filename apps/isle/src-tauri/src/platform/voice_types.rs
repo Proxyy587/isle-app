@@ -23,7 +23,8 @@ pub enum SpeechEvent {
     /// The microphone is open. `clean`: what this computer plays is taken out of what it hears.
     Ready { clean: bool },
     /// Everything heard so far (whole text, not a delta).
-    Partial { text: String },
+    /// `firm`: the beginning of it that will hardly change any more, in its best wording. Good enough to be typed already.
+    Partial { text: String, #[serde(skip_serializing_if = "String::is_empty")] firm: String },
     /// `other`: the same words as a second engine heard them, or empty.
     Final { text: String, #[serde(skip_serializing_if = "String::is_empty")] other: String },
     /// 0..1, about 20 times a second.
