@@ -36,3 +36,7 @@ test.concurrent("a page that hangs for a moment in the middle of a move does not
   const r = await slideOn(tray(f, { key: async (w) => { f.push(w); if (++n === 3) until = performance.now() + 2500; }, see: async (x, y, s) => { const now = f.see(x, y, s); if (performance.now() < until) { const px = now.px.slice(); px.fill(120, 0, px.length >> 1); return { ...now, px }; } return now; } }), { board: [200, 120, 480], tiles: draw(f.grid), moves: 5 });
   expect(r.text).toBe("5 moves made"); expect(f.moves).toBe(5);
 }, 30_000);
+test.concurrent("a board that nearly touches the edge of the window is read too", async () => {
+  const f = new FakeSlide(13, { x: 10, y: 12, size: 480 }), see = async (x: number, y: number, s: number) => { if (x < 0 || y < 0) throw new Error("That part is outside the picture"); return f.see(x, y, s); };
+  expect((await slideOn(tray(f, { see }), { board: [10, 12, 480], tiles: draw(f.grid), moves: 3 })).text).toBe("3 moves made");
+}, 30_000);
