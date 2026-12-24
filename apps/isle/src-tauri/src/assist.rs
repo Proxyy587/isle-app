@@ -1,11 +1,15 @@
 //! The commands the page uses to hear, speak and act. Thin: OS code is in `platform/`, the models are in `brain.rs`.
 use crate::platform::{control, speech, voice_types::*};
+use crate::seat;
 use tauri::AppHandle;
 use crate::platform::voice_types as control_types;
 
 async fn off<T: Send + 'static>(f: impl FnOnce() -> Result<T, String> + Send + 'static) -> Result<T, String> {
     tauri::async_runtime::spawn_blocking(f).await.map_err(|e| e.to_string())?
 }
+
+/// The same for one helper; without a seat it is Isle itself.
+async fn at<T: Send + 'static>(s: Option<u32>, f: impl FnOnce() -> Result<T, String> + Send + 'static) -> Result<T, String> { off(move || seat::with(s.unwrap_or(0), f)).await }
 
 #[tauri::command]
 pub async fn speech_support() -> SpeechSupport { tauri::async_runtime::spawn_blocking(speech::support).await.unwrap_or_default() }
@@ -30,7 +34,7 @@ pub fn safe_url(url: &str) -> bool {
 #[tauri::command]
 pub async fn control_apps() -> Vec<String> { off(|| Ok(control::apps())).await.unwrap_or_default() }
 #[tauri::command]
-pub async fn control_front() -> Option<String> { off(|| Ok(control::front_app())).await.unwrap_or_default() }
+pub async fn control_front(seat: Option<u32>) -> Option<String> { at(seat, || Ok(control::front_app())).await.unwrap_or_default() }
 #[tauri::command]
 pub async fn control_open_app(name: String) -> Result<String, String> { off(move || control::open_app(&name)).await }
 #[tauri::command]
@@ -38,49 +42,67 @@ pub async fn control_quit_app(name: String) -> Result<String, String> { off(move
 #[tauri::command]
 pub async fn control_open_url(url: String) -> Result<(), String> { off(move || if safe_url(&url) { control::open_url(url.trim()) } else { Err("That address cannot be opened".into()) }).await }
 #[tauri::command]
-pub async fn control_keys(combo: String, times: u32) -> Result<(), String> { off(move || control::keys(&combo, times.clamp(1, 200))).await }
+pub async fn control_keys(seat: Option<u32>, combo: String, times: u32) -> Result<(), String> { at(seat, move || control::keys(&combo, times.clamp(1, 200))).await }
 #[tauri::command]
-pub async fn control_type(text: String) -> Result<(), String> { off(move || control::type_text(&text.chars().take(20_000).collect::<String>())).await }
+pub async fn control_type(seat: Option<u32>, text: String) -> Result<(), String> { at(seat, move || control::type_text(&text.chars().take(20_000).collect::<String>())).await }
 #[tauri::command]
-pub async fn control_scroll(lines: i32) -> Result<(), String> { off(move || control::scroll(lines.clamp(-200, 200))).await }
+pub async fn control_scroll(seat: Option<u32>, lines: i32) -> Result<(), String> { at(seat, move || control::scroll(lines.clamp(-200, 200))).await }
 #[tauri::command]
-pub async fn control_read() -> Result<Screen, String> { off(control::read_screen).await }
+pub async fn control_read(seat: Option<u32>) -> Result<Screen, String> { at(seat, control::read_screen).await }
 #[tauri::command]
-pub async fn control_act(n: u32, action: String, text: String) -> Result<String, String> { off(move || control::act(n, &action, &text)).await }
+pub async fn control_act(seat: Option<u32>, n: u32, action: String, text: String) -> Result<String, String> { at(seat, move || control::act(n, &action, &text)).await }
 #[tauri::command]
 pub async fn control_allowed(ask: bool) -> bool { off(move || Ok(control::allowed(ask))).await.unwrap_or(false) }
 /// Look at the app in front: what it says about itself and, with `picture`, how it looks. Games and drawings only have the second.
 #[tauri::command]
-pub async fn control_see(picture: bool, whole: bool, part: Option<[f64; 4]>) -> Result<Sight, String> {
-    off(move || {
+pub async fn control_see(seat: Option<u32>, picture: bool, whole: bool, part: Option<[f64; 4]>) -> Result<Sight, String> {
+    at(seat, move || {
         let shot = if picture { Some(control::shot(whole, part)?) } else { None };
         let screen = match control::read_screen() { Ok(s) => s, Err(_) if shot.is_some() => Screen { app: control::front_app().unwrap_or_default(), ..Default::default() }, Err(e) => return Err(e) };
         Ok(match shot { Some(s) => Sight { screen, image: crate::brain::pictures::put(s.jpeg), width: s.width, height: s.height, changed: s.changed }, None => Sight { screen, changed: true, ..Default::default() } })
     }).await
 }
 #[tauri::command]
-pub async fn control_point(kind: String, x: f64, y: f64, x2: f64, y2: f64, held: String) -> Result<(), String> { off(move || control::pointer(&kind, (x, y), (x2, y2), &held)).await }
+pub async fn control_point(seat: Option<u32>, kind: String, x: f64, y: f64, x2: f64, y2: f64, held: String) -> Result<(), String> { at(seat, move || control::pointer(&kind, (x, y), (x2, y2), &held)).await }
 #[tauri::command]
-pub async fn control_under(x: f64, y: f64) -> Option<Spot> { off(move || Ok(control::under(x, y))).await.unwrap_or_default() }
+pub async fn control_under(seat: Option<u32>, x: f64, y: f64) -> Option<Spot> { at(seat, move || Ok(control::under(x, y))).await.unwrap_or_default() }
 #[tauri::command]
-pub async fn control_focus() -> Option<Spot> { off(|| Ok(control::focus_spot())).await.unwrap_or_default() }
+pub async fn control_focus(seat: Option<u32>) -> Option<Spot> { at(seat, || Ok(control::focus_spot())).await.unwrap_or_default() }
 #[tauri::command]
-pub async fn control_watch(seconds: u64) -> bool { off(move || Ok(control::watch(std::time::Duration::from_secs(seconds.clamp(1, 900))))).await.unwrap_or(false) }
+pub async fn control_watch(seat: Option<u32>, seconds: u64) -> bool { at(seat, move || Ok(control::watch(std::time::Duration::from_secs(seconds.clamp(1, 900))))).await.unwrap_or(false) }
 /// The job ended or was stopped: nobody waits for the screen, and no picture of it is kept.
 #[tauri::command]
-pub fn control_wake() { control::unwatch(); }
+pub fn control_wake(seat: Option<u32>) { seat::with(seat.unwrap_or(0), control::unwatch); }
 #[tauri::command]
-pub fn control_rest() { control::unwatch(); crate::brain::pictures::clear(); crate::hand::rest(); std::thread::spawn(control::give_back); }
+pub fn control_rest() { control::unwatch(); if !control::seated() { crate::brain::pictures::clear(); } crate::hand::rest(); std::thread::spawn(control::give_back); }
+/// Can several helpers work side by side here?
+#[tauri::command]
+pub fn control_seats() -> bool { control::seats() }
+#[tauri::command]
+pub async fn control_locked() -> bool { off(|| Ok(control::locked())).await.unwrap_or(false) }
+/// A command from the menus of the app in front, by its path.
+#[tauri::command]
+pub async fn control_menu(seat: Option<u32>, path: Vec<String>) -> Result<String, String> { at(seat, move || control::menu(&path)).await }
+/// A helper gets its window: an app, or a web page in a browser window of its own.
+#[tauri::command]
+pub async fn control_sit(tauri: AppHandle, seat: u32, app: String, url: String, slot: usize, of: usize) -> Result<String, String> {
+    if !url.is_empty() && !(safe_url(&url) && url.trim().to_ascii_lowercase().starts_with("http")) { return Err("That address cannot be opened".into()); }
+    crate::hand::know(&tauri);
+    at(Some(seat), move || control::sit(&app, url.trim(), slot, of)).await
+}
+/// A helper is done: its pointer goes home, and a window that was the person's goes back to where it was.
+#[tauri::command]
+pub async fn control_leave(seat: u32) { let _ = at(Some(seat), || { crate::hand::rest(); control::leave(); if !control::seated() { control::give_back(); } Ok(()) }).await; }
 /// Isle's own cursor comes out. Async, because a window cannot be built from the main thread's own command on Windows.
 #[tauri::command]
-pub async fn hand_show(app: AppHandle, look: serde_json::Value) { crate::hand::show(&app, look) }
+pub async fn hand_show(app: AppHandle, seat: Option<u32>, look: serde_json::Value) { crate::hand::know(&app); seat::with(seat.unwrap_or(0), || crate::hand::show(&app, look)) }
 #[tauri::command]
 pub fn hand_brisk(on: bool) { crate::hand::set_brisk(on) }
 /// A square of the last picture in shades of grey, `n` by `n`, as plain bytes.
 #[tauri::command]
-pub async fn control_board(x: f64, y: f64, size: f64, n: usize) -> Result<tauri::ipc::Response, String> { off(move || control::board(x, y, size, n.clamp(16, 320))).await.map(tauri::ipc::Response::new) }
+pub async fn control_board(seat: Option<u32>, x: f64, y: f64, size: f64, n: usize) -> Result<tauri::ipc::Response, String> { at(seat, move || control::board(x, y, size, n.clamp(16, 320))).await.map(tauri::ipc::Response::new) }
 #[tauri::command]
-pub fn hand_say(text: String) { crate::hand::say(&text.chars().take(60).collect::<String>()) }
+pub fn hand_say(seat: Option<u32>, text: String, stay: Option<bool>) { seat::with(seat.unwrap_or(0), || crate::hand::say(&text.chars().take(90).collect::<String>(), stay == Some(true))) }
 /// What the system lets Isle do now, and whether Isle has to start again before that counts.
 #[tauri::command]
 pub async fn control_access() -> control_types::Access { off(|| Ok(control::access())).await.unwrap_or_default() }
@@ -89,7 +111,7 @@ pub async fn control_sight(ask: bool) -> bool { off(move || Ok(control::sight_al
 #[tauri::command]
 pub async fn control_untouched() -> f64 { off(|| Ok(control::untouched())).await.unwrap_or(1e6) }
 #[tauri::command]
-pub async fn control_window(app: String, title: String) -> Result<String, String> { off(move || control::raise_window(&app, &title)).await }
+pub async fn control_window(seat: Option<u32>, app: String, title: String) -> Result<String, String> { at(seat, move || control::raise_window(&app, &title)).await }
 
 /// Folders with code in them, by name: the usual places, a few levels deep. Documents and Desktop are left alone, because
 /// looking there makes macOS ask.

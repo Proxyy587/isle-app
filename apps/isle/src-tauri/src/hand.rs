@@ -1,8 +1,11 @@
 //! Isle's own pointer: a see-through window over the display Isle is working on, in which a pointer glides, presses and
 //! writes where Isle does. It is only a picture. The real clicks are made by `platform/control_*`, which call `go` first
 //! and wait until the picture has arrived. The window exists only while Isle is at work, so it costs nothing otherwise.
+//! Every helper (`seat.rs`) has a pointer of its own in it.
 #![cfg_attr(not(target_os = "macos"), allow(dead_code))]
+use crate::seat;
 use serde_json::{json, Value};
+use std::collections::BTreeMap;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering::SeqCst};
 use std::sync::Mutex;
 use std::time::Duration;
@@ -12,20 +15,31 @@ const LABEL: &str = "hand";
 /// After the work is done the cursor flies home; then the window goes.
 const BYE: Duration = Duration::from_millis(900);
 
-struct Hand { app: AppHandle, look: Value, frame: Frame, at: (f64, f64) }
+struct Hand { app: AppHandle, look: Value, at: (f64, f64), aim: Option<(f64, f64, f64, f64)> }
 /// A display, in the units clicks are made in: points on macOS, pixels elsewhere. `k` turns them into the page's own.
 #[derive(Clone, Copy, PartialEq, Default, Debug)]
 struct Frame { x: f64, y: f64, w: f64, h: f64, k: f64 }
 
-static HAND: Mutex<Option<Hand>> = Mutex::new(None);
-/// The thing it goes to next, as x, y, width and height on the desktop: the page draws a thin line around it.
-static AIM: Mutex<Option<(f64, f64, f64, f64)>> = Mutex::new(None);
+/// The pointers that are out, by seat, and the display their window is on.
+struct Hands { all: BTreeMap<u32, Hand>, frame: Frame }
+static HANDS: Mutex<Hands> = Mutex::new(Hands { all: BTreeMap::new(), frame: Frame { x: 0.0, y: 0.0, w: 0.0, h: 0.0, k: 1.0 } });
+fn hands() -> std::sync::MutexGuard<'static, Hands> { HANDS.lock().unwrap_or_else(|e| e.into_inner()) }
+static APP: std::sync::OnceLock<AppHandle> = std::sync::OnceLock::new();
+pub fn know(app: &AppHandle) { let _ = APP.set(app.clone()); }
+/// The part of the main display that is free for windows: x, y, width and height, in the units clicks are made in.
+#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+pub fn free() -> Option<(f64, f64, f64, f64)> {
+    let m = APP.get()?.primary_monitor().ok().flatten()?;
+    let (a, d) = (m.work_area(), if cfg!(target_os = "macos") { m.scale_factor() } else { 1.0 });
+    Some((a.position.x as f64 / d, a.position.y as f64 / d, a.size.width as f64 / d, a.size.height as f64 / d))
+}
 /// Fast mode: shorter ways and shorter pauses. Also counts while no pointer is shown.
 static BRISK: AtomicBool = AtomicBool::new(false);
 pub fn set_brisk(on: bool) { BRISK.store(on, SeqCst); }
 pub fn brisk() -> bool { BRISK.load(SeqCst) }
 /// Only things with a clear outline: a line around half a window would say nothing.
-pub fn aim(x: f64, y: f64, w: f64, h: f64) { if on() && (6.0..=720.0).contains(&w) && (6.0..=260.0).contains(&h) { *AIM.lock().unwrap_or_else(|e| e.into_inner()) = Some((x, y, w, h)); } }
+/// The thing it goes to next, as x, y, width and height on the desktop: the page draws a thin line around it.
+pub fn aim(x: f64, y: f64, w: f64, h: f64) { if (6.0..=720.0).contains(&w) && (6.0..=260.0).contains(&h) { if let Some(me) = hands().all.get_mut(&seat::now()) { me.aim = Some((x, y, w, h)); } } }
 /// The page has said that it listens.
 static READY: AtomicBool = AtomicBool::new(false);
 /// Goes up with every start and end, so a late goodbye never closes a window that is in use again.
@@ -53,7 +67,7 @@ fn place(win: &WebviewWindow, f: &Frame) {
     }
 }
 
-fn tell(app: &AppHandle, v: Value) { let _ = app.emit_to(LABEL, "isle://hand", v); }
+fn tell(app: &AppHandle, mut v: Value) { v["id"] = json!(seat::now()); let _ = app.emit_to(LABEL, "isle://hand", v); }
 
 /// Isle starts working: its cursor comes out of the island. `look` is passed on to the page (colours, first words).
 pub fn show(app: &AppHandle, mut look: Value) {
@@ -62,11 +76,19 @@ pub fn show(app: &AppHandle, mut look: Value) {
     TURN.fetch_add(1, SeqCst);
     let Some(f) = app.primary_monitor().ok().flatten().and_then(|m| { let p = m.position(); let all = frames(app); all.iter().find(|f| { let d = if cfg!(target_os = "macos") { m.scale_factor() } else { 1.0 }; f.x == p.x as f64 / d && f.y == p.y as f64 / d }).copied().or(all.first().copied()) }) else { return };
     let home = (f.x + f.w / 2.0, f.y + 16.0 * f.k);
-    *HAND.lock().unwrap_or_else(|e| e.into_inner()) = Some(Hand { app: app.clone(), look: look.clone(), frame: f, at: home });
+    let first = {
+        let mut h = hands();
+        let others = h.all.keys().any(|s| *s != seat::now());
+        if !others { h.frame = f; }
+        h.all.insert(seat::now(), Hand { app: app.clone(), look: look.clone(), at: home, aim: None });
+        !others
+    };
     if let Some(win) = app.get_webview_window(LABEL) {
-        place(&win, &f);
+        if first { place(&win, &f); }
         return tell(app, json!({ "t": "show", "look": look }));
     }
+    // Another one is just making the window; its page asks for all that are out once it is there.
+    if !first && !READY.load(SeqCst) { return; }
     READY.store(false, SeqCst);
     let mut b = WebviewWindowBuilder::new(app, LABEL, WebviewUrl::App("index.html?view=hand".into()))
         .title("Isle cursor").decorations(false).transparent(true).shadow(false).resizable(false).always_on_top(true)
@@ -90,30 +112,34 @@ pub fn show(app: &AppHandle, mut look: Value) {
 #[tauri::command]
 pub fn hand_ready() -> Value {
     READY.store(true, SeqCst);
-    HAND.lock().unwrap_or_else(|e| e.into_inner()).as_ref().map_or(Value::Null, |h| h.look.clone())
+    hands().all.iter().map(|(id, h)| json!({ "id": id, "look": h.look })).collect()
 }
 
-/// What Isle is doing, in a few words beside the cursor.
-pub fn say(text: &str) { if let Some(h) = HAND.lock().unwrap_or_else(|e| e.into_inner()).as_ref() { tell(&h.app, json!({ "t": "say", "text": text })); } }
-pub fn on() -> bool { HAND.lock().unwrap_or_else(|e| e.into_inner()).is_some() }
+/// What Isle is doing, in a few words beside the cursor. `stay`: it shows the person something, so the words and the line around it wait for them.
+pub fn say(text: &str, stay: bool) { if let Some(h) = hands().all.get(&seat::now()) { tell(&h.app, json!({ "t": "say", "text": text, "stay": stay })); } }
+pub fn on() -> bool { hands().all.contains_key(&seat::now()) }
 
 /// Glide to a place on the desktop and wait until it has arrived. False when there is no cursor to show.
 /// `ms`: a fixed time, for when the real pointer moves alongside; then it does not wait.
 pub fn go(x: f64, y: f64, how: &str, ms: Option<u64>) -> bool {
-    let target = AIM.lock().unwrap_or_else(|e| e.into_inner()).take();
     let (app, msg, wait, ring) = {
-        let mut g = HAND.lock().unwrap_or_else(|e| e.into_inner());
-        let Some(h) = g.as_mut() else { return false };
-        if !holds(&h.frame, x, y) {
-            if let Some(f) = frames(&h.app).into_iter().find(|f| holds(f, x, y)) {
-                if let Some(w) = h.app.get_webview_window(LABEL) { let a = h.app.clone(); let _ = a.run_on_main_thread(move || place(&w, &f)); }
-                h.frame = f;
+        let mut g = hands();
+        let (alone, mut f) = (g.all.len() == 1, g.frame);
+        let Some(h) = g.all.get_mut(&seat::now()) else { return false };
+        let target = h.aim.take();
+        if !holds(&f, x, y) {
+            // The window goes along to another display, but not while others are at work on this one.
+            if !alone { return false; }
+            if let Some(n) = frames(&h.app).into_iter().find(|f| holds(f, x, y)) {
+                if let Some(w) = h.app.get_webview_window(LABEL) { let a = h.app.clone(); let _ = a.run_on_main_thread(move || place(&w, &n)); }
+                f = n;
             }
         }
-        let t = ms.unwrap_or_else(|| pace(((x - h.at.0).powi(2) + (y - h.at.1).powi(2)).sqrt() / h.frame.k, brisk()));
+        let t = ms.unwrap_or_else(|| pace(((x - h.at.0).powi(2) + (y - h.at.1).powi(2)).sqrt() / f.k, brisk()));
         h.at = (x, y);
-        let f = h.frame;
-        (h.app.clone(), json!({ "t": "go", "x": (x - f.x) / f.k, "y": (y - f.y) / f.k, "ms": t, "how": how }), t, target.map(|r| json!({ "t": "aim", "x": (r.0 - f.x) / f.k, "y": (r.1 - f.y) / f.k, "w": r.2 / f.k, "h": r.3 / f.k })))
+        let out = (h.app.clone(), json!({ "t": "go", "x": (x - f.x) / f.k, "y": (y - f.y) / f.k, "ms": t, "how": how }), t, target.map(|r| json!({ "t": "aim", "x": (r.0 - f.x) / f.k, "y": (r.1 - f.y) / f.k, "w": r.2 / f.k, "h": r.3 / f.k })));
+        g.frame = f;
+        out
     };
     // The first time, the page may still be loading.
     for _ in 0..60 { if READY.load(SeqCst) { break } std::thread::sleep(Duration::from_millis(20)); }
@@ -123,13 +149,14 @@ pub fn go(x: f64, y: f64, how: &str, ms: Option<u64>) -> bool {
     true
 }
 /// Something that happens where the cursor already is: "press", "down", "up", "type", "scroll" or a key combination.
-pub fn does(what: &str, detail: &str) { if let Some(h) = HAND.lock().unwrap_or_else(|e| e.into_inner()).as_ref() { tell(&h.app, json!({ "t": what, "text": detail })); } }
+pub fn does(what: &str, detail: &str) { if let Some(h) = hands().all.get(&seat::now()) { tell(&h.app, json!({ "t": what, "text": detail })); } }
 
 /// The work is over: the cursor flies back into the island and the window goes away.
 pub fn rest() {
-    let Some(h) = HAND.lock().unwrap_or_else(|e| e.into_inner()).take() else { return };
+    let (h, last) = { let mut g = hands(); let Some(h) = g.all.remove(&seat::now()) else { return }; (h, g.all.is_empty()) };
     let turn = TURN.fetch_add(1, SeqCst) + 1;
     tell(&h.app, json!({ "t": "rest" }));
+    if !last { return; }
     std::thread::spawn(move || {
         std::thread::sleep(BYE);
         if TURN.load(SeqCst) == turn { if let Some(w) = h.app.get_webview_window(LABEL) { let _ = w.destroy(); } READY.store(false, SeqCst); }

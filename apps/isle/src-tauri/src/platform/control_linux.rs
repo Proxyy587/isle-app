@@ -351,6 +351,7 @@ pub fn under(_x: f64, _y: f64) -> Option<Spot> { None }
 /// `held`: keys held down meanwhile; not on Linux yet.
 pub fn pointer(kind: &str, from: (f64, f64), to: (f64, f64), held: &str) -> Result<(), String> {
     if !held.trim().is_empty() { return Err("Holding a key while clicking does not work on Linux yet".into()); }
+    if kind == "show" { return Err("Pointing something out does not work on Linux yet".into()); }
     let v = lock(&VIEW).clone().ok_or("Look at the screen first")?;
     if !v.id.is_empty() && super::run("xdotool", &["getactivewindow"]).as_deref() != Some(v.id.as_str()) { return Err("The window changed, so Isle left it alone".into()); }
     let outside = || "That point is outside the picture".to_string();
@@ -370,6 +371,15 @@ pub fn pointer(kind: &str, from: (f64, f64), to: (f64, f64), held: &str) -> Resu
 }
 
 /// Everything that can be tested without Linux.
+/// Helpers with a window each: only on macOS so far.
+pub fn seats() -> bool { false }
+pub fn sit(_app: &str, _url: &str, _slot: usize, _of: usize) -> Result<String, String> { Err("Several helpers at once work only on macOS so far".into()) }
+pub fn leave() {}
+pub fn seated() -> bool { false }
+/// Not known here yet.
+pub fn locked() -> bool { false }
+pub fn menu(_path: &[String]) -> Result<String, String> { Err("Menus by name work only on macOS so far. Use the keyboard or a click".into()) }
+
 mod pure {
     // ---- .desktop files ----
     #[derive(Clone, Debug, Default, PartialEq)]
@@ -575,8 +585,7 @@ mod pure {
         a.extend(held.iter().rev().map(|h| format!("{h}:0")));
         Some(a)
     }
-
-    #[cfg(test)]
+#[cfg(test)]
     mod tests {
         use super::*;
         fn v(a: &[&str]) -> Vec<String> { a.iter().map(|s| s.to_string()).collect() }

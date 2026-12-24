@@ -65,17 +65,22 @@ pub fn warm(model: &str, system: &str) {
     let model = model_or_default(model);
     let mut gone = Vec::new();
     let mut p = POOL.lock().unwrap();
-    for x in std::mem::take(&mut p.ready) { if x.model == model && x.system == system && x.me.0.alive() { p.ready.push(x) } else { gone.push(x) } }
-    match p.ready.iter_mut().find(|x| x.history.is_empty()) {
+    for x in std::mem::take(&mut p.ready) { if x.me.0.alive() && ((x.model == model && x.system == system) || x.busy()) { p.ready.push(x) } else { gone.push(x) } }
+    match p.ready.iter_mut().find(|x| x.history.is_empty() && x.model == model && x.system == system) {
         Some(x) => x.used = Instant::now(),
         None => if let Ok(x) = start(model, system) { keep(&mut p, x, &mut gone); },
     }
     drop(p); // stopping the old ones waits for them, so not while others need the pool
 }
 
-/// At most two wait at once: the current conversation, and a fresh one for the next.
+impl Proc {
+    /// It answered a moment ago: somebody is acting on that and will be back with the next question. Helpers that work
+    /// side by side each have one.
+    fn busy(&self) -> bool { !self.history.is_empty() && self.used.elapsed() < Duration::from_secs(25) }
+}
+/// Two wait at once: the current conversation, and a fresh one for the next. More only while helpers are at work.
 fn keep(p: &mut Pool, x: Proc, gone: &mut Vec<Proc>) {
-    if p.ready.len() >= 2 { let old = (0..p.ready.len()).min_by_key(|i| p.ready[*i].used).unwrap_or(0); gone.push(p.ready.remove(old)); }
+    if p.ready.len() >= 7 || p.ready.iter().filter(|x| !x.busy()).count() >= 2 { let old = (0..p.ready.len()).min_by_key(|i| (p.ready[*i].busy(), p.ready[*i].used)).unwrap_or(0); gone.push(p.ready.remove(old)); }
     p.ready.push(x);
     if !std::mem::replace(&mut p.watched, true) { tauri::async_runtime::spawn(watch()); }
 }
@@ -97,11 +102,18 @@ async fn watch() {
     }
 }
 
-/// The process that already knows most of this conversation, and how much. The others are stopped: one is enough.
+/// The process that already knows most of this conversation, and how much. The others are stopped, except those that a
+/// helper working alongside will need again in a moment.
 fn take(model: &str, system: &str, turns: &[Turn]) -> Option<(Proc, usize)> {
-    let mut all = std::mem::take(&mut POOL.lock().unwrap().ready);
-    let best = (0..all.len()).filter(|i| all[*i].model == model && all[*i].system == system && all[*i].me.0.alive()).filter_map(|i| Some((known(&all[i].history, turns)?, i))).max()?;
-    Some((all.swap_remove(best.1), best.0))
+    let mut p = POOL.lock().unwrap();
+    let mut all = std::mem::take(&mut p.ready);
+    let best = (0..all.len()).filter(|i| all[*i].model == model && all[*i].system == system && all[*i].me.0.alive()).filter_map(|i| Some((known(&all[i].history, turns)?, i))).max();
+    let mine = best.map(|b| (all.swap_remove(b.1), b.0));
+    let (stay, gone): (Vec<_>, Vec<_>) = all.into_iter().partition(Proc::busy);
+    p.ready = stay;
+    drop(p); // stopping the others waits for them
+    drop(gone);
+    mine
 }
 
 /// Plain text, or a picture followed by text.

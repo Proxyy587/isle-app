@@ -177,11 +177,14 @@ private actor Content {
 }
 
 @available(macOS 14.0, *)
-private func picture(_ display: UInt32, _ r: CGRect, _ w: Int, _ h: Int, fresh: Bool) async throws -> CGImage {
+private func picture(_ display: UInt32, _ r: CGRect, _ w: Int, _ h: Int, fresh: Bool, only: Int32 = 0) async throws -> CGImage {
     let c = try await Content.shared.now(fresh: fresh)
     guard let d = c.displays.first(where: { $0.displayID == display }) ?? c.displays.first else { throw CocoaError(.featureUnsupported) }
     let me = ProcessInfo.processInfo.processIdentifier
-    let filter = SCContentFilter(display: d, excludingApplications: c.applications.filter { $0.processID == me || hidden.contains($0.bundleIdentifier) }, exceptingWindows: [])
+    // For a helper: the windows of its app alone, whatever lies over them.
+    let filter = only > 0
+        ? SCContentFilter(display: d, including: c.windows.filter { $0.isOnScreen && $0.owningApplication?.processID == only && !hidden.contains($0.owningApplication?.bundleIdentifier ?? "") })
+        : SCContentFilter(display: d, excludingApplications: c.applications.filter { $0.processID == me || hidden.contains($0.bundleIdentifier) }, exceptingWindows: [])
     let s = SCStreamConfiguration()
     s.sourceRect = r; s.width = w; s.height = h; s.showsCursor = false; s.scalesToFit = true; s.captureResolution = .best
     return try await SCScreenshotManager.captureImage(contentFilter: filter, configuration: s)
@@ -195,13 +198,21 @@ private func fits(_ r: CGRect, _ edge: Int) -> (Int, Int) {
 @_cdecl("isle_see_allowed") public func seeAllowed(_ ask: Bool) -> Bool { CGPreflightScreenCaptureAccess() || (ask && CGRequestScreenCaptureAccess()) }
 
 /// Which part of which display an app is on: `out` gets the display's number and corner, then the part (x, y, w, h) from
-/// that corner. `whole` or a big window means the whole display; small windows get some of their surroundings.
-@_cdecl("isle_region") public func region(_ pid: Int32, _ whole: Bool, _ out: UnsafeMutablePointer<Double>) -> Int32 {
+/// that corner. `own`: exactly this frame, a helper's window. `whole` or a big window means the whole display; small windows get some of their surroundings.
+@_cdecl("isle_region") public func region(_ pid: Int32, _ whole: Bool, _ own: UnsafePointer<Double>?, _ out: UnsafeMutablePointer<Double>) -> Int32 {
     guard #available(macOS 14.0, *) else { return 2 }
     guard CGPreflightScreenCaptureAccess() else { return 1 }
+    let frame = own.map { CGRect(x: $0[0], y: $0[1], width: $0[2], height: $0[3]) }
     let r: [Double]? = wait(3) {
         guard let c = try? await Content.shared.now(fresh: true) else { return nil }
         // Windows, floating panels, dialogs and open menus; not the app's icon in the menu bar.
+        if let frame {
+            // One window of its own, with the menus that hang from it.
+            let all = c.windows.filter { $0.isOnScreen && $0.owningApplication?.processID == pid && $0.windowLayer == 101 && $0.frame.intersects(frame) }.map(\.frame).reduce(frame) { $0.union($1) }
+            guard let d = c.displays.first(where: { $0.frame.contains(CGPoint(x: frame.midX, y: frame.midY)) }) ?? c.displays.first else { return nil }
+            let part = all.intersection(d.frame); if part.isNull || part.width < 40 || part.height < 40 { return nil }
+            return [Double(d.displayID), d.frame.minX, d.frame.minY, part.minX - d.frame.minX, part.minY - d.frame.minY, part.width, part.height]
+        }
         let mine = c.windows.filter { $0.isOnScreen && $0.owningApplication?.processID == pid && [0, 3, 8, 101].contains($0.windowLayer) && $0.frame.width > 20 && $0.frame.height > 20 }.map(\.frame)
         let all = mine.dropFirst().reduce(mine.first ?? .null) { $0.union($1) }
         let mid = CGPoint(x: all.midX, y: all.midY)
@@ -219,13 +230,13 @@ private func fits(_ r: CGRect, _ edge: Int) -> (Int, Int) {
 
 /// A JPEG of part of a display (`r` in points from that display's corner). The caller frees `out`.
 /// 0 done, 1 not allowed, 2 could not.
-@_cdecl("isle_see") public func see(_ display: UInt32, _ x: Double, _ y: Double, _ w: Double, _ h: Double, _ edge: Int32, _ quality: Float,
+@_cdecl("isle_see") public func see(_ only: Int32, _ display: UInt32, _ x: Double, _ y: Double, _ w: Double, _ h: Double, _ edge: Int32, _ quality: Float,
                                     _ out: UnsafeMutablePointer<UnsafeMutableRawPointer?>, _ len: UnsafeMutablePointer<Int>, _ wide: UnsafeMutablePointer<Int32>, _ high: UnsafeMutablePointer<Int32>) -> Int32 {
     guard #available(macOS 14.0, *) else { return 2 }
     guard CGPreflightScreenCaptureAccess() else { return 1 }
     let r = CGRect(x: x, y: y, width: w, height: h), (pw, ph) = fits(r, Int(edge))
     let data: Data? = wait(4) {
-        guard let i = try? await picture(display, r, pw, ph, fresh: false) else { return nil }
+        guard let i = try? await picture(display, r, pw, ph, fresh: only > 0, only: only) else { return nil }
         let d = NSMutableData()
         guard let to = CGImageDestinationCreateWithData(d, "public.jpeg" as CFString, 1, nil) else { return nil }
         CGImageDestinationAddImage(to, i, [kCGImageDestinationLossyCompressionQuality: quality] as CFDictionary)
@@ -238,12 +249,12 @@ private func fits(_ r: CGRect, _ edge: Int) -> (Int, Int) {
 }
 
 /// The same part as `cols` by `rows` shades of grey: cheap enough to look again and again whether something changed.
-@_cdecl("isle_glance") public func glance(_ display: UInt32, _ x: Double, _ y: Double, _ w: Double, _ h: Double, _ cols: Int32, _ rows: Int32, _ out: UnsafeMutablePointer<UInt8>) -> Int32 {
+@_cdecl("isle_glance") public func glance(_ only: Int32, _ display: UInt32, _ x: Double, _ y: Double, _ w: Double, _ h: Double, _ cols: Int32, _ rows: Int32, _ out: UnsafeMutablePointer<UInt8>) -> Int32 {
     guard #available(macOS 14.0, *) else { return 2 }
     guard CGPreflightScreenCaptureAccess() else { return 1 }
     let c = Int(cols), n = Int(rows), r = CGRect(x: x, y: y, width: w, height: h)
     let grey: [UInt8]? = wait(3) {
-        guard let i = try? await picture(display, r, c * 4, n * 4, fresh: false) else { return nil }
+        guard let i = try? await picture(display, r, c * 4, n * 4, fresh: false, only: only) else { return nil }
         var px = [UInt8](repeating: 0, count: c * n)
         let done = px.withUnsafeMutableBytes { b -> Bool in
             guard let g = CGContext(data: b.baseAddress, width: c, height: n, bitsPerComponent: 8, bytesPerRow: c, space: CGColorSpaceCreateDeviceGray(), bitmapInfo: CGImageAlphaInfo.none.rawValue) else { return false }

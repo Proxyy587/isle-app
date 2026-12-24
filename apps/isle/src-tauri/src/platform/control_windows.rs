@@ -826,6 +826,7 @@ pub fn board(x: f64, y: f64, size: f64, n: usize) -> Result<Vec<u8>, String> {
 pub fn pointer(kind: &str, from: (f64, f64), to: (f64, f64), held: &str) -> Result<(), String> {
     if !held.trim().is_empty() { return Err("Holding a key while clicking does not work on Windows yet".into()); }
     let v = lock(&VIEW).clone().ok_or("Look at the screen first")?;
+    if kind == "show" { let p = v.point(from.0, from.1).ok_or("That point is outside the picture")?; return if hand::go(p.0 as f64, p.1 as f64, "", None) { Ok(()) } else { Err("The pointer is off".into()) }; }
     let w = target()?;
     if !v.whole && w.h != v.h { return Err("The window changed, so Isle left it alone".into()); }
     let outside = || "That point is outside the picture".to_string();
@@ -871,6 +872,15 @@ pub fn pointer(kind: &str, from: (f64, f64), to: (f64, f64), held: &str) -> Resu
 }
 
 /// Everything that can be tested without Windows.
+/// Helpers with a window each: only on macOS so far.
+pub fn seats() -> bool { false }
+pub fn sit(_app: &str, _url: &str, _slot: usize, _of: usize) -> Result<String, String> { Err("Several helpers at once work only on macOS so far".into()) }
+pub fn leave() {}
+pub fn seated() -> bool { false }
+/// Not known here yet.
+pub fn locked() -> bool { false }
+pub fn menu(_path: &[String]) -> Result<String, String> { Err("Menus by name work only on macOS so far. Use the keyboard or a click".into()) }
+
 mod pure {
     // ---- Matching a spoken name. Kept the same as in control_linux.rs. ----
     /// Lower case words only: "Notepad++" -> "notepad plus plus".
@@ -1013,8 +1023,7 @@ mod pure {
 
     /// Edit boxes, combo boxes and documents take typed text.
     pub fn can_type(kind: i32) -> bool { matches!(kind, 50003 | 50004 | 50030) }
-
-    #[cfg(test)]
+#[cfg(test)]
     mod tests {
         use super::*;
         const APPS: &[&str] = &["Calculator", "Command Prompt", "File Explorer", "Firefox", "Google Chrome", "Microsoft Edge", "Notepad", "Notepad++", "PowerPoint", "Settings", "Spotify", "Terminal", "Visual Studio 2022", "Visual Studio Code", "WhatsApp", "Word", "WordPad"];
