@@ -6,7 +6,7 @@ import { isoDay } from "../platform/assist";
 import type { VoiceKey } from "../platform/bridge";
 import { aboutScreen, closed, hangs, nearly, ripe, sameWords, type Early } from "./ahead";
 import { instant } from "./instant";
-import { Typist, bald, messy, ready } from "./live";
+import { Typist, messy, ready } from "./live";
 import { LineReader, type Call, type Line } from "./lines";
 import { releaseOutcome } from "./hold";
 import { known as recall } from "./memory";
@@ -942,7 +942,7 @@ export class VoiceSession implements Lender {
       }
       const near = this.typed && performance.now() - this.typed.at < 60_000 ? this.typed : null, names = this.stage.settings.voiceVocab.split(",").map((x) => x.trim().toLowerCase()).filter(Boolean);
       // Good words with good marks need no model, so they are there at once. It helps where only sense tells what was meant.
-      const help = !this.support?.sharp || messy(out) || bald(out) || names.some((n) => other.toLowerCase().includes(n) && !out.toLowerCase().includes(n));
+      const help = !this.support?.sharp || messy(out) || names.some((n) => other.toLowerCase().includes(n) && !out.toLowerCase().includes(n));
       if (out && help && !plainEnough(out)) { this.put({ k: "thinking", heard: out }); out = await this.tidied(out, text, other, near?.text ?? "", run); if (run !== this.run) return; }
       if (out) { const free = await this.swarm?.floor.take(); try { await hand.finish(out); } finally { free?.(); } }
       if (run !== this.run) return; this.unhand(); for (const k of d.keys) await this.link.keys(k, 1);
