@@ -1651,6 +1651,31 @@ mod tests {
         });
     }
 
+    /// Dictation as it happens, in a text window of TextEdit that has to be open: cargo test types_and_takes_back -- --ignored --nocapture
+    /// It comes to the front for a moment, so not while somebody is working.
+    #[test]
+    #[ignore]
+    fn types_and_takes_back() {
+        seat::with(1, || {
+            let pid = pid_of("TextEdit").expect("open it first");
+            bind(pid, windows(pid).into_iter().next().expect("a window"), false).unwrap();
+            let there = || { std::thread::sleep(Duration::from_millis(120)); focused(pid).and_then(|el| before(&el, 400)) };
+            println!("front {:?}, allowed {}, there {:?}", front_app(), allowed(false), there());
+            let t = Instant::now();
+            type_text("Hey Sam, I will be ten minutes").unwrap();
+            println!("typed in {:?}, there {:?}", t.elapsed(), there());
+            assert!(!erase("eleven minutes").unwrap(), "that is not what stands there");
+            let t = Instant::now();
+            assert!(erase("ten minutes").unwrap());
+            type_text("10 minutes late. It\u{2019}s fine 👋").unwrap();
+            println!("put right in {:?}", t.elapsed());
+            let end = there().unwrap();
+            println!("{end:?}");
+            assert!(end.ends_with("Hey Sam, I will be 10 minutes late. It\u{2019}s fine 👋"));
+            leave();
+        });
+    }
+
     /// Opens a window in the browser: cargo test --release sits_down -- --ignored --nocapture
     #[test]
     #[ignore]
