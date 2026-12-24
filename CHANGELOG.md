@@ -13,8 +13,11 @@ Format: `- **Area:** what you can do now.` Use Added / Changed / Fixed. No inter
 ### Changed
 - **Far fewer tokens:** a job in your apps now reads roughly 40% less in our test of a 20-step form. Isle sends a new picture only when the list of what is on the screen does not say it all, tells the model only what this job needs, and forgets old looks sooner.
 - **The right model for each task:** in Normal mode the strong model is kept for what needs thought, such as writing, planning and design. It finds the way in longer jobs and hands the plain steps to the quick one, which also answers short requests.
-- **AI usage:** shows what an answer costs on average, and tells new text from text the model only read again, which costs a fraction.
+- **AI usage:** always has a chart now, by the hour for one day and by the day for longer, with a scale beside it. A bar below shows how much was new, read again (which costs a fraction) and written.
 - **Dragging in the customise window:** the widget itself follows your pointer, a dashed place shows where it will land, and the others make room for it, in whichever row you point at.
+
+### Fixed
+- **AI usage was cut off:** a long request in the history stretched the page to twice its width, so the chart and the buttons for the time were out of sight.
 
 ## 2.0.0 - 2026-12-24
 
