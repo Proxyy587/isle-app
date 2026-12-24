@@ -128,6 +128,7 @@ fn talk(p: &mut Proc, text: &str, image: Option<&str>, job: &Job, out: &mut dyn 
             let Ok(v) = serde_json::from_str::<Value>(&l) else { continue };
             match v["type"].as_str() {
                 Some("stream_event") => {
+                    if v["event"]["type"] == "message_start" || v["event"]["type"] == "message_delta" { job.count(|u| u.take(&v["event"])); }
                     if matches!(v["event"]["delta"]["stop_reason"].as_str(), Some("end_turn" | "stop_sequence")) { whole = true; }
                     match anthropic_event(&v["event"]) {
                         Piece::Text(t) if !t.is_empty() => { any = true; out(&t) }
