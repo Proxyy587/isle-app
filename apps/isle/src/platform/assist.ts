@@ -3,6 +3,7 @@
 // developed and tested without a microphone or a model.
 
 import type { HandLook } from "./hand";
+import type { InkKind } from "../hand/ink";
 import { speaker, type Natural } from "./natural";
 
 export interface SpeechSupport { available: boolean; onDevice: boolean; sharp?: boolean; permission: "granted" | "denied" | "ask"; hint: string }
@@ -35,6 +36,9 @@ export interface Files {
 }
 export type BrainEvent = { t: "delta"; id: string; text: string } | { t: "done"; id: string } | { t: "error"; id: string; text: string };
 
+/** One thing to draw. `n`: an element of the last look; `at`: a place in its picture, or x, y, width and height, or two ends. */
+export interface Drawn { kind: InkKind; n?: number; at: number[]; text: string; colour: string }
+
 export interface AssistLink {
   speechSupport(): Promise<SpeechSupport>;
   /** `over`: Isle goes on speaking meanwhile, so what this computer plays is taken out where the system can. */
@@ -44,6 +48,8 @@ export interface AssistLink {
   onSpeech(cb: (e: SpeechEvent) => void): void;
   /** Read aloud, with the voice of that id or the best one there is. Empty stops it. */
   say(text: string, voice: string): void;
+  /** One more sentence after what is being read aloud. */
+  sayMore(text: string, voice: string): void;
   /** Is it still speaking? */
   saying(): Promise<boolean>;
   /** The natural voice that Isle can fetch. */
@@ -66,6 +72,11 @@ export interface AssistLink {
   hand(look: HandLook): void;
   /** A few words beside that cursor; empty shows that it is thinking. */
   handSay(text: string, stay?: boolean): void;
+  /** Draws on the screen, around things from the last look or at places in its picture. Only a picture: nothing is pressed. */
+  draw(marks: Drawn[], add: boolean): Promise<void>;
+  wipe(): void;
+  /** Is another app using the microphone, as in a call? */
+  onCall(): Promise<boolean>;
   /** A command from the menus of the app in front, by its path. */
   menu(path: string[]): Promise<string>;
   /** Is the screen locked? */
@@ -152,6 +163,7 @@ const nativeLink = (call: Call): AssistLink => ({
   restart: () => { void call("restart").catch(() => {}); },
   hand: (look) => { void call("hand_show", { look }).catch(() => {}); },
   handSay: (text, stay) => { void call("hand_say", { text, stay: !!stay }).catch(() => {}); },
+  draw: (marks, add) => call("hand_draw", { marks, add }), wipe: () => { void call("hand_wipe").catch(() => {}); }, onCall: () => call("on_call"),
   menu: (path) => call("control_menu", { path }),
   locked: () => call("control_locked"),
   brisk: (on) => { void call("hand_brisk", { on }).catch(() => {}); },
@@ -207,13 +219,14 @@ export function demoAssist(): AssistLink & { did: string[]; reply: string[]; hea
     speechSupport: async (): Promise<SpeechSupport> => ({ available: true, onDevice: true, permission: "granted", hint: "" }),
     speechStart: async (_lang: string, _vocab: string[], over: boolean) => { setTimeout(() => link.hear({ t: "ready", clean: over }), 20); }, speechStop: async () => {}, speechCancel: async () => {},
     onSpeech: (f: (e: SpeechEvent) => void) => { speech.push(f); },
-    say: (t: string) => { if (t) void note(`say ${t}`); }, saying: async () => false, natural: demoNatural(),
+    say: (t: string) => { if (t) void note(`say ${t}`); }, sayMore: (t: string) => { void note(`more ${t}`); }, saying: async () => false, natural: demoNatural(),
     apps: async () => ["Safari", "Notes", "Spotify", "Visual Studio Code", "Calendar", "Mail", "Terminal"], front: async () => "Safari",
     openApp: async (n: string) => { await note(`open ${n}`); return n; }, quitApp: async (n: string) => { await note(`quit ${n}`); return n; },
     openUrl: (u: string) => note(`url ${u}`), keys: (c: string, n: number) => note(`keys ${c} ${n}`), type: (t: string) => note(`type ${t}`), scroll: (n: number) => note(`scroll ${n}`),
     read: async (): Promise<ScreenRead> => ({ app: "Safari", title: "Example", selection: "", elements: [{ n: 1, role: "button", name: "Send" }, { n: 2, role: "field", name: "Message" }] }),
     act: async (n: number, a: string, t: string) => { await note(`act ${a} ${n} ${t}`.trim()); return "ok"; }, allowed: async (_ask: boolean) => true,
-    access: async (): Promise<Access> => ({ touch: true, see: true, reopen: false }), restart: () => { did.push("restart"); }, hand: () => {}, handSay: (_t: string, _stay?: boolean) => {}, menu: async (p: string[]) => { await note(`menu ${p.join(" > ")}`); return p.join(" > "); }, locked: async () => false, brisk: () => {}, board: async (): Promise<Uint8Array> => { throw new Error("no picture"); }, wake: () => {},
+    access: async (): Promise<Access> => ({ touch: true, see: true, reopen: false }), restart: () => { did.push("restart"); }, hand: () => {}, handSay: (_t: string, _stay?: boolean) => {}, draw: async (m: Drawn[], add: boolean) => { await note(`draw${add ? " more" : ""} ${m.map((x) => `${x.kind} ${x.n ?? x.at.join(",")}${x.text ? ` ${x.text}` : ""}`).join("; ")}`); }, wipe: () => { did.push("wipe"); }, onCall: async () => false,
+    menu: async (p: string[]) => { await note(`menu ${p.join(" > ")}`); return p.join(" > "); }, locked: async () => false, brisk: () => {}, board: async (): Promise<Uint8Array> => { throw new Error("no picture"); }, wake: () => {},
     files: {
       write: async (f: string, n: string, _t: string) => { await note(`write ${f}/${n}`); return `~/${f || "Downloads"}/${n}`; }, pdf: async (f: string, n: string, _h: string) => { await note(`pdf ${f}/${n}`); return `~/${f || "Downloads"}/${n}.pdf`; },
       find: async (n: string): Promise<FileItem[]> => [{ path: `~/Documents/${n}.pdf`, folder: false, bytes: 48_000 }], list: async (): Promise<FileItem[]> => [], read: async () => "Hello", move: async (a: string, b: string, c: boolean) => { await note(`${c ? "copy" : "move"} ${a} ${b}`); return b; },

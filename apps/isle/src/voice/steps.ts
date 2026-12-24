@@ -1,5 +1,5 @@
 // The parts of "look, act, look again" that Isle itself (session.ts) and its helpers (swarm.ts) have in common. Pure.
-import type { AssistLink, Sight, Turn } from "../platform/assist";
+import type { AssistLink, ScreenItem, ScreenRead, Sight, Turn } from "../platform/assist";
 import type { Call } from "./lines";
 import { TOOLS, named } from "./tools";
 
@@ -22,15 +22,25 @@ export function shorten(ask: string, turns: Turn[], log: string[]): Turn[] {
   let tail = turns.slice(-3); while (tail.length && tail[0]!.role !== "assistant") tail = tail.slice(1);
   return [{ role: "user", text: `${ask}\n\nYou have been at this for a while. Your steps so far, oldest first:\n${log.slice(-50).join("\n") || "none"}\nCarry on from the last look.` }, ...tail];
 }
+/** A look as lines, the way the model reads it. */
+const row = (e: ScreenItem, picture: boolean) => `${e.role === "text" && picture ? "-" : `#${e.n} ${e.role}`} ${e.name.slice(0, 90)}${e.value ? ` = ${e.value.slice(0, 120)}` : ""}`;
+const flat = (s: string) => ` ${s.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim()} `;
+/** Is `expect` on the screen now, and was it not there before? Only that shows that something worked. */
+export function shows(before: string[], now: ScreenRead, expect: string): boolean {
+  const want = flat(expect); if (want.trim().length < 2) return false; const has = (l: string[]) => l.some((x) => flat(x).includes(want));
+  return !has(before) && has([`${now.app} | ${now.title}`, ...now.elements.map((e) => `${e.name}${e.value ? ` = ${e.value}` : ""}`)]);
+}
 /** What the model is shown of the screen: all of it once, then only what is different. */
 export class Looks {
   private last: string[] = [];
+  /** What the last look showed. */
+  get lines() { return this.last; }
   /** The next look is a full one: the earlier ones are gone from the conversation, or the model changes. */
   reset() { this.last = []; }
   take(see: Sight | null, why: string, part: Part, results: string[], idle: number): { text: string; image: string } {
     const head = results.length ? `<results>\n${results.join("\n").slice(0, 12_000)}\n</results>\n` : ""; if (!see) { this.reset(); return { text: `${head}The screen could not be read: ${why}`, image: "" }; }
     // Words need no number as long as there is a picture to click them in. The rest is pressed or clicked by number, so places are not spelled out.
-    const top = `${see.app} | ${see.title}`, all = see.elements.map((e) => `${e.role === "text" && see.image ? "-" : `#${e.n} ${e.role}`} ${e.name.slice(0, 90)}${e.value ? ` = ${e.value.slice(0, 120)}` : ""}`), old = new Set(this.last), fresh = [top, ...all].filter((l) => !old.has(l)), known = this.last.length > 0;
+    const top = `${see.app} | ${see.title}`, all = see.elements.map((e) => row(e, !!see.image)), old = new Set(this.last), fresh = [top, ...all].filter((l) => !old.has(l)), known = this.last.length > 0;
     const same = known && !fresh.length, some = known && !same && fresh.length * 3 < all.length && fresh[0] !== top; this.last = [top, ...all];
     const max = see.image ? 5000 : 10_000, picked = see.selection ? `selected: ${see.selection.slice(0, 1200)}\n` : "", image = same && !see.changed && !part ? "" : see.image;
     const list = same ? "the list is the same as in the last look" : some ? `the list is as in the last look, except for these:\n${fresh.join("\n").slice(0, max)}` : `${top}\n${picked}${all.join("\n").slice(0, max) || "no list for this app: go by the picture"}`;
@@ -52,7 +62,7 @@ export class Lift {
 export const beside = (link: AssistLink, c: Call) => { const n = named(link, c.a.n); return c.t === "keys" || c.t === "wait" ? "" : c.t === "press" && n ? `Pressing ${n}` : c.t === "fill" && n ? `Filling in ${n}` : c.t === "focus" && n ? n : LABEL[c.t] ?? ""; };
 /** The question before a step, for people who want to be asked every time. Null for what only looks or goes back to the person anyway. */
 export const step = (link: AssistLink, c: Call): string | null => {
-  if (/^(?:wait|watch|scroll|hover|look|show|focus|remember|swarm)$/.test(c.t) || !TOOLS[c.t]?.acts) return null; const n = named(link, c.a.n), t = (k: string) => String(c.a[k] ?? "").replace(/\s+/g, " ").slice(0, 60);
+  if (/^(?:wait|watch|scroll|hover|look|show|draw|focus|remember|swarm)$/.test(c.t) || !TOOLS[c.t]?.acts) return null; const n = named(link, c.a.n), t = (k: string) => String(c.a[k] ?? "").replace(/\s+/g, " ").slice(0, 60);
   return c.t === "press" || c.t === "click" ? (n ? `Press “${n}”?` : "Click where the picture shows it?") : c.t === "fill" || c.t === "type" ? `Write “${t("text")}”?` : c.t === "keys" ? `Press ${t("combo")}?` : c.t === "menu" ? `Choose ${Array.isArray(c.a.path) ? c.a.path.join(" > ") : t("path")}?` : `${LABEL[c.t] ?? "Go on"}?`;
 };
-export const LABEL: Record<string, string> = { app: "Opening", url: "Opening", swarm: "Sending out helpers", "helper.tell": "Passing it on", search: "Searching", play: "Finding it", type: "Typing", click: "Clicking", drag: "Dragging", watch: "Waiting for a change", scroll: "Scrolling", hover: "Pointing", menu: "Using the menu", show: "Showing you", tap: "Pressing", "file.pdf": "Making the PDF", "file.write": "Writing the file", "file.find": "Looking for it", "file.list": "Looking in the folder", "file.read": "Reading it", "file.move": "Moving it", "file.trash": "Putting it in the Trash", "file.open": "Opening it", "folder.make": "Making the folder", chess: "Thinking about the move", wordle: "Checking words", post: "Writing the post", "claude.start": "Starting the agent", window: "Finding the window", press: "Pressing", fill: "Filling in", email: "Writing the draft", event: "Making the event", wait: "Waiting", pack: "Setting up", "screen.set": "Arranging", "screen.add": "New screen" };
+export const LABEL: Record<string, string> = { app: "Opening", url: "Opening", swarm: "Sending out helpers", "helper.tell": "Passing it on", search: "Searching", play: "Finding it", type: "Typing", click: "Clicking", drag: "Dragging", watch: "Waiting for a change", scroll: "Scrolling", hover: "Pointing", menu: "Using the menu", show: "Showing you", draw: "Drawing it", "memory.add": "Remembering", "memory.forget": "Forgetting", done: "Checking", tap: "Pressing", "file.pdf": "Making the PDF", "file.write": "Writing the file", "file.find": "Looking for it", "file.list": "Looking in the folder", "file.read": "Reading it", "file.move": "Moving it", "file.trash": "Putting it in the Trash", "file.open": "Opening it", "folder.make": "Making the folder", chess: "Thinking about the move", wordle: "Checking words", post: "Writing the post", "claude.start": "Starting the agent", window: "Finding the window", press: "Pressing", fill: "Filling in", email: "Writing the draft", event: "Making the event", wait: "Waiting", pack: "Setting up", "screen.set": "Arranging", "screen.add": "New screen" };

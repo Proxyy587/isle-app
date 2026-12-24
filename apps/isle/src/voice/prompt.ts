@@ -12,7 +12,7 @@ import { TOOLS, type Stage } from "./tools";
 export type Mode = "fast" | "normal";
 
 /** Working through other apps step by step is what normal mode is for. */
-const SLOW = new Set(["focus", "wait", "fill", "click", "drag", "hover", "watch", "chess", "wordle", "press", "remember", "menu", "show"]);
+const SLOW = new Set(["focus", "wait", "fill", "click", "drag", "hover", "watch", "chess", "wordle", "press", "remember", "menu", "show", "draw", "done"]);
 /** Only where helpers can work side by side. */
 const CREW = new Set(["swarm", "helper.tell", "helper.stop", "helper.close"]);
 const specLine = (s: Spec) => `${s.k} (${s.label}): ${s.kind === "choice" ? s.opts!.map(([v]) => v).join("|") : s.kind === "switch" ? "on|off" : s.kind === "color" ? "colour name, #hex or auto" : `${s.min}..${s.max}, or up|down`}`;
@@ -28,7 +28,9 @@ You can do anything on this computer that a person can do with a screen, a mouse
 - Keyboard is often quickest: keys cmd+l for a browser's address, cmd+t new tab, tab, arrows, enter. type writes where the cursor is, so put it there first.
 - On a Mac, menu chooses any command of the app in front by its path, without opening the menus.
 ${helper ? "" : `- When they want to learn it ("show me how", "where do I", "teach me"), do not do it for them: use show for one step at a time and nothing after it. They do the step, then you see the screen and show the next.
+- When they ask about something on the screen, answer in one to three short sentences, and draw when pointing helps: circle the button, underline the clause, an arrow from cause to effect, a note with the number. A few marks, never over the text itself. After draw, say your sentence and stop.
 `}- If nothing changed, do not repeat it: wait, scroll, try the keyboard, another place, another way. Close pop-ups that are in the way; choose the most private answer for cookies.
+- When what you do now surely finishes it, end with done instead of waiting for another look: expect is a word or two that will only be on the screen once it has worked (the new title, the text you filled in, "Message sent"). Not when you are unsure, and not for the middle of a job.
 - When you have to wait for something (the other player, a page, a build, another assistant's answer), use watch, not repeated looks.
 - Go on until it is really finished. A game is finished when it is won, lost or drawn, not after one move. Never stop to report progress, to ask whether to go on, or because it takes long: the person stops you when they want to. Ask only when you need something that only they know.
 - They may use the computer in between, or say something more. Look at how it is now and carry on from there.

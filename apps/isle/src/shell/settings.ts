@@ -141,6 +141,14 @@ export interface Settings {
   voiceScreen: boolean;
   /** Which voice; empty takes the best one there is. */
   voiceVoice: string;
+  /** Nothing out loud while another app uses the microphone, and only its name counts then. */
+  voiceCalls: boolean;
+  /** Ask the model at the first short silence instead of waiting for the end of the request. */
+  voiceAhead: boolean;
+  /** Point and explain, never click or type. */
+  voiceGuide: boolean;
+  /** What it was asked to remember goes along with each request. */
+  voiceRemember: boolean;
   /** Isle's own cursor shows where it works. */
   voiceCursor: boolean;
   voicePointer: PointerId;
@@ -229,6 +237,10 @@ export const DEFAULTS: Settings = {
   voiceSpeak: false,
   voiceCut: true,
   voiceVoice: "",
+  voiceCalls: true,
+  voiceAhead: true,
+  voiceGuide: false,
+  voiceRemember: true,
   voiceCursor: true,
   // Not the look of the system's own pointer, so nobody takes one for the other.
   voicePointer: "soft",
