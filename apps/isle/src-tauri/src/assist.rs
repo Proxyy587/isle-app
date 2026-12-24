@@ -79,6 +79,8 @@ pub fn control_rest() { control::unwatch(); if !control::seated() { crate::brain
 #[tauri::command]
 pub fn control_seats() -> bool { control::seats() }
 #[tauri::command]
+pub async fn control_tidy() -> usize { off(|| Ok(control::tidy_up())).await.unwrap_or(0) }
+#[tauri::command]
 pub async fn control_locked() -> bool { off(|| Ok(control::locked())).await.unwrap_or(false) }
 /// A command from the menus of the app in front, by its path.
 #[tauri::command]

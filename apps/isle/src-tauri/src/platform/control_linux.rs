@@ -376,6 +376,7 @@ pub fn seats() -> bool { false }
 pub fn sit(_app: &str, _url: &str, _slot: usize, _of: usize) -> Result<String, String> { Err("Several helpers at once work only on macOS so far".into()) }
 pub fn leave() {}
 pub fn seated() -> bool { false }
+pub fn tidy_up() -> usize { 0 }
 /// Not known here yet.
 pub fn locked() -> bool { false }
 pub fn menu(_path: &[String]) -> Result<String, String> { Err("Menus by name work only on macOS so far. Use the keyboard or a click".into()) }

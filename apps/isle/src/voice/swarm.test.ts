@@ -91,3 +91,9 @@ test("a helper is found by what people call it", () => {
   const l = [{ name: "Flights" }, { name: "Hotel Rome" }, { name: "Hotel Paris" }];
   expect(named(l, "flights")?.name).toBe("Flights"); expect(named(l, "the paris one")?.name).toBe("Hotel Paris"); expect(named(l, "hotel")).toBeNull(); expect(named(l, "playing music after flights", true)).toBeNull();
 });
+
+test("the windows that helpers opened can be closed by saying so, but only after there were helpers", async () => {
+  answer = (a) => (mine(a) ? "Found." : /close both/.test(a.turns.at(-1)!.text) ? "Which ones?" : SPLIT([SHOP]));
+  await voice.handle("close both of them"); expect(link.did).not.toContain("tidy");
+  await voice.handle("look in the shop"); await until(() => voice.view.k === "done" && voice.view.helpers.length === 1); await voice.handle("Can you close both of them?"); expect(link.did).toContain("tidy"); expect(voice.view.ok).toBe(true);
+});

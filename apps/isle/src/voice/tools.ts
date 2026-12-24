@@ -311,6 +311,7 @@ export const TOOLS: Record<string, Tool> = {
   } },
   "helper.tell": { args: '{"name":"Flights","text":""}', about: "pass on something to a helper that is at work", run: (a, { swarm }) => swarm?.tell(str(a.name, 60), str(a.text, 2000)) ?? no("No helper is at work") },
   "helper.stop": { args: '{"name":"Flights"}', about: "", run: (a, { swarm }) => swarm?.stop(str(a.name, 60)) ?? no("No helper is at work") },
+  "helper.close": { args: "", about: "close the windows the helpers opened", async run(_a, { link }) { const n = await link.tidy().catch(() => 0); return n ? ok(n === 1 ? "Closed the window" : `Closed ${n} windows`) : no("No windows of helpers are left"); } },
   type: { args: '{"text":""}', about: "write text where the cursor is, in the app in front", acts: true, async run(a, { link }) {
     let t = typeof a.text === "string" ? a.text.slice(0, 20_000) : ""; if (!t.trim()) return no("Type what?");
     mind(link).typed = t.replace(/\s*\r?\n\s*/g, " ");
