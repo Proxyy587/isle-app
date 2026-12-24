@@ -27,7 +27,15 @@ const blend = (l: [Palette, number][]): Palette => { const sum = l.reduce((n, [,
 export const paletteAt = (l: Light): Palette => blend([[PALETTES.night, l.night], [PALETTES.dawn, l.dawn], [PALETTES.day, l.day], [PALETTES.dusk, l.dusk]]);
 const css = (c: Colour) => `rgb(${c.map(Math.round).join(" ")})`, dark = (c: Colour): Colour => c.map((v) => v * 0.66) as Colour, between = (a: Colour, b: Colour, k: number) => a.map((v, i) => mix(v, b[i], k)) as Colour, fade = (c: Colour, a: number) => `rgb(${c.map(Math.round).join(" ")} / ${a})`;
 /** The page's own colours for a palette: the same ones the island takes. */
-export const wear = (p: Palette): Record<string, string> => { const bg = dark(p[0]); return { "--paper": css(bg), "--ink": css(p[3]), "--ink2": fade(p[3], 0.76), "--ink3": fade(p[3], 0.6), "--card": css(between(bg, p[1], 0.24)), "--line": css(between(bg, p[1], 0.48)), "--sea": css(p[2]) }; };
+export const wear = (p: Palette): Record<string, string> => { const bg = dark(p[0]); return { "--paper": css(bg), "--ink": css(p[3]), "--ink2": fade(p[3], 0.76), "--ink3": fade(p[3], 0.6), "--card": css(between(bg, p[1], 0.24)), "--line": css(between(bg, p[1], 0.48)), "--sea": css(p[2]), "--deep": css(p[1]) }; };
+/** Between two palettes. */
+export const blendTo = (a: Palette, b: Palette, k: number) => a.map((c, i) => between(c, b[i]!, k)) as Palette;
+const put = (p: Palette) => { for (const [k, v] of Object.entries(wear(p))) document.documentElement.style.setProperty(k, v); };
+let held = false;
+/** Dresses the page: in the colours of the hour, or in these for as long as something on the page holds them. */
+export function dress(p: Palette | null = null) { held = !!p; put(p ?? paletteAt(lightAt(SUN, hourNow()))); }
+/** The hour has moved on. */
+export const tick = () => { if (!held) dress(); };
 export const hourNow = () => { const d = new Date(); return d.getHours() + d.getMinutes() / 60; };
 /** Snow and lights, from the first of December to Epiphany. */
 export const festive = (d = new Date()) => d.getMonth() === 11 || (d.getMonth() === 0 && d.getDate() < 7);

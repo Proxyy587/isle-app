@@ -4,7 +4,7 @@ import { usePathname } from "next/navigation";
 import { COFFEE_URL, GH, STATS } from "@/lib/config";
 import { LABEL, RELEASES, detect, mb, useRelease, type Platform } from "@/lib/release";
 import { icons } from "./Icons";
-import { SUN, hourNow, lightAt, paletteAt, wear } from "@/lib/harbour/sky";
+import { dress, tick } from "@/lib/harbour/sky";
 import { Button } from "./ui/button";
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogTitle } from "./ui/dialog";
 
@@ -36,8 +36,7 @@ export function SiteProvider({ children }: { children: ReactNode }) {
 
   // The page wears the colours of the hour, as the island does in its Harbour theme.
   useEffect(() => {
-    const dress = () => { for (const [k, v] of Object.entries(wear(paletteAt(lightAt(SUN, hourNow()))))) document.documentElement.style.setProperty(k, v); };
-    dress(); const id = setInterval(dress, 60_000); return () => clearInterval(id);
+    dress(); const id = setInterval(tick, 60_000); return () => clearInterval(id);
   }, []);
 
   // scroll reveals
