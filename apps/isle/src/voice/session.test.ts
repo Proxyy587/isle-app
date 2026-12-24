@@ -1,4 +1,5 @@
 // The whole voice loop with a pretend microphone, model and computer: what is said goes in, what was done comes out.
+import { clearDiary } from "./diary";
 import { beforeEach, expect, test } from "bun:test";
 import type { AssistLink } from "../platform/assist";
 import type { Stage } from "./tools";
@@ -399,7 +400,7 @@ test("what needed looking is kept in words, and still asks before it sends", asy
   await voice.handle("save that as my daily routine"); link.reply.push('press {"n":1}', "Left it."); link.did.length = 0; const q = voice.handle("run my daily"); await until(() => voice.view.k === "confirm"); voice.press("no"); await q; expect(link.did.filter((x) => x.startsWith("act"))).toEqual([]);
 });
 test("the history says what was asked, done and used, and nothing when it is off", async () => {
-  type E = { said: string; did: string[]; how: string; took?: { input: number; answers: number } }; const all = () => load<E[]>("voice.diary", []);
+  type E = { said: string; did: string[]; how: string; took?: { input: number; answers: number } }; const all = () => load<E[]>("voice.diary", []); clearDiary();
   await voice.handle("open Notes"); link.reply.push("Forty two."); await voice.handle("what is six times seven"); await settle(30); expect(all().map((e) => [e.said, e.did.join(), e.how, e.took?.answers ?? 0])).toEqual([["open Notes", "Opened Notes", "ok", 0], ["what is six times seven", "", "ok", 1]]); expect(all()[1]!.took!.input).toBe(4200);
   const p = voice.handle("tell me a long story about a boat"); await settle(20); voice.cancel(); await p; expect(all()[2]!.how).toBe("stopped"); stage.settings.voiceDiary = false; await voice.handle("open Notes"); expect(all().length).toBe(3);
 });
