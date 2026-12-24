@@ -296,8 +296,9 @@ fn default_browser() -> Option<PathBuf> {
         let url: Option<Retained<AnyObject>> = msg_send![AnyClass::get(c"NSURL")?, URLWithString: s.0 as *const AnyObject];
         let app: Option<Retained<AnyObject>> = msg_send![&*workspace()?, URLForApplicationToOpenURL: &*url?];
         let path: Option<Retained<AnyObject>> = msg_send![&*app?, path];
-        let p: *const c_char = msg_send![&*path?, UTF8String];
-        (!p.is_null()).then(|| PathBuf::from(CStr::from_ptr(p).to_string_lossy().into_owned()))
+        let path = path?; // kept until the text is copied: the pointer is only good that long
+        let p: *const c_char = msg_send![&*path, UTF8String];
+        (!p.is_null()).then(|| PathBuf::from(CStr::from_ptr(p).to_string_lossy().into_owned())).filter(|p| !p.as_os_str().is_empty())
     })
 }
 
@@ -1095,7 +1096,15 @@ fn bind(pid: i32, win: Cf, made: bool) -> Result<(), String> {
     all.insert(seat::now(), Bound { pid, win, slot, made, was });
     Ok(())
 }
-fn place() { if let Some(b) = lock(&BOUND).get(&seat::now()) { if let (true, Some(f)) = (b.slot.1 > 1, hand::free()) { let r = seat::tile(b.slot.0, b.slot.1, f); put(&b.win, Rect { x: r.0, y: r.1, w: r.2, h: r.3 }); } } }
+fn place() { if let Some(b) = lock(&BOUND).get(&seat::now()) { if let (true, Some(f)) = (b.slot.1 > 1, hand::free()) { let r = seat::tile(b.slot.0, b.slot.1, f); arrange(&b.win, Rect { x: r.0, y: r.1, w: r.2, h: r.3 }); } } }
+/// A window that has only just opened may still put itself where it likes, so this looks whether it stayed.
+fn arrange(w: &Cf, r: Rect) {
+    for _ in 0..8 {
+        put(w, r);
+        std::thread::sleep(Duration::from_millis(70));
+        if look(w).and_then(|i| i.rect).is_some_and(|n| (n.x - r.x).abs() < 24.0 && (n.y - r.y).abs() < 48.0) { return; }
+    }
+}
 
 /// Browsers that open an address in a window of its own when asked to.
 fn opens_windows(app: &Path) -> bool { app.file_stem().and_then(|n| n.to_str()).is_some_and(|n| ["Google Chrome", "Google Chrome Beta", "Google Chrome Canary", "Brave Browser", "Brave Browser Beta", "Microsoft Edge", "Chromium", "Vivaldi", "Opera"].contains(&n)) }
@@ -1137,7 +1146,8 @@ pub fn sit(app: &str, url: &str, slot: usize, of: usize) -> Result<String, Strin
         let before = pid_of(&name).map(windows).unwrap_or_default();
         if opens_windows(&path) {
             let _ = std::process::Command::new("/usr/bin/open").args(["-g", "-n", "-a"]).arg(&path).args(["--args", "--new-window", url]).status();
-            let (pid, w) = fresh_window(&name, &before, 9000).ok_or_else(|| format!("{name} did not open a window"))?;
+// Only a window that is certainly new will do: taking one of the person's own would be worse than failing.
+            let (pid, w) = fresh_window(&name, &before, 5000).ok_or_else(|| format!("{name} did not open a window"))?;
             (name, pid, w, true)
         } else {
             open(path.as_os_str());
@@ -1169,10 +1179,16 @@ fn another(name: &str, before: &[Cf]) -> Result<(i32, Cf), String> {
     seat::with(0, || keys("cmd+n", 1))?;
     fresh_window(name, before, 4000).ok_or_else(|| format!("{name} did not open another window"))
 }
+/// Windows that were opened for helpers and are still there, for when the person wants them gone.
+static LEFT: Mutex<Vec<(i32, Cf)>> = Mutex::new(vec![]);
+/// Closes the windows that helpers opened, as their own close button would.
+pub fn tidy_up() -> usize {
+    std::mem::take(&mut *lock(&LEFT)).into_iter().filter(|(_, w)| get_el(w, "AXCloseButton").is_some_and(|b| unsafe { AXUIElementPerformAction(b.0, Cf::str("AXPress").0) } == 0)).count()
+}
 /// The helper is done. A window that was the person's goes back to where they had it; one that was made stays, with the result in it.
 pub fn leave() {
     unwatch(); SEEN.forget(); VIEW.forget();
-    if let Some(b) = lock(&BOUND).remove(&seat::now()) { if let (false, Some(r)) = (b.made, b.was) { put(&b.win, r); } }
+    if let Some(b) = lock(&BOUND).remove(&seat::now()) { if b.made { let mut l = lock(&LEFT); if l.len() >= 24 { l.remove(0); } l.push((b.pid, b.win)); } else if let Some(r) = b.was { put(&b.win, r); } }
 }
 /// Any helper at work?
 pub fn seated() -> bool { !lock(&BOUND).is_empty() }
@@ -1554,6 +1570,19 @@ mod tests {
     }
 
     /// `cargo test --lib control -- --ignored --nocapture`: looks, never launches, types or prompts. Prints counts, not what is on the screen.
+    /// Opens a window in the browser: cargo test --release sits_down -- --ignored --nocapture
+    #[test]
+    #[ignore]
+    fn sits_down() {
+        let show = |w: &[Cf]| println!("  {:?}", w.iter().filter_map(|w| look(w).map(|i| (i.label, i.subrole, i.rect.map(|r| (r.x, r.y, r.w, r.h))))).collect::<Vec<_>>());
+        println!("allowed {} front {:?}", allowed(false), front_app());
+        let name = default_browser().and_then(|p| p.file_stem().map(|n| n.to_string_lossy().into_owned())).unwrap();
+        println!("{name} {:?}", pid_of(&name)); show(&pid_of(&name).map(windows).unwrap_or_default());
+        for s in [1u32, 2] { seat::with(s, || { let t = Instant::now(); println!("{s}: {:?} in {:?}", sit("", "https://example.com", s as usize - 1, 2), t.elapsed()); if let Some(b) = lock(&BOUND).get(&s) { let r = Rect { x: 8.0 + 956.0 * (s as f64 - 1.0), y: 46.0, w: 948.0, h: 1000.0 }; let v = Point { x: r.x, y: r.y }; println!("  position {}", set(&b.win, "AXPosition", Cf::own(unsafe { AXValueCreate(1, &v as *const Point as *const c_void) }).unwrap().0)); let t = Instant::now(); arrange(&b.win, r); println!("  settled in {:?}", t.elapsed()); } show(&pid_of(&name).map(windows).unwrap_or_default()); println!("  sees {:?}", read_screen().map(|r| (r.title, r.elements.len()))); }); }
+        for s in [1u32, 2] { seat::with(s, leave); }
+        println!("closed {}", tidy_up());
+    }
+
     #[test]
     #[ignore]
     fn on_this_mac() {

@@ -427,7 +427,7 @@ export class VoiceSession {
     if (!(await this.confirm(`Isle is allowed now. It has to open once more for that to count${this.asked ? ", then it carries on" : ""}`, "Reopen", "Not now", run))) return false;
     if (this.asked) save(LEFT, { said: this.asked, at: Date.now() }); this.link.restart(); await new Promise((r) => setTimeout(r, 4000)); return false;
   }
-  private known() { return { screens: this.stage.screens(), current: this.stage.current(), apps: this.apps, specs: this.stage.specs() }; }
+  private known() { return { screens: this.stage.screens(), current: this.stage.current(), apps: this.apps, specs: this.stage.specs(), crew: this.crew }; }
   /** The words are known: decide and act. Also the way in for tests and the browser. */
   async handle(text: string, other = "") {
     if (this.job) { this.job = null; this.link.rest(); }
@@ -490,6 +490,7 @@ export class VoiceSession {
 
   // ---- helpers: several at once, each in a window of its own (swarm.ts)
   /** Nothing else is going on, or only an answer that has been read out, so there is room for a question or a result. */
+  private crew = false;
   private get calm() { return !this.answer && !this.job && ((this.view.k === "working" && this.view.job) || (this.view.k === "done" && !this.voice.on)); }
   private async helpers(tasks: Task[], then: string, run: number): Promise<Done> {
     const p = await this.pick(); if (!p || run !== this.run) return { ok: false, text: "No AI model is ready" };
@@ -502,7 +503,7 @@ export class VoiceSession {
       changed: () => { if (this.swarm === sw) this.put({}); },
       done: () => { if (this.swarm === sw) void this.together(sw); },
     });
-    const n = sw.add(tasks, then, eyes); return n ? { ok: true, text: n === 1 ? `${tasks[0]!.name} is on it` : `${n} helpers are on it` } : { ok: false, text: `All ${MAX} helpers are busy` };
+    const n = sw.add(tasks, then, eyes); if (n) this.crew = true; return n ? { ok: true, text: n === 1 ? `${tasks[0]!.name} is on it` : `${n} helpers are on it` } : { ok: false, text: `All ${MAX} helpers are busy` };
   }
   /** Only one question is up at a time, and never in the middle of something else. */
   private async askFor(h: { name: string; alive: boolean }, r: { q: string; yes?: string; no?: string }): Promise<{ yes: boolean; instead: string }> {

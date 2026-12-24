@@ -108,6 +108,8 @@ export interface AssistLink {
   escape(on: boolean): void;
   /** Can several helpers work side by side on this computer? */
   seats(): Promise<boolean>;
+  /** Closes the windows that helpers opened; how many those were. */
+  tidy(): Promise<number>;
   /** The same link for one helper: everything it sees and does is in a window of its own, which it gets with `sit`. */
   seat(n: number): SeatLink;
 }
@@ -182,6 +184,7 @@ const nativeLink = (call: Call): AssistLink => ({
   transcribe: (wav, lang, vocab) => call("brain_transcribe", { wav, lang, vocab }),
   escape: (on) => { void call("voice_escape", { on }).catch(() => {}); },
   seats: () => call("control_seats"),
+  tidy: () => call("control_tidy"),
   seat: () => { throw new Error("A helper has one seat"); },
 });
 
@@ -239,7 +242,7 @@ export function demoAssist(): AssistLink & { did: string[]; reply: string[]; hea
     onBrain: (f: (e: BrainEvent) => void) => { brain.push(f); },
     usage: async () => book, clearUsage: async () => { book.days = {}; },
     transcribe: async () => "what time is it", escape: () => {},
-    seats: async () => true,
+    seats: async () => true, tidy: async () => { did.push("tidy"); return 2; },
     seat: (n: number): SeatLink => { const by = <A extends unknown[], T>(f: (...a: A) => Promise<T>) => async (...a: A): Promise<T> => { const at = did.length, out = await f(...a); for (let i = at; i < did.length; i++) if (!/^\d:/.test(did[i]!)) { did[i] = `${n}:${did[i]}`; break; } return out; };
       return { ...link, keys: by(link.keys), type: by(link.type), act: by(link.act), point: by(link.point), see: by(link.see), sit: async (a, u, s, of) => { did.push(`${n}:sit ${a || u} ${s + 1}/${of}`); return a || "Brave Browser"; }, leave: () => { did.push(`${n}:leave`); } }; },
   };
