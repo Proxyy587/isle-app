@@ -215,8 +215,8 @@ export class VoiceSession {
     this.view = { ...IDLE }; if (this.swarm) { this.put({ k: "working", job: true }); void this.hark(); return; } // the helpers go on, so they are what there is to see
     this.link.escape(false); this.subs.forEach((f) => f(this.view)); }
   private end(p: Partial<View> = {}) {
-    this.put({ k: "done", ask: null, ok: true, ...p }); const had = this.talked.length; this.talked = ""; if (!had) return this.aloud(this.view.say);
-    const rest = this.view.say.slice(had); if (rest.trim()) this.along(rest); // the beginning has been said already
+    this.put({ k: "done", ask: null, ok: true, ...p }); const had = this.talked; this.talked = ""; if (!had || !this.view.say.startsWith(had)) return this.aloud(this.view.say);
+    const rest = this.view.say.slice(had.length); if (rest.trim()) this.along(rest); // the beginning has been said already
   }
   private fail(text: string) { this.put({ k: "done", say: text, ok: false, ask: null }); if (this.chat) this.aloud(text); }
 
@@ -233,7 +233,7 @@ export class VoiceSession {
   private along(text: string) { const t = spoken(text); if (!t) return; if (!this.voice.on) return this.aloud(text); if (!this.speaks()) return; this.voice.text = `${this.voice.text} ${t}`.slice(-900); this.link.sayMore(t, this.stage.settings.voiceVoice); }
   /** An answer is read out while it is still being written: every sentence as soon as it is whole. */
   private follow(all: string) {
-    if (!this.speaks() || !all.startsWith(this.talked)) return; const next = all.slice(this.talked.length), end = sentence(next); if (!end) return;
+    if (!this.speaks()) return; if (!all.startsWith(this.talked)) this.talked = ""; const next = all.slice(this.talked.length), end = sentence(next); if (!end || !next.slice(end).trim()) return; // only once more words follow: before a command it was no answer, and the end says the rest
     this.talked += next.slice(0, end); this.along(next.slice(0, end));
   }
   /** Is there a call going on? Not asked while Isle itself records in a way that looks like one. */
@@ -647,6 +647,7 @@ export class VoiceSession {
         began();
         if (l.k === "say") { if (OVERHEARD.test(l.text)) { overheard = true; return; } words += (words ? "\n" : "") + l.text; if (!this.job?.held) this.put({ say: words }); return; }
         if (l.k === "bad") { results.push(`${l.name}: could not be read, write it on one line`); more = true; return; }
+        if (this.job && words) { words = ""; if (!this.job.held) this.put({ say: "" }); } // "I will fill that in now": what counts is what it says afterwards
         // Something is being opened, so a job is likely: the model that will do it starts now, while the page loads.
         if (!this.job && !warmed && mode === "fast" && /^(?:url|app|window|look)$/.test(l.call.t)) { warmed = true; const w = p2; if (w.sees) this.link.warm(w.id, w.model, this.jobs()); }
         chain = chain.then(async () => {
@@ -775,7 +776,7 @@ export class VoiceSession {
       this.brain = (e) => {
         if (e.t === "delta") {
           clearTimeout(t); t = stuck(); raw += e.text;
-          for (const l of rd.push(e.text)) { if (l.k === "say") said += (said ? "\n" : "") + l.text; line(l); }
+          for (const l of rd.push(e.text)) { if (l.k === "say") said += (said ? "\n" : "") + l.text; else if (this.job) said = ""; line(l); }
           const tail = rd.tail(); if (tail && !/^\s*\(/.test(tail) && run === this.run && this.view.k !== "confirm" && !this.job?.held) this.put({ say: (said ? `${said}\n` : "") + tail });
           if (run === this.run && this.view.k !== "confirm" && !this.job?.held && talk()) this.follow(!tail || /^\s*\(/.test(tail) ? (said && !/^\s*\(/.test(said) ? `${said}\n` : "") : `${said ? `${said}\n` : ""}${tail}`);
         } else if (e.t === "done") { finish(); rd.end().forEach(line); res(raw); } else { finish(); rej(new Error(e.text)); }
