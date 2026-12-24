@@ -105,7 +105,7 @@ pub fn support() -> SpeechSupport {
 
 /// Open the microphone and stream `isle://speech` events. Returns at once.
 /// `_vocab` is not used: the dictation topic has no place for a word list.
-pub fn start(app: &AppHandle, lang: &str, _vocab: &[String]) -> Result<(), String> {
+pub fn start(app: &AppHandle, lang: &str, _vocab: &[String], _over: bool) -> Result<(), String> {
     cancel();
     if online_speech() == Some(false) { return Err(ONLINE_OFF.into()); }
     if mic_denied() { return Err(MIC_OFF.into()); }
@@ -194,7 +194,7 @@ fn run_session(app: &AppHandle, lang: &str, tx: &Sender<Msg>, rx: &Receiver<Msg>
     }))?;
     wait!(talk.StartAsync()?, rx);
     let say = |e: SpeechEvent| { let _ = app.emit("isle://speech", e); };
-    say(SpeechEvent::Ready);
+    say(SpeechEvent::Ready { clean: false });
 
     let meter = level_meter();
     let mut heard = Heard::default();
@@ -244,7 +244,9 @@ fn level_meter() -> Option<windows::Win32::Media::Audio::Endpoints::IAudioMeterI
 static SAYING: AtomicU64 = AtomicU64::new(0);
 
 /// Read `text` aloud with the system voice, replacing whatever is being said.
-pub fn say(text: &str) {
+/// The system chooses the voice here, so there is nothing to pick from yet.
+pub fn saying() -> bool { false }
+pub fn say(text: &str, _voice: &str) {
     let me = SAYING.fetch_add(1, Ordering::SeqCst) + 1;
     let text = HSTRING::from(text);
     let _ = std::thread::Builder::new().name("isle-voice".into()).spawn(move || { mta(); let _ = unsafe { speak(&text, me) }; });

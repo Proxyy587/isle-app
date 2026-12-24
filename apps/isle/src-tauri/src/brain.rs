@@ -15,7 +15,8 @@ mod oneshot;
 mod parse;
 pub mod pictures;
 mod store;
-mod tools;
+pub mod tools;
+mod usage;
 #[cfg(test)]
 mod tests;
 
@@ -54,6 +55,11 @@ pub struct Ask {
     pub system: String,
     pub turns: Vec<Turn>,
     pub max_tokens: u32,
+    /// For the count of what was used: what it is for, and the day where the person is.
+    #[serde(default)]
+    pub what: String,
+    #[serde(default)]
+    pub day: String,
 }
 
 /// Emitted as `isle://brain`.
@@ -77,8 +83,12 @@ pub struct Job {
     killer: Mutex<Option<tools::Killer>>,
     heard: Mutex<Instant>,
     stuck: AtomicBool,
+    used: Mutex<usage::Used>,
+    wrote: std::sync::atomic::AtomicUsize,
 }
 impl Job {
+    /// What the service says about how much was read and written.
+    fn count(&self, f: impl FnOnce(&mut usage::Used)) { f(&mut self.used.lock().unwrap()) }
     fn stopped(&self) -> bool { *self.closed.lock().unwrap() || self.stuck.load(Ordering::Relaxed) }
     fn beat(&self) { *self.heard.lock().unwrap() = Instant::now(); }
     /// The program that is working on the answer; stopped at once if a cancel came first.
@@ -88,6 +98,7 @@ impl Job {
     }
     fn kill(&self) { let k = self.killer.lock().unwrap().clone(); if let Some(k) = k { k.kill(); } }
     fn text(&self, t: &str) {
+        self.wrote.fetch_add(t.len(), Ordering::Relaxed);
         let closed = self.closed.lock().unwrap(); // held while sending, so a cancel cannot slip in between
         if !*closed { (self.emit)(BrainEvent::Delta { id: self.id.clone(), text: t.into() }); }
     }
@@ -117,7 +128,7 @@ fn flatten(turns: &[Turn]) -> String {
 
 /// Answer on a worker thread, telling `emit` about it. Returns at once. No app handle needed, so tests can listen in.
 fn begin(mut ask: Ask, keys: store::Store, emit: Box<dyn Fn(BrainEvent) + Send + Sync>) {
-    let job = Arc::new(Job { id: ask.id.clone(), emit, closed: Mutex::new(false), killer: Mutex::new(None), heard: Mutex::new(Instant::now()), stuck: AtomicBool::new(false) });
+    let job = Arc::new(Job { id: ask.id.clone(), emit, closed: Mutex::new(false), killer: Mutex::new(None), heard: Mutex::new(Instant::now()), stuck: AtomicBool::new(false), used: Mutex::default(), wrote: Default::default() });
     {
         let mut j = JOBS.lock().unwrap();
         if let Some(i) = j.early.iter().position(|x| *x == ask.id) { j.early.remove(i); return; } // cancelled before it got here
@@ -134,6 +145,7 @@ fn begin(mut ask: Ask, keys: store::Store, emit: Box<dyn Fn(BrainEvent) + Send +
             Err(text) => BrainEvent::Error { id, text },
         }));
         JOBS.lock().unwrap().running.retain(|x| !Arc::ptr_eq(x, &job));
+        usage::note(&ask, &job.used.lock().unwrap(), job.wrote.load(Ordering::Relaxed)); // last: nobody waits for it
     });
 }
 
@@ -299,6 +311,11 @@ pub async fn brain_ask(app: AppHandle, ask: Ask) -> Result<(), String> {
     begin(ask, keys, Box::new(move |e| { let _ = app.emit("isle://brain", e); }));
     Ok(())
 }
+/// Everything Isle has used so far, by day.
+#[tauri::command]
+pub async fn brain_usage() -> usage::Book { off(usage::all).await.unwrap_or_default() }
+#[tauri::command]
+pub async fn brain_usage_clear() -> Result<(), String> { off(usage::clear).await? }
 #[tauri::command]
 pub async fn brain_cancel(id: String) { let _ = off(move || cancel(&id)).await; }
 /// Speech to text over the network, for systems without their own recogniser. `wav`: base64, 16 kHz mono.

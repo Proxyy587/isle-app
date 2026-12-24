@@ -121,6 +121,27 @@ pub(crate) fn run(program: &str, args: &[&str]) -> Option<String> {
     Some(String::from_utf8_lossy(&out.stdout).trim().to_string())
 }
 
+/// Files and folders in the usual places whose name has all these words. For systems without a search index to ask.
+#[cfg(not(target_os = "macos"))]
+pub(crate) fn walk_for(name: &str) -> Vec<std::path::PathBuf> {
+    let want: Vec<String> = name.to_lowercase().split_whitespace().map(Into::into).collect();
+    let Some(home) = std::env::var_os("USERPROFILE").or_else(|| std::env::var_os("HOME")).map(std::path::PathBuf::from) else { return vec![] };
+    if want.is_empty() { return vec![]; }
+    let until = std::time::Instant::now() + std::time::Duration::from_millis(1500);
+    let mut next: std::collections::VecDeque<_> = ["Desktop", "Documents", "Downloads", "Pictures", "Videos", "Music"].iter().map(|d| home.join(d)).collect();
+    let mut out = vec![];
+    while let Some(dir) = next.pop_front() {
+        if out.len() >= 200 || std::time::Instant::now() > until { break; }
+        for e in std::fs::read_dir(&dir).into_iter().flatten().flatten() {
+            let n = e.file_name().to_string_lossy().to_lowercase();
+            if n.starts_with('.') || n == "node_modules" { continue; }
+            if want.iter().all(|w| n.contains(w)) { out.push(e.path()); }
+            if e.file_type().is_ok_and(|t| t.is_dir()) { next.push_back(e.path()); }
+        }
+    }
+    out
+}
+
 /// Standard base64 (no external crate): used to hand cover art to the page as a data URL.
 pub(crate) fn base64(bytes: &[u8]) -> String {
     const T: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";

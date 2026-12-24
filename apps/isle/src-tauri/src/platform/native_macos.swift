@@ -1,11 +1,14 @@
 // The two things macOS only offers to Swift: the newer on-device speech engine (macOS 26) and pictures of the screen
 // (macOS 14). build.rs compiles this into Isle; Rust calls the few C functions below and keeps everything else.
+import AppKit
 import AVFoundation
 import CoreGraphics
 import Foundation
 import ImageIO
+import PDFKit
 import ScreenCaptureKit
 import Speech
+import WebKit
 
 /// Waits for something asynchronous. Only ever called from Rust's own worker threads.
 private final class Box<T>: @unchecked Sendable { let lock = NSLock(); var value: T? }
@@ -174,31 +177,42 @@ private actor Content {
 }
 
 @available(macOS 14.0, *)
-private func picture(_ display: UInt32, _ r: CGRect, _ w: Int, _ h: Int, fresh: Bool) async throws -> CGImage {
+private func picture(_ display: UInt32, _ r: CGRect, _ w: Int, _ h: Int, fresh: Bool, only: Int32 = 0) async throws -> CGImage {
     let c = try await Content.shared.now(fresh: fresh)
     guard let d = c.displays.first(where: { $0.displayID == display }) ?? c.displays.first else { throw CocoaError(.featureUnsupported) }
     let me = ProcessInfo.processInfo.processIdentifier
-    let filter = SCContentFilter(display: d, excludingApplications: c.applications.filter { $0.processID == me || hidden.contains($0.bundleIdentifier) }, exceptingWindows: [])
+    // For a helper: the windows of its app alone, whatever lies over them.
+    let filter = only > 0
+        ? SCContentFilter(display: d, including: c.windows.filter { $0.isOnScreen && $0.owningApplication?.processID == only && !hidden.contains($0.owningApplication?.bundleIdentifier ?? "") })
+        : SCContentFilter(display: d, excludingApplications: c.applications.filter { $0.processID == me || hidden.contains($0.bundleIdentifier) }, exceptingWindows: [])
     let s = SCStreamConfiguration()
     s.sourceRect = r; s.width = w; s.height = h; s.showsCursor = false; s.scalesToFit = true; s.captureResolution = .best
     return try await SCScreenshotManager.captureImage(contentFilter: filter, configuration: s)
 }
 
 private func fits(_ r: CGRect, _ edge: Int) -> (Int, Int) {
-    let k = min(1, Double(edge) / max(r.width, r.height)); return (max(1, Int(r.width * k)), max(1, Int(r.height * k)))
+    let k = min(edge < 0 ? 2 : 1, abs(Double(edge)) / max(r.width, r.height)); return (max(1, Int(r.width * k)), max(1, Int(r.height * k)))
 }
 
 /// 1 when this app may see the screen. `ask` shows the system's own prompt, once.
 @_cdecl("isle_see_allowed") public func seeAllowed(_ ask: Bool) -> Bool { CGPreflightScreenCaptureAccess() || (ask && CGRequestScreenCaptureAccess()) }
 
 /// Which part of which display an app is on: `out` gets the display's number and corner, then the part (x, y, w, h) from
-/// that corner. `whole` or a big window means the whole display; small windows get some of their surroundings.
-@_cdecl("isle_region") public func region(_ pid: Int32, _ whole: Bool, _ out: UnsafeMutablePointer<Double>) -> Int32 {
+/// that corner. `own`: exactly this frame, a helper's window. `whole` or a big window means the whole display; small windows get some of their surroundings.
+@_cdecl("isle_region") public func region(_ pid: Int32, _ whole: Bool, _ own: UnsafePointer<Double>?, _ out: UnsafeMutablePointer<Double>) -> Int32 {
     guard #available(macOS 14.0, *) else { return 2 }
     guard CGPreflightScreenCaptureAccess() else { return 1 }
+    let frame = own.map { CGRect(x: $0[0], y: $0[1], width: $0[2], height: $0[3]) }
     let r: [Double]? = wait(3) {
         guard let c = try? await Content.shared.now(fresh: true) else { return nil }
         // Windows, floating panels, dialogs and open menus; not the app's icon in the menu bar.
+        if let frame {
+            // One window of its own, with the menus that hang from it.
+            let all = c.windows.filter { $0.isOnScreen && $0.owningApplication?.processID == pid && $0.windowLayer == 101 && $0.frame.intersects(frame) }.map(\.frame).reduce(frame) { $0.union($1) }
+            guard let d = c.displays.first(where: { $0.frame.contains(CGPoint(x: frame.midX, y: frame.midY)) }) ?? c.displays.first else { return nil }
+            let part = all.intersection(d.frame); if part.isNull || part.width < 40 || part.height < 40 { return nil }
+            return [Double(d.displayID), d.frame.minX, d.frame.minY, part.minX - d.frame.minX, part.minY - d.frame.minY, part.width, part.height]
+        }
         let mine = c.windows.filter { $0.isOnScreen && $0.owningApplication?.processID == pid && [0, 3, 8, 101].contains($0.windowLayer) && $0.frame.width > 20 && $0.frame.height > 20 }.map(\.frame)
         let all = mine.dropFirst().reduce(mine.first ?? .null) { $0.union($1) }
         let mid = CGPoint(x: all.midX, y: all.midY)
@@ -216,13 +230,13 @@ private func fits(_ r: CGRect, _ edge: Int) -> (Int, Int) {
 
 /// A JPEG of part of a display (`r` in points from that display's corner). The caller frees `out`.
 /// 0 done, 1 not allowed, 2 could not.
-@_cdecl("isle_see") public func see(_ display: UInt32, _ x: Double, _ y: Double, _ w: Double, _ h: Double, _ edge: Int32, _ quality: Float,
+@_cdecl("isle_see") public func see(_ only: Int32, _ display: UInt32, _ x: Double, _ y: Double, _ w: Double, _ h: Double, _ edge: Int32, _ quality: Float,
                                     _ out: UnsafeMutablePointer<UnsafeMutableRawPointer?>, _ len: UnsafeMutablePointer<Int>, _ wide: UnsafeMutablePointer<Int32>, _ high: UnsafeMutablePointer<Int32>) -> Int32 {
     guard #available(macOS 14.0, *) else { return 2 }
     guard CGPreflightScreenCaptureAccess() else { return 1 }
     let r = CGRect(x: x, y: y, width: w, height: h), (pw, ph) = fits(r, Int(edge))
     let data: Data? = wait(4) {
-        guard let i = try? await picture(display, r, pw, ph, fresh: false) else { return nil }
+        guard let i = try? await picture(display, r, pw, ph, fresh: only > 0, only: only) else { return nil }
         let d = NSMutableData()
         guard let to = CGImageDestinationCreateWithData(d, "public.jpeg" as CFString, 1, nil) else { return nil }
         CGImageDestinationAddImage(to, i, [kCGImageDestinationLossyCompressionQuality: quality] as CFDictionary)
@@ -235,12 +249,12 @@ private func fits(_ r: CGRect, _ edge: Int) -> (Int, Int) {
 }
 
 /// The same part as `cols` by `rows` shades of grey: cheap enough to look again and again whether something changed.
-@_cdecl("isle_glance") public func glance(_ display: UInt32, _ x: Double, _ y: Double, _ w: Double, _ h: Double, _ cols: Int32, _ rows: Int32, _ out: UnsafeMutablePointer<UInt8>) -> Int32 {
+@_cdecl("isle_glance") public func glance(_ only: Int32, _ display: UInt32, _ x: Double, _ y: Double, _ w: Double, _ h: Double, _ cols: Int32, _ rows: Int32, _ out: UnsafeMutablePointer<UInt8>) -> Int32 {
     guard #available(macOS 14.0, *) else { return 2 }
     guard CGPreflightScreenCaptureAccess() else { return 1 }
     let c = Int(cols), n = Int(rows), r = CGRect(x: x, y: y, width: w, height: h)
     let grey: [UInt8]? = wait(3) {
-        guard let i = try? await picture(display, r, c * 4, n * 4, fresh: false) else { return nil }
+        guard let i = try? await picture(display, r, c * 4, n * 4, fresh: false, only: only) else { return nil }
         var px = [UInt8](repeating: 0, count: c * n)
         let done = px.withUnsafeMutableBytes { b -> Bool in
             guard let g = CGContext(data: b.baseAddress, width: c, height: n, bitsPerComponent: 8, bytesPerRow: c, space: CGColorSpaceCreateDeviceGray(), bitmapInfo: CGImageAlphaInfo.none.rawValue) else { return false }
@@ -251,3 +265,53 @@ private func fits(_ r: CGRect, _ edge: Int) -> (Int, Int) {
     guard let grey else { return 2 }
     out.update(from: grey, count: grey.count); return 0
 }
+
+/// The size the person gave their own pointer.
+@_cdecl("isle_pointer_size") public func pointerSize() -> Double { (CFPreferencesCopyAppValue("mouseDriverCursorSize" as CFString, "com.apple.universalaccess" as CFString) as? Double) ?? 1 }
+
+// ---- files --------------------------------------------------------------------------------------------------------
+
+/// Prints one page of HTML into a file. Lives until it is done; everything here happens on the main thread.
+@MainActor
+private final class Printer: NSObject, WKNavigationDelegate {
+    static var busy: Set<Printer> = []
+    let to: URL, done: @Sendable (Bool) -> Void
+    let window: NSWindow, web: WKWebView
+    init(_ html: String, _ to: URL, _ done: @escaping @Sendable (Bool) -> Void) {
+        self.to = to; self.done = done
+        let set = WKWebViewConfiguration(); set.defaultWebpagePreferences.allowsContentJavaScript = false; set.websiteDataStore = .nonPersistent()
+        let size = NSRect(origin: .zero, size: Printer.paper)
+        web = WKWebView(frame: size, configuration: set)
+        window = NSWindow(contentRect: size, styleMask: .borderless, backing: .buffered, defer: true)
+        super.init()
+        window.isReleasedWhenClosed = false; window.contentView = web
+        web.navigationDelegate = self; Printer.busy.insert(self)
+        web.loadHTMLString(html, baseURL: nil)
+    }
+    /// Letter where people use it, A4 everywhere else.
+    static var paper: NSSize { ["US", "CA", "MX", "PH", "CL", "CO"].contains(Locale.current.regionCode ?? "") ? NSSize(width: 612, height: 792) : NSSize(width: 595.28, height: 841.89) }
+    func webView(_ w: WKWebView, didFinish n: WKNavigation!) {
+        let i = NSPrintInfo(); i.paperSize = Printer.paper
+        i.topMargin = 46; i.bottomMargin = 46; i.leftMargin = 50; i.rightMargin = 50
+        i.horizontalPagination = .fit; i.verticalPagination = .automatic; i.isHorizontallyCentered = false; i.isVerticallyCentered = false
+        i.jobDisposition = .save; i.dictionary()[NSPrintInfo.AttributeKey.jobSavingURL] = to
+        let op = web.printOperation(with: i); op.showsPrintPanel = false; op.showsProgressPanel = false
+        op.view?.frame = web.bounds
+        op.runModal(for: window, delegate: self, didRun: #selector(ran(_:ok:info:)), contextInfo: nil)
+    }
+    @objc func ran(_ op: NSPrintOperation, ok: Bool, info: UnsafeMutableRawPointer?) { end(ok) }
+    func webView(_ w: WKWebView, didFail n: WKNavigation!, withError e: any Error) { end(false) }
+    func webView(_ w: WKWebView, didFailProvisionalNavigation n: WKNavigation!, withError e: any Error) { end(false) }
+    private func end(_ ok: Bool) { done(ok); window.close(); Printer.busy.remove(self) }
+}
+@_cdecl("isle_pdf") public func pdf(_ html: UnsafePointer<CChar>, _ to: UnsafePointer<CChar>) -> Int32 {
+    let html = String(cString: html), to = URL(fileURLWithPath: String(cString: to))
+    if Thread.isMainThread { return 2 } // it would wait for itself
+    let box = Box<Bool>(), over = DispatchSemaphore(value: 0)
+    DispatchQueue.main.async { MainActor.assumeIsolated { _ = Printer(html, to) { ok in box.lock.withLock { box.value = ok }; over.signal() } } }
+    _ = over.wait(timeout: .now() + 20)
+    return box.lock.withLock { box.value } == true ? 0 : 1
+}
+@_cdecl("isle_trash") public func trash(_ path: UnsafePointer<CChar>) -> Bool { (try? FileManager.default.trashItem(at: URL(fileURLWithPath: String(cString: path)), resultingItemURL: nil)) != nil }
+/// The words of a PDF; the caller frees them.
+@_cdecl("isle_pdf_text") public func pdfText(_ path: UnsafePointer<CChar>) -> UnsafeMutablePointer<CChar>? { PDFDocument(url: URL(fileURLWithPath: String(cString: path)))?.string.flatMap { strdup($0) } }

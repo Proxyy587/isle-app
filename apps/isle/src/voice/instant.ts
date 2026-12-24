@@ -7,7 +7,7 @@ import { COLOURS, SITES, SIZE_WORDS, address, findApp, findScreenNamed, findSpec
 import { matchCommand } from "./router";
 import { FILLERS } from "./spoken";
 
-export interface Known { screens: Screen[]; current: string; apps: string[]; specs: Spec[] }
+export interface Known { screens: Screen[]; current: string; apps: string[]; specs: Spec[]; /** Helpers have been at work in this conversation. */ crew?: boolean }
 
 const POLITE = /^(?:(?:hey|hi|ok|okay)\s+)?(?:isle|aisle|jarvis)?[\s,.!]*(?:(?:please|now|just|so|and|then|can you|could you|would you|will you|i want you to|i want to|i d like to|id like to|let s|lets|go ahead and)\s+)*/i;
 const TAIL = /[\s,]*(?:please|for me|right now|thanks|thank you|okay|ok)?[\s.!?]*$/i;
@@ -34,6 +34,8 @@ function single(raw: string, k: Known, now: Date): Call[] | null {
 
   if (/^(?:undo|undo that|undo it|put (?:it|that) back|take (?:it|that) back|revert(?: that)?)$/.test(s)) return one("undo");
   if ((m = said.match(/^(?:type|dictate)(?:\s+(?:out|in))?[\s:,]+([\s\S]+)$/i))) return one("type", { text: m[1]! });
+
+  if (/^close (?:both|all|both of them|all of them|them|them all|the helpers?|(?:both |all )?(?:of )?(?:the |those |these |their )?(?:helper s? ?)?windows|the windows (?:of )?(?:the helpers|they|you) ?(?:opened)?)$/.test(s) && k.crew) return one("helper.close");
 
   // Screens
   if ((m = said.match(/^(?:add|create|make|open|new)\s+(?:me\s+)?(?:a\s+|an\s+)?(?:new\s+)?(?:screen|page|tab)\s+(?:called|named|for)\s+(.{1,24})$/i)) && !/\b(?:with|and|that)\b/i.test(m[1]!)) return one("screen.add", { name: m[1]! });
@@ -72,6 +74,7 @@ function single(raw: string, k: Known, now: Date): Call[] | null {
   // The app in front
   for (const [re, c] of KEYS) if (re.test(s)) return one("keys", { combo: c, times: 1 });
   if ((m = s.match(/^(?:press|hit)(?: the)? (.+?)(?: (\d+|twice|three|two|four|five) ?(?:times)?)?$/))) { const c = combo(m[1]!); if (c) return one("keys", { combo: c, times: ({ twice: 2, two: 2, three: 3, four: 4, five: 5 } as Record<string, number>)[m[2] ?? ""] ?? (Number(m[2]) || 1) }); }
+  if ((m = said.match(/^(?:press|click|tap|hit)(?: on)?(?: the)? (.{2,40}?)(?: button| link| tab)?$/i)) && !/\b(?:and|then|it|this|that|one|first|second|third|last|next|again|times|twice|here|there)\b/i.test(m[1]!)) return one("tap", { name: m[1]! });
   if ((m = s.match(/^scroll(?: (up|down))?(?: (a lot|a bit|a little|more))?$/))) return one("scroll", { lines: (m[1] === "up" ? -1 : 1) * (m[2] === "a lot" ? 40 : m[2] === "a bit" || m[2] === "a little" ? 5 : 14) });
   if ((m = s.match(/^(?:scroll|go) to the (top|bottom)$/))) return one("scroll", { lines: m[1] === "top" ? -200 : 200 });
 

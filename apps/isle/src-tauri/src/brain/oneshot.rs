@@ -96,6 +96,7 @@ pub fn ask(tool: &Tool, ask: &Ask, job: &Job, out: &mut dyn FnMut(&str)) -> Resu
         let n = pipe.read(&mut chunk).unwrap_or(0);
         if n > 0 { lines.push(&chunk[..n]); job.beat(); }
         while let Some(l) = lines.next().or_else(|| if n == 0 { lines.rest() } else { None }) {
+            job.count(|u| u.line(&l));
             match reader.line(tool.id, &l) {
                 Said::Text(t) => { if !t.is_empty() { any = true; failed = None; out(&t) } }
                 Said::Fail(status, kind, message) => failed = Some((status, kind, message)),

@@ -2,9 +2,13 @@ import { bridge } from "../platform/bridge";
 import { icons } from "../shell/icons";
 import { PALETTES, glowColours, parseMix, ring } from "../shell/glow";
 import { DEFAULTS, PRESETS, presetPatch, SETTINGS_KEY, THEMES, type Settings } from "../shell/settings";
+import { POINTERS, pointerFill, pointerSvg } from "../hand/pointers";
 import { esc, holdWhileTyping } from "../shell/ui";
 import { modelsHtml } from "./models";
-import type { Provider } from "../platform/assist";
+import type { Access, Provider, UsedBook } from "../platform/assist";
+import { usageHtml, type Span } from "./usage";
+import { voiceMark } from "../shell/voicemark";
+import { FIRST_MB, MORE_MB, NATURAL, PREFIX, type NaturalState } from "../platform/natural";
 import { packById } from "../shell/packs";
 import { applyPack, canUndoPack, packCards, undoPack } from "./packs";
 import { clearClipboard } from "./clipboard";
@@ -18,7 +22,10 @@ import type { Page } from "./types";
 export { settingSpecs, settingsIndex } from "./settings-rows";
 
 const SWATCHES = ["#0A84FF", "#30D158", "#FF9F0A", "#FF453A", "#BF5AF2", "#F5F5F7"];
+const HELLO = "Hi, I am Isle. Tell me what you need, and I will take care of it.";
 let lastGroup = "voice";
+/** A natural voice on its way. Goes on when Settings are closed. */
+let getting: { id: string; part: number } | null = null;
 /** The layout before the last delete or restore made here, for one Undo. */
 let undoScreens: Screen[] | null = null;
 export const SETTINGS_GROUP_EVENT = "isle:settings-group";
@@ -29,7 +36,7 @@ let undoReset: { id: string; was: Partial<Settings> } | null = null;
 export const settingsPage: Page = {
   id: "settings", name: "Settings", icon: "gear", width: 600,
   mount(el, ctx) {
-    let group = lastGroup, hasHaptics = false, hasHotkey = true, hasTaskbar = false, hasNotices = false, hasShots = false, version = "", brains: Provider[] | null = null, access = true, sight = true, open = "", moreModels = false, typing: "" | "voiceFastModel" | "voiceNormalModel" = "", query = "";
+    let group = lastGroup, hasHaptics = false, hasHotkey = true, hasTaskbar = false, hasNotices = false, hasShots = false, version = "", brains: Provider[] | null = null, access: Access = { touch: true, see: true, reopen: false }, book: UsedBook | null = null, span: Span = "30", saying = "", own: NaturalState = { ready: false, have: [], bytes: 0 }, open = "", moreModels = false, typing: "" | "voiceFastModel" | "voiceNormalModel" = "", query = "";
     const s = ctx.settings as unknown as Record<string, unknown>;
     el.innerHTML = `<div class="settings"><div class="sside"><label class="sfind">${glyph("search")}<input data-find placeholder="Search" aria-label="Search settings" spellcheck="false" autocomplete="off"></label><nav class="snav" data-nav></nav></div><div class="spanel" data-panel></div></div>`;
     const nav = el.querySelector<HTMLElement>("[data-nav]")!, panel = el.querySelector<HTMLElement>("[data-panel]")!;
@@ -44,12 +51,44 @@ export const settingsPage: Page = {
       if (r.kind === "theme") return `<div class="themes">${THEMES.map((t) => { const P = PRESETS[t.id]; return `<button class="theme${P.surface === "glass" ? " glassy" : ""}" data-theme="${t.id}" role="radio" aria-checked="${v === t.id}" style="--tb:${P.bgColor};--ti:${P.ink};--ta:${P.accent};--tl:${P.live};--tr:${Math.round(14 * P.roundness)}px;--tf:${P.face === "pixel" ? "Pixelify Sans" : P.face === "mono" ? "ui-monospace, Menlo, monospace" : "inherit"}" title="${t.name}"><em class="mini"><u></u><u></u><u></u><s></s><s></s><s></s><s></s><i></i></em><b>${t.name}</b><span>Aa ${P.surface === "glass" ? "glass" : P.face === "pixel" ? "pixel" : P.face === "mono" ? "mono" : "solid"}</span></button>`; }).join("")}</div>`;
       if (r.kind === "color") { const cur = String(v ?? ""), own = !!cur && !SWATCHES.some((c) => c.toLowerCase() === cur.toLowerCase()); return `<div class="swatches dots">${SWATCHES.map((c) => `<button class="swatch" data-color="${c}" style="--c:${c}" role="radio" aria-checked="${cur.toLowerCase() === c.toLowerCase()}" aria-label="${c}"></button>`).join("")}<label class="swatch pick${own ? "" : " off"}" style="--c:${own ? cur : "#0A84FF"}" aria-label="Custom colour" title="Custom colour"><input type="color" data-colorpick value="${own ? cur : "#0A84FF"}"></label></div>`; }
       if (r.kind === "palette") return `<div class="pals" role="radiogroup" aria-label="Palette">${[...Object.entries(PALETTES).map(([id, p]) => [id, p.name]), ["accent", "Accent"], ["mix", "Custom"]].map(([id, n]) => `<button class="pal" data-pal="${id}" role="radio" aria-checked="${!st.glowColor && v === id}"><i style="background:${ring(glowColours({ glowColor: "", glowPalette: id as Settings["glowPalette"], glowMix: st.glowMix, accent: st.accent }))}"></i><span>${n}</span></button>`).join("")}</div>`;
+      if (r.kind === "pointer") return `<div class="ptrs" role="radiogroup" aria-label="Pointer">${POINTERS.map(([id, n]) => `<button class="ptr" data-pointer="${id}" role="radio" aria-checked="${v === id}"><i>${pointerSvg(id, pointerFill(st.voicePointerColour, st.accent))}</i><span>${n}</span></button>`).join("")}</div>`;
       if (r.kind === "mix") { const m = mix(); return `<div class="swatches dots mix">${m.map((c, i) => `<label class="swatch" style="--c:${c}" title="Change this colour" aria-label="Colour ${i + 1}"><input type="color" data-mix="${i}" value="${c}"></label>`).join("")}${m.length < 6 ? `<button class="swatch add" data-mixadd aria-label="Add a colour" title="Add a colour">+</button>` : ""}${m.length > 1 ? `<button class="swatch add" data-mixless aria-label="Remove the last colour" title="Remove the last colour">−</button>` : ""}</div>`; }
       if (r.kind === "text") return `<input class="stext" data-text="${r.k}" value="${esc(String(v ?? ""))}" placeholder="${esc(r.ph)}" maxlength="400" spellcheck="false" autocomplete="off">`;
-      if (r.kind === "access") return `<button class="sw" role="switch" data-sw="${r.k}" aria-checked="${!!v}" aria-label="${esc(r.label)}"></button>`;
+      if (r.kind === "access" || r.kind === "talk") return `<button class="sw" role="switch" data-sw="${r.k}" aria-checked="${!!v}" aria-label="${esc(r.label)}"></button>`;
       if (r.kind === "packs") return "";
       const custom = !SWATCHES.some((c) => c.toLowerCase() === String(v).toLowerCase());
       return `<div class="swatches dots" role="radiogroup" aria-label="Accent">${SWATCHES.map((c) => `<button class="swatch" data-accent="${c}" style="--c:${c}" role="radio" aria-checked="${String(v).toLowerCase() === c.toLowerCase()}" aria-label="${c}"></button>`).join("")}<label class="swatch pick${custom ? "" : " off"}" style="--c:${/^#[0-9a-f]{6}$/i.test(String(v)) ? v : "#0A84FF"}" aria-label="Custom accent" title="Custom colour"><input type="color" data-accentpick value="${/^#[0-9a-f]{6}$/i.test(String(v)) ? v : "#0A84FF"}"></label></div>`;
+    };
+    const mac = /mac/i.test(navigator.platform), TICK = '<svg viewBox="0 0 12 12"><path d="M2.5 6.3 5 8.8 9.5 3.6"/></svg>';
+    /** The switch, the two keys, and whatever is still missing, one button each. */
+    const talkHtml = (r: Row) => {
+      const keys = (k: string, what: string) => `<div>${(mac ? ["⌃", "⌥", k] : ["Ctrl", "Alt", k]).map((x) => `<kbd>${x}</kbd>`).join("")}<span>${what}</span></div>`;
+      const top = `<div class="srow"><div class="what"><b>${esc(r.label)}</b><span>${esc(r.hint ?? "")}</span></div><div class="val">${ctl(r)}</div></div>`; if (!st.voice) return top;
+      const need = (name: string, why: string, button: string) => `<div class="pmt"><i></i><div><b>${name}</b><span>${why}</span></div>${button}</div>`;
+      const brain = brains && !brains.some((b) => b.id === st.voiceBrain && b.ready) && st.voiceBrain !== "none" ? need("AI model", brains.some((b) => b.ready) ? "Pick the one Isle may use" : "Sign in to Claude Code, or add another one", `<button class="chip sm pri" data-tomodel>Choose…</button>`) : "";
+      const allow = !st.voiceScreen ? "" : access.reopen ? need("One more step", "macOS counts what you allowed once Isle has opened again", `<button class="chip sm pri" data-reopen>Reopen</button>`)
+        : `${access.touch ? "" : need("Accessibility", "To click and type for you", `<button class="chip sm pri" data-access>Allow…</button>`)}${access.see ? "" : need("Screen Recording", "To see the app it works in", `<button class="chip sm pri" data-sight>Allow…</button>`)}`;
+      const left = brain + allow; return `${top}<div class="vkeys">${keys("V", "Hold and ask. Tap for a conversation")}${keys("D", "Hold, and it types what you say")}</div>${left ? `<div class="srow permit col"><div class="val">${left}</div></div>` : brains ? `<p class="vready"><i>${TICK}</i>Ready. Try “what is on my screen?”</p>` : ""}`;
+    };
+    /** What cannot be undone asks once more, in place. True on the second press. */
+    const sure = (b: HTMLElement, ask: string) => { if (b.dataset.sure) return true; const was = b.textContent; b.dataset.sure = "1"; b.textContent = ask; setTimeout(() => { delete b.dataset.sure; b.textContent = was; }, 4000); return false; };
+    /** The five voices, each to be heard with one press. Before the first one is here: how to get it. */
+    const voiceHtml = () => {
+      const now = NATURAL.find(([id]) => st.voiceVoice === PREFIX + id)?.[0] ?? NATURAL.find(([v]) => own.have.includes(v))?.[0] ?? "";
+      const bar = (part: number) => `<span class="vbar" role="progressbar" aria-valuenow="${Math.round(part * 100)}"><i style="width:${(part * 100).toFixed(1)}%"></i></span>`;
+      if (!own.ready) return `<div class="srow"><div class="what"><b>${getting ? "Getting the voice" : "Natural voice"}</b>${getting ? bar(getting.part) : `<span>Sounds like a person and needs no internet. In English. ${FIRST_MB} MB from Hugging Face, once. Until then your computer's own voice speaks</span>`}</div><div class="val">${getting ? `<button class="chip sm" data-stopvoice>Stop</button>` : `<button class="chip sm pri" data-getvoice="${NATURAL[0]![0]}">Get it</button>`}</div></div>`;
+      return `<div class="srow col"><div class="val"><div class="vcs" role="radiogroup" aria-label="Voice">${NATURAL.map(([id, n]) => `<button class="vc" data-vc="${id}" role="radio" aria-checked="${now === id}"${getting ? " disabled" : ""}><i>${voiceMark(saying === id ? "talk" : "rest")}</i><b>${n}</b>${getting?.id === id ? bar(getting.part) : own.have.includes(id) ? "" : `<span>${MORE_MB} MB</span>`}</button>`).join("")}</div></div><div class="what"><span>Made on this computer, in English. Other languages use your computer's own voice. <button class="lnk" data-dropvoice>Remove these voices</button></span></div></div>`;
+    };
+    /** Says hello with a voice, and its bars move meanwhile. */
+    const hello = async (id: string) => { saying = id; if (group === "voice") draw(); bridge.assist.say(HELLO, PREFIX + id); do await new Promise((x) => setTimeout(x, 250)); while (saying === id && (await bridge.assist.saying().catch(() => false))); if (saying === id) { saying = ""; if (panel.isConnected && group === "voice") draw(); } };
+    /** Fetches a natural voice, shows how far it is, and says hello with it. */
+    const getVoice = async (id: string) => {
+      if (getting) return; const first = !own.ready; getting = { id, part: 0 }; draw(); let got = false;
+      try {
+        await bridge.assist.natural.get(id, (part) => { if (!getting) return; getting.part = part; const b = panel.querySelector<HTMLElement>(".vbar"); if (b) { b.setAttribute("aria-valuenow", String(Math.round(part * 100))); b.firstElementChild!.setAttribute("style", `width:${(part * 100).toFixed(1)}%`); } });
+        ctx.update({ voiceVoice: PREFIX + id, ...(first ? { voiceSpeak: true } : {}) }); got = true;
+      } catch (e) { if (String(e) !== "Stopped") ctx.toast(String(e)); }
+      getting = null; own = await bridge.assist.natural.state().catch(() => own); if (panel.isConnected && group === "voice") draw(); if (got) void hello(id);
     };
     /** The models a person may already have, each with what it needs. The chosen one opens to show its two model names, or its key. */
     const brainHtml = (r: Row) => modelsHtml({ brains, current: st.voiceBrain, models: st, more: moreModels, open, typing }, r.hint ?? "");
@@ -57,11 +96,11 @@ export const settingsPage: Page = {
       const name = esc(away ? r.full ?? r.label : r.label), hint = r.hint ? `<span>${esc(r.hint)}</span>` : "", what = `<div class="what"><b>${name}</b>${hint}</div>`;
       if (away && ["packs", "brain", "theme"].includes(r.kind)) return `<div class="srow">${what}<div class="val"><button class="chip sm" data-goto="${GROUPS.find((g) => rowsOf(g).includes(r))!.id}">Open</button></div></div>`;
       if (r.kind === "brain") return brainHtml(r);
-      if (r.kind === "access" && !access) return `<div class="srow">${what}<div class="val"><button class="chip sm pri" data-access>Allow…</button>${ctl(r)}</div></div>`;
-      if (r.kind === "access" && !sight && s[r.k]) return `<div class="srow">${what}<div class="val"><button class="chip sm pri" data-sight title="macOS calls this Screen Recording">Let it see…</button>${ctl(r)}</div></div>`;
+      if (r.kind === "talk" && !away) return talkHtml(r);
+      if (r.kind === "voice") return voiceHtml();
       if (r.kind === "packs") return `<div class="srow col bare"><div class="val">${packCards(st.pack)}</div><div class="what"><span>A pack replaces your screens. Undo brings them back</span></div>${canUndoPack() ? `<div class="val"><button class="chip sm" data-undopack>Undo last pack</button></div>` : ""}</div>`;
       if (r.kind === "theme") return `<div class="srow col bare"><div class="val">${ctl(r)}</div></div>`;
-      if (r.kind === "palette") return `<div class="srow col">${what}<div class="val">${ctl(r)}</div></div>`;
+      if (r.kind === "palette" || r.kind === "pointer") return `<div class="srow col">${what}<div class="val">${ctl(r)}</div></div>`;
       return `<div class="srow">${what}<div class="val">${ctl(r)}</div></div>`;
     };
     const has = (r: Row) => (r.k !== "haptics" || hasHaptics) && (r.k !== "taskbarLyrics" || hasTaskbar) && (r.k !== "sysNotices" || hasNotices) && (r.k !== "screenshotCopy" || hasShots);
@@ -72,6 +111,7 @@ export const settingsPage: Page = {
     };
     /** What a page has beside its settings. */
     const more = (id: string): string => {
+      if (id === "usage") return usageHtml(book, span);
       if (id === "agents") return `<h4>Questions</h4><div class="scard"><div class="srow"><div class="what"><b>Answer Claude Code from here</b><span>Copy the setup and paste it into ~/.claude/settings.json once. Isle never changes that file. Try it sends a pretend question</span></div><div class="val"><button class="chip sm" data-testhook>Try it</button><button class="chip sm" data-copyhook>Copy setup</button></div></div></div>`;
       if (id === "clip") return `<div class="scard"><div class="srow"><div class="what"><b>History</b></div><div class="val"><button class="chip sm warn" data-clear>Clear clipboard history</button></div></div></div>`;
       if (id === "about") return `<div class="scard"><div class="srow"><div class="what"><b>Isle${version ? ` ${esc(version)}` : ""}</b><span data-upnote></span></div><div class="val"><button class="chip sm" data-check>Check for updates</button></div></div>
@@ -87,7 +127,7 @@ export const settingsPage: Page = {
     const fresh = (g: Group): Partial<Settings> | null => {
       if (g.id === "packs" || g.id === "tabs") return null;
       const d: Partial<Settings> = g.id === "look" ? { ...presetPatch(DEFAULTS.theme) } : {}, out = d as Record<string, unknown>;
-      for (const r of rowsOf(g)) if (!["brain", "access"].includes(r.kind) && !(r.k in d)) { out[r.k] = DEFAULTS[r.k]; if (r.kind === "range") for (const a of r.also ?? []) out[a] = DEFAULTS[a]; }
+      for (const r of rowsOf(g)) if (!["brain", "access", "voice", "talk"].includes(r.kind) && !(r.k in d)) { out[r.k] = DEFAULTS[r.k]; if (r.kind === "range") for (const a of r.also ?? []) out[a] = DEFAULTS[a]; }
       for (const k of ["shareUsage", "autoUpdate"]) delete out[k];
       return Object.keys(out).some((k) => s[k] !== out[k]) ? d : null;
     };
@@ -107,11 +147,15 @@ export const settingsPage: Page = {
     };
     bridge.capabilities().then((c) => { hasHaptics = c.haptics; hasHotkey = !c.docked; hasTaskbar = c.taskbar; hasNotices = c.notifications; hasShots = c.screenshots; draw(); }).catch(() => {});
     /** Only when the group is looked at: finding the tools and asking local servers is not free. */
-    const look = (again = true): Promise<void> => { const found = bridge.assist.providers().then((p) => { brains = p; if (group === "voice") draw(); if (again && p.some((x) => x.id === "opencode" && x.ready && !x.models.length)) setTimeout(() => { if (group === "voice" && panel.isConnected) void look(false); }, 2500); }).catch(() => { brains = []; draw(); }); void bridge.assist.sight(false).then((a) => { if (a !== sight) { sight = a; if (group === "voice") draw(); } }).catch(() => {}); void bridge.assist.allowed(false).then((a) => { if (a !== access) { access = a; if (group === "voice") draw(); } }).catch(() => {}); return found; };
-    if (group === "voice") void look();
+    const look = (again = true): Promise<void> => { const found = bridge.assist.providers().then((p) => { brains = p; if (group === "voice") draw(); if (again && p.some((x) => x.id === "opencode" && x.ready && !x.models.length)) setTimeout(() => { if (group === "voice" && panel.isConnected) void look(false); }, 2500); }).catch(() => { brains = []; draw(); }); void permits(); void bridge.assist.natural.state().then((n) => { own = n; if (group === "voice") draw(); }).catch(() => {}); return found; };
+    /** While something is missing it is looked at again and again, so the page follows the switch in System Settings. */
+    let permitT = 0;
+    const permits = async () => { clearTimeout(permitT); const a = await bridge.assist.access().catch(() => null); if (!panel.isConnected) return; if (a && (a.touch !== access.touch || a.see !== access.see || a.reopen !== access.reopen)) { access = a; if (group === "voice" && !panel.contains(document.activeElement?.closest("input[type=text], .stext, select") ?? null)) draw(); } if (group === "voice" && a && !(a.touch && a.see)) permitT = setTimeout(() => void permits(), 2500) as unknown as number; };
+    const tally = async () => { book = await bridge.assist.usage().catch(() => ({ days: {} })); if (panel.isConnected && group === "usage") draw(); };
+    if (group === "voice") void look(); if (group === "usage") void tally();
     bridge.version().then((v) => { version = v; if (group === "about") draw(); });
 
-    const go = (id: string) => { group = id; undoReset = null; query = find.value = ""; draw(); if (id === "voice") void look(); panel.scrollTop = 0; panel.animate([{ opacity: 0, transform: "translateY(6px)" }, { opacity: 1, transform: "none" }], { duration: 220, easing: "cubic-bezier(.22,1,.36,1)" }); };
+    const go = (id: string) => { group = id; undoReset = null; query = find.value = ""; draw(); if (id === "voice") void look(); if (id === "usage") void tally(); panel.scrollTop = 0; panel.animate([{ opacity: 0, transform: "translateY(6px)" }, { opacity: 1, transform: "none" }], { duration: 220, easing: "cubic-bezier(.22,1,.36,1)" }); };
     nav.addEventListener("click", (e) => { const b = (e.target as HTMLElement).closest<HTMLElement>("[data-g]"); if (b && (b.dataset.g !== group || query)) { ctx.haptic("tick"); go(b.dataset.g!); } });
     find.addEventListener("input", () => { query = find.value; draw(); panel.scrollTop = 0; });
     find.addEventListener("focus", () => { if (!find.dataset.held) { find.dataset.held = "1"; holdWhileTyping(find, ctx.hold); } });
@@ -121,6 +165,9 @@ export const settingsPage: Page = {
     const put = (d: Partial<Settings>) => { ctx.update(d); for (const [k, v] of Object.entries(d)) if (typeof v === "boolean") tell(k, v); ctx.haptic("snap"); draw(); };
     /** A switch or slider keeps its own animation, so only the Reset button is drawn again. */
     const resetChip = () => { const hd = panel.querySelector(".shd"), g = GROUPS.find((x) => x.id === group); if (!hd || !g || query) return; undoReset = null; const on = !!fresh(g), b = hd.querySelector("button"); if (b && (!on || b.dataset.unreset !== undefined)) b.remove(); if (on && !hd.querySelector("button")) hd.insertAdjacentHTML("beforeend", `<button class="chip sm" data-resetgroup>Reset</button>`); };
+    // A day under the pointer, or under the keyboard, is read out above the bars.
+    const point = (e: Event) => { const out = panel.querySelector<HTMLElement>("[data-uread]"); if (out) out.textContent = (e.type === "pointerleave" ? null : (e.target as HTMLElement).closest<HTMLElement>("[data-day]")?.dataset.day) ?? out.dataset.rest!; };
+    for (const t of ["pointerover", "pointerleave", "focusin"]) panel.addEventListener(t, point);
     panel.addEventListener("input", (e) => {
       const t = e.target as HTMLInputElement; const k = t.dataset.range; if (!k) return;
       const r = GROUPS.flatMap(rowsOf).find((x) => x.k === k) as Extract<Row, { kind: "range" }>;
@@ -140,7 +187,7 @@ export const settingsPage: Page = {
       const ch = t.closest<HTMLElement>("[data-v]");
       if (ch) { const k = (ch.parentElement as HTMLElement).dataset.choice!; ctx.update({ [k]: ch.dataset.v } as Partial<Settings>); ctx.haptic("tick"); draw(); return; }
       const sw = t.closest<HTMLElement>("[data-sw]");
-      if (sw) { const k = sw.dataset.sw!, on = sw.getAttribute("aria-checked") !== "true"; sw.setAttribute("aria-checked", String(on)); ctx.update({ [k]: on } as Partial<Settings>); tell(k, on); if (!query && (k === "voice" || k === "glowVoice")) setTimeout(draw, 220); else resetChip(); return; }
+      if (sw) { const k = sw.dataset.sw!, on = sw.getAttribute("aria-checked") !== "true"; sw.setAttribute("aria-checked", String(on)); ctx.update({ [k]: on } as Partial<Settings>); tell(k, on); if (!query && (k === "voice" || k === "glowVoice" || k === "voiceSpeak" || k === "voiceCut" || k === "voiceScreen" || k === "voiceCursor")) setTimeout(draw, 220); else resetChip(); return; }
       const pk = t.closest<HTMLElement>("[data-pack]");
       if (pk) { const p = packById(pk.dataset.pack!); if (p) { applyPack(ctx, p); ctx.haptic("snap"); ctx.toast(`${p.name} pack`); draw(); } return; }
       if (t.closest("[data-undopack]")) { if (undoPack(ctx)) { ctx.toast("Pack undone"); draw(); } return; }
@@ -148,6 +195,8 @@ export const settingsPage: Page = {
       if (th) { ctx.update(presetPatch(th.dataset.theme as Settings["theme"])); ctx.haptic("tick"); draw(); return; }
       const co = t.closest<HTMLElement>("[data-color]");
       if (co) { ctx.update({ glowColor: co.dataset.color! }); ctx.haptic("tick"); draw(); return; }
+      const pt = t.closest<HTMLElement>("[data-pointer]");
+      if (pt) { ctx.update({ voicePointer: pt.dataset.pointer as Settings["voicePointer"] }); ctx.haptic("tick"); draw(); return; }
       const ac = t.closest<HTMLElement>("[data-accent]");
       if (ac) { ctx.update({ accent: ac.dataset.accent! }); ctx.haptic("tick"); draw(); return; }
       const pg = t.closest<HTMLElement>("[data-page]");
@@ -171,8 +220,16 @@ export const settingsPage: Page = {
         typing = "";
         open = ""; if (ctx.settings.voiceBrain !== id) ctx.update({ voiceBrain: id, voiceFastModel: "", voiceNormalModel: "" }); ctx.haptic("tick"); draw(); return;
       }
-      if (t.closest("[data-sight]")) { void bridge.assist.sight(true); ctx.toast("Turn Isle on in the window that opens"); return; }
-      if (t.closest("[data-access]")) { void bridge.assist.allowed(true); ctx.toast("Turn Isle on in the window that opens"); return; }
+      if (t.closest("[data-sight]")) { void bridge.assist.sight(true).then(permits); ctx.toast("Switch Isle on in the window that opens"); return; }
+      if (t.closest("[data-access]")) { void bridge.assist.allowed(true).then(permits); ctx.toast("Switch Isle on in the window that opens"); return; }
+      if (t.closest("[data-reopen]")) { bridge.assist.restart(); return; }
+      const vc = t.closest<HTMLElement>("[data-vc]"); if (vc) { const id = vc.dataset.vc!; ctx.haptic("tick"); if (!own.have.includes(id)) { void getVoice(id); return; } if (saying === id) { saying = ""; bridge.assist.say("", ""); draw(); return; } ctx.update({ voiceVoice: PREFIX + id }); void hello(id); return; }
+      if (t.closest("[data-tomodel]")) { panel.querySelector(".mlist")?.scrollIntoView({ block: "center", behavior: "smooth" }); return; }
+      const sp = t.closest<HTMLElement>("[data-spanv]"); if (sp) { span = sp.dataset.spanv as Span; ctx.haptic("tick"); draw(); return; }
+      const cu = t.closest<HTMLElement>("[data-clearusage]"); if (cu) { if (!sure(cu, "Press again to clear the count")) return; bridge.assist.clearUsage().then(tally).catch((e) => ctx.toast(String(e))); return; }
+      const gv = t.closest<HTMLElement>("[data-getvoice]"); if (gv) { void getVoice(gv.dataset.getvoice!); return; }
+      if (t.closest("[data-stopvoice]")) { bridge.assist.natural.stop(); return; }
+      const dv = t.closest<HTMLElement>("[data-dropvoice]"); if (dv) { if (!sure(dv, "Press again to remove them")) return; bridge.assist.natural.remove().then(async () => { if (st.voiceVoice.startsWith(PREFIX)) ctx.update({ voiceVoice: "" }); own = await bridge.assist.natural.state(); draw(); ctx.toast("Natural voices removed"); }).catch((e) => ctx.toast(String(e))); return; }
       if (t.closest("[data-moremodels]")) { moreModels = !moreModels; open = ""; draw(); return; }
       const su = t.closest<HTMLElement>("[data-setup], [data-changekey]");
       if (su) {
@@ -227,6 +284,6 @@ export const settingsPage: Page = {
     draw();
     const jump = (e: Event) => { const id = (e as CustomEvent<string>).detail; if (id && (id !== group || query)) go(id); };
     window.addEventListener(SETTINGS_GROUP_EVENT, jump);
-    return () => { ctx.glowPreview?.(false); window.removeEventListener(SETTINGS_GROUP_EVENT, jump); };
+    return () => { clearTimeout(permitT); ctx.glowPreview?.(false); window.removeEventListener(SETTINGS_GROUP_EVENT, jump); };
   },
 };
