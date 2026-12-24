@@ -278,9 +278,9 @@ fn set_key(provider: &str, key: &str, base: &str) -> Result<(), String> {
     })
 }
 
-fn warm(provider: &str, model: &str, system: &str) {
+fn warm(provider: &str, model: &str, system: &str, greet: bool) {
     match provider {
-        "claude" => claude::warm(model, system),
+        "claude" => claude::warm(model, system, greet),
         "ollama" if !model.is_empty() => {
             static LAST: Mutex<Option<(Instant, String)>> = Mutex::new(None);
             let what = format!("{model}\n{system}");
@@ -304,9 +304,10 @@ pub async fn brain_providers() -> Vec<Provider> { off(|| providers(&store::load(
 /// it is forgotten when both are empty.
 #[tauri::command]
 pub async fn brain_set_key(provider: String, key: String, base: String) -> Result<(), String> { off(move || set_key(&provider, &key, &base)).await? }
-/// Get the model process or connection ready so the first answer is fast. Cheap to call often.
+/// Get the model process or connection ready so the first answer is fast. Cheap to call often. `greet`: a question is
+/// about to come, so the connection may be opened too.
 #[tauri::command]
-pub async fn brain_warm(provider: String, model: String, system: String) { let _ = off(move || warm(&provider, &model, &system)).await; }
+pub async fn brain_warm(provider: String, model: String, system: String, greet: bool) { let _ = off(move || warm(&provider, &model, &system, greet)).await; }
 /// Returns at once; everything about the answer, errors too, arrives as `isle://brain`.
 #[tauri::command]
 pub async fn brain_ask(app: AppHandle, ask: Ask) -> Result<(), String> {
