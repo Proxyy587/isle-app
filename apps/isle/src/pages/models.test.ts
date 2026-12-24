@@ -25,3 +25,7 @@ test("a model typed by hand stays chosen, and names are escaped", () => {
   const h = modelsHtml(view({ models: { voiceFastModel: "x<y", voiceNormalModel: "" } }), "n");
   expect(h).toContain('value="x&lt;y" selected'); expect(h).not.toContain("x<y");
 });
+test("a pasted key says whose it is", async () => {
+  const { keyOwner } = await import("./models");
+  expect(["sk-ant-api03-x", "sk-or-v1-x", "gsk_abc", ` AIza${"x".repeat(35)} `, "sk-proj-abc", "sk-abc", "hello"].map(keyOwner)).toEqual(["anthropic", "openrouter", "groq", "google", "openai", null, null]);
+});
