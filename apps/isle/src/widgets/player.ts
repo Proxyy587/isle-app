@@ -5,6 +5,7 @@ import { music } from "../shell/music";
 import { load, save } from "../shell/store";
 import { esc } from "../shell/ui";
 import { follow, lyricsView, type LyricsView } from "./lyrics-view";
+import { printed } from "./harbour/dress";
 import { register } from "./registry";
 
 const fmt = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}`;
@@ -74,6 +75,7 @@ register({
               const cv = document.createElement("canvas"); cv.width = cv.height = 28; cv.getContext("2d")!.drawImage(img, 0, 0, 28, 28);
               img.onload = null; img.src = cv.toDataURL();
             }
+            img.onload = null; if (img.src.startsWith("data:") || img.src.startsWith("blob:") || !/^https?:/.test(img.src) || new URL(img.src).origin === location.origin) printed(img);
           };
         }
       } else { artSrc = ""; a.innerHTML = NOTE; player.style.removeProperty("--art"); }

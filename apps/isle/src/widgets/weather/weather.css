@@ -1,4 +1,4 @@
-.bslot[data-w=weather] { padding: 0; overflow: hidden; } .bslot.sz-f[data-w=weather] { height: 312px; }
+.bslot[data-w=weather]:has(> .sky) { padding: 0; overflow: hidden; } .bslot.sz-f[data-w=weather] { height: 312px; }
 .wx { position: relative; isolation: isolate; flex: 1; width: 100%; height: 100%; min-height: 0; overflow: hidden; color: var(--w3, #fff); background: var(--w0, #123); --pad: 14px; }
 /* The Mac's web view gives a canvas a layer of its own and can paint it over what follows, so the words get theirs. */
 .wx > :not(canvas) { z-index: 1; will-change: transform; } .wx > .wx-set { z-index: 2; }
@@ -15,4 +15,19 @@
 .wx-f { display: flex; gap: 6px; align-items: center; } .wx-f input { flex: 1; min-width: 0; } .wx-l { display: grid; }
 .wx-l button { display: flex; align-items: baseline; gap: 8px; min-width: 0; padding: 6px 8px; border-radius: 7px; text-align: left; color: inherit; font-size: 12.5px; } .wx-l button:hover, .wx-l button:focus-visible { background: color-mix(in srgb, var(--w3) 16%, transparent); }
 .wx-l b { flex: none; max-width: 60%; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .wx-l span { min-width: 0; font-size: 11px; opacity: .75; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .wx-m { padding: 6px 8px; font-size: 12px; } .wx-set p { margin: 0; font-size: 10.5px; line-height: 1.4; opacity: .8; }
-html[data-theme=pixel] .wx :is(.wx-t, .wx-d, .wx-s, .wx-l button) { border-radius: 0; }
+
+/* the plain face: the theme's own card, font and colours */
+.wx.plain { --w3: var(--ink); --w2: var(--ink2); --w0: var(--bg); --pad: 0px; background: none; overflow: visible; display: grid; grid-template: "i t d" auto "c c c" minmax(0, 1fr) / auto minmax(0, 1fr) auto; gap: 0 10px; align-items: center; }
+.plain > :not(canvas) { will-change: auto; } .plain .wx-t { position: static; grid-area: t; max-width: 100%; padding: 2px 6px; margin-left: -6px; text-shadow: none; } .plain .wx-t:hover { background: var(--t1); } .plain .wx-t span { color: var(--ink2); font-weight: 400; }
+.wx-i { grid-area: i; width: 38px; height: 38px; } .wi { width: 100%; height: 100%; fill: none; stroke: var(--ink); stroke-width: 1.4; stroke-linecap: round; stroke-linejoin: round; } .wi .s { stroke: var(--warm, #ffb340); } .wi .m { stroke: var(--ink); } .wi .r { stroke: var(--accent); }
+.plain .wx-d { position: static; grid-area: d; height: auto; display: flex; align-items: flex-start; gap: 1px; padding: 0 4px; margin-right: -4px; color: var(--ink); } .plain .wx-d:hover { background: var(--t1); } .plain .wx-d b { font-size: 40px; font-weight: 600; letter-spacing: -.035em; line-height: 1.1; } .plain .wx-d i { font-style: normal; font-size: 20px; font-weight: 600; line-height: 1; margin: 7px 0 0 1px; }
+.wx-r { display: none; margin: 0; font-size: 11.5px; color: var(--ink2); }
+.wx-c { grid-area: c; align-self: stretch; min-height: 0; margin-top: 10px; } .wx-c svg { display: block; width: 100%; height: 100%; overflow: visible; } .wl { fill: none; stroke: var(--accent); stroke-width: 2; vector-effect: non-scaling-stroke; stroke-linejoin: round; } .wf { fill: var(--accent); opacity: .13; } .wn { fill: var(--t1); } .wr { fill: var(--accent); opacity: .38; }
+.wx-m1, .wx-m2 { position: absolute; left: calc(100% * var(--at, .5)); pointer-events: none; } .wx-m1 { width: 1px; background: var(--ink3); } .wx-m2 { width: 11px; height: 11px; margin: -5.5px; border-radius: 50%; background: var(--ink); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 45%, transparent); }
+.plain:is([data-size=l], [data-size=f]) { --top: 78px; --foot: 20px; } .plain[data-size=m] { --top: 56px; --foot: 0px; }
+.plain:not([data-size=s]) .wx-m1 { top: var(--top); bottom: var(--foot); } .plain:not([data-size=s]) .wx-m2 { top: calc(var(--top) + (100% - var(--top) - var(--foot)) * var(--up, .5)); }
+.plain:is([data-size=l], [data-size=f]) .wx-c { margin: 36px 0 20px; } .plain:is([data-size=l], [data-size=f]) { --top: 80px; } .plain .wx-h { bottom: auto; top: 58px; color: var(--ink); left: clamp(18px, 100% * var(--at, .5), 100% - 18px); font-size: 11.5px; } .plain .wx-x { bottom: 0; } .plain .wx-x i { left: calc(100% * var(--h) / 24); }
+.plain .wx-s { height: auto; top: 50px; } .plain[data-size=m] .wx-c { margin-top: 10px; }
+.plain[data-size=s] { grid-template: "t i" auto "d d" 1fr "r r" auto / minmax(0, 1fr) auto; } .plain[data-size=s] .wx-i { width: 30px; height: 30px; } .plain[data-size=s] .wx-d { justify-self: start; align-self: center; margin-left: -4px; } .plain[data-size=s] .wx-d b { font-size: 38px; } .plain[data-size=s] .wx-r { display: block; grid-area: r; }
+.plain[data-size=s] :is(.wx-c, .wx-m1, .wx-m2) { display: none; } .plain .wx-set { inset: -14px; padding: 14px; background: var(--bg); background-image: linear-gradient(var(--t1), var(--t1)); }
+html[data-theme=pixel] :is(.wx-t, .wx-d, .wx-s, .wx-l button, .wx-m2) { border-radius: 0; } html[data-theme=pixel] .wi { shape-rendering: auto; }
