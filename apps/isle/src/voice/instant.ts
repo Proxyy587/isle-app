@@ -6,8 +6,9 @@ import type { Call } from "./lines";
 import { COLOURS, SITES, SIZE_WORDS, address, findApp, findScreenNamed, findSpec, findWidget, norm, type Spec } from "./names";
 import { matchCommand } from "./router";
 import { FILLERS } from "./spoken";
+import { named, type Routine } from "./routines";
 
-export interface Known { screens: Screen[]; current: string; apps: string[]; specs: Spec[]; /** Helpers have been at work in this conversation. */ crew?: boolean; /** Something is drawn on the screen. */ ink?: boolean }
+export interface Known { screens: Screen[]; current: string; apps: string[]; specs: Spec[]; /** Helpers have been at work in this conversation. */ crew?: boolean; /** Something is drawn on the screen. */ ink?: boolean; routines?: Routine[]; /** The last thing done that can simply be done once more. */ last?: Call | null }
 
 const POLITE = /^(?:(?:hey|hi|ok|okay)\s+)?(?:isle|aisle|jarvis)?[\s,.!]*(?:(?:please|now|just|so|and|then|can you|could you|would you|will you|i want you to|i want to|i d like to|id like to|let s|lets|go ahead and)\s+)*/i;
 const TAIL = /[\s,]*(?:please|for me|right now|thanks|thank you|okay|ok)?[\s.!?]*$/i;
@@ -38,6 +39,16 @@ function single(raw: string, k: Known, now: Date): Call[] | null {
   if (/^close (?:both|all|both of them|all of them|them|them all|the helpers?|(?:both |all )?(?:of )?(?:the |those |these |their )?(?:helper s? ?)?windows|the windows (?:of )?(?:the helpers|they|you) ?(?:opened)?)$/.test(s) && k.crew) return one("helper.close");
 
   if (k.ink && /^(?:clear|wipe|erase|remove|delete|hide)(?: off| away)?(?: (?:it|that|this|them|all|everything|(?:the |that |this |your |all )*(?:drawings?|marks?|lines?|circles?|arrows?|ink|screen|notes?)))?(?: off| away)?$/.test(s)) return one("draw.clear");
+
+  // Routines: kept, done, removed
+  if ((m = said.match(/^(?:save|keep|store) (this|that|these|it|all (?:of )?(?:this|that|it)|everything|the last (?:one|thing)) as (.{2,48})$/i)) && !FILES.test(m[2]!) && (/^(?:my|the)\b/i.test(m[2]!) || /\b(?:routine|setup|set up|mode|workflow|ritual|start|shutdown)\b/i.test(m[2]!))) return one("routine.save", { name: m[2]!.replace(/^(?:(?:a|my|the)\s+)?(?:routine\s+)?(?:(?:called|named)\s+)?/i, "") || m[2]!, which: /^(?:that|it|the last)/i.test(m[1]!) ? "last" : "all" });
+  if ((m = said.match(/^(?:make|create|add|save|new) (?:me )?(?:a )?(?:new )?routine (?:called |named )?["“]?([^:,"”]{2,32}?)["”]?\s*(?::|,|\bthat\b|\bwhich\b|\bto\b)\s*(.{4,600})$/i))) return one("routine.save", { name: m[1]!, do: m[2]! });
+  if (k.routines?.length) {
+    if ((m = s.match(/^(?:delete|remove|forget|get rid of) (.+?) routine$/) ?? s.match(/^(?:delete|remove|forget|get rid of) (?:the |my )?routine (.+)$/)) && named(k.routines, m[1]!)) return one("routine.drop", { name: m[1] });
+    if ((m = s.match(/^(?:(?:run|start|do|launch|begin|open|use|activate|set up|time for) )?(.+)$/))) { const r = named(k.routines, m[1]!) ?? named(k.routines, s); if (r) return one("routine.run", { name: r.name }); }
+  }
+  // Once more, or a little more, of what was just done
+  if (k.last) { const c = once(s, k.last); if (c) return [c]; }
 
   // Screens
   if ((m = said.match(/^(?:add|create|make|open|new)\s+(?:me\s+)?(?:a\s+|an\s+)?(?:new\s+)?(?:screen|page|tab)\s+(?:called|named|for)\s+(.{1,24})$/i)) && !/\b(?:with|and|that)\b/i.test(m[1]!)) return one("screen.add", { name: m[1]! });
@@ -100,17 +111,34 @@ function single(raw: string, k: Known, now: Date): Call[] | null {
   return null;
 }
 
+/** "Save this as a PDF" is about a file, not a routine. */
+const FILES = /\b(?:pdf|file|draft|document|doc|docx|image|png|jpe?g|csv|txt|copy|template|bookmark|note|photo|picture|svg|zip)\b/i;
+/** Things that make sense a second time, and those of which there can be more or less. */
+const TWICE = /^(?:scroll|keys|music|volume\.step|timer\.add|widget\.size|widget\.move|tap)$/, AMOUNT: Record<string, string> = { scroll: "lines", "volume.step": "delta", "timer.add": "seconds" };
+/** "Again", "a little more", "a lot more", "back a bit": the last thing, by as much as was said. */
+export function once(s: string, last: Call): Call | null {
+  if (!TWICE.test(last.t)) return null; const k = AMOUNT[last.t], n = k ? Number(last.a[k]) : NaN;
+  if (/^(?:again|once more|one more(?: time)?|(?:do|and) (?:it|that) again|same again|repeat(?: that| it)?|do that once more|another one)$/.test(s)) return last.t === "music" && last.a.cmd !== "next" && last.a.cmd !== "prev" ? null : last;
+  if (!k || !Number.isFinite(n) || !n) return null; const by = (f: number, unit: number) => ({ t: last.t, a: { ...last.a, [k]: Math.sign(n * f) * Math.max(unit, Math.round(Math.abs(n * f))) } }), unit = last.t === "scroll" ? 3 : last.t === "timer.add" ? 30 : 3;
+  if (/^(?:and )?(?:more|keep going|go on|further|continue|(?:some|even) more|keep scrolling)$/.test(s)) return last;
+  if (/^(?:just )?(?:a )?(?:little|tiny|bit|little bit|tiny bit)(?: bit)? (?:more|further)$/.test(s)) return by(0.35, unit);
+  if (/^(?:a lot|much|way|lots) (?:more|further)$/.test(s)) return by(3, unit);
+  if (/^(?:go |no )?(?:back|the other way)$/.test(s)) return by(-1, unit);
+  if (/^(?:go |no )?back (?:up |down )?(?:just )?(?:a )?(?:little|bit|little bit)$/.test(s) || /^(?:that was |that s )?(?:a (?:little|bit) )?too (?:much|far)$/.test(s)) return by(-0.35, unit);
+  return null;
+}
+
 /** "Play chess" is not a song: only what is clearly music goes straight to the player, the model decides about the rest. */
 const MUSIC = /\b(?:songs?|music|albums?|playlists?|artists?|tracks?|radio|soundtrack|beats|tunes?|podcasts?|by|lo-?fi|jazz|rock|pop|hip ?hop|classical|remix|acoustic|live version)\b/i;
 /** More than one thing was asked for, which a single search does not cover. */
 const MORE = /\b(?:and|then)\s+(?:then\s+)?(?:open|click|tell|find|send|write|book|buy|order|play|summari|compare|read|give|show|make|add|put|reply|email|pick|choose|download|sign|fill|type|post)/i;
 /** What to do, or null when a model has to think about it. Several things in one breath work when every part is clear. */
 export function instant(text: string, k: Known, now = new Date()): Call[] | null {
-  const t = text.split(/\s+/).filter((w) => !FILLERS.has(w.toLowerCase().replace(/[^a-z]/g, ""))).join(" ").trim();
+  const t = text.split(/\s+/).filter((w) => !FILLERS.has(w.toLowerCase().replace(/[^a-z]/g, ""))).join(" ").trim().replace(TAIL, "");
   if (!t || t.length > 400) return null;
   const parts = t.split(/\s*(?:[,.;]\s*(?:and\s+)?(?:then\s+)?|\s+(?:and then|then|and)\s+)\s*/i).filter((x) => /[a-z0-9]/i.test(x));
   // A list of commands wins over one command with "and" in it only when every part stands alone as an order.
-  if (parts.length > 1 && parts.length <= 6 && !/^\s*(?:type|dictate)\b/i.test(t.replace(POLITE, ""))) {
+  if (parts.length > 1 && parts.length <= 6 && !/^\s*(?:(?:type|dictate)\b|(?:make|create|add|save|new)\b.{0,16}\broutine\b)/i.test(t.replace(POLITE, ""))) {
     const all = parts.map((p) => single(p, k, now));
     if (all.every((x): x is Call[] => !!x)) return all.flat();
     if (all.filter((x) => x && !["play", "search", "task.add", "note.add"].includes(x[0]!.t)).length > 0) { const w = single(t, k, now); return w && ["task.add", "note.add", "search", "play"].includes(w[0]!.t) && !all.slice(1).some(Boolean) ? w : null; }

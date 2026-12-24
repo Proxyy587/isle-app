@@ -8,13 +8,15 @@ import { keyOwner, modelsHtml } from "./models";
 import { drop, keep, LONG, memos, MOST } from "../voice/memory";
 import { waits } from "../voice/session";
 import type { Access, Provider, UsedBook } from "../platform/assist";
-import { usageHtml, type Span } from "./usage";
+import { historyHtml, usageHtml, type Span } from "./usage";
+import { clearDiary, diary } from "../voice/diary";
+import { describe, dropRoutine, keepRoutine, LONG_NAME, LONG_WORDS, MOST_ROUTINES, routines } from "../voice/routines";
 import { voiceMark } from "../shell/voicemark";
 import { FIRST_MB, MORE_MB, NATURAL, PREFIX, type NaturalState } from "../platform/natural";
 import { packById } from "../shell/packs";
 import { applyPack, canUndoPack, packCards, undoPack } from "./packs";
 import { clearClipboard } from "./clipboard";
-import { copyHookSetup, testHook } from "./agents";
+import { copyHookSetup, copyToolSetup, testHook, type Setup } from "./agents";
 import { glyph } from "../shell/glyphs";
 import { MAX_SCREENS, addScreen, defaultScreens, moveScreen, patchScreen, removeScreen, type Screen } from "../shell/screens";
 import { screens } from "../shell/screenstore";
@@ -38,6 +40,7 @@ let undoReset: { id: string; was: Partial<Settings> } | null = null;
 export const settingsPage: Page = {
   id: "settings", name: "Settings", icon: "gear", width: 600,
   mount(el, ctx) {
+    let entry = 0, allHistory = false;
     let group = lastGroup, hasHaptics = false, hasHotkey = true, hasTaskbar = false, hasNotices = false, hasShots = false, version = "", brains: Provider[] | null = null, access: Access = { touch: true, see: true, reopen: false }, book: UsedBook | null = null, span: Span = "30", saying = "", own: NaturalState = { ready: false, have: [], bytes: 0 }, open = "", moreModels = false, typing: "" | "voiceFastModel" | "voiceNormalModel" = "", query = "";
     const s = ctx.settings as unknown as Record<string, unknown>;
     el.innerHTML = `<div class="settings"><div class="sside"><label class="sfind">${glyph("search")}<input data-find placeholder="Search" aria-label="Search settings" spellcheck="false" autocomplete="off"></label><nav class="snav" data-nav></nav></div><div class="spanel" data-panel></div></div>`;
@@ -72,6 +75,7 @@ export const settingsPage: Page = {
         : `${access.touch ? "" : need("Accessibility", "To click and type for you", `<button class="chip sm pri" data-access>Allow…</button>`)}${access.see ? "" : need("Screen Recording", "To see the app it works in", `<button class="chip sm pri" data-sight>Allow…</button>`)}`;
       const left = brain + allow; return `${top}<div class="vkeys">${keys("V", "Hold and ask. Tap for a conversation")}${keys("D", "Hold, and it types what you say")}</div>${left ? `<div class="srow permit col"><div class="val">${left}</div></div>` : brains ? `<p class="vready"><i>${TICK}</i>Ready. Try “what is on my screen?”</p>` : ""}`;
     };
+    const addRoutine = () => { const [n, w] = ["name", "words"].map((x) => panel.querySelector<HTMLInputElement>(`[data-routine="${x}"]`)); if (!n?.value.trim()) return n?.focus(); if (!w?.value.trim()) return w?.focus(); if (keepRoutine({ name: n.value, words: w.value })) { (document.activeElement as HTMLElement | null)?.blur(); n.value = w.value = ""; draw(); } };
     const addMemo = () => { const i = panel.querySelector<HTMLInputElement>("[data-memo]"); if (!i?.value.trim()) return i?.focus(); if (keep(i.value)) { i.blur(); i.value = ""; draw(); } };
     /** What cannot be undone asks once more, in place. True on the second press. */
     const sure = (b: HTMLElement, ask: string) => { if (b.dataset.sure) return true; const was = b.textContent; b.dataset.sure = "1"; b.textContent = ask; setTimeout(() => { delete b.dataset.sure; b.textContent = was; }, 4000); return false; };
@@ -107,6 +111,8 @@ export const settingsPage: Page = {
       }
       if (r.kind === "memory" && !away) { const l = memos();
         return `<div class="srow">${what}<div class="val">${ctl(r)}</div></div>${!st.voiceRemember ? "" : `${l.map((m, i) => `<div class="srow memo"><div class="what"><b>${esc(m.text)}</b>${m.app ? `<span>Only in ${esc(m.app)}</span>` : ""}</div><div class="val"><button class="ibtn" data-dropmemo="${i}" aria-label="Forget this" title="Forget this">${glyph("trash")}</button></div></div>`).join("")}${l.length < MOST ? `<div class="srow memo"><div class="keyrow"><input class="stext" data-memo placeholder="${l.length ? "Something else to remember" : "I sign emails with Best, Sam"}" aria-label="Something to remember" maxlength="${LONG}" autocomplete="off"><button class="chip sm" data-addmemo>Add</button></div></div>` : ""}`}`; }
+      if (r.kind === "routines") { const l = routines(); // what is in each is there to read, so nobody has to run it to find out
+        return `<div class="srow">${what}</div>${away ? "" : `${l.map((x) => `<div class="srow memo"><div class="what"><b>${esc(x.name)}</b><span>${esc(describe(x).slice(0, 200))}</span></div><div class="val"><button class="ibtn" data-droproutine="${esc(x.name)}" aria-label="Remove ${esc(x.name)}" title="Remove">${glyph("trash")}</button></div></div>`).join("")}${l.length < MOST_ROUTINES ? `<div class="srow memo"><div class="keyrow rout"><input class="stext" data-routine="name" placeholder="Name" aria-label="Name of the routine" maxlength="${LONG_NAME}" autocomplete="off"><input class="stext" data-routine="words" placeholder="Open Mail and Slack, volume to 20" aria-label="What it does" maxlength="${LONG_WORDS}" autocomplete="off"><button class="chip sm" data-addroutine>Add</button></div></div>` : ""}`}`; }
       if (r.kind === "packs") return `<div class="srow col bare"><div class="val">${packCards(st.pack)}</div><div class="what"><span>A pack replaces your screens. Undo brings them back</span></div>${canUndoPack() ? `<div class="val"><button class="chip sm" data-undopack>Undo last pack</button></div>` : ""}</div>`;
       if (r.kind === "theme") return `<div class="srow col bare"><div class="val">${ctl(r)}</div></div>`;
       if (r.kind === "palette" || r.kind === "pointer") return `<div class="srow col">${what}<div class="val">${ctl(r)}</div></div>`;
@@ -120,8 +126,8 @@ export const settingsPage: Page = {
     };
     /** What a page has beside its settings. */
     const more = (id: string): string => {
-      if (id === "usage") return usageHtml(book, span);
-      if (id === "agents") return `<h4>Questions</h4><div class="scard"><div class="srow"><div class="what"><b>Answer Claude Code from here</b><span>Copy the setup and paste it into ~/.claude/settings.json once. Isle never changes that file. Try it sends a pretend question</span></div><div class="val"><button class="chip sm" data-testhook>Try it</button><button class="chip sm" data-copyhook>Copy setup</button></div></div></div>`;
+      if (id === "usage") return usageHtml(book, span) + historyHtml(diary(), st.voiceDiary, entry, allHistory);
+      if (id === "agents") return `${st.agentTools ? `<div class="scard"><div class="srow"><div class="what"><b>Add it to your agent</b><span>Copies what to run or paste, once. New sessions then have Isle</span></div><div class="val"><button class="chip sm" data-copytool="claude">Claude Code</button><button class="chip sm" data-copytool="codex">Codex</button><button class="chip sm" data-copytool="json">Cursor</button></div></div></div>` : ""}<h4>Questions</h4><div class="scard"><div class="srow"><div class="what"><b>Answer Claude Code from here</b><span>Copy the setup and paste it into ~/.claude/settings.json once. Isle never changes that file. Try it sends a pretend question</span></div><div class="val"><button class="chip sm" data-testhook>Try it</button><button class="chip sm" data-copyhook>Copy setup</button></div></div></div>`;
       if (id === "clip") return `<div class="scard"><div class="srow"><div class="what"><b>History</b></div><div class="val"><button class="chip sm warn" data-clear>Clear clipboard history</button></div></div></div>`;
       if (id === "about") return `<div class="scard"><div class="srow"><div class="what"><b>Isle${version ? ` ${esc(version)}` : ""}</b><span data-upnote></span></div><div class="val"><button class="chip sm" data-check>Check for updates</button></div></div>
           <div class="srow"><div class="what"><b>Start over</b><span>Every setting back to how it came. Your screens stay</span></div><div class="val"><button class="chip sm" data-reset>Reset all settings</button></div></div>
@@ -136,7 +142,7 @@ export const settingsPage: Page = {
     const fresh = (g: Group): Partial<Settings> | null => {
       if (g.id === "packs" || g.id === "tabs") return null;
       const d: Partial<Settings> = g.id === "look" ? { ...presetPatch(DEFAULTS.theme) } : {}, out = d as Record<string, unknown>;
-      for (const r of rowsOf(g)) if (!["brain", "access", "voice", "talk", "memory"].includes(r.kind) && !(r.k in d)) { out[r.k] = DEFAULTS[r.k]; if (r.kind === "range") for (const a of r.also ?? []) out[a] = DEFAULTS[a]; }
+      for (const r of rowsOf(g)) if (!["brain", "access", "voice", "talk", "memory", "routines"].includes(r.kind) && !(r.k in d)) { out[r.k] = DEFAULTS[r.k]; if (r.kind === "range") for (const a of r.also ?? []) out[a] = DEFAULTS[a]; }
       for (const k of ["shareUsage", "autoUpdate"]) delete out[k];
       return Object.keys(out).some((k) => s[k] !== out[k]) ? d : null;
     };
@@ -177,7 +183,7 @@ export const settingsPage: Page = {
     // A day under the pointer, or under the keyboard, is read out above the bars.
     const point = (e: Event) => { const out = panel.querySelector<HTMLElement>("[data-uread]"); if (out) out.textContent = (e.type === "pointerleave" ? null : (e.target as HTMLElement).closest<HTMLElement>("[data-day]")?.dataset.day) ?? out.dataset.rest!; };
     for (const t of ["pointerover", "pointerleave", "focusin"]) panel.addEventListener(t, point);
-    panel.addEventListener("keydown", (e) => { if (e.key === "Enter" && (e.target as HTMLElement).dataset.memo !== undefined) addMemo(); });
+    panel.addEventListener("keydown", (e) => { if (e.key !== "Enter") return; const d = (e.target as HTMLElement).dataset; if (d.memo !== undefined) addMemo(); else if (d.routine) addRoutine(); });
     panel.addEventListener("input", (e) => {
       const t = e.target as HTMLInputElement; const k = t.dataset.range; if (!k) return;
       const r = GROUPS.flatMap(rowsOf).find((x) => x.k === k) as Extract<Row, { kind: "range" }>;
@@ -197,7 +203,7 @@ export const settingsPage: Page = {
       const ch = t.closest<HTMLElement>("[data-v]");
       if (ch) { const k = (ch.parentElement as HTMLElement).dataset.choice!; ctx.update({ [k]: ch.dataset.v } as Partial<Settings>); ctx.haptic("tick"); draw(); return; }
       const sw = t.closest<HTMLElement>("[data-sw]");
-      if (sw) { const k = sw.dataset.sw!, on = sw.getAttribute("aria-checked") !== "true"; sw.setAttribute("aria-checked", String(on)); ctx.update({ [k]: on } as Partial<Settings>); tell(k, on); if (!query && (k === "voice" || k === "glowVoice" || k === "voiceSpeak" || k === "voiceCut" || k === "voiceScreen" || k === "voiceCursor")) setTimeout(draw, 220); else resetChip(); return; }
+      if (sw) { const k = sw.dataset.sw!, on = sw.getAttribute("aria-checked") !== "true"; sw.setAttribute("aria-checked", String(on)); ctx.update({ [k]: on } as Partial<Settings>); tell(k, on); if (!query && (k === "voice" || k === "glowVoice" || k === "voiceSpeak" || k === "voiceCut" || k === "voiceScreen" || k === "voiceCursor" || k === "agentTools")) setTimeout(draw, 220); else resetChip(); return; }
       const pk = t.closest<HTMLElement>("[data-pack]");
       if (pk) { const p = packById(pk.dataset.pack!); if (p) { applyPack(ctx, p); ctx.haptic("snap"); ctx.toast(`${p.name} pack`); draw(); } return; }
       if (t.closest("[data-undopack]")) { if (undoPack(ctx)) { ctx.toast("Pack undone"); draw(); } return; }
@@ -222,6 +228,7 @@ export const settingsPage: Page = {
       if (t.closest("[data-restorescreens]")) { undoScreens = screens.all(); screens.set(defaultScreens()); ctx.toast("Default layout restored"); draw(); return; }
       if (t.closest("[data-newscreen]")) { const r = addScreen(screens.all()); if (r.id) { screens.set(r.list); ctx.edit(r.id); } return; }
       if (t.closest("[data-testhook]")) { void testHook(ctx); return; }
+      const cp = t.closest<HTMLElement>("[data-copytool]"); if (cp) { void copyToolSetup(ctx, cp.dataset.copytool as Setup); return; }
       if (t.closest("[data-copyhook]")) { void copyHookSetup(ctx); return; }
       const br = t.closest<HTMLElement>("[data-brain]");
       if (br) {
@@ -238,6 +245,11 @@ export const settingsPage: Page = {
       const sp = t.closest<HTMLElement>("[data-spanv]"); if (sp) { span = sp.dataset.spanv as Span; ctx.haptic("tick"); draw(); return; }
       const cu = t.closest<HTMLElement>("[data-clearusage]"); if (cu) { if (!sure(cu, "Press again to clear the count")) return; bridge.assist.clearUsage().then(tally).catch((e) => ctx.toast(String(e))); return; }
       const dm = t.closest<HTMLElement>("[data-dropmemo]"); if (dm) { drop(Number(dm.dataset.dropmemo)); ctx.haptic("tick"); draw(); return; }
+      const dr = t.closest<HTMLElement>("[data-droproutine]"); if (dr) { dropRoutine(dr.dataset.droproutine!); ctx.haptic("tick"); draw(); return; }
+      if (t.closest("[data-addroutine]")) { addRoutine(); return; }
+      const en = t.closest<HTMLElement>("[data-entry]"); if (en) { entry = entry === Number(en.dataset.entry) ? 0 : Number(en.dataset.entry); ctx.haptic("tick"); draw(); return; }
+      if (t.closest("[data-allhistory]")) { allHistory = true; draw(); return; }
+      const hc = t.closest<HTMLElement>("[data-clearhistory]"); if (hc) { if (!sure(hc, "Press again to clear it")) return; clearDiary(); draw(); return; }
       if (t.closest("[data-addmemo]")) { addMemo(); return; }
       const gv = t.closest<HTMLElement>("[data-getvoice]"); if (gv) { void getVoice(gv.dataset.getvoice!); return; }
       if (t.closest("[data-stopvoice]")) { bridge.assist.natural.stop(); return; }

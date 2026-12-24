@@ -481,7 +481,7 @@ export class Island {
     if (this.askEl.hidden !== twice) { this.askEl.hidden = twice; this.measure(); }
   }
   // ---- voice: comes down alone from the closed notch, and joins the bottom of the island when that is open
-  private voice: View = { k: "idle", rest: false, dictate: false, handsFree: false, heard: "", say: "", acts: [], ask: null, ok: true, job: false, tell: false, opening: false, open: false, aloud: false, helpers: [] };
+  private voice: View = { k: "idle", rest: false, dictate: false, handsFree: false, heard: "", say: "", acts: [], ask: null, ok: true, job: false, tell: false, opening: false, open: false, aloud: false, helpers: [], by: "" };
   private voiceEl = document.createElement("div");
   private voiceHold: (() => void) | null = null; private voiceT = 0;
   onVoice: ((a: "yes" | "no" | "stop" | `stop:${number}`) => void) | null = null;
@@ -522,7 +522,7 @@ export class Island {
     e.classList.toggle("mini", v.job && !v.ask && !v.tell && v.ok && (v.k === "thinking" || v.k === "working"));
     // What was said. While it listens on after an answer, the answer stays until the next words arrive.
     const empty = v.k === "listening" && !v.heard && !v.say && !v.acts.length && !v.ask, wait = empty ? (v.opening ? "Opening the microphone" : v.dictate ? "Say it, and Isle types it" : "Listening") : v.k === "thinking" && !v.heard ? "One moment" : "";
-    const heard = q(".vheard"); put(heard, v.heard || wait); heard.classList.toggle("ph", !v.heard); heard.scrollTop = heard.scrollHeight;
+    const heard = q(".vheard"); put(heard, v.by ? (v.heard ? `${v.by}: ${v.heard}` : v.by) : v.heard || wait); heard.classList.toggle("ph", !v.heard && !v.by); heard.scrollTop = heard.scrollHeight;
     const settings = !v.ok && /[.]?\s*(?:See|in) Settings, Voice$/.test(v.say), say = q(".vsay"); put(say, settings ? v.say.replace(/[.]?\s*See Settings, Voice$/, "").replace(/,? (?:or )?(?:pick (?:another )?one|pick another one) in Settings, Voice$/i, "") : v.say); say.scrollTop = say.scrollHeight; q(".vfix").hidden = !settings;
     // Once there is an answer in words, a list of what went well only repeats it.
     const list = v.ask || (v.say && (v.k === "done" || v.k === "listening")) ? [] : v.acts.filter((a) => a.text !== v.say).slice(-3);

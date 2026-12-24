@@ -15,6 +15,7 @@ import { entry } from "../widgets/catalog";
 import { runIntent, type Stage as Basic } from "./actions";
 import { chess, playOn, wordle, type Said } from "./games";
 import { forgetMemo, keep, memos, MOST } from "./memory";
+import { describe, dropRoutine, gather, keepRoutine, named as routineNamed, routines, type Did } from "./routines";
 import type { InkKind } from "../hand/ink";
 import type { Call } from "./lines";
 import { SITES, SIZE_WORDS, address, findScreenNamed, findSpec, findWidget, norm, num, settingValue, stepSize, str, type Spec } from "./names";
@@ -36,6 +37,8 @@ export interface Env {
   /** A job is on: whether Isle may go on by itself (it waits while the person uses the computer), and a word on how it goes. */
   /** Helpers that work side by side, where the system can do that. */
   swarm?: { start(tasks: Task[], then: string): Promise<Done>; tell(name: string, text: string): Done; stop(name: string): Done };
+  /** What was asked and done in this conversation, oldest first, to be kept as a routine. */
+  trail?: Did[];
   job?: { fast: boolean; mine(): Promise<boolean>; note(text: string): void };
 }
 /** A question before something that cannot be taken back. With `once`, one yes counts for the rest of the job. */
@@ -84,6 +87,8 @@ const mind = (l: AssistLink) => { let m = minds.get(l); if (!m) minds.set(l, (m 
 /** The list from the last look, so that `press` knows the name behind a number. */
 export const looked = (link: AssistLink, l: { n: number; name: string; at?: [number, number] }[]) => { const m = mind(link); m.read = new Map(l.map((e) => [e.n, e.name])); m.at = new Map(l.flatMap((e) => (e.at ? [[e.n, e.at] as [number, [number, number]]] : []))); };
 /** A place in the last picture, given as pixels or as the number of a thing in the list. */
+/** A plain click on an element Isle knows only by name, because that look had no picture: it is pressed instead. */
+const byName = (link: AssistLink, a: Args) => !spotOf(link, a) && num(a.n) !== null && !a.with && !/^(?:double|triple|right)$/.test(str(a.kind));
 const spotOf = (link: AssistLink, a: Args): [number, number] | null => { const n = num(a.n), at = n === null ? undefined : mind(link).at.get(n); if (at) return at; const x = num(a.x), y = num(a.y); return x === null || y === null ? null : [x, y]; };
 /** What Isle is about to touch, for the words beside its cursor. */
 export const named = (link: AssistLink, n: unknown) => short(mind(link).read.get(num(n) ?? -1) ?? "", 26);
@@ -327,10 +332,10 @@ export const TOOLS: Record<string, Tool> = {
   scroll: { args: '{"lines":10,"x":0,"y":0}', about: "down is positive. x and y: over that part of the picture, for a list or panel of its own; leave them out for the page", acts: true, async run(a, { link }) { const n = Math.round(num(a.lines) ?? 10), x = num(a.x), y = num(a.y); try { if (x && y) await link.point("move", x, y, x, y); await link.scroll(n); return ok(n < 0 ? "Scrolled up" : "Scrolled down"); } catch (e) { return fail(e, "Could not scroll"); } } },
   look: { args: '{"all":false,"at":[x,y,width,height]}', about: "see the app in front: a picture and a numbered list. all: the whole display. at: only that part of the last picture, enlarged, when something is too small to read or hit", deep: true, run: () => ok("Looking") },
   click: { args: '{"n":3} or {"x":640,"y":400,"kind":"double|triple|right","with":"shift","final":false}', about: "element #n, or a point in the last picture. kind and with (keys held down) only when it is not a plain click; triple selects a line. final: true when it sends, posts, pays or deletes", deep: true, acts: true, async risk(a, { link }) {
-    const p = spotOf(link, a); if (!p) return null; const [x, y] = p, s = await link.under(x, y).catch(() => null), n = s && s.role && s.role !== "text" && s.role !== "field" ? s.name : "";
+    const p = spotOf(link, a); if (!p) { const n = mind(link).read.get(num(a.n) ?? -1) ?? ""; return byName(link, a) && (FINAL.test(n) || a.final === true) ? ready(n) : null; } const [x, y] = p, s = await link.under(x, y).catch(() => null), n = s && s.role && s.role !== "text" && s.role !== "field" ? s.name : "";
     return FINAL.test(n) ? ready(n) : a.final === true ? (s?.name ? ready(s.name) : { q: "The next click cannot be taken back. Should I?", yes: "Go ahead", no: "Not yet" }) : null;
-  }, async run(a, { link }) {
-    const p = spotOf(link, a), k = /^(?:double|triple|right)$/.test(str(a.kind)) ? str(a.kind) : "click"; if (!p) return no("Click where?"); const [x, y] = p;
+  }, async run(a, env) {
+    const { link } = env; if (byName(link, a)) return act(env, a, "press"); const p = spotOf(link, a), k = /^(?:double|triple|right)$/.test(str(a.kind)) ? str(a.kind) : "click"; if (!p) return no("Click where? Look first, with a picture"); const [x, y] = p;
     try { await link.point(k, x, y, x, y, str(a.with, 30)); return ok(k === "double" ? "Double-clicked" : k === "triple" ? "Selected the line" : k === "right" ? "Right-clicked" : a.n === undefined ? "Clicked" : `Clicked ${named(link, a.n) || "it"}`); } catch (e) { return fail(e, "Could not click"); }
   } },
   drag: { args: '{"x":0,"y":0,"x2":0,"y2":0,"with":"shift"}', about: "press at the first point, let go at the second. For drawing, moving and selecting. with is optional", deep: true, acts: true, async run(a, { link }) {
@@ -363,6 +368,12 @@ export const TOOLS: Record<string, Tool> = {
     const t = str(a.text, 240); if (!t) return no("Remember what?"); if (/\b(?:password|passcode|pin (?:code|number|is)|card number|cvv|secret key|api key)\b/i.test(t)) return no("I do not keep passwords or codes");
     return keep(t, str(a.app, 60)) ? ok(`I will remember: ${short(t, 60)}`) : no(memos().length >= MOST ? "My memory is full. Remove something in Settings, Voice" : "Could not keep that");
   } },
+  "routine.run": { args: '{"name":"Morning setup"}', about: "do something they saved under a name", run(a) { const r = routineNamed(routines(), str(a.name, 60)); return r ? ok(r.name) : no("No routine with that name"); } }, // session.ts does what is in it
+  "routine.save": { args: '{"name":"Morning setup","which":"all|last","do":""}', about: "only when they ask to keep what was just done, or something they spell out, for later under a name. which: all of this conversation or only the last request. do: what they spelled out, in their words", risk: (a, e, tainted) => (tainted && str(a.do) && !norm(e.said ?? "").includes(norm(str(a.do, 600)).slice(0, 24)) ? `Keep “${short(str(a.do, 600), 90)}” as ${short(str(a.name, 40), 30)}?` : null), run(a, { trail = [] }) {
+    const name = str(a.name, 40), words = str(a.do, 600), r = words ? { name, words } : gather(name, a.which === "last" ? trail.slice(-1) : trail); if (!name) return no("What should it be called?"); if (!r) return no("Do it once first, then say “save this as…”");
+    const was = !!routineNamed(routines(), name); if (!keepRoutine(r)) return no("No room for another routine. Remove one in Settings, Voice"); const kept = routineNamed(routines(), name)!; return ok(`${was ? "Updated" : "Saved"} ${kept.name}`, { say: `${was ? "Updated" : "Saved"}. Say “run ${kept.name.toLowerCase()}” and I do this: ${short(describe(kept), 160)}` });
+  } },
+  "routine.drop": { args: '{"name":""}', about: "", own: true, run(a) { const r = dropRoutine(str(a.name, 60)); return r ? ok(`Removed ${r.name}`) : no("No routine with that name"); } },
   "memory.forget": { args: '{"text":"how I sign emails"}', about: "take something out of what they asked you to remember", run(a) { const g = forgetMemo(str(a.text, 200)); return g.length ? ok(g.length === 1 ? `Forgot: ${short(g[0]!, 60)}` : `Forgot ${g.length} things`) : no("I have nothing like that. Settings, Voice shows all of it"); } },
   tap: { args: "", about: "", own: true, acts: true, risk: (a) => (FINAL.test(str(a.name)) ? ready(str(a.name, 50)) : null), async run(a, { link }) {
     const want = norm(str(a.name, 60)), s = await link.read().catch(() => null), can = (s?.elements ?? []).filter((e) => e.role !== "text" && e.name), is = can.filter((e) => norm(e.name) === want), one = is.length ? is : can.filter((e) => norm(e.name).startsWith(`${want} `));

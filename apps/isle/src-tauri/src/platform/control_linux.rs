@@ -360,6 +360,7 @@ pub fn pointer(kind: &str, from: (f64, f64), to: (f64, f64), held: &str) -> Resu
     if !v.id.is_empty() && super::run("xdotool", &["getactivewindow"]).as_deref() != Some(v.id.as_str()) { return Err("The window changed, so Isle left it alone".into()); }
     let outside = || "That point is outside the picture".to_string();
     let (a, b) = (v.point(from.0, from.1).ok_or_else(outside)?, v.point(to.0, to.1).ok_or_else(outside)?);
+    if kind != "move" && [a, b].into_iter().any(|p| crate::on_island(p.0 as f64, p.1 as f64)) { return Err(crate::OWN.into()); }
     let s = |n: i32| n.to_string();
     let (ax, ay, mx, my, bx, by) = (s(a.0), s(a.1), s((a.0 + b.0) / 2), s((a.1 + b.1) / 2), s(b.0), s(b.1));
     let mut args = vec!["mousemove", &ax, &ay, "sleep", "0.03"];

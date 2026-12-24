@@ -34,7 +34,7 @@ export interface Files {
   folder(path: string): Promise<string>;
   open(path: string, show: boolean): Promise<string>;
 }
-export type BrainEvent = { t: "delta"; id: string; text: string } | { t: "done"; id: string } | { t: "error"; id: string; text: string };
+export type BrainEvent = { t: "delta"; id: string; text: string } | { t: "done"; id: string; /** What this answer took. */ used?: { model: string; input: number; cached: number; output: number } | null } | { t: "error"; id: string; text: string };
 
 /** One thing to draw. `n`: an element of the last look; `at`: a place in its picture, or x, y, width and height, or two ends. */
 export interface Drawn { kind: InkKind; n?: number; at: number[]; text: string; colour: string }
@@ -249,7 +249,7 @@ export function demoAssist(): AssistLink & { did: string[]; reply: string[]; hea
     ask: async (a: Ask) => {
       const text = link.reply.shift() ?? "This is the demo. In the app this goes to the model you use.";
       const parts = text.match(/[\s\S]{1,9}/g) ?? []; let i = 0;
-      const tick = () => { if (dead.has(a.id)) return; const p = parts[i++]; brain.forEach((f) => f(p === undefined ? { t: "done", id: a.id } : { t: "delta", id: a.id, text: p })); if (p !== undefined) setTimeout(tick, 12); };
+      const tick = () => { if (dead.has(a.id)) return; const p = parts[i++]; brain.forEach((f) => f(p === undefined ? { t: "done", id: a.id, used: { model: "claude-haiku-5-5", input: 4200, cached: 3600, output: Math.ceil(text.length / 4) } } : { t: "delta", id: a.id, text: p })); if (p !== undefined) setTimeout(tick, 12); };
       setTimeout(tick, 30);
     },
     onBrain: (f: (e: BrainEvent) => void) => { brain.push(f); },

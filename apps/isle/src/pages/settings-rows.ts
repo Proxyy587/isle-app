@@ -13,7 +13,7 @@ export type Row = Base & (
   | { kind: "choice"; opts: [string, string][] }
   | { kind: "range"; also?: (keyof Settings)[]; min: number; max: number; step: number; fmt?: (v: number) => string }
   | { kind: "text"; ph: string }
-  | { kind: "switch" | "swatch" | "color" | "palette" | "mix" | "theme" | "brain" | "access" | "packs" | "voice" | "pointer" | "talk" | "ahead" | "memory" });
+  | { kind: "switch" | "swatch" | "color" | "palette" | "mix" | "theme" | "brain" | "access" | "packs" | "voice" | "pointer" | "talk" | "ahead" | "memory" | "routines" });
 export interface Card { title?: string; rows: Row[]; when?: (s: Settings) => boolean }
 export interface Group { id: string; name: string; tint: string; icon: GlyphName; about: string; cards: Card[]; /** A gap above it in the sidebar. */ gap?: boolean }
 
@@ -50,6 +50,7 @@ const ALL: Group[] = [
       { k: "voiceVocab", label: "Names and words", kind: "text", ph: "Priya, Kubernetes, Figma", hint: "So they are spelled right", find: "spelling vocabulary dictionary" },
     ] },
     { title: "Memory", when: talks, rows: [{ k: "voiceRemember", label: "Remember what I ask it to", kind: "memory", hint: "Say “remember that…”. Kept on this computer, and sent to your model with each request", find: "notes facts preferences about me forget" }] },
+    { title: "Routines", when: talks, rows: [{ k: "voiceSpeak", label: "Several things, one name", kind: "routines", hint: "Do something, say “save this as my morning setup”, and later “run my morning setup”", find: "macro shortcut automation workflow save again" }] },
     { title: "Model", when: talks, rows: [{ k: "voiceBrain", label: "Model", full: "Voice model", kind: "brain", hint: "Common requests never leave Isle. The rest go to the model you pick: your words, what is on the notch and pictures of the app it works in. Never sound", find: "claude codex openrouter ollama ai key" }] },
     { title: "Panel", when: talks, rows: [
       { k: "voiceSize", label: "Size", full: "Voice panel size", kind: "choice", opts: [["small", "Small"], ["regular", "Regular"], ["large", "Large"]] },
@@ -57,7 +58,7 @@ const ALL: Group[] = [
       { k: "glowVoice", label: "Light while you talk", full: "Glow while you talk", kind: "switch", hint: "Its colours are under Glow" },
     ] },
   ] },
-  { id: "usage", name: "AI usage", tint: "#30B0C7", icon: "chart", about: "What Isle has used of your AI models", cards: [] },
+  { id: "usage", name: "AI usage", tint: "#30B0C7", icon: "chart", about: "What Isle did lately, and what it used of your AI models", cards: [] },
   { id: "look", name: "Appearance", tint: "#BF5AF2", icon: "palette", about: "Theme, colours and text", gap: true, cards: [
     { title: "Theme", rows: [{ k: "theme", label: "Theme", kind: "theme" }] },
     { title: "Colour", rows: [
@@ -138,6 +139,9 @@ const ALL: Group[] = [
     { rows: [
       { k: "agentScan", label: "Detect running agents", kind: "switch", hint: "Finds Claude Code, Codex, Gemini CLI and more" },
       { k: "agentsPill", label: "Show in the closed island", full: "Show agents in the closed island", kind: "switch", hint: "A dot beside the camera while one works" },
+    ] },
+    { title: "Isle as their tool", rows: [
+      { k: "agentTools", label: "Let agents use Isle", kind: "switch", hint: "Claude Code, Codex or Cursor can look at your screen, point at things and work in your apps. Each session asks you first, and so does everything that sends, pays or deletes", find: "mcp server tool claude code codex cursor computer use" },
     ] },
   ] },
   { id: "music", name: "Music", tint: "#FF375F", icon: "music", about: "What shows while something plays", cards: [
