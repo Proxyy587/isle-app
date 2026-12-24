@@ -46,6 +46,7 @@ export const settingsPage: Page = {
     let group = lastGroup, hasHaptics = false, hasHotkey = true, hasTaskbar = false, hasNotices = false, hasShots = false, version = "", brains: Provider[] | null = null, access: Access = { touch: true, see: true, reopen: false }, book: UsedBook | null = null, span: Span = "30", saying = "", own: NaturalState = { ready: false, have: [], bytes: 0 }, open = "", moreModels = false, typing: "" | "voiceFastModel" | "voiceNormalModel" = "", query = "";
     const s = ctx.settings as unknown as Record<string, unknown>;
     el.innerHTML = `<div class="settings"><div class="sside"><label class="sfind">${glyph("search")}<input data-find placeholder="Search" aria-label="Search settings" spellcheck="false" autocomplete="off"></label><nav class="snav" data-nav></nav><button class="rcside" data-customise title="Open the customise window">${MOUSE}<span><b>Right-click</b> to customise</span></button></div><div class="spanel" data-panel></div></div>`;
+    el.addEventListener("click", (e) => { if ((e.target as Element).closest("[data-customise]")) ctx.edit(); });
     const nav = el.querySelector<HTMLElement>("[data-nav]")!, panel = el.querySelector<HTMLElement>("[data-panel]")!;
     const find = el.querySelector<HTMLInputElement>("[data-find]")!, st = ctx.settings;
 
@@ -225,7 +226,6 @@ export const settingsPage: Page = {
         if (next === was) { ctx.toast("Keep at least one tab"); return; }
         screens.set(next); ctx.haptic("snap"); draw(); return;
       }
-      if (t.closest("[data-customise]")) { ctx.edit(); return; }
       const ed = t.closest<HTMLElement>("[data-editscreen]"); if (ed) { ctx.edit(ed.dataset.editscreen!); return; }
       const rm = t.closest<HTMLElement>("[data-rmscreen]");
       if (rm) { const was = screens.all(), next = removeScreen(was, rm.dataset.rmscreen!); if (next === was) { ctx.toast("Keep at least one tab"); return; } undoScreens = was; screens.set(next); draw(); return; }
