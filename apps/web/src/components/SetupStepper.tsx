@@ -20,7 +20,7 @@ const MEET: Record<Os, [string, string]> = {
   linux: ["Point at the top centre of your screen and the island drops down. Move away and it goes.", "There is no notch, so Isle uses the middle of the top edge."],
 };
 
-const FILE: Record<Os, [string, string]> = { mac: ["macOS", "Isle_0.1.0_aarch64.dmg"], win: ["Windows", "Isle_0.1.0_x64-setup.exe"], linux: ["Linux", "Isle_0.1.0_amd64.AppImage"] };
+const FILE: Record<Os, [string, string]> = { mac: ["macOS", "Isle_2.0.0_aarch64.dmg"], win: ["Windows", "Isle_2.0.0_x64-setup.exe"], linux: ["Linux", "Isle_2.0.0_amd64.AppImage"] };
 const Glyph = ({ os }: { os: Os }) => os === "mac" ? icons.mac : os === "win" ? icons.win : icons.lin;
 
 /** Small pictorial scenes for steps 1 and 2, pure CSS and SVG. */
