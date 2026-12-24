@@ -1,3 +1,4 @@
+import { newsSeen } from "./pages/news";
 import { startPing } from "./shell/ping";
 import "./style.css";
 import { Island } from "./shell/island";
@@ -78,6 +79,8 @@ if (embed) {
     else if (d?.isle === "page" && d.id) island.reveal(d.id);
   });
 } else {
+  // Somebody new has nothing to catch up on; everybody else sees once what the update brought.
+  if (!localStorage.getItem("isle.intro.seen")) newsSeen(); else if (bridge.native || query.has("news")) setTimeout(() => island.news(true), 2800);
   island.intro();
   // First run: once the intro has played, offer a pack (never again; Settings keeps it).
   if (!localStorage.getItem(`isle.${PACK_ASKED_KEY}`) && (bridge.native || query.has("packs"))) setTimeout(() => island.reveal("pack"), 2600);
