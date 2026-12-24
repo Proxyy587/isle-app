@@ -656,7 +656,7 @@ mod tests {
     fn show_answers() {
         println!("finder {} music {} spotify {}", running("com.apple.finder"), running("com.apple.Music"), running("com.spotify.client"));
         println!("screenshot folder {:?} name {:?}", preference("com.apple.screencapture", "location"), preference("com.apple.screencapture", "name"));
-        println!("mic {}", mic_active());
+        println!("mic {} call {}", mic_active(), on_call());
         let t = std::time::Instant::now();
         for _ in 0..1000 { clipboard_change_token(); }
         println!("clipboard token {:?} each", t.elapsed() / 1000);
