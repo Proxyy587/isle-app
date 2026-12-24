@@ -13,7 +13,7 @@ export type Row = Base & (
   | { kind: "choice"; opts: [string, string][] }
   | { kind: "range"; also?: (keyof Settings)[]; min: number; max: number; step: number; fmt?: (v: number) => string }
   | { kind: "text"; ph: string }
-  | { kind: "switch" | "swatch" | "color" | "palette" | "mix" | "theme" | "brain" | "access" | "packs" | "voice" | "pointer" });
+  | { kind: "switch" | "swatch" | "color" | "palette" | "mix" | "theme" | "brain" | "access" | "packs" | "voice" | "pointer" | "talk" });
 export interface Card { title?: string; rows: Row[]; when?: (s: Settings) => boolean }
 export interface Group { id: string; name: string; tint: string; icon: GlyphName; about: string; cards: Card[]; /** A gap above it in the sidebar. */ gap?: boolean }
 
@@ -23,30 +23,36 @@ const lit = (s: Settings) => s.glow !== "off" || (VOICE && s.glowVoice), glowing
 /** What matters most comes first: talking to it, then how it looks and opens, then its parts, then what is set once. */
 const ALL: Group[] = [
   { id: "voice", name: "Voice", tint: "#FF453A", icon: "mic", about: "Say what you want done on this computer, and Isle does it", cards: [
-    { rows: [{ k: "voice", label: "Talk to Isle", kind: "switch", hint: "Hold Control+Option+V (Ctrl+Alt+V on a PC) and say it: “play chess until you win”, “email Priya that I am late”, “ask Claude to fix the login page”. Control+Option+D types what you say", find: "microphone dictation" },
-      { k: "voiceScreen", label: "Control this computer", kind: "access", when: talks, hint: "See the app in front, click, type and carry on until it is done. You can stop it with Esc or by saying stop. It asks before it sends, pays or deletes", find: "accessibility permission screen recording act other apps click" },
-      { k: "voiceCursor", label: "Show its pointer", full: "Show Isle's pointer", kind: "switch", when: works, hint: "A second pointer in its own shape and colour shows where Isle is working. Yours goes back to where you left it", find: "cursor mouse" },
-      { k: "voicePointer", label: "Pointer", full: "Isle's pointer", kind: "pointer", when: (s) => works(s) && s.voiceCursor, find: "cursor mouse shape arrow dot ring cross" },
-      { k: "voicePointerColour", label: "Pointer colour", kind: "choice", opts: [["accent", "Accent"], ["black", "Black"], ["white", "White"]], when: (s) => works(s) && s.voiceCursor, find: "cursor color" },
-      { k: "voicePointerSay", label: "Words beside it", full: "Words beside Isle's pointer", kind: "switch", when: (s) => works(s) && s.voiceCursor, hint: "What it is doing, in a small label. The notch says it either way", find: "label cursor" },
-      { k: "voiceHands", label: "Emails and posts", kind: "choice", opts: [["app", "In the app"], ["quick", "Quick draft"]], when: (s) => s.voice && s.voiceScreen, hint: "In the app: it opens your mail and writes there while you watch. Quick draft: it opens a finished draft at once", find: "email post write compose link" }] },
-    { title: "Dictation", when: talks, rows: [
-      { k: "voicePolish", label: "Tidy what I dictate", kind: "switch", hint: "Your model sets the punctuation and takes out “um” and false starts before it is typed. What you dictate is sent to it. Off, or without a model: simple rules on this computer", find: "punctuation clean typing whisper flow" },
-      { k: "voiceVocab", label: "Names and words", kind: "text", ph: "Priya, Kubernetes, Figma", hint: "Comma separated, so they are spelled right", find: "spelling vocabulary dictionary" },
+    { rows: [{ k: "voice", label: "Talk to Isle", kind: "talk", hint: "Ask, and it gets done", find: "microphone dictation shortcut key" }] },
+    { title: "Its voice", when: talks, rows: [
+      { k: "voiceSpeak", label: "Speak to me", full: "Speak answers and questions", kind: "switch", hint: "Answers and questions, out loud", find: "read answers aloud narration" },
+      { k: "voiceVoice", label: "Voice", full: "Speaking voice", kind: "voice", when: (s) => s.voice && s.voiceSpeak, find: "narration speech sound female anna eve mary jane vera" },
+      { k: "voiceCut", label: "Interrupt by speaking", kind: "switch", hint: "Like a call: talk over it, say yes to a question, or change what it is doing. The microphone stays on until it has finished", find: "barge in cut off stop talking microphone" },
     ] },
     { title: "Conversation", when: talks, rows: [
-      { k: "voiceStay", label: "After an answer", kind: "choice", opts: [["once", "Close"], ["follow", "Listen on"], ["always", "Stay on"]], hint: "Listen on: a few seconds for your next request. Stay on: until you say “stop listening”; after a pause it waits for “Hey Isle”", find: "stay open keep listening" },
-      { k: "voiceMode", label: "Mode", full: "Voice mode", kind: "choice", opts: [["fast", "Fast"], ["normal", "Normal"]], hint: "Fast: the quick model does the work and calls the stronger one only when it is stuck. Normal: the stronger one from the start" },
-      { k: "voiceSpeak", label: "Read answers aloud", kind: "switch" },
-      { k: "voiceVoice", label: "Voice", full: "Speaking voice", kind: "voice", when: (s) => s.voice && s.voiceSpeak, find: "narration speech sound female" },
+      { k: "voiceStay", label: "After an answer", kind: "choice", opts: [["once", "Close"], ["follow", "Listen on"], ["always", "Stay on"]], hint: "Stay on: until you say “stop listening”. After a pause it waits for “Hey Isle”", find: "stay open keep listening" },
+      { k: "voiceMode", label: "Mode", full: "Voice mode", kind: "choice", opts: [["fast", "Fast"], ["normal", "Normal"]], hint: "Fast: the quick model, with the stronger one when it is stuck" },
     ] },
-    { title: "Panel", when: talks, rows: [
-      { k: "voiceSize", label: "Size", full: "Voice panel size", kind: "choice", opts: [["small", "Small"], ["regular", "Regular"], ["large", "Large"]] },
-      { k: "voiceLinger", label: "Answers stay for", kind: "range", min: 2, max: 20, step: 1, fmt: (v) => `${v} s`, hint: "Longer answers stay longer" },
-      { k: "glowVoice", label: "Light while you talk", full: "Glow while you talk", kind: "switch", hint: "Its colours are under Glow" },
+    { title: "In your apps", when: talks, rows: [
+      { k: "voiceScreen", label: "Control this computer", kind: "access", hint: "See, click and type until it is done. It asks before it sends, pays or deletes. Esc or “stop” ends it", find: "accessibility permission screen recording act other apps click" },
+      { k: "voiceHands", label: "Emails and posts", kind: "choice", opts: [["app", "In the app"], ["quick", "Quick draft"]], when: works, hint: "Written while you watch, or opened as a finished draft", find: "email post write compose link" },
+      { k: "voiceCursor", label: "Show its pointer", full: "Show Isle's pointer", kind: "switch", when: works, hint: "A second pointer shows where it is working. Yours stays yours", find: "cursor mouse" },
+      { k: "voicePointer", label: "Shape", full: "Isle's pointer", kind: "pointer", when: (s) => works(s) && s.voiceCursor, find: "cursor mouse shape arrow dot ring cross" },
+      { k: "voicePointerColour", label: "Colour", full: "Pointer colour", kind: "choice", opts: [["accent", "Accent"], ["black", "Black"], ["white", "White"]], when: (s) => works(s) && s.voiceCursor, find: "cursor color" },
+      { k: "voicePointerSay", label: "Words beside it", full: "Words beside Isle's pointer", kind: "switch", when: (s) => works(s) && s.voiceCursor, find: "label cursor" },
+    ] },
+    { title: "Dictation", when: talks, rows: [
+      { k: "voicePolish", label: "Tidy what I dictate", kind: "switch", hint: "Your model sets the punctuation and drops “um” and false starts. What you dictate is sent to it", find: "punctuation clean typing whisper flow" },
+      { k: "voiceVocab", label: "Names and words", kind: "text", ph: "Priya, Kubernetes, Figma", hint: "So they are spelled right", find: "spelling vocabulary dictionary" },
     ] },
     { title: "Model", when: talks, rows: [{ k: "voiceBrain", label: "Model", full: "Voice model", kind: "brain", hint: "Common requests never leave Isle. The rest go to the model you pick: your words, what is on the notch and pictures of the app it works in. Never sound", find: "claude codex openrouter ollama ai key" }] },
+    { title: "Panel", when: talks, rows: [
+      { k: "voiceSize", label: "Size", full: "Voice panel size", kind: "choice", opts: [["small", "Small"], ["regular", "Regular"], ["large", "Large"]] },
+      { k: "voiceLinger", label: "Answers stay for", kind: "range", min: 2, max: 20, step: 1, fmt: (v) => `${v} s` },
+      { k: "glowVoice", label: "Light while you talk", full: "Glow while you talk", kind: "switch", hint: "Its colours are under Glow" },
+    ] },
   ] },
+  { id: "usage", name: "AI usage", tint: "#30B0C7", icon: "chart", about: "What Isle has used of your AI models", cards: [] },
   { id: "look", name: "Appearance", tint: "#BF5AF2", icon: "palette", about: "Theme, colours and text", gap: true, cards: [
     { title: "Theme", rows: [{ k: "theme", label: "Theme", kind: "theme" }] },
     { title: "Colour", rows: [
@@ -158,7 +164,7 @@ const ALL: Group[] = [
     ] },
   ] },
 ];
-export const GROUPS = ALL.filter((g) => VOICE || g.id !== "voice").map((g) => (VOICE ? g : { ...g, cards: g.cards.map((c) => ({ ...c, rows: c.rows.filter((r) => r.k !== "glowVoice") })) }));
+export const GROUPS = ALL.filter((g) => VOICE || (g.id !== "voice" && g.id !== "usage")).map((g) => (VOICE ? g : { ...g, cards: g.cards.map((c) => ({ ...c, rows: c.rows.filter((r) => r.k !== "glowVoice") })) }));
 export const rowsOf = (g: Group) => g.cards.flatMap((c) => c.rows);
 
 /** Every setting by name and the page it is on, for the command palette. */

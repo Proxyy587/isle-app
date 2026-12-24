@@ -1,3 +1,4 @@
+import { voiceMark } from "../shell/voicemark";
 import { VOICE } from "../voice/flag";
 import { entry } from "../widgets/catalog";
 import { glyph } from "../shell/glyphs";
@@ -46,7 +47,7 @@ export const packPage: Page = {
   mount(el, ctx) {
     try { localStorage.setItem(`isle.${PACK_ASKED_KEY}`, "1"); } catch { /* ignore */ }
     const release = ctx.hold(); // stays open until you choose
-    el.innerHTML = `<div class="packpage">${VOICE ? `<div class="hello"><span class="vorb"></span><div><b>Tell Isle what to do, and it does it</b><p>Hold <kbd>${mac ? "Control Option V" : "Ctrl Alt V"}</kbd> and speak. “Play chess until you win.” “Email Priya that I am late.” “Ask Claude to fix the login page.”</p></div></div>` : ""}<h3>How do you use your computer?</h3><p class="dim">Pick a pack. It sets your screens, widgets and colour. Right-click the island any time to change them.</p>${packCards(ctx.settings.pack)}<div class="packfoot"><button class="chip sm" data-skip>Keep the default</button></div></div>`;
+    el.innerHTML = `<div class="packpage">${VOICE ? `<div class="hello">${voiceMark("talk")}<div><b>Tell Isle what to do, and it does it</b><p>Hold <kbd>${mac ? "Control Option V" : "Ctrl Alt V"}</kbd> and speak. “Play chess until you win.” “Email Priya that I am late.” “Ask Claude to fix the login page.”</p></div></div>` : ""}<h3>How do you use your computer?</h3><p class="dim">Pick a pack. It sets your screens, widgets and colour. Right-click the island any time to change them.</p>${packCards(ctx.settings.pack)}<div class="packfoot"><button class="chip sm" data-skip>Keep the default</button></div></div>`;
     el.addEventListener("click", (e) => {
       const t = e.target as HTMLElement, b = t.closest<HTMLElement>("[data-pack]");
       const go = () => ctx.goto(screens.ids()[0]!);

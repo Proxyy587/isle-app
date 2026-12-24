@@ -33,7 +33,7 @@ export interface Env {
   job?: { fast: boolean; mine(): Promise<boolean>; note(text: string): void };
 }
 /** A question before something that cannot be taken back. With `once`, one yes counts for the rest of the job. */
-export type Risk = string | { q: string; once: string } | null;
+export type Risk = string | { q: string; /** Yes to one is yes to all of these in a job. */ once?: string; /** What the button says. */ yes?: string; no?: string } | null;
 export interface Done {
   ok: boolean;
   /** Short, for the list of what was done. */
@@ -83,6 +83,8 @@ export const TERMINAL = /terminal|iterm|warp|ghostty|alacritty|kitty|wezterm|hyp
 const CHATS = /messages|whatsapp|telegram|signal|slack|discord|teams|messenger|instagram|skype|zoom|linkedin|gmail|outlook|\bmail\b|\bx\.com|twitter|\/ x$|reddit|facebook|threads|bluesky/i;
 const HELPERS = /\b(?:claude|chatgpt|codex|cursor|gemini|copilot)\b/i;
 const MESSAGE = /messag|\brepl(?:y|ies)\b|compos|\bcomment|\bpost\b|\bchat\b|what.s happening/i, LOOKUP = /search|find|filter|address|\burl\b|go to|look ?up/i;
+/** Asking before the click that counts, with the button's own word on ours. */
+const ready = (name: string): Risk => { const n = short(name.trim(), 50); return { q: `Should I press “${n}”?`, yes: n.length < 15 ? n : "Go ahead", no: "Not yet" }; };
 /** What Enter would do where the cursor is: run something, send something, or nothing that matters. */
 export function enterRisk(f: Spot | null, typed = ""): Risk {
   if (!f) return null;
@@ -308,7 +310,7 @@ export const TOOLS: Record<string, Tool> = {
   look: { args: '{"all":false,"at":[x,y,width,height]}', about: "see the app in front: a picture and a numbered list. all: the whole display. at: only that part of the last picture, enlarged, when something is too small to read or hit", deep: true, run: () => ok("Looking") },
   click: { args: '{"x":640,"y":400,"kind":"double|triple|right","with":"shift","final":false}', about: "a point in the last picture. kind and with (keys held down) only when it is not a plain click; triple selects a line. final: true when it sends, posts, pays or deletes", deep: true, acts: true, async risk(a, { link }) {
     const x = num(a.x), y = num(a.y); if (x === null || y === null) return null; const s = await link.under(x, y).catch(() => null), n = s && s.role && s.role !== "text" && s.role !== "field" ? s.name : "";
-    return FINAL.test(n) ? `Press “${short(n, 50)}”?` : a.final === true ? `Click ${s?.name ? `“${short(s.name, 50)}”` : "that"}? It cannot be taken back` : null;
+    return FINAL.test(n) ? ready(n) : a.final === true ? (s?.name ? ready(s.name) : { q: "The next click cannot be taken back. Should I?", yes: "Go ahead", no: "Not yet" }) : null;
   }, async run(a, { link }) {
     const x = num(a.x), y = num(a.y), k = /^(?:double|triple|right)$/.test(str(a.kind)) ? str(a.kind) : "click"; if (x === null || y === null) return no("Click where?");
     try { await link.point(k, x, y, x, y, str(a.with, 30)); return ok(k === "double" ? "Double-clicked" : k === "triple" ? "Selected the line" : k === "right" ? "Right-clicked" : "Clicked"); } catch (e) { return fail(e, "Could not click"); }
@@ -326,7 +328,7 @@ export const TOOLS: Record<string, Tool> = {
     if (moved && !/the game is over/.test(r.data)) await link.watch(30).catch(() => false); return said(r);
   } },
   wordle: { args: '{"rows":"crane:bygbb slate:gbbyb","ideas":"moist point ..."}', about: "checks which of your ideas still fit and which is best. Give every finished row (g green, y yellow, b grey) and 15 or more real words", deep: true, run: (a) => said(wordle(a)) },
-  press: { args: '{"n":3}', about: "press element #n from the last look; surer than a click", deep: true, acts: true, risk: (a) => { const n = lastRead.get(num(a.n) ?? -1) ?? ""; return FINAL.test(n) ? `Press “${short(n, 50)}”?` : null; }, run: (a, e) => act(e, a, "press") },
+  press: { args: '{"n":3}', about: "press element #n from the last look; surer than a click", deep: true, acts: true, risk: (a) => { const n = lastRead.get(num(a.n) ?? -1) ?? ""; return FINAL.test(n) ? ready(n) : null; }, run: (a, e) => act(e, a, "press") },
   focus: { args: '{"n":3}', about: "", deep: true, acts: true, run: (a, e) => act(e, a, "focus") },
   fill: { args: '{"n":3,"text":""}', about: "replace the text of a field", deep: true, acts: true, run: (a, e) => act(e, a, "set") },
   wait: { args: '{"seconds":1}', about: "let a page or app load (5 at most)", deep: true, acts: true, async run(a) { await new Promise((r) => setTimeout(r, Math.min(5, Math.max(0.2, num(a.seconds) ?? 1)) * 1000)); return ok("Waited"); } },

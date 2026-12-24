@@ -5,7 +5,7 @@ use super::{run, Capabilities, Media, MediaCommand, Notch};
 use tauri::{AppHandle, WebviewWindow};
 
 #[path = "beat_macos.rs"]
-mod beat;
+pub mod beat;
 
 #[path = "covers_macos.rs"]
 mod covers;

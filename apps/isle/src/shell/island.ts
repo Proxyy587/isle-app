@@ -5,6 +5,8 @@
 import { notices } from "./notices";
 import { bridge, STAGE, type Battery, type Notch, type UpdateInfo } from "../platform/bridge";
 import { icons } from "./icons";
+import { CHECK, markOf, voiceMark } from "./voicemark";
+import { load, save } from "./store";
 import { Machine, type IslandState } from "./machine";
 import { FEEL, saveSettings, type Settings } from "./settings";
 import { Spring, type SpringSpec } from "./spring";
@@ -36,6 +38,8 @@ const HEAD_H = 34;
 const COMPACT = { w: 250, h: 34 };
 const SLIVER = { w: 96, h: 4 };
 const EAR = 22, WING = 54, SIDE = 150;
+/** Things people do not think of asking, one at a time. */
+const TRY = ["play chess until you win", "what is on my screen", "email Priya that I am late", "make a one page resume as a PDF", "set a timer for ten minutes", "add lyrics to this screen", "ask Claude to fix the login page", "find my last invoice"];
 /** The words of a voice request, by Settings > Voice > Panel size. */
 const VOICE_W = { small: 286, regular: 340, large: 410 };
 const ASK_W = 440; // the content of an agent's question when it comes down alone
@@ -280,7 +284,7 @@ export class Island {
     let left = "", right = "";
     if (kind === "music") { left = art; right = bars ? eq : `<span class="cpause"></span>`; }
     else if (kind === "voice") {
-      left = `<span class="vorb"></span>`; right = `<span class="vwave"><s></s><s></s><s></s><s></s></span>`;
+      left = voiceMark(markOf(this.voice)); right = this.voice.open || this.voice.k === "listening" ? `<span class="vmic">${icons.mic}</span>` : "";
     }
     else if (kind === "clip") { left = `<span class="cglyph">${icons.check}</span>`; right = `<span class="tnum clabel">${(this.live.get("clip") ?? "").replace(/[&<>"]/g, "")}</span>`; }
     else if (kind === "timer") { left = `<span class="cglyph">${icons.timer}</span>`; right = `<span class="tnum clabel">${(this.live.get("timer") ?? "").replace(/</g, "&lt;")}</span>`; }
@@ -372,7 +376,7 @@ export class Island {
     this.goto("intro", false);
     this.machine.openNow();
     const release = this.machine.hold();
-    setTimeout(() => { release(); this.introOn = false; this.goto(this.first(), false); this.machine.escape(); }, 2000);
+    setTimeout(() => { release(); this.introOn = false; this.goto(this.first(), false); if (!this.machine.held) this.machine.escape(); }, 2000); // someone may be talking to it already
   }
   private introOn = false;
   private openingT = 0;
@@ -477,7 +481,7 @@ export class Island {
     if (this.askEl.hidden !== twice) { this.askEl.hidden = twice; this.measure(); }
   }
   // ---- voice: comes down alone from the closed notch, and joins the bottom of the island when that is open
-  private voice: View = { k: "idle", rest: false, dictate: false, handsFree: false, heard: "", say: "", acts: [], ask: null, ok: true, job: false, tell: false, opening: false };
+  private voice: View = { k: "idle", rest: false, dictate: false, handsFree: false, heard: "", say: "", acts: [], ask: null, ok: true, job: false, tell: false, opening: false, open: false, aloud: false };
   private voiceEl = document.createElement("div");
   private voiceHold: (() => void) | null = null; private voiceT = 0;
   onVoice: ((a: "yes" | "no" | "stop") => void) | null = null;
@@ -498,31 +502,43 @@ export class Island {
     this.drawVoice();
     if (!this.voiceHold) this.voiceHold = this.machine.hold();
     if (this.machine.state !== "open") { this.asking = true; this.machine.openNow(); this.asking = false; this.haptic("tick"); }
+    if (was.open !== v.open) this.drawCompact();
     if (was.k !== v.k) { this.drawCompact(); if (v.k === "confirm") this.haptic("success"); this.kick(); }
   }
   /** Mic level 0..1 while listening: the light and the orb follow it. */
   setVoiceLevel(l: number) { this.wrap.style.setProperty("--lv", l.toFixed(2)); }
+  private hintT = 0; private hintFor = "";
   private drawVoice() {
     const v = this.voice, e = this.voiceEl;
     if (!e.firstChild) { // built once: only the words change while someone is speaking
       e.className = "voicebar"; for (const t of ["mouseenter", "mouseleave"]) e.addEventListener(t, () => { if (e.classList.contains("mini")) requestAnimationFrame(() => this.measure()); }); e.setAttribute("role", "status"); e.setAttribute("aria-live", "polite");
-      e.innerHTML = `<span class="vorb"></span><div class="vmain"><p class="vheard"></p><div class="vacts"></div><p class="vsay"></p><div class="vask"><span></span><div><button class="chip sm" data-v="no"></button><button class="chip sm pri" data-v="yes"></button></div></div></div><span class="vend"><span class="vwave"><s></s><s></s><s></s><s></s></span><button class="ibtn" data-v="stop" aria-label="Stop" title="Stop (Esc)">${icons.x}</button></span>`;
-      e.addEventListener("click", (ev) => { const b = (ev.target as HTMLElement).closest<HTMLElement>("[data-v]"); if (!b) return; ev.stopPropagation(); this.onVoice?.(b.dataset.v as "yes" | "no" | "stop"); });
+      e.innerHTML = `${voiceMark()}<div class="vmain"><p class="vheard"></p><p class="vsay"></p><div class="vacts"></div><div class="vask"><span></span><div><button class="chip sm" data-v="no"></button><button class="chip sm pri" data-v="yes"></button></div></div><button class="chip sm vfix" data-v="fix">Open settings</button><p class="vhint"></p></div><span class="vend"><span class="vmic" title="The microphone is open">${icons.mic}</span><button class="ibtn" data-v="stop" aria-label="Stop" title="Stop (Esc)">${icons.x}</button></span>`;
+      e.addEventListener("click", (ev) => { const b = (ev.target as HTMLElement).closest<HTMLElement>("[data-v]"); if (!b) return; ev.stopPropagation(); this.onVoice?.(b.dataset.v === "fix" ? "stop" : (b.dataset.v as "yes" | "no" | "stop")); if (b.dataset.v === "fix") { showSettingsGroup("voice"); this.reveal("settings"); } });
     }
-    const q = (c: string) => e.querySelector<HTMLElement>(c)!, put = (el: HTMLElement, t: string) => { if (el.textContent !== t) el.textContent = t; };
-    e.dataset.k = v.k; e.dataset.size = this.settings.voiceSize; e.classList.toggle("bad", !v.ok);
+    const q = (c: string) => e.querySelector<HTMLElement>(c)!, put = (el: HTMLElement, t: string) => { if (el.textContent !== t) el.textContent = t; el.hidden = !t; };
+    e.dataset.k = v.k; e.dataset.size = this.settings.voiceSize; e.classList.toggle("bad", !v.ok); q(".vm").dataset.m = markOf(v);
+    q(".vmic").hidden = !(v.open || (v.k === "listening" && !v.opening));
     // At work in another app it keeps to the notch itself, so it never covers what it is working on. Pointing at it shows more.
     e.classList.toggle("mini", v.job && !v.ask && !v.tell && v.ok && (v.k === "thinking" || v.k === "working"));
-    // While it listens on after an answer, the answer stays until the next words arrive.
-    const heard = q(".vheard"), wait = v.say || v.acts.length || v.ask ? "" : v.k === "listening" ? (v.opening ? "Opening the microphone…" : v.dictate ? "Say it, Isle types it" : "Listening…") : "One moment…";
-    put(heard, v.heard || wait); heard.classList.toggle("ph", !v.heard); heard.hidden = !v.heard && !wait; heard.scrollTop = heard.scrollHeight;
-    const say = q(".vsay"); put(say, v.say); say.hidden = !v.say; say.scrollTop = say.scrollHeight;
+    // What was said. While it listens on after an answer, the answer stays until the next words arrive.
+    const empty = v.k === "listening" && !v.heard && !v.say && !v.acts.length && !v.ask, wait = empty ? (v.opening ? "Opening the microphone" : v.dictate ? "Say it, and Isle types it" : "Listening") : v.k === "thinking" && !v.heard ? "One moment" : "";
+    const heard = q(".vheard"); put(heard, v.heard || wait); heard.classList.toggle("ph", !v.heard); heard.scrollTop = heard.scrollHeight;
+    const settings = !v.ok && /[.]?\s*(?:See|in) Settings, Voice$/.test(v.say), say = q(".vsay"); put(say, settings ? v.say.replace(/[.]?\s*See Settings, Voice$/, "").replace(/,? (?:or )?(?:pick (?:another )?one|pick another one) in Settings, Voice$/i, "") : v.say); say.scrollTop = say.scrollHeight; q(".vfix").hidden = !settings;
     // Once there is an answer in words, a list of what went well only repeats it.
-    const list = v.say && (v.k === "done" || v.k === "listening") ? [] : v.acts.filter((a) => a.text !== v.say);
-    const acts = q(".vacts"), html = list.map((a) => `<span class="vact ${a.state}"><i></i><span>${esc(a.text)}</span></span>`).join(""); if (acts.dataset.h !== html) { acts.dataset.h = html; acts.innerHTML = html; } acts.hidden = !html;
+    const list = v.ask || (v.say && (v.k === "done" || v.k === "listening")) ? [] : v.acts.filter((a) => a.text !== v.say).slice(-3);
+    const acts = q(".vacts"), html = list.map((a) => `<span class="vact ${a.state}"><i>${a.state === "ok" ? CHECK : ""}</i><span>${esc(a.text)}</span></span>`).join(""); if (acts.dataset.h !== html) { acts.dataset.h = html; acts.innerHTML = html; } acts.hidden = !html;
     const ask = q(".vask"); ask.hidden = !v.ask; if (v.ask) { put(ask.children[0] as HTMLElement, v.ask.text); const [no, yes] = ask.querySelectorAll("button"); put(no!, v.ask.no); put(yes!, v.ask.yes); }
+    this.voiceHint(v, empty);
     if (!e.isConnected) this.sheet.append(e);
     this.measure();
+  }
+  /** One quiet line for what is easy to miss: what to say, that speaking interrupts, that a yes is enough. */
+  private voiceHint(v: View, empty: boolean) {
+    const el = this.voiceEl.querySelector<HTMLElement>(".vhint")!, cut = v.aloud && v.open && v.k === "done", kind = v.ask && v.k === "confirm" && v.open ? `ask:${v.ask.text}` : empty && !v.dictate && !v.opening ? "try" : cut ? "cut" : "";
+    if (kind === this.hintFor) return; this.hintFor = kind; clearTimeout(this.hintT); const show = (t: string) => { el.textContent = t; el.hidden = !t; };
+    show(kind.startsWith("ask:") ? "Say yes or no, or what to change" : "");
+    if (kind === "try") this.hintT = setTimeout(() => { const i = load("voice.tried", 0); save("voice.tried", (i + 1) % TRY.length); show(`Try “${TRY[i % TRY.length]}”`); this.measure(); this.kick(); }, 1600) as unknown as number;
+    const told = kind === "cut" ? load("voice.told", 0) : 9; if (told < 5) { save("voice.told", told + 1); show("Just speak to interrupt"); }
   }
   private lastScreen = "";
   /** The screen in front, or the last one that was (Settings and the editor are not screens). */
