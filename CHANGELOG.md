@@ -7,15 +7,17 @@ Format: `- **Area:** what you can do now.` Use Added / Changed / Fixed. No inter
 ## Unreleased
 
 ### Added
-- **Isle has its own cursor:** when it works in your apps, a second cursor glides out of the notch, clicks, types and says what it is doing. Your own pointer goes back to where you left it. Switch it off in Settings > Voice. On a Mac and on Windows.
+- **Isle has its own pointer:** when it works in your apps, a second pointer glides out of the notch and draws a thin line around what it is about to use. It is as big as your own but has its own shape and colour, so you can tell them apart, and yours goes back to where you left it. Pick its shape (Classic, Modern, Dot, Ring or Cross) and its colour, or switch it off, in Settings > Voice. On a Mac and on Windows.
+- **A natural voice:** Isle can read answers aloud with a voice that sounds like a person, spoken on your computer without the internet. Ten voices to choose from, in English. It is a download of 78 MB, once, only when you press Get it: Settings > Voice > Read answers aloud.
 - **It writes in the app itself:** "email Priya that I am late" opens your mail, presses Compose and writes it there while you watch, instead of opening a finished link. Prefer the quick draft? Settings > Voice > Emails and posts.
 - **Files by voice:** "make a PDF of my resume, put it in Downloads and show me", "find last month's invoice", "rename this", "read that contract and tell me the notice period". Nothing is ever written over, deleting means the Trash and asks first, and keys, passwords and app data are out of reach. PDFs on a Mac.
 - **Closer looks:** it can enlarge part of the screen to read small text and hit small buttons, select with a triple click, and hold Shift or Command while it clicks and drags.
-- **A voice you choose:** Settings > Voice has a list of voices with a Try button, and a way to Apple's free natural ones.
 
 ### Changed
+- **Fast mode is much faster:** the quick model now does whole jobs and calls the stronger one only when it is stuck, and Isle starts the next step the moment an answer is complete, about a second sooner each time with Claude Code. In both modes.
+- **Chess at full speed:** Isle reads the board off the screen itself and answers within a second or so, without asking a model for every move.
 - **Dictation reads as if you had typed it:** with a model chosen, punctuation is set, "um" and false starts go, and "at five, no, at six" becomes "at 6". Without one, simple rules on your computer do the basics and "comma", "question mark" and "new paragraph" work. Line breaks never send a chat message or run a command.
-- **Reading aloud** starts with the clearest voice on your computer, not the system's default.
+- **Reading aloud** starts with the clearest voice on your computer, not the system's default. Settings > Voice has the list, with a Try button.
 - **Website:** a shorter, simpler front page. The real app at the top, voice, six pages, five Packs, and that is nearly all of it.
 - **Website:** the "Buy me a coffee" pop-up now opens only after a download, never by itself. The floating reminder is gone.
 
