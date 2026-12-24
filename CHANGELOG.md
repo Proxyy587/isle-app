@@ -6,6 +6,8 @@ Format: `- **Area:** what you can do now.` Use Added / Changed / Fixed. No inter
 
 ## Unreleased
 
+## 0.1.22 - 2026-12-24
+
 ### Added
 - **Draws on your screen:** ask "where do I export this?" or "circle the total" and Isle draws rings, arrows, underlines and short notes right on top of what you see. It is only a picture: you can click through it. It goes when you say "clear it", scroll or change apps. On Mac and Windows.
 - **Only show me how:** a switch in Settings > Voice for learning. Isle points, draws and explains, and leaves the clicking to you.
