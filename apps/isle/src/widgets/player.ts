@@ -48,12 +48,15 @@ register({
     const $ = <T extends HTMLElement>(s: string) => el.querySelector<T>(s)!;
     const player = $("[data-player]"), track = $("[data-track]"), lbtn = $("[data-lbtn]");
     let dragging = false, release: (() => void) | null = null, artSrc = "";
-    // Lyrics are part of the player, from the button in the row: under it in the small view, beside it in the wide one. A screen with its own Lyrics widget does not need them twice.
-    let lyrOn = load<boolean>("lyrics.on", false), lyr: LyricsView | null = null;
+    // Lyrics are part of the player, from the button in the row: under it in the small view, beside it in the wide one. The button is always there. Next to a Lyrics
+    // widget the words are on the screen already, so there the panel waits to be asked for, and that is not remembered for the other screens.
+    let lyrOn = load<boolean>("lyrics.on", false), lyr: LyricsView | null = null, twin: boolean | null = null;
+    const keep = () => { if (!twin) save("lyrics.on", lyrOn); };
     const placeLyrics = () => {
-      const can = !small && !ctx.preview && !!music.get() && ctx.settings.lyrics !== "off" && !el.parentElement?.querySelector('[data-w="lyrics"]');
+      const can = !small && !ctx.preview && !!music.get() && ctx.settings.lyrics !== "off";
+      const beside = !!el.parentElement?.querySelector('[data-w="lyrics"]'); if (beside !== twin && el.parentElement) { twin = beside; lyrOn = !beside && load<boolean>("lyrics.on", false); }
       lbtn.hidden = !can; lbtn.setAttribute("aria-pressed", String(lyrOn));
-      if (can && lyrOn) { if (!lyr) { lyr = lyricsView(ctx, () => { lyrOn = false; save("lyrics.on", false); placeLyrics(); }); el.append(lyr.el); lyr.refresh(true); } else lyr.refresh(); }
+      if (can && lyrOn) { if (!lyr) { lyr = lyricsView(ctx, () => { lyrOn = false; keep(); placeLyrics(); }); el.append(lyr.el); lyr.refresh(true); } else lyr.refresh(); }
       else { lyr?.dispose(); lyr = null; }
       el.classList.toggle("haslyr", !!lyr);
     };
@@ -97,7 +100,7 @@ register({
     track.addEventListener("pointerup", (e) => { if (!dragging) return; const t = seekTo(e); drop(); if (t !== undefined) { music.command({ seek: t }); music.seekedTo(t); } });
     track.addEventListener("lostpointercapture", drop); // the system can take the pointer away mid-drag
     el.querySelectorAll<HTMLButtonElement>("[data-c]").forEach((b) => b.addEventListener("click", () => music.command(b.dataset.c as "playpause" | "next" | "prev")));
-    lbtn.addEventListener("click", () => { lyrOn = !lyrOn; save("lyrics.on", lyrOn); ctx.haptic("tick"); placeLyrics(); });
+    lbtn.addEventListener("click", () => { lyrOn = !lyrOn; keep(); ctx.haptic("tick"); placeLyrics(); });
     render();
     const off = music.subscribe(render), stop = follow(ctx, () => { const m = music.get(); if (m && !dragging) setP(music.position(), m.duration); lyr?.sync(); });
     queueMicrotask(placeLyrics); // once its neighbours are on the grid
