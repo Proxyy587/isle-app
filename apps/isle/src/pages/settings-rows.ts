@@ -12,7 +12,7 @@ export type Row = Base & (
   | { kind: "choice"; opts: [string, string][] }
   | { kind: "range"; also?: (keyof Settings)[]; min: number; max: number; step: number; fmt?: (v: number) => string }
   | { kind: "text"; ph: string }
-  | { kind: "switch" | "swatch" | "color" | "palette" | "mix" | "theme" | "brain" | "access" | "packs" });
+  | { kind: "switch" | "swatch" | "color" | "palette" | "mix" | "theme" | "brain" | "access" | "packs" | "voice" });
 export interface Card { title?: string; rows: Row[]; when?: (s: Settings) => boolean }
 export interface Group { id: string; name: string; tint: string; icon: GlyphName; about: string; cards: Card[]; /** A gap above it in the sidebar. */ gap?: boolean }
 
@@ -23,11 +23,18 @@ const lit = (s: Settings) => s.glow !== "off" || (VOICE && s.glowVoice), glowing
 const ALL: Group[] = [
   { id: "voice", name: "Voice", tint: "#FF453A", icon: "mic", about: "Say what you want done on this computer, and Isle does it", cards: [
     { rows: [{ k: "voice", label: "Talk to Isle", kind: "switch", hint: "Hold Control+Option+V (Ctrl+Alt+V on a PC) and say it: “play chess until you win”, “email Priya that I am late”, “ask Claude to fix the login page”. Control+Option+D types what you say", find: "microphone dictation" },
-      { k: "voiceScreen", label: "Control this computer", kind: "access", when: talks, hint: "See the app in front, click, type and carry on until it is done. You can stop it with Esc or by saying stop. It asks before it sends, pays or deletes", find: "accessibility permission screen recording act other apps click" }] },
+      { k: "voiceScreen", label: "Control this computer", kind: "access", when: talks, hint: "See the app in front, click, type and carry on until it is done. You can stop it with Esc or by saying stop. It asks before it sends, pays or deletes", find: "accessibility permission screen recording act other apps click" },
+      { k: "voiceCursor", label: "Show its cursor", full: "Show Isle's cursor", kind: "switch", when: (s) => s.voice && s.voiceScreen, hint: "A second cursor shows where Isle is working. Yours goes back to where you left it", find: "pointer mouse animated" },
+      { k: "voiceHands", label: "Emails and posts", kind: "choice", opts: [["app", "In the app"], ["quick", "Quick draft"]], when: (s) => s.voice && s.voiceScreen, hint: "In the app: it opens your mail and writes there while you watch. Quick draft: it opens a finished draft at once", find: "email post write compose link" }] },
+    { title: "Dictation", when: talks, rows: [
+      { k: "voicePolish", label: "Tidy what I dictate", kind: "switch", hint: "Your model sets the punctuation and takes out “um” and false starts before it is typed. What you dictate is sent to it. Off, or without a model: simple rules on this computer", find: "punctuation clean typing whisper flow" },
+      { k: "voiceVocab", label: "Names and words", kind: "text", ph: "Priya, Kubernetes, Figma", hint: "Comma separated, so they are spelled right", find: "spelling vocabulary dictionary" },
+    ] },
     { title: "Conversation", when: talks, rows: [
       { k: "voiceStay", label: "After an answer", kind: "choice", opts: [["once", "Close"], ["follow", "Listen on"], ["always", "Stay on"]], hint: "Listen on: a few seconds for your next request. Stay on: until you say “stop listening”; after a pause it waits for “Hey Isle”", find: "stay open keep listening" },
       { k: "voiceMode", label: "Mode", full: "Voice mode", kind: "choice", opts: [["fast", "Fast"], ["normal", "Normal"]], hint: "For short requests: Fast acts at once, Normal thinks first. Longer jobs always use the Normal model" },
       { k: "voiceSpeak", label: "Read answers aloud", kind: "switch" },
+      { k: "voiceVoice", label: "Voice", full: "Speaking voice", kind: "voice", when: (s) => s.voice && s.voiceSpeak, find: "narration speech sound female" },
     ] },
     { title: "Panel", when: talks, rows: [
       { k: "voiceSize", label: "Size", full: "Voice panel size", kind: "choice", opts: [["small", "Small"], ["regular", "Regular"], ["large", "Large"]] },
@@ -35,9 +42,6 @@ const ALL: Group[] = [
       { k: "glowVoice", label: "Light while you talk", full: "Glow while you talk", kind: "switch", hint: "Its colours are under Glow" },
     ] },
     { title: "Model", when: talks, rows: [{ k: "voiceBrain", label: "Model", full: "Voice model", kind: "brain", hint: "Common requests never leave Isle. The rest go to the model you pick: your words, what is on the notch and pictures of the app it works in. Never sound", find: "claude codex openrouter ollama ai key" }] },
-    { title: "Spelling", when: talks, rows: [
-      { k: "voiceVocab", label: "Names and words", kind: "text", ph: "Priya, Kubernetes, Figma", hint: "Comma separated, so they are spelled right" },
-    ] },
   ] },
   { id: "look", name: "Appearance", tint: "#BF5AF2", icon: "palette", about: "Theme, colours and text", gap: true, cards: [
     { title: "Theme", rows: [{ k: "theme", label: "Theme", kind: "theme" }] },

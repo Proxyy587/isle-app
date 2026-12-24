@@ -1,11 +1,14 @@
 // The two things macOS only offers to Swift: the newer on-device speech engine (macOS 26) and pictures of the screen
 // (macOS 14). build.rs compiles this into Isle; Rust calls the few C functions below and keeps everything else.
+import AppKit
 import AVFoundation
 import CoreGraphics
 import Foundation
 import ImageIO
+import PDFKit
 import ScreenCaptureKit
 import Speech
+import WebKit
 
 /// Waits for something asynchronous. Only ever called from Rust's own worker threads.
 private final class Box<T>: @unchecked Sendable { let lock = NSLock(); var value: T? }
@@ -185,7 +188,7 @@ private func picture(_ display: UInt32, _ r: CGRect, _ w: Int, _ h: Int, fresh: 
 }
 
 private func fits(_ r: CGRect, _ edge: Int) -> (Int, Int) {
-    let k = min(1, Double(edge) / max(r.width, r.height)); return (max(1, Int(r.width * k)), max(1, Int(r.height * k)))
+    let k = min(edge < 0 ? 2 : 1, abs(Double(edge)) / max(r.width, r.height)); return (max(1, Int(r.width * k)), max(1, Int(r.height * k)))
 }
 
 /// 1 when this app may see the screen. `ask` shows the system's own prompt, once.
@@ -251,3 +254,50 @@ private func fits(_ r: CGRect, _ edge: Int) -> (Int, Int) {
     guard let grey else { return 2 }
     out.update(from: grey, count: grey.count); return 0
 }
+
+// ---- files --------------------------------------------------------------------------------------------------------
+
+/// Prints one page of HTML into a file. Lives until it is done; everything here happens on the main thread.
+@MainActor
+private final class Printer: NSObject, WKNavigationDelegate {
+    static var busy: Set<Printer> = []
+    let to: URL, done: @Sendable (Bool) -> Void
+    let window: NSWindow, web: WKWebView
+    init(_ html: String, _ to: URL, _ done: @escaping @Sendable (Bool) -> Void) {
+        self.to = to; self.done = done
+        let set = WKWebViewConfiguration(); set.defaultWebpagePreferences.allowsContentJavaScript = false; set.websiteDataStore = .nonPersistent()
+        let size = NSRect(origin: .zero, size: Printer.paper)
+        web = WKWebView(frame: size, configuration: set)
+        window = NSWindow(contentRect: size, styleMask: .borderless, backing: .buffered, defer: true)
+        super.init()
+        window.isReleasedWhenClosed = false; window.contentView = web
+        web.navigationDelegate = self; Printer.busy.insert(self)
+        web.loadHTMLString(html, baseURL: nil)
+    }
+    /// Letter where people use it, A4 everywhere else.
+    static var paper: NSSize { ["US", "CA", "MX", "PH", "CL", "CO"].contains(Locale.current.regionCode ?? "") ? NSSize(width: 612, height: 792) : NSSize(width: 595.28, height: 841.89) }
+    func webView(_ w: WKWebView, didFinish n: WKNavigation!) {
+        let i = NSPrintInfo(); i.paperSize = Printer.paper
+        i.topMargin = 46; i.bottomMargin = 46; i.leftMargin = 50; i.rightMargin = 50
+        i.horizontalPagination = .fit; i.verticalPagination = .automatic; i.isHorizontallyCentered = false; i.isVerticallyCentered = false
+        i.jobDisposition = .save; i.dictionary()[NSPrintInfo.AttributeKey.jobSavingURL] = to
+        let op = web.printOperation(with: i); op.showsPrintPanel = false; op.showsProgressPanel = false
+        op.view?.frame = web.bounds
+        op.runModal(for: window, delegate: self, didRun: #selector(ran(_:ok:info:)), contextInfo: nil)
+    }
+    @objc func ran(_ op: NSPrintOperation, ok: Bool, info: UnsafeMutableRawPointer?) { end(ok) }
+    func webView(_ w: WKWebView, didFail n: WKNavigation!, withError e: any Error) { end(false) }
+    func webView(_ w: WKWebView, didFailProvisionalNavigation n: WKNavigation!, withError e: any Error) { end(false) }
+    private func end(_ ok: Bool) { done(ok); window.close(); Printer.busy.remove(self) }
+}
+@_cdecl("isle_pdf") public func pdf(_ html: UnsafePointer<CChar>, _ to: UnsafePointer<CChar>) -> Int32 {
+    let html = String(cString: html), to = URL(fileURLWithPath: String(cString: to))
+    if Thread.isMainThread { return 2 } // it would wait for itself
+    let box = Box<Bool>(), over = DispatchSemaphore(value: 0)
+    DispatchQueue.main.async { MainActor.assumeIsolated { _ = Printer(html, to) { ok in box.lock.withLock { box.value = ok }; over.signal() } } }
+    _ = over.wait(timeout: .now() + 20)
+    return box.lock.withLock { box.value } == true ? 0 : 1
+}
+@_cdecl("isle_trash") public func trash(_ path: UnsafePointer<CChar>) -> Bool { (try? FileManager.default.trashItem(at: URL(fileURLWithPath: String(cString: path)), resultingItemURL: nil)) != nil }
+/// The words of a PDF; the caller frees them.
+@_cdecl("isle_pdf_text") public func pdfText(_ path: UnsafePointer<CChar>) -> UnsafeMutablePointer<CChar>? { PDFDocument(url: URL(fileURLWithPath: String(cString: path)))?.string.flatMap { strdup($0) } }

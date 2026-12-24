@@ -244,7 +244,11 @@ fn level_meter() -> Option<windows::Win32::Media::Audio::Endpoints::IAudioMeterI
 static SAYING: AtomicU64 = AtomicU64::new(0);
 
 /// Read `text` aloud with the system voice, replacing whatever is being said.
-pub fn say(text: &str) {
+/// The system chooses the voice here, so there is nothing to pick from yet.
+pub fn voices() -> Vec<super::voice_types::Voice> { vec![] }
+pub fn more_voices() {}
+pub fn saying() -> bool { false }
+pub fn say(text: &str, _voice: &str) {
     let me = SAYING.fetch_add(1, Ordering::SeqCst) + 1;
     let text = HSTRING::from(text);
     let _ = std::thread::Builder::new().name("isle-voice".into()).spawn(move || { mta(); let _ = unsafe { speak(&text, me) }; });

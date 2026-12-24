@@ -65,6 +65,14 @@ pub struct Sight {
     pub changed: bool,
 }
 
+/// One of the system's voices. `quality`: 1 plain, 2 enhanced, 3 premium.
+#[derive(Serialize, Clone, Debug)]
+pub struct Voice { pub id: String, pub name: String, pub lang: String, pub quality: i32 }
+
+/// What the system lets Isle do. `reopen`: something was allowed that counts only once Isle has started again.
+#[derive(Serialize, Clone, Copy, Debug, Default)]
+pub struct Access { pub touch: bool, pub see: bool, pub reopen: bool }
+
 /// A picture on its way to a model.
 #[derive(Default)]
 pub struct Shot { pub jpeg: Vec<u8>, pub width: i32, pub height: i32, pub changed: bool }

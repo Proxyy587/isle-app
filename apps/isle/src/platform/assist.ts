@@ -12,6 +12,22 @@ export interface Spot { app: string; title: string; role: string; name: string; 
 export interface Provider { id: string; name: string; kind: "cli" | "local" | "key"; ready: boolean; models: string[]; hint: string; sees?: boolean }
 export interface Turn { role: "user" | "assistant"; text: string; image?: string }
 export interface Ask { id: string; provider: string; model: string; system: string; turns: Turn[]; max_tokens: number }
+/** What the system lets Isle do. `reopen`: something was allowed that counts only once Isle has started again. */
+export interface Access { touch: boolean; see: boolean; reopen: boolean }
+export interface FileItem { path: string; folder: boolean; bytes: number }
+export interface Voice { id: string; name: string; lang: string; /** 1 plain, 2 enhanced, 3 premium */ quality: number }
+/** Files, always inside the person's own folders; nothing is overwritten and "trash" can be undone (src-tauri/src/files.rs). */
+export interface Files {
+  write(folder: string, name: string, text: string): Promise<string>;
+  pdf(folder: string, name: string, html: string): Promise<string>;
+  find(name: string): Promise<FileItem[]>;
+  list(folder: string): Promise<FileItem[]>;
+  read(path: string): Promise<string>;
+  move(from: string, to: string, copy: boolean): Promise<string>;
+  trash(path: string): Promise<string>;
+  folder(path: string): Promise<string>;
+  open(path: string, show: boolean): Promise<string>;
+}
 export type BrainEvent = { t: "delta"; id: string; text: string } | { t: "done"; id: string } | { t: "error"; id: string; text: string };
 
 export interface AssistLink {
@@ -20,8 +36,13 @@ export interface AssistLink {
   speechStop(): Promise<void>;
   speechCancel(): Promise<void>;
   onSpeech(cb: (e: SpeechEvent) => void): void;
-  /** Read aloud with the system voice. Empty stops it. */
-  say(text: string): void;
+  /** Read aloud, with the voice of that id or the best one there is. Empty stops it. */
+  say(text: string, voice: string): void;
+  /** Is it still speaking? */
+  saying(): Promise<boolean>;
+  voices(): Promise<Voice[]>;
+  /** Opens the place where the system offers better voices. */
+  moreVoices(): void;
   apps(): Promise<string[]>;
   front(): Promise<string | null>;
   openApp(name: string): Promise<string>;
@@ -33,17 +54,28 @@ export interface AssistLink {
   read(): Promise<ScreenRead>;
   act(n: number, action: "press" | "focus" | "set", text: string): Promise<string>;
   allowed(ask: boolean): Promise<boolean>;
+  access(): Promise<Access>;
+  /** Start Isle again. */
+  restart(): void;
+  /** Isle's own cursor comes out of the island for a job; `rest` sends it home. */
+  hand(look: { colours: string[]; mac: boolean; text: string }): void;
+  /** A few words beside that cursor; empty shows that it is thinking. */
+  handSay(text: string): void;
+  files: Files;
   /** May Isle take pictures of the screen? */
   sight(ask: boolean): Promise<boolean>;
-  see(picture: boolean, whole: boolean): Promise<Sight>;
-  /** click, double, right, move or drag, in the pixels of the last picture. */
-  point(kind: string, x: number, y: number, x2: number, y2: number): Promise<void>;
+  /** `part`: x, y, width and height in the last picture, to see that alone and larger. */
+  see(picture: boolean, whole: boolean, part?: [number, number, number, number]): Promise<Sight>;
+  /** click, double, triple, right, move or drag, in the pixels of the last picture. `held`: keys held down meanwhile. */
+  point(kind: string, x: number, y: number, x2: number, y2: number, held?: string): Promise<void>;
   under(x: number, y: number): Promise<Spot | null>;
   /** Where typing would go. */
   focus(): Promise<Spot | null>;
   /** Waits for the screen to change, with no model involved. */
   watch(seconds: number): Promise<boolean>;
-  /** The job is over: stop waiting and forget the pictures. */
+  /** Whoever waits for the screen to change wakes up. */
+  wake(): void;
+  /** The job is over: stop waiting, forget the pictures, the cursor goes home. */
   rest(): void;
   /** Seconds since the person last touched the mouse or the keys. */
   untouched(): Promise<number>;
@@ -70,7 +102,10 @@ export const nativeAssist = (call: Call): AssistLink => ({
   speechStop: () => call("speech_stop"),
   speechCancel: () => call("speech_cancel"),
   onSpeech: (cb) => listenTo<SpeechEvent>("isle://speech", cb),
-  say: (text) => { void call("say", { text }).catch(() => {}); },
+  say: (text, voice) => { void call("say", { text, voice }).catch(() => {}); },
+  saying: () => call("saying"),
+  voices: () => call("voices"),
+  moreVoices: () => { void call("voices_more").catch(() => {}); },
   apps: () => call("control_apps"),
   front: () => call("control_front"),
   openApp: (name) => call("control_open_app", { name }),
@@ -82,12 +117,22 @@ export const nativeAssist = (call: Call): AssistLink => ({
   read: () => call("control_read"),
   act: (n, action, text) => call("control_act", { n, action, text }),
   allowed: (ask) => call("control_allowed", { ask }),
+  access: () => call("control_access"),
+  restart: () => { void call("restart").catch(() => {}); },
+  hand: (look) => { void call("hand_show", { look }).catch(() => {}); },
+  handSay: (text) => { void call("hand_say", { text }).catch(() => {}); },
+  files: {
+    write: (folder, name, text) => call("file_write", { folder, name, text }), pdf: (folder, name, html) => call("file_pdf", { folder, name, html }),
+    find: (name) => call("file_find", { name }), list: (folder) => call("file_list", { folder }), read: (path) => call("file_read", { path }),
+    move: (from, to, copy) => call("file_move", { from, to, copy }), trash: (path) => call("file_trash", { path }), folder: (path) => call("folder_make", { path }), open: (path, show) => call("file_open", { path, show }),
+  },
   sight: (ask) => call("control_sight", { ask }),
-  see: (picture, whole) => call("control_see", { picture, whole }),
-  point: (kind, x, y, x2, y2) => call("control_point", { kind, x, y, x2, y2 }),
+  see: (picture, whole, part) => call("control_see", { picture, whole, part: part ?? null }),
+  point: (kind, x, y, x2, y2, held) => call("control_point", { kind, x, y, x2, y2, held: held ?? "" }),
   under: (x, y) => call("control_under", { x, y }),
   focus: () => call("control_focus"),
   watch: (seconds) => call("control_watch", { seconds: Math.round(seconds) }),
+  wake: () => { void call("control_wake").catch(() => {}); },
   rest: () => { void call("control_rest").catch(() => {}); },
   untouched: () => call("control_untouched"),
   window: (app, title) => call("control_window", { app, title }),
@@ -112,14 +157,20 @@ export function demoAssist(): AssistLink & { did: string[]; reply: string[]; hea
     speechSupport: async (): Promise<SpeechSupport> => ({ available: true, onDevice: true, permission: "granted", hint: "" }),
     speechStart: async () => { setTimeout(() => link.hear({ t: "ready" }), 20); }, speechStop: async () => {}, speechCancel: async () => {},
     onSpeech: (f: (e: SpeechEvent) => void) => { speech.push(f); },
-    say: (t: string) => { if (t) void note(`say ${t}`); },
+    say: (t: string) => { if (t) void note(`say ${t}`); }, saying: async () => false, moreVoices: () => {}, voices: async (): Promise<Voice[]> => [{ id: "samantha", name: "Samantha", lang: "en-US", quality: 1 }],
     apps: async () => ["Safari", "Notes", "Spotify", "Visual Studio Code", "Calendar", "Mail", "Terminal"], front: async () => "Safari",
     openApp: async (n: string) => { await note(`open ${n}`); return n; }, quitApp: async (n: string) => { await note(`quit ${n}`); return n; },
     openUrl: (u: string) => note(`url ${u}`), keys: (c: string, n: number) => note(`keys ${c} ${n}`), type: (t: string) => note(`type ${t}`), scroll: (n: number) => note(`scroll ${n}`),
     read: async (): Promise<ScreenRead> => ({ app: "Safari", title: "Example", selection: "", elements: [{ n: 1, role: "button", name: "Send" }, { n: 2, role: "field", name: "Message" }] }),
-    act: async (n: number, a: string, t: string) => { await note(`act ${a} ${n} ${t}`.trim()); return "ok"; }, allowed: async () => true,
-    sight: async () => true, see: async (): Promise<Sight> => { did.push("see"); return { ...(await link.read()), image: `p${did.length}`, width: 1280, height: 800, changed: true }; },
-    point: (k: string, x: number, y: number, x2: number, y2: number) => note(`${k} ${x},${y}${k === "drag" ? ` ${x2},${y2}` : ""}`), under: async (): Promise<Spot | null> => null, focus: async (): Promise<Spot | null> => ({ app: "Safari", title: "Example", role: "field", name: "Search", secure: false }),
+    act: async (n: number, a: string, t: string) => { await note(`act ${a} ${n} ${t}`.trim()); return "ok"; }, allowed: async (_ask: boolean) => true,
+    access: async (): Promise<Access> => ({ touch: true, see: true, reopen: false }), restart: () => { did.push("restart"); }, hand: () => {}, handSay: () => {}, wake: () => {},
+    files: {
+      write: async (f: string, n: string, _t: string) => { await note(`write ${f}/${n}`); return `~/${f || "Downloads"}/${n}`; }, pdf: async (f: string, n: string, _h: string) => { await note(`pdf ${f}/${n}`); return `~/${f || "Downloads"}/${n}.pdf`; },
+      find: async (n: string): Promise<FileItem[]> => [{ path: `~/Documents/${n}.pdf`, folder: false, bytes: 48_000 }], list: async (): Promise<FileItem[]> => [], read: async () => "Hello", move: async (a: string, b: string, c: boolean) => { await note(`${c ? "copy" : "move"} ${a} ${b}`); return b; },
+      trash: async (p: string) => { await note(`trash ${p}`); return p; }, folder: async (p: string) => { await note(`folder ${p}`); return p; }, open: async (p: string, s: boolean) => { await note(`${s ? "show" : "open"} ${p}`); return p; },
+    } as Files,
+    sight: async (_ask: boolean) => true, see: async (_picture: boolean, _whole: boolean, _part?: [number, number, number, number]): Promise<Sight> => { did.push("see"); return { ...(await link.read()), image: `p${did.length}`, width: 1280, height: 800, changed: true }; },
+    point: (k: string, x: number, y: number, x2: number, y2: number, _held?: string) => note(`${k} ${x},${y}${k === "drag" ? ` ${x2},${y2}` : ""}`), under: async (): Promise<Spot | null> => null, focus: async (): Promise<Spot | null> => ({ app: "Safari", title: "Example", role: "field", name: "Search", secure: false }),
     watch: async () => { did.push("watch"); return true; }, rest: () => {}, untouched: async () => 1e6, window: async (a: string, t: string) => { await note(`window ${a} ${t}`.trim()); return a; },
     projects: async (): Promise<[string, string][]> => [["isle", "/Users/me/Developer/isle"], ["site", "/Users/me/Developer/site"]], agentStart: (a: string, f: string, p: string) => note(`agent ${a} ${f} ${p}`),
     providers: async (): Promise<Provider[]> => [

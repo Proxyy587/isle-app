@@ -22,7 +22,11 @@ enum Voice { Quiet, Dispatcher, Espeak(Child) }
 static VOICE: Mutex<Voice> = Mutex::new(Voice::Quiet);
 
 /// Read `text` aloud with the system voice, replacing whatever is being said.
-pub fn say(text: &str) {
+/// The system chooses the voice here, so there is nothing to pick from yet.
+pub fn voices() -> Vec<super::voice_types::Voice> { vec![] }
+pub fn more_voices() {}
+pub fn saying() -> bool { false }
+pub fn say(text: &str, _voice: &str) {
     let mut v = VOICE.lock().unwrap_or_else(|e| e.into_inner());
     hush(&mut v);
     let text = text.trim();

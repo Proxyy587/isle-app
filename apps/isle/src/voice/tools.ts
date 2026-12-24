@@ -52,6 +52,8 @@ interface Tool {
   deep?: boolean;
   /** Acts in the app in front, so the next thing the model needs is a look at what became of it. */
   acts?: boolean;
+  /** A shortcut that opens a finished draft. Not offered when Isle should write in the app itself. */
+  draft?: boolean;
   /** A question to put to the person first, or null. */
   risk?(a: Args, env: Env, tainted: boolean): Risk | Promise<Risk>;
   run(a: Args, env: Env): Done | Promise<Done>;
@@ -69,10 +71,12 @@ const FINAL = /\b(?:send|reply all|delete|remove|erase|trash|discard|pay|buy|pur
 let lastRead = new Map<number, string>();
 /** The list from the last look, so that `press` knows the name behind a number. */
 export const looked = (l: { n: number; name: string }[]) => { lastRead = new Map(l.map((e) => [e.n, e.name])); };
+/** What Isle is about to touch, for the words beside its cursor. */
+export const named = (n: unknown) => short(lastRead.get(num(n) ?? -1) ?? "", 26);
 /** Commands that a yes from earlier in the job does not cover. */
 const HARSH = /\b(?:rm|sudo|dd|mkfs|shutdown|reboot|killall|kill|chmod|chown|diskutil|launchctl|defaults)\b|\bgit\s+(?:push|reset|clean)|\b(?:drop|truncate)\s+table|\|\s*(?:ba|z)?sh\b|--force|>\s*\//i;
 let lastTyped = "";
-const TERMINAL = /terminal|iterm|warp|ghostty|alacritty|kitty|wezterm|hyper|console|powershell|cmd\.exe|konsole/i;
+export const TERMINAL = /terminal|iterm|warp|ghostty|alacritty|kitty|wezterm|hyper|console|powershell|cmd\.exe|konsole/i;
 /** Apps and pages where Enter in a text box sends it to somebody. */
 const CHATS = /messages|whatsapp|telegram|signal|slack|discord|teams|messenger|instagram|skype|zoom|linkedin|gmail|outlook|\bmail\b|\bx\.com|twitter|\/ x$|reddit|facebook|threads|bluesky/i;
 const HELPERS = /\b(?:claude|chatgpt|codex|cursor|gemini|copilot)\b/i;
@@ -93,6 +97,12 @@ const goes = (u: string, env: Env, tainted: boolean): Risk => {
   const known = Object.values(SITES).some((s) => { try { return new URL(s.url).hostname.replace(/^www\./, "") === host; } catch { return false; } }), label = host.split(".").slice(-2)[0]!, asked = label.length > 3 && norm(env.said ?? "").replace(/ /g, "").includes(label);
   return (known || asked) && rest.length < 90 ? null : `Open ${short(u, 90)}?`;
 };
+
+/** The plain page behind an address that carries a finished email, post or event, or null when it carries none. */
+export function unfilled(u: string): string | null {
+  if (/^mailto:/i.test(u)) return "https://mail.google.com/";
+  try { const x = new URL(u), q = x.searchParams; if (!["body", "su", "text", "subject", "selftext", "dates"].some((k) => q.has(k)) || !/(?:^|\.)(?:mail\.google|calendar\.google|outlook|x|twitter|threads|bsky|linkedin|reddit|web\.whatsapp|wa)\.(?:com|net|app|me|live\.com)$/.test(x.hostname)) return null; return `${x.origin}/`; } catch { return null; }
+}
 
 // ---- helpers for the notch
 const list = () => screens.all();
@@ -226,12 +236,27 @@ export const TOOLS: Record<string, Tool> = {
   "clipboard.write": { args: '{"text":""}', about: "", run(a) { const t = str(a.text, 20_000); if (!t) return no("Nothing to copy"); bridge.copy(t); return ok("Copied"); } },
   "clipboard.clear": { args: "", about: "", risk: () => "Clear your clipboard history?", run() { clearClipboard(); return ok("Clipboard cleared"); } },
 
+  // ---- files. Always in the person's own folders; a taken name gets a number, so nothing is ever written over.
+  "file.pdf": { args: '{"name":"Resume","in":"Downloads","html":"<h1>Priya Rao</h1><p class=quiet>…</p><h2>Experience</h2>…"}', about: "make a PDF. html is the whole document's body on one line; it is laid out well by itself, so use h1, h2, h3, p, ul, table, and small or class=quiet for dates and contact lines, and little style of your own", async run(a, { link }) {
+    if (!str(a.html, 400_000)) return no("What should be in it?"); try { const name = str(a.name, 120) || "Document"; return wrote(await link.files.pdf(str(a.in, 300), name, str(a.html, 400_000)), "Made", `${name.replace(/\.pdf$/i, "")}.pdf`); } catch (e) { return fail(e, "Could not make the PDF"); }
+  } },
+  "file.write": { args: '{"name":"notes.md","in":"Documents","text":""}', about: "a new text file of any kind (md, csv, html, code)", async run(a, { link }) {
+    if (typeof a.text !== "string") return no("What should be in it?"); try { return wrote(await link.files.write(str(a.in, 300), str(a.name, 120), a.text.slice(0, 400_000)), "Wrote", str(a.name, 120)); } catch (e) { return fail(e, "Could not write the file"); }
+  } },
+  "file.find": { args: '{"name":"resume"}', about: "find files and folders by words in their name", deep: true, async run(a, { link }) { const n = str(a.name, 120); if (!n) return no("Which file?"); const l = await link.files.find(n).catch(() => []); return l.length ? ok(`Found ${l.length}`, { data: l.map(item).join("\n"), outside: true }) : ok("Found nothing", { data: "no file with that in its name" }); } },
+  "file.list": { args: '{"in":"Downloads"}', about: "what is in a folder, newest first", deep: true, async run(a, { link }) { try { const l = await link.files.list(str(a.in, 300) || "Downloads"); return ok("Looked in the folder", { data: l.map(item).join("\n") || "empty", outside: true }); } catch (e) { return fail(e, "Could not open the folder"); } } },
+  "file.read": { args: '{"path":"~/Documents/a.pdf"}', about: "the text in a file, also of PDF and Word files", deep: true, async run(a, { link }) { try { const t = await link.files.read(str(a.path, 600)); return ok(`Read ${tail(str(a.path, 600))}`, { data: t || "empty", outside: true }); } catch (e) { return fail(e, "Could not read it"); } } },
+  "file.move": { args: '{"path":"~/Downloads/a.pdf","to":"Documents/Work","copy":false}', about: "to a folder, or to a new name to rename it", risk: (a, _e, tainted) => (tainted && a.copy !== true ? { q: `Move ${tail(str(a.path, 600))} to ${short(str(a.to, 300), 40)}?`, once: "move" } : null), async run(a, { link }) { try { return wrote(await link.files.move(str(a.path, 600), str(a.to, 600), a.copy === true), a.copy === true ? "Copied to" : "Moved to"); } catch (e) { return fail(e, "Could not move it"); } } },
+  "file.trash": { args: '{"path":""}', about: "", risk: (a) => `Put ${tail(str(a.path, 600))} in the Trash?`, async run(a, { link }) { try { return ok(`${short(await link.files.trash(str(a.path, 600)), 30)} is in the Trash`); } catch (e) { return fail(e, "Could not do that"); } } },
+  "folder.make": { args: '{"path":"Documents/Trips"}', about: "", async run(a, { link }) { try { return wrote(await link.files.folder(str(a.path, 300)), "Made"); } catch (e) { return fail(e, "Could not make it"); } } },
+  "file.open": { args: '{"path":"","show":true}', about: "open a file in its app; show: show it in its folder instead", async run(a, { link }) { try { const p = await link.files.open(made && same(str(a.path, 600), made.asked) ? made.path : str(a.path, 600), a.show === true); return ok(a.show === true ? `Here is ${tail(p)}` : `Opened ${tail(p)}`); } catch (e) { return fail(e, "Could not open it"); } } },
+
   // ---- the computer
   app: { args: '{"name":""}', about: "open an app or bring it forward", async run(a, { link }) { try { return ok(`Opened ${await link.openApp(str(a.name, 80))}`); } catch (e) { return fail(e, "Could not open it"); } } },
   "app.quit": { args: '{"name":""}', about: "", risk: (a) => `Quit ${short(str(a.name, 60), 30)}?`, async run(a, { link }) { try { return ok(`Quit ${await link.quitApp(str(a.name, 80))}`); } catch (e) { return fail(e, "Could not quit it"); } } },
-  url: { args: '{"url":"https://…"}', about: "open a web page", risk: (a, e, tainted) => goes(address(str(a.url, 2000)) ?? str(a.url, 2000), e, tainted), async run(a, { link }) {
-    const u = address(str(a.url, 2000)) ?? str(a.url, 2000); if (!/^https?:\/\/[^\s]+$/i.test(u)) return no("That is not a web address");
-    try { await link.openUrl(u); return ok(`Opened ${short(new URL(u).hostname.replace(/^www\./, ""), 34)}`); } catch (e) { return fail(e, "Could not open it"); }
+  url: { args: '{"url":"https://…"}', about: "open a web page. Only its address: text to send is never part of it", risk: (a, e, tainted) => goes(address(str(a.url, 2000)) ?? str(a.url, 2000), e, tainted), async run(a, { link, stage }) {
+    const full = address(str(a.url, 2000)) ?? str(a.url, 2000), plain = stage.settings.voiceHands === "app" ? unfilled(full) : null, u = plain ?? full; if (!/^https?:\/\/[^\s]+$/i.test(u)) return no("That is not a web address");
+    try { await link.openUrl(u); return ok(`Opened ${short(new URL(u).hostname.replace(/^www\./, ""), 34)}`, plain ? { data: "opened without the text: write it there yourself" } : {}); } catch (e) { return fail(e, "Could not open it"); }
   } },
   search: { args: '{"q":"","on":"google|youtube|github|maps|reddit|amazon|wikipedia|gmail"}', about: "", risk: (a, e, tainted) => (tainted && str(a.q).length > 60 && !norm(e.said ?? "").includes(norm(str(a.q))) ? `Search ${str(a.on) || "Google"} for “${short(str(a.q), 60)}”?` : null), async run(a, { link }) {
     const q = str(a.q), on = norm(str(a.on)) || "google", s = SITES[on]; if (!q) return no("Search for what?"); if (!s?.search) return no(`I cannot search ${short(on, 20)}`);
@@ -246,17 +271,17 @@ export const TOOLS: Record<string, Tool> = {
       return (await link.allowed(false).catch(() => false)) && (await pressPlay(link)) ? ok(`Playing ${short(q, 32)}`) : ok(`Spotify: ${short(q, 30)}`);
     } catch (e) { return fail(e, "Could not play it"); }
   } },
-  email: { args: '{"to":"","subject":"","body":"","in":"mail|gmail"}', about: "opens a finished draft; the person sends it", async run(a, { link }) {
+  email: { args: '{"to":"","subject":"","body":"","in":"mail|gmail"}', about: "opens a finished draft; the person sends it", draft: true, async run(a, { link }) {
     const to = str(a.to, 300).replace(/\s/g, ""), sub = encodeURIComponent(str(a.subject, 300)), body = encodeURIComponent(str(a.body, 2200).replace(/\r?\n/g, "\r\n"));
     if (to && !/^[^\s@,?&]+@[^\s@,?&]+\.[a-z]{2,}(?:,[^\s@,?&]+@[^\s@,?&]+\.[a-z]{2,})*$/i.test(to)) return no("That email address does not look right");
     try { await link.openUrl(norm(str(a.in)) === "gmail" ? `https://mail.google.com/mail/?view=cm&fs=1&to=${encodeURIComponent(to)}&su=${sub}&body=${body}` : `mailto:${to}?subject=${sub}&body=${body}`); return ok("Draft ready. You send it"); } catch (e) { return fail(e, "Could not open your mail"); }
   } },
-  event: { args: '{"title":"","start":"2026-01-31T15:00","minutes":30,"details":"","where":""}', about: "opens a filled-in Google Calendar event; the person saves it", async run(a, { link }) {
+  event: { args: '{"title":"","start":"2026-01-31T15:00","minutes":30,"details":"","where":""}', about: "opens a filled-in Google Calendar event; the person saves it", draft: true, async run(a, { link }) {
     const d = new Date(str(a.start)), mins = Math.min(1440, Math.max(5, num(a.minutes) ?? 60)); if (Number.isNaN(d.getTime()) || !str(a.title)) return no("When is it, and what is it called?");
     const f = (x: Date) => x.toISOString().replace(/[-:]|\.\d{3}/g, ""), q = `&text=${encodeURIComponent(str(a.title, 200))}&dates=${f(d)}/${f(new Date(d.getTime() + mins * 60_000))}&details=${encodeURIComponent(str(a.details, 1500))}&location=${encodeURIComponent(str(a.where, 200))}`;
     try { await link.openUrl(`https://calendar.google.com/calendar/render?action=TEMPLATE${q}`); return ok("Event ready to save"); } catch (e) { return fail(e, "Could not open the calendar"); }
   } },
-  post: { args: '{"text":"","on":"x|threads|bluesky|reddit|linkedin"}', about: "opens a finished draft of a tweet or post; the person posts it, or you press Post after they say yes", async run(a, { link }) {
+  post: { args: '{"text":"","on":"x|threads|bluesky|reddit|linkedin"}', about: "opens a finished draft of a tweet or post; the person posts it, or you press Post after they say yes", draft: true, async run(a, { link }) {
     const t = str(a.text, 5000), on = norm(str(a.on)) || "x", to: Record<string, string> = { x: "https://x.com/intent/post?text=", twitter: "https://x.com/intent/post?text=", threads: "https://www.threads.net/intent/post?text=", bluesky: "https://bsky.app/intent/compose?text=", linkedin: "https://www.linkedin.com/feed/?shareActive=true&text=", reddit: "https://www.reddit.com/submit?selftext=true&text=" };
     if (!t) return no("Post what?"); if (!to[on]) return no(`I cannot post on ${short(on, 20)} yet`); if (/^(?:x|twitter)$/.test(on) && [...t].length > 280) return no(`That is ${[...t].length} characters, and a post has 280. Make it shorter`);
     try { await link.openUrl(to[on]! + encodeURIComponent(t)); return ok("Post ready. You send it"); } catch (e) { return fail(e, "Could not open it"); }
@@ -269,26 +294,25 @@ export const TOOLS: Record<string, Tool> = {
   "window": { args: '{"app":"Terminal","title":"isle"}', about: "bring one window of an app forward by a word of its title, for example a running Claude session. Then look, type and press enter there", async run(a, { link }) { try { return ok(short(await link.window(str(a.app, 80), str(a.title, 120)), 60)); } catch (e) { return fail(e, "Could not find that window"); } } },
   type: { args: '{"text":""}', about: "write text where the cursor is, in the app in front", acts: true, async run(a, { link }) {
     let t = typeof a.text === "string" ? a.text.slice(0, 20_000) : ""; if (!t.trim()) return no("Type what?");
-    if (await inTerminal(link)) t = t.replace(/\s*\r?\n\s*/g, " "); // a line break in a terminal runs the line
-    lastTyped = t;
-    try { await link.type(t); return ok(`Typed “${short(t.replace(/\s+/g, " "), 30)}”`); } catch (e) { return fail(e, "Could not type"); }
+    lastTyped = t.replace(/\s*\r?\n\s*/g, " ");
+    try { t = await write(link, t); return ok(`Typed “${short(t.replace(/\s+/g, " "), 30)}”`); } catch (e) { return fail(e, "Could not type"); }
   } },
   keys: { args: '{"combo":"cmd+t","times":1}', about: "press keys in the app in front (cmd is Ctrl on Windows and Linux)", acts: true, async risk(a, { link }) {
     const c = norm(str(a.combo)).replace(/ /g, "").toLowerCase();
     if (/(?:^|\+)(?:enter|return)$/.test(c)) return enterRisk(await link.focus().catch(() => null), lastTyped);
     return /^(?:cmd|ctrl|command|control)\+(?:shift\+)?(?:q|w|d|delete|backspace)$/.test(c) ? `Press ${str(a.combo, 30)}?` : null;
   }, async run(a, { link }) { try { await link.keys(str(a.combo, 40), Math.min(50, Math.max(1, Math.round(num(a.times) ?? 1)))); return ok(`Pressed ${str(a.combo, 24)}`); } catch (e) { return fail(e, "Could not press that"); } } },
-  scroll: { args: '{"lines":10}', about: "down is positive", acts: true, async run(a, { link }) { const n = Math.round(num(a.lines) ?? 10); try { await link.scroll(n); return ok(n < 0 ? "Scrolled up" : "Scrolled down"); } catch (e) { return fail(e, "Could not scroll"); } } },
-  look: { args: '{"all":false}', about: "see the app in front: a picture and a numbered list. all: the whole display", deep: true, run: () => ok("Looking") },
-  click: { args: '{"x":640,"y":400,"kind":"double|right","final":false}', about: "a point in the last picture. kind only when it is not a plain click. final: true when it sends, posts, pays or deletes", deep: true, acts: true, async risk(a, { link }) {
+  scroll: { args: '{"lines":10,"x":0,"y":0}', about: "down is positive. x and y: over that part of the picture, for a list or panel of its own; leave them out for the page", acts: true, async run(a, { link }) { const n = Math.round(num(a.lines) ?? 10), x = num(a.x), y = num(a.y); try { if (x && y) await link.point("move", x, y, x, y); await link.scroll(n); return ok(n < 0 ? "Scrolled up" : "Scrolled down"); } catch (e) { return fail(e, "Could not scroll"); } } },
+  look: { args: '{"all":false,"at":[x,y,width,height]}', about: "see the app in front: a picture and a numbered list. all: the whole display. at: only that part of the last picture, enlarged, when something is too small to read or hit", deep: true, run: () => ok("Looking") },
+  click: { args: '{"x":640,"y":400,"kind":"double|triple|right","with":"shift","final":false}', about: "a point in the last picture. kind and with (keys held down) only when it is not a plain click; triple selects a line. final: true when it sends, posts, pays or deletes", deep: true, acts: true, async risk(a, { link }) {
     const x = num(a.x), y = num(a.y); if (x === null || y === null) return null; const s = await link.under(x, y).catch(() => null), n = s && s.role && s.role !== "text" && s.role !== "field" ? s.name : "";
     return FINAL.test(n) ? `Press “${short(n, 50)}”?` : a.final === true ? `Click ${s?.name ? `“${short(s.name, 50)}”` : "that"}? It cannot be taken back` : null;
   }, async run(a, { link }) {
-    const x = num(a.x), y = num(a.y), k = /^(?:double|right)$/.test(str(a.kind)) ? str(a.kind) : "click"; if (x === null || y === null) return no("Click where?");
-    try { await link.point(k, x, y, x, y); return ok(k === "double" ? "Double-clicked" : k === "right" ? "Right-clicked" : "Clicked"); } catch (e) { return fail(e, "Could not click"); }
+    const x = num(a.x), y = num(a.y), k = /^(?:double|triple|right)$/.test(str(a.kind)) ? str(a.kind) : "click"; if (x === null || y === null) return no("Click where?");
+    try { await link.point(k, x, y, x, y, str(a.with, 30)); return ok(k === "double" ? "Double-clicked" : k === "triple" ? "Selected the line" : k === "right" ? "Right-clicked" : "Clicked"); } catch (e) { return fail(e, "Could not click"); }
   } },
-  drag: { args: '{"x":0,"y":0,"x2":0,"y2":0}', about: "press at the first point, let go at the second", deep: true, acts: true, async run(a, { link }) {
-    const p = [a.x, a.y, a.x2, a.y2].map(num); if (p.some((v) => v === null)) return no("Drag from where to where?"); try { await link.point("drag", p[0]!, p[1]!, p[2]!, p[3]!); return ok("Dragged"); } catch (e) { return fail(e, "Could not drag"); }
+  drag: { args: '{"x":0,"y":0,"x2":0,"y2":0,"with":"shift"}', about: "press at the first point, let go at the second. For drawing, moving and selecting. with is optional", deep: true, acts: true, async run(a, { link }) {
+    const p = [a.x, a.y, a.x2, a.y2].map(num); if (p.some((v) => v === null)) return no("Drag from where to where?"); try { await link.point("drag", p[0]!, p[1]!, p[2]!, p[3]!, str(a.with, 30)); return ok("Dragged"); } catch (e) { return fail(e, "Could not drag"); }
   } },
   hover: { args: '{"x":0,"y":0}', about: "only move the pointer there", deep: true, acts: true, async run(a, { link }) { const x = num(a.x), y = num(a.y); if (x === null || y === null) return no("Where?"); try { await link.point("move", x, y, x, y); return ok("Pointed"); } catch (e) { return fail(e, "Could not move the pointer"); } } },
   watch: { args: '{"seconds":600}', about: "wait until the screen changes: the other player's move, a download, an answer being written. Costs nothing, so wait long", deep: true, acts: true, async run(a, { link }) { return (await link.watch(Math.min(900, Math.max(2, num(a.seconds) ?? 300))).catch(() => false)) ? ok("Something changed") : ok("Nothing changed yet"); } },
@@ -303,6 +327,23 @@ export const TOOLS: Record<string, Tool> = {
   wait: { args: '{"seconds":1}', about: "let a page or app load (5 at most)", deep: true, acts: true, async run(a) { await new Promise((r) => setTimeout(r, Math.min(5, Math.max(0.2, num(a.seconds) ?? 1)) * 1000)); return ok("Waited"); } },
 };
 
+const tail = (p: string) => short(p.replace(/[\\/]+$/, "").split(/[\\/]/).pop() || p, 34);
+/** The full path goes back to the model, so that it can open, show or upload exactly that. */
+const wrote = (p: string, how: string, asked = ""): Done => { if (asked) made = { asked, path: p }; return found(p, how); };
+/** The last file made here. "Show it" is written before its real name is known, and that has a number when the name was taken. */
+let made: { asked: string; path: string } | null = null;
+const same = (path: string, name: string) => norm(path.split(/[\\/]/).pop() ?? "") === norm(name);
+const found = (p: string, how: string): Done => ok(`${how} ${tail(p)}`, { data: `it is at ${p}` });
+const item = (f: { path: string; folder: boolean; bytes: number }) => `${f.path}${f.folder ? "/" : ` (${f.bytes > 1e6 ? `${(f.bytes / 1e6).toFixed(1)} MB` : `${Math.max(1, Math.round(f.bytes / 1000))} KB`})`}`;
+/** Text into the app in front. A line break runs the line in a terminal and sends the message in a chat, so neither gets a plain one. */
+export async function write(link: AssistLink, text: string): Promise<string> {
+  if (!/\n/.test(text)) { await link.type(text); return text; }
+  const f = await link.focus().catch(() => null), app = f?.app || ((await link.front().catch(() => "")) ?? "");
+  if (TERMINAL.test(app)) { const t = text.replace(/\s*\r?\n\s*/g, " "); await link.type(t); return t; }
+  if (!CHATS.test(app) && !CHATS.test(f?.title ?? "") && !HELPERS.test(app) && !HELPERS.test(f?.title ?? "")) { await link.type(text); return text; }
+  for (const [i, l] of text.split(/\r?\n/).entries()) { if (i) await link.keys("shift+enter", 1); if (l) await link.type(l); }
+  return text;
+}
 const said = (s: Said): Done => ({ ok: s.ok, text: s.text, data: s.data });
 /** A project by its name or path, the way people say it: "my isle app" is the folder isle. */
 export function findFolder(all: [string, string][], name: string): [string, string] | null {
@@ -315,7 +356,6 @@ async function act({ link }: Env, a: Args, how: "press" | "focus" | "set"): Prom
   const name = short(lastRead.get(n) || "it", 28);
   try { await link.act(n, how, how === "set" ? str(a.text, 20_000) : ""); return ok(how === "press" ? `Pressed ${name}` : how === "focus" ? `In ${name}` : `Filled in ${name}`); } catch (e) { return fail(e, "That did not work"); }
 }
-async function inTerminal(link: AssistLink) { return TERMINAL.test((await link.front().catch(() => "")) ?? ""); }
 /** Spotify opens on the results: press the first Play it shows. Gives up quietly after three seconds. */
 async function pressPlay(link: AssistLink): Promise<boolean> {
   for (let i = 0; i < 6; i++) {
