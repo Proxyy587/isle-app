@@ -99,6 +99,11 @@ pub fn pointer_down() -> bool {
     false // UNVERIFIED stub: X11 button-state query not written yet, so file drops need the island to be open first
 }
 
+/// Not known here: the page goes by its window losing the keyboard instead (bridge.ts, onOutside).
+pub fn presses() -> u32 {
+    0
+}
+
 /// Only macOS tells us; elsewhere the pointer watch simply keeps its slow pace.
 pub fn screen_off() -> bool {
     false

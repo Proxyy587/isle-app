@@ -361,6 +361,19 @@ pub fn pointer_down() -> bool {
     unsafe { GetAsyncKeyState(VK_LBUTTON.0 as i32) < 0 }
 }
 
+/// How many times a mouse button went down, as far as this was asked. The low bit remembers a press since the last look.
+pub fn presses() -> u32 {
+    use std::sync::atomic::{AtomicBool, AtomicU32, Ordering::Relaxed};
+    use windows::Win32::UI::Input::KeyboardAndMouse::{GetAsyncKeyState, VK_LBUTTON, VK_RBUTTON};
+    static HELD: AtomicBool = AtomicBool::new(false);
+    static COUNT: AtomicU32 = AtomicU32::new(0);
+    let (l, r) = unsafe { (GetAsyncKeyState(VK_LBUTTON.0 as i32), GetAsyncKeyState(VK_RBUTTON.0 as i32)) };
+    let (held, since) = (l < 0 || r < 0, (l | r) & 1 != 0);
+    if (held || since) && !HELD.load(Relaxed) { COUNT.fetch_add(1, Relaxed); }
+    HELD.store(held, Relaxed);
+    COUNT.load(Relaxed)
+}
+
 /// Only macOS tells us; elsewhere the pointer watch simply keeps its slow pace.
 pub fn screen_off() -> bool {
     false

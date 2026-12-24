@@ -62,6 +62,8 @@ export interface Bridge {
   /** The system's own symbol pictures by name, as PNG data URLs (macOS). Names it does not have are left out. */
   symbols(names: string[]): Promise<Record<string, string>>;
   onPointer(cb: (p: Pointer) => void): void;
+  /** Calls back when a mouse button is pressed anywhere but on the island, until it is released with what this returns. */
+  onOutside(cb: () => void): () => void;
   setHitRect(r: { x: number; y: number; w: number; h: number } | null): void;
   media(): Promise<Media | null>;
   /** What is playing may have changed: ask `media()` now. Fires only where `capabilities().push` is true. */
@@ -196,6 +198,10 @@ function browserBridge(): Bridge {
       document.documentElement.addEventListener("mouseleave", () => cb({ x: -1, y: -1, inside: false }));
     },
     haptic() {},
+    onOutside(cb) {
+      const down = (e: PointerEvent) => { if (!(e.target as Element).closest?.(".float")) cb(); };
+      document.addEventListener("pointerdown", down); return () => document.removeEventListener("pointerdown", down);
+    },
     setHitRect() {},
     async media() {
       if (!demo) return null;
@@ -304,6 +310,12 @@ function tauriBridge(): Bridge {
     native: true,
     capabilities: () => caps,
     symbols: (names) => call("symbols", { names }),
+    onOutside(cb) {
+      let stop = () => {}, over = false; const linux = /linux/i.test(navigator.platform); // no way to ask for the buttons there: a press elsewhere takes the keyboard away
+      call("watch_outside", { on: true }).catch(() => {}); if (linux) addEventListener("blur", cb);
+      import("@tauri-apps/api/event").then(({ listen }) => listen("isle://outside", () => cb())).then((off) => { if (over) off(); else stop = off; });
+      return () => { over = true; stop(); removeEventListener("blur", cb); call("watch_outside", { on: false }).catch(() => {}); };
+    },
     onPointer(cb) {
       import("@tauri-apps/api/event").then(({ listen }) => listen<Pointer>("isle://pointer", (e) => cb(e.payload)));
     },
