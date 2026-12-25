@@ -281,7 +281,7 @@ fn read_media(want_art: bool) -> windows::core::Result<Option<Media>> {
         }
         if c.sent { None } else { let a = c.art.clone(); if a.is_some() { c.sent = true; } a }
     };
-    Ok(Some(Media { title, artist, album, playing, position, duration, art, app }))
+    Ok(Some(Media { title, artist, album, playing, position, duration, art, app, ..Default::default() }))
 }
 
 /// "Spotify.exe" / "SpotifyAB.SpotifyMusic_zpdnekdrzrea0!Spotify" / "chrome.exe" -> a short name.
@@ -349,6 +349,7 @@ pub fn media_command(c: MediaCommand) {
             MediaCommand::Next => { wait!(s.TrySkipNextAsync()?)?; }
             MediaCommand::Prev => { wait!(s.TrySkipPreviousAsync()?)?; }
             MediaCommand::Seek(t) => { wait!(s.TryChangePlaybackPositionAsync((t.max(0.0) * 1e7) as i64)?)?; }
+            MediaCommand::Shuffle | MediaCommand::Repeat | MediaCommand::Love => {}
         }
         Ok(())
     };
@@ -736,3 +737,6 @@ pub fn pick_colour() -> Option<String> {
 pub fn symbols(_names: &[String]) -> std::collections::HashMap<String, String> {
     Default::default()
 }
+
+/// The calendar is macOS only for now.
+pub fn calendar(_ask: bool) -> Option<Vec<super::CalEvent>> { None }

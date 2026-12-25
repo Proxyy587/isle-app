@@ -11,7 +11,7 @@ import { load, save } from "./store";
 import { Machine, type IslandState } from "./machine";
 import { FEEL, saveSettings, type Settings } from "./settings";
 import { Spring, type SpringSpec } from "./spring";
-import type { Page, PageCtx } from "../pages/types";
+import type { Glance, Page, PageCtx } from "../pages/types";
 import { introPage } from "../pages/intro";
 import { packPage } from "../pages/packs";
 import { dock, tabForKey, type Dock } from "./dock";
@@ -39,14 +39,14 @@ import { hue, mark } from "../widgets/agents/view";
 const HEAD_H = 34;
 const COMPACT = { w: 250, h: 34 };
 const SLIVER = { w: 96, h: 4 };
-const EAR = 22, WING = 54, SIDE = 150;
+const EAR = 22, WING = 54, GLANCE_WING = 112, SIDE = 150;
 /** Things people do not think of asking, one at a time. */
 const TRY = ["play chess until you win", "what is on my screen", "email Priya that I am late", "make a one page resume as a PDF", "set a timer for ten minutes", "add lyrics to this screen", "ask Claude to fix the login page", "find my last invoice"];
 /** The words of a voice request, by Settings > Voice > Panel size. */
 const VOICE_W = { small: 286, regular: 340, large: 410 };
 const ASK_W = 440; // the content of an agent's question when it comes down alone
 /** The floating dock hangs this far below the open island (its own height, then the gap). */
-type Kind = "voice" | "clip" | "music" | "timer" | "agents";
+type Kind = "glance" | "voice" | "clip" | "music" | "timer" | "agents";
 const DOCK = { h: DOCK_H, gap: DOCK_GAP };
 const clamp01 = (v: number) => Math.min(1, Math.max(0, v));
 
@@ -102,7 +102,7 @@ export class Island {
     settings.pages = screens.ids(); screens.subscribe(() => this.onScreens());
     this.ctx = {
       settings, update: (patch) => this.update(patch),
-      toast: (t) => this.toast(t), alert: (t) => this.alert(t), hold: () => this.pageHold(), isOpen: () => this.machine.state === "open",
+      toast: (t) => this.toast(t), glance: (g) => this.glance(g), alert: (t) => this.alert(t), hold: () => this.pageHold(), isOpen: () => this.machine.state === "open",
       live: (src, on, text, art) => this.setLive(src, on, text, art),
       glowPreview: (on) => this.showGlow(on),
       haptic: () => {}, // a click never buzzes, the trackpad has its own; only opening by hover, alerts and swipes do
@@ -152,7 +152,7 @@ export class Island {
     this.root.append(this.compactEl, this.sheet);
     this.wrap.className = "float"; this.shadowEl.className = "ishadow"; this.glowEl.className = "aura"; this.glowEl.innerHTML = "<div><i></i></div>"; this.dockWrap.className = "dockwrap"; this.wrap.append(this.shadowEl, this.glowEl, this.root, this.dockWrap);
     this.stage.append(this.wrap);
-    this.root.addEventListener("click", () => { if (this.machine.state !== "open" && this.pill() === "clip") this.reveal("clipboard"); else this.machine.click(); });
+    this.root.addEventListener("click", () => { const g = this.machine.state !== "open" ? this.glanced : null; if (g?.press) { this.endGlance(); g.press(); } else if (this.machine.state !== "open" && this.pill() === "clip") this.reveal("clipboard"); else this.machine.click(); });
     this.installSwipe(); this.installPaletteKeys();
     // Right-click always does the same thing, wherever it lands: open the editor on the screen you are on (the first one from Settings).
     this.root.addEventListener("contextmenu", (e) => {
@@ -228,6 +228,20 @@ export class Island {
     this.refreshPill();
   }
   private clipTimer = 0;
+  private glanced: Glance | null = null; private glanceT = 0;
+  /** Something changed and is worth a look, not a visit: the closed notch widens and says it, then goes back to what it showed. */
+  glance(g: Glance) {
+    if (this.machine.state === "open") { if (g.loud && g.text) this.toast(g.text, g.ms ?? 1600); return; }
+    const same = this.glanced?.id === g.id; this.glanced = g;
+    clearTimeout(this.glanceT); this.glanceT = setTimeout(() => this.endGlance(), g.ms ?? 1600) as unknown as number;
+    if (same) { // a key held down: only the bar and the words move
+      const bar = this.compactEl.querySelector<HTMLElement>("[data-glance=bar]"); if (bar && g.level !== undefined) { bar.style.setProperty("--p", String(g.level / 100)); bar.classList.toggle("warn", g.tone === "warn"); const i = this.compactEl.querySelector(".cglyph"); if (i) i.innerHTML = glyph(g.icon); return; }
+    }
+    this.refreshPill();
+  }
+  endGlance(id?: string) { if (!this.glanced || (id && this.glanced.id !== id)) return; clearTimeout(this.glanceT); this.glanced = null; this.refreshPill(); }
+  /** Room beside the camera, one side. A glance has words to say. */
+  private get wing() { return this.pill() === "glance" ? GLANCE_WING : WING; }
   /** A screenshot was copied: the closed notch widens for a moment, with the picture on the left and a check on the right. Copied text never says anything. */
   screenshot(src: string) {
     if (this.machine.state === "open") { this.toast("Screenshot copied"); return; }
@@ -239,6 +253,7 @@ export class Island {
   /** What the closed island shows, in priority order: a new screenshot, voice, music, a timer, a working agent. */
   private eligible(): Kind[] {
     const out: Kind[] = [], m = this.settings.musicActivity;
+    if (this.glanced && !this.talking) out.push("glance");
     if (this.live.has("clip")) out.push("clip"); // only for a moment, so it goes before everything
     if (this.live.has("voice")) out.push("voice");
     if (this.live.has("music") && m !== "off" && (m === "keep" || performance.now() - this.musicSince < 6000)) out.push("music");
@@ -285,7 +300,12 @@ export class Island {
     const art = this.liveArt ? `<img class="cthumb" alt="" src="${this.liveArt}">` : `<span class="cthumb ph"></span>`;
     const eq = `<span class="bars${bars ? " on" : ""}"><s></s><s></s><s></s><s></s></span>`;
     let left = "", right = "";
-    if (kind === "music") { left = art; right = bars ? eq : `<span class="cpause"></span>`; }
+    if (kind === "glance") {
+      const g = this.glanced!, tone = g.tone ? ` ${g.tone}` : "";
+      left = g.image ? `<img class="cthumb" alt="" src="${esc(g.image)}">` : `<span class="cglyph gl${tone}">${glyph(g.icon)}</span>`;
+      right = g.level !== undefined ? `<i class="gbar${tone}" data-glance="bar" style="--p:${Math.min(100, Math.max(0, g.level)) / 100}"></i>` : `<span class="clabel gtext${tone}">${esc(g.text ?? "")}</span>`;
+    }
+    else if (kind === "music") { left = art; right = bars ? eq : `<span class="cpause"></span>`; }
     else if (kind === "voice") {
       left = voiceMark(markOf(this.voice)); right = this.voice.open || this.voice.k === "listening" ? `<span class="vmic">${icons.mic}</span>` : "";
     }
@@ -815,7 +835,7 @@ export class Island {
     return this.lean && b.w > 0 && this.motion() !== "none" ? { w: b.w + 10, h: b.h + (this.shape() === "notch" ? 2 : 3) } : b;
   }
   private restBase() {
-    if (this.shape() === "notch") { const n = this.notch; return { w: n.width + (this.pill() ? 2 * WING : 0), h: n.height }; }
+    if (this.shape() === "notch") { const n = this.notch; return { w: n.width + (this.pill() ? 2 * this.wing : 0), h: n.height }; }
     if (this.pill()) return { w: COMPACT.w * this.settings.scale, h: COMPACT.h * this.settings.scale };
     if (this.settings.idleState === "sliver") return this.peek ? { w: SLIVER.w * 1.35, h: SLIVER.h + 2 } : SLIVER;
     return { w: 0, h: 0 };
@@ -928,7 +948,7 @@ export class Island {
     dk.transform = `translate(${STAGE.w / 2}px, ${dy}px) translateX(-50%) scale(${s})`;
     this.compactEl.style.opacity = String(comp);
     this.compactEl.style.transform = `translateX(-50%) translateY(${top}px) scale(${s})`; this.compactEl.style.transformOrigin = "50% 0";
-    this.compactEl.style.width = `${shape === "notch" ? this.notch.width + 2 * WING : COMPACT.w}px`;
+    this.compactEl.style.width = `${shape === "notch" ? this.notch.width + 2 * this.wing : COMPACT.w}px`;
     this.compactEl.style.height = `${shape === "notch" ? this.notch.height : COMPACT.h}px`;
     this.nat = { hidden, L, top, w, h, hit: h + (dockOn ? DOCK.gap * s + DOCK.h * s : 0), r, inset: shape !== "pill" ? Math.min(this.ea.value, w / 4, h / 2) : 0, pill: shape === "pill" };
     this.flushNative(false);

@@ -77,6 +77,7 @@ const ALL: Group[] = [
     { title: "Arrangement", rows: [
       { k: "layout", label: "Layout", kind: "choice", opts: LAYOUTS.map((l) => [l.id, l.name] as [string, string]), hint: "Island: tabs float under it. Command: tabs and search on top. Desk: tabs down the side" },
       { k: "shape", label: "Shape", kind: "choice", opts: [["auto", "Auto"], ["notch", "Notch"], ["pill", "Pill"], ["flush", "Flush"]], hint: "Notch merges with the camera housing" },
+      { k: "outline", label: "Outline", kind: "choice", opts: [["off", "Off"], ["soft", "Soft"], ["accent", "Accent"]], hint: "A thin edge, so it stands out on dark windows", find: "border edge contrast" },
       { k: "dockLabels", label: "Names in the dock", kind: "choice", opts: [["active", "Open tab"], ["all", "All"], ["none", "None"]], find: "tabs labels" },
     ] },
     { title: "Size", rows: [
@@ -84,6 +85,16 @@ const ALL: Group[] = [
       { k: "scale", label: "Size", full: "Island size", kind: "range", min: 0.8, max: 1.3, step: 0.05, fmt: pct },
       { k: "roundness", label: "Roundness", kind: "range", min: 0, max: 1.6, step: 0.05, fmt: pct, find: "corners radius" },
       { k: "density", label: "Density", kind: "choice", opts: [["compact", "Compact"], ["regular", "Regular"], ["comfortable", "Roomy"]], find: "spacing" },
+    ] },
+  ] },
+  { id: "place", name: "Displays", tint: "#64D2FF", icon: "computer", about: "Which screen it is on, and how it fits the camera", cards: [
+    { rows: [
+      { k: "display", label: "Show on", full: "Display", kind: "choice", opts: [["pointer", "Where I am"], ["main", "Main"], ["builtin", "Built-in"]], find: "monitor screen external" },
+      { k: "hideFull", label: "Hide in full screen", kind: "switch", hint: "While an app fills the screen (Mac)", find: "fullscreen video game" },
+    ] },
+    { title: "Fit the camera", rows: [
+      { k: "notchW", label: "Wider or narrower", full: "Notch width", kind: "range", min: -40, max: 60, step: 1, fmt: (v) => `${v > 0 ? "+" : ""}${v} pt`, find: "fine tune" },
+      { k: "notchH", label: "Taller or shorter", full: "Notch height", kind: "range", min: -8, max: 16, step: 1, fmt: (v) => `${v > 0 ? "+" : ""}${v} pt`, find: "fine tune" },
     ] },
   ] },
   { id: "tabs", name: "Screens", tint: "#8E8E93", icon: "computer", about: "Your tabs: order, names and what is on them", cards: [] },
@@ -105,6 +116,22 @@ const ALL: Group[] = [
       { k: "blur", label: "Blur", full: "Page blur", kind: "range", min: 0, max: 16, step: 1, fmt: (v) => `${v} pt`, hint: "Softens pages as they change" },
       { k: "reduceMotion", label: "Reduce motion", kind: "choice", opts: [["system", "System"], ["on", "On"], ["off", "Off"]], hint: "Also holds the glow still" },
       { k: "intro", label: "Intro animation", kind: "choice", opts: [["first-run", "First run"], ["always", "Always"], ["never", "Never"]] },
+    ] },
+  ] },
+  { id: "notices", name: "Live notices", tint: "#FF9F0A", icon: "bell", about: "What the closed notch tells you for a moment", cards: [
+    { title: "This computer", rows: [
+      { k: "volumeGlance", label: "Volume", full: "Show volume changes", kind: "switch", hint: "macOS may show its own as well (Mac)", find: "sound hud" },
+      { k: "brightnessGlance", label: "Brightness", full: "Show brightness changes", kind: "switch", hint: "Of the built-in screen (Mac)", find: "display hud" },
+      { k: "powerGlance", label: "Charging and battery", kind: "switch", hint: "Plugged in, unplugged, low and Low Power Mode (Mac)", find: "power" },
+      { k: "deviceGlance", label: "Headphones and speakers", kind: "switch", hint: "When they connect or disconnect (Mac)", find: "airpods bluetooth audio" },
+    ] },
+    { title: "Music", rows: [
+      { k: "songGlance", label: "New song", full: "Show each new song", kind: "switch", hint: "Cover and title for a moment", find: "track" },
+      { k: "swipeSkip", label: "Swipe to skip", kind: "switch", hint: "Two fingers sideways on the closed notch", find: "gesture next previous" },
+    ] },
+    { title: "Calendar", rows: [
+      { k: "calendarGlance", label: "Next event", full: "Say when an event is near", kind: "switch", hint: "Needs the Calendar widget once, to allow it (Mac)", find: "meeting reminder" },
+      { k: "calendarLead", label: "How long before", full: "Minutes before an event", kind: "range", min: 1, max: 60, step: 1, fmt: (v) => `${v} min`, when: (s) => s.calendarGlance },
     ] },
   ] },
   { id: "glow", name: "Glow", tint: "#FFCC00", icon: "sun", about: "The light around the notch. It shows here as you change it", cards: [

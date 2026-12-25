@@ -112,6 +112,24 @@ export interface Settings {
   statusUpper: boolean;
   face: Face;
   timerPill: boolean;
+  /** Short notices in the closed notch (shell/system.ts, shell/songpeek.ts, shell/soon.ts). */
+  volumeGlance: boolean;
+  brightnessGlance: boolean;
+  powerGlance: boolean;
+  deviceGlance: boolean;
+  songGlance: boolean;
+  calendarGlance: boolean;
+  /** Minutes before an event that the notch says so. */
+  calendarLead: number;
+  /** Two fingers sideways on the closed notch skip the song. */
+  swipeSkip: boolean;
+  /** Fine tuning on top of the measured camera housing, in points. */
+  notchW: number;
+  notchH: number;
+  /** "pointer", "main", "builtin" or a display id. */
+  display: string;
+  hideFull: boolean;
+  outline: "off" | "soft" | "accent";
   roundness: number; // 0..1.6, 1 = Belay
   accent: string;
   reduceMotion: "system" | "on" | "off";
@@ -226,6 +244,19 @@ export const DEFAULTS: Settings = {
   layout: DEFAULT_LAYOUT,
   ...MID,
   timerPill: true,
+  volumeGlance: true,
+  brightnessGlance: true,
+  powerGlance: true,
+  deviceGlance: true,
+  songGlance: true,
+  calendarGlance: true,
+  calendarLead: 10,
+  swipeSkip: true,
+  notchW: 0,
+  notchH: 0,
+  display: "pointer",
+  hideFull: false,
+  outline: "off",
   reduceMotion: "system",
   pinned: false,
   hour12: SYSTEM_HOUR12,
@@ -305,6 +336,10 @@ export function normalize(raw: unknown): Settings {
   if (!(o.pagesSeen as string[] | undefined)?.includes?.("v14")) n.hoverInMs = HOVER_MS;
   n.hoverOutMs = n.hoverInMs;
   if (n.lyrics !== "on") n.taskbarLyrics = false; // the strip is a lyrics view: it cannot outlive the opt-in
+  n.calendarLead = clamp(n.calendarLead, 1, 60);
+  n.notchW = clamp(n.notchW, -40, 60);
+  n.notchH = clamp(n.notchH, -8, 16);
+  if (!["off", "soft", "accent"].includes(n.outline)) n.outline = "off";
   n.glowStrength = clamp(n.glowStrength, 0.1, 1);
   n.glowSize = clamp(n.glowSize, 0.5, 2);
   if (!PALETTE_IDS.includes(n.glowPalette)) n.glowPalette = "spectrum";

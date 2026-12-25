@@ -83,6 +83,7 @@ pub fn media(_want_art: bool) -> Option<Media> {
         duration: micros(l[5]),
         art: art_for(l.get(6).copied().unwrap_or("")),
         app: l.get(7).map(|s| s.to_string()),
+            ..Default::default()
     })
 }
 
@@ -92,6 +93,7 @@ pub fn media_command(c: MediaCommand) {
         MediaCommand::Next => run("playerctl", &["next"]),
         MediaCommand::Prev => run("playerctl", &["previous"]),
         MediaCommand::Seek(s) => run("playerctl", &["position", &format!("{s}")]),
+        MediaCommand::Shuffle | MediaCommand::Repeat | MediaCommand::Love => None,
     };
 }
 
@@ -212,3 +214,6 @@ pub fn pick_colour() -> Option<String> {
 pub fn symbols(_names: &[String]) -> std::collections::HashMap<String, String> {
     Default::default()
 }
+
+/// The calendar is macOS only for now.
+pub fn calendar(_ask: bool) -> Option<Vec<super::CalEvent>> { None }

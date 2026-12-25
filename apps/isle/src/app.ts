@@ -10,6 +10,9 @@ import { startShelf, setShelfDrag } from "./pages/shelf";
 import "./widgets/core";
 import { startAgents } from "./widgets/agents/widget";
 import { startMusic } from "./shell/music";
+import { startSystem } from "./shell/system";
+import { startSongPeek } from "./shell/songpeek";
+import { startSoon } from "./shell/soon";
 import { findScreen } from "./shell/screens";
 import { screens } from "./shell/screenstore";
 import { setScanning, onAgentAsk, onAgentAskDone } from "./widgets/agents/store";
@@ -51,6 +54,7 @@ setScanning(settings.agentScan);
 onAgentAsk((a) => island.showAsk(a));
 onAgentAskDone((id) => island.askDone(id));
 startMusic(() => island.ctx.isOpen(), (on, text, art) => island.ctx.live("music", on, text, art));
+startSystem(island.ctx); startSongPeek(island.ctx); startSoon(island.ctx);
 startAlarm((t) => island.ctx.alert(t));
 startTimerLive((on, text) => island.ctx.live("timer", on, text));
 if (VOICE && !embed) {
