@@ -124,7 +124,11 @@ main:not(:has(.get))+.foot{margin-top:var(--gap)}
 .coffee h2{font-size:clamp(30px,3vw,42px)}.coffee p{color:var(--ink2);margin-top:8px}
 .foot-grid{display:grid;grid-template-columns:2fr 1fr 1fr 1fr;gap:40px 32px;padding:56px 0}
 
-.foot-id p{color:var(--ink2);margin:14px 0 24px}.ph-badge img{max-width:220px;height:auto}
+.foot-id p{color:var(--ink2);margin:14px 0 24px}
+.badges{width:220px}.badges-view{overflow:hidden}.badges-row{display:flex;transition:transform .6s cubic-bezier(.22,1,.36,1)}
+.badges-row a{flex:none;display:grid;place-items:center;width:220px;height:56px;border-radius:10px}.badges-row a:focus-visible{outline:2px solid var(--ink);outline-offset:-2px}.badges-row img{display:block;width:auto;height:auto;max-width:220px;max-height:56px}
+.badges-row .dark::before{content:"";box-sizing:border-box;grid-area:1/1;width:220px;height:48px;border:1px solid var(--ink3);border-radius:10px}.badges-row .dark img{grid-area:1/1;width:138px;filter:invert(1) brightness(1.25)}
+.badges-dots{display:flex;justify-content:center;margin-top:4px}.badges-dots button{width:24px;height:24px;display:grid;place-items:center;padding:0;border:0;background:none;cursor:pointer}.badges-dots button::before{content:"";width:6px;height:6px;border-radius:50%;background:var(--ink3);opacity:.5;transition:opacity .2s}.badges-dots [aria-current=true]::before{background:var(--ink);opacity:1}.badges-dots button:focus-visible{outline:2px solid var(--ink);outline-offset:-4px;border-radius:50%}
 .foot h3{font-size:15px;margin-bottom:14px}.foot li{margin-top:9px}.foot li a{color:var(--ink2);text-decoration:none;font-size:15.5px}.foot li a:hover{color:var(--ink)}
 .legal{color:var(--ink3);font-size:14px;padding-bottom:36px}
 @media(max-width:760px){.foot-grid{grid-template-columns:1fr 1fr}.foot-id{grid-column:1/-1}}
