@@ -46,7 +46,7 @@ test("nothing from the calendar reaches a style or a link unchecked", () => {
 test("says it before and at the start, each once", () => {
   const l = [ev("Standup", at(10))], told = new Set<string>();
   expect(moments(l, at(9), 10, told)).toEqual({ say: null, next: at(9, 50) });
-  const soon = moments(l, at(9, 50), 10, told); expect([soon.say?.text, soon.next]).toEqual(["10 min · Standup", at(10)]); soon.say!.keys.forEach((k) => told.add(k));
+  const soon = moments(l, at(9, 50), 10, told); expect([soon.say?.text, soon.next]).toEqual(["10 min · Standup", at(10)]); expect([soon.say?.what, soon.say?.when]).toEqual(["Standup", "in 10 min"]); soon.say!.keys.forEach((k) => told.add(k));
   expect(moments(l, at(9, 51), 10, told)).toEqual({ say: null, next: at(10) }); expect(moments(l, at(9, 51), 30, told).say).toBeNull(); // a longer lead does not repeat it
   const now = moments(l, at(10), 10, told); expect([now.say?.text, now.say?.kind, now.next]).toEqual(["Now · Standup", "start", null]); now.say!.keys.forEach((k) => told.add(k));
   expect(moments(l, at(10) + 1000, 10, told)).toEqual({ say: null, next: null });

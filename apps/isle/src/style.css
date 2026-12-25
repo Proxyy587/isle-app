@@ -41,11 +41,18 @@ html.dev #stage { outline: 1px dashed rgba(255,255,255,0.08); }
 .island { position: absolute; inset: 0; background: var(--bg); pointer-events: auto; will-change: clip-path; }
 .edge { position: absolute; inset: 0; pointer-events: none; }
 .sheet { position: absolute; top: 0; left: 50%; transform: translateX(-50%); padding: 8px 18px 14px; }
-.compact { position: absolute; top: 0; left: 50%; transform: translateX(-50%); height: 34px; display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 0 14px; white-space: nowrap; }
-.compact.wings { padding: 0 14px; gap: 6px; }
+/* The closed island: one thing on each side, centred in its own half beside the camera (or at both ends where there is none). */
+.compact { position: absolute; top: 0; left: 50%; transform: translateX(-50%); height: 34px; display: flex; align-items: center; justify-content: space-between; padding: 0 calc(13px + var(--ear, 0px)); white-space: nowrap; font-size: 12px; }
+.compact.wings { padding: 0; }
+.compact.out .cside { opacity: 0; transition: opacity .12s; }
+.cside, .cside > span { display: inline-flex; align-items: center; }
+.cside > span { gap: 7px; flex: none; }
+.wings .cside { box-sizing: border-box; width: var(--wing, 62px); height: 100%; justify-content: center; }
+.wings .cside:first-child { padding-left: var(--ear, 0px); } .wings .cside:last-child { padding-right: var(--ear, 0px); }
+.cval { color: var(--ink); font-weight: 600; } .cval.warn { color: #ff9f0a; }
+.cword { max-width: 74px; overflow: hidden; text-overflow: ellipsis; color: var(--ink); font-weight: 500; } .cthumb + .cword { max-width: 68px; } .cside:last-child .cword { color: var(--ink2); max-width: 96px; }
 .cnt { min-width: 16px; text-align: center; font-size: 12px; font-weight: 600; color: var(--ink2); }
 .cnt.attn { color: var(--warm); }
-.clabel { max-width: 96px; overflow: hidden; text-overflow: ellipsis; color: var(--ink2); font-size: 12px; font-weight: 500; }
 .cthumb { width: 22px; height: 22px; border-radius: 6px; object-fit: cover; flex: none; display: block; }
 .cthumb.ph { background: var(--t3); }
 .cglyph { display: grid; place-items: center; color: var(--ink2); }
@@ -53,12 +60,8 @@ html.dev #stage { outline: 1px dashed rgba(255,255,255,0.08); }
 .outl { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 3; }
 .outl path { fill: none; stroke: rgba(255,255,255,.28); stroke-width: 1; }
 .outl[data-k=accent] path { stroke: var(--accent); stroke-width: 1.5; }
-.gtext { max-width: 100%; color: var(--ink); min-width: 0; }
-.gl.ok, .gtext.ok { color: var(--live); } .gl.warn, .gtext.warn { color: #ff9f0a; }
-.compact .gbar { width: 84px; height: 5px; border-radius: 9px; background: var(--t3); overflow: hidden; flex: none; }
-.gbar::before { content: ""; display: block; height: 100%; border-radius: inherit; background: var(--ink); transform-origin: left; transform: scaleX(var(--p)); transition: transform .14s ease-out; }
-.gbar.warn::before { background: #ff9f0a; }
-.cthumb.cshot { width: 34px; border-radius: 5px; object-position: top; }
+.gl.ok { color: var(--live); } .gl.warn { color: #ff9f0a; }
+.cthumb.cshot { width: 30px; height: 20px; border-radius: 4px; object-position: top; box-shadow: 0 0 0 .5px color-mix(in srgb, var(--ink) 30%, transparent); }
 .cpause { width: 10px; height: 10px; border-radius: 2px; background: var(--ink3); }
 .compact .bars { align-self: center; margin: 0; color: var(--ink); height: 14px; }
 .dot.run { background: var(--live); width: 8px; height: 8px; }
