@@ -68,11 +68,12 @@ fn unescape(s: &str) -> Option<String> {
 }
 
 pub fn media(_want_art: bool) -> Option<Media> {
-    let out = run("playerctl", &["metadata", "--format", "{{title}}\n{{artist}}\n{{album}}\n{{status}}\n{{position}}\n{{mpris:length}}\n{{mpris:artUrl}}\n{{playerName}}"])?;
+    let out = run("playerctl", &["metadata", "--format", "{{title}}\n{{artist}}\n{{album}}\n{{status}}\n{{position}}\n{{mpris:length}}\n{{mpris:artUrl}}\n{{playerName}}\n{{shuffle}}\n{{loop}}\n{{xesam:url}}"])?;
     let l: Vec<&str> = out.lines().collect();
     if l.len() < 6 || l[0].is_empty() {
         return None;
     }
+    let more = |i: usize| l.get(i).copied().unwrap_or("").trim(); // empty where the player does not offer it
     let micros = |s: &str| s.parse::<f64>().unwrap_or(0.0) / 1e6;
     Some(Media {
         title: l[0].into(),
@@ -83,7 +84,10 @@ pub fn media(_want_art: bool) -> Option<Media> {
         duration: micros(l[5]),
         art: art_for(l.get(6).copied().unwrap_or("")),
         app: l.get(7).map(|s| s.to_string()),
-            ..Default::default()
+        shuffle: match more(8).to_ascii_lowercase().as_str() { "true" | "on" => Some(true), "false" | "off" => Some(false), _ => None },
+        repeat: match more(9) { "None" => Some("off"), "Playlist" => Some("all"), "Track" => Some("one"), _ => None },
+        loved: None,
+        url: Some(more(10)).filter(|u| u.starts_with("https://") || u.starts_with("http://")).map(|u| u.to_string()),
     })
 }
 
@@ -93,7 +97,12 @@ pub fn media_command(c: MediaCommand) {
         MediaCommand::Next => run("playerctl", &["next"]),
         MediaCommand::Prev => run("playerctl", &["previous"]),
         MediaCommand::Seek(s) => run("playerctl", &["position", &format!("{s}")]),
-        MediaCommand::Shuffle | MediaCommand::Repeat | MediaCommand::Love => None,
+        MediaCommand::Shuffle => run("playerctl", &["shuffle", "Toggle"]),
+        MediaCommand::Repeat => {
+            let next = match run("playerctl", &["loop"]).as_deref() { Some("None") => "Playlist", Some("Playlist") => "Track", Some(_) => "None", None => return };
+            run("playerctl", &["loop", next])
+        }
+        MediaCommand::Love => None, // MPRIS has no such thing
     };
 }
 

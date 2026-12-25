@@ -144,13 +144,42 @@ fn fetch_art(app: &str) -> Result<Option<String>, ()> {
     Ok(if bytes.is_empty() { None } else { Some(super::image_data_url(&bytes)) })
 }
 
+/// The player shown last: a command goes to that one, not to another player that is open but silent.
+static SHOWN: std::sync::Mutex<&str> = std::sync::Mutex::new("");
+
+/// AppleScript that fills s (shuffle), r (repeat), v (loved) and u (address), each left empty where the player cannot say.
+/// Spotify can only turn repeat on or off, and has no way to like a song. A radio stream in Music cannot be a favourite.
+/// Music called it `loved` before macOS 14.
+fn extras(app: &str) -> &'static str {
+    if app == "Spotify" {
+        "try\nset s to (shuffling as string)\nend try\ntry\nset r to (repeating as string)\nend try\ntry\nset u to (spotify url of current track)\nend try"
+    } else {
+        "try\nset s to (shuffle enabled as string)\nend try\ntry\nset r to (song repeat as string)\nend try\ntry\nif class of current track is not URL track then\ntry\nset v to ((favorited of current track) as string)\non error\nset v to ((loved of current track) as string)\nend try\nend if\nend try"
+    }
+}
+
+/// "spotify:track:ID" -> the page for it. Files of your own and adverts have none.
+fn song_page(uri: &str) -> Option<String> {
+    let mut p = uri.split(':');
+    let (Some("spotify"), Some(kind @ ("track" | "episode")), Some(id), None) = (p.next(), p.next(), p.next(), p.next()) else { return None };
+    (!id.is_empty() && id.bytes().all(|b| b.is_ascii_alphanumeric())).then(|| format!("https://open.spotify.com/{kind}/{id}"))
+}
+
+fn yes_no(s: &str) -> Option<bool> {
+    match s { "true" => Some(true), "false" => Some(false), _ => None }
+}
+fn repeat_of(s: &str) -> Option<&'static str> {
+    match s { "off" | "false" => Some("off"), "all" | "true" => Some("all"), "one" => Some("one"), _ => None }
+}
+
 pub fn media(_want_art: bool) -> Option<Media> {
     for (app, bundle) in PLAYERS {
         if !running(bundle) {
             continue;
         }
+        let extras = extras(app);
         let script = format!(
-            "if application \"{app}\" is not running then return \"\"\ntell application \"{app}\"\nif player state is stopped then return \"\"\nset d to (duration of current track)\nif \"{app}\" is \"Spotify\" then set d to d / 1000\nreturn (name of current track) & \"\\n\" & (artist of current track) & \"\\n\" & (album of current track) & \"\\n\" & (player state as string) & \"\\n\" & (player position as string) & \"\\n\" & (d as string)\nend tell"
+            "if application \"{app}\" is not running then return \"\"\ntell application \"{app}\"\nif player state is stopped then return \"\"\nset d to (duration of current track)\nif \"{app}\" is \"Spotify\" then set d to d / 1000\nset s to \"\"\nset r to \"\"\nset v to \"\"\nset u to \"\"\n{extras}\nreturn (name of current track) & \"\\n\" & (artist of current track) & \"\\n\" & (album of current track) & \"\\n\" & (player state as string) & \"\\n\" & (player position as string) & \"\\n\" & (d as string) & \"\\n\" & s & \"\\n\" & r & \"\\n\" & v & \"\\n\" & u\nend tell"
         );
         let Some(out) = run("osascript", &["-e", &script]) else { continue };
         let l: Vec<&str> = out.lines().collect();
@@ -158,7 +187,9 @@ pub fn media(_want_art: bool) -> Option<Media> {
             continue;
         }
         let num = |s: &str| s.replace(',', ".").parse::<f64>().unwrap_or(0.0);
+        let more = |i: usize| l.get(i).copied().unwrap_or(""); // empty ones at the end are cut off
         let art = art_for(app, format!("{app}|{}|{}", l[0], l[1]));
+        if let Ok(mut s) = SHOWN.lock() { *s = app; }
         return Some(Media {
             title: l[0].into(),
             artist: l[1].into(),
@@ -168,27 +199,32 @@ pub fn media(_want_art: bool) -> Option<Media> {
             duration: num(l[5]),
             art,
             app: Some(app.into()),
-            ..Default::default()
+            shuffle: yes_no(more(6)),
+            repeat: repeat_of(more(7)),
+            loved: yes_no(more(8)),
+            url: song_page(more(9)),
         });
     }
     None
 }
 
 pub fn media_command(c: MediaCommand) {
-    for (app, bundle) in PLAYERS {
-        if !running(bundle) {
-            continue;
-        }
-        let cmd = match &c {
-            MediaCommand::Playpause => "playpause".to_string(),
-            MediaCommand::Next => "next track".into(),
-            MediaCommand::Prev => "previous track".into(),
-            MediaCommand::Seek(s) => format!("set player position to {s}"),
-            MediaCommand::Shuffle | MediaCommand::Repeat | MediaCommand::Love => return,
-        };
-        let _ = run("osascript", &["-e", &format!("tell application \"{app}\" to {cmd}")]);
-        return;
-    }
+    let shown = SHOWN.lock().map(|s| *s).unwrap_or("");
+    let Some((app, _)) = PLAYERS.into_iter().filter(|(_, bundle)| running(bundle)).max_by_key(|(app, _)| (*app == shown, *app == PLAYERS[0].0)) else { return };
+    let spotify = app == "Spotify";
+    let cmd = match c {
+        MediaCommand::Playpause => "playpause".to_string(),
+        MediaCommand::Next => "next track".into(),
+        MediaCommand::Prev => "previous track".into(),
+        MediaCommand::Seek(s) => format!("set player position to {s}"),
+        MediaCommand::Shuffle if spotify => "set shuffling to not shuffling".into(),
+        MediaCommand::Shuffle => "set shuffle enabled to not shuffle enabled".into(),
+        MediaCommand::Repeat if spotify => "set repeating to not repeating".into(),
+        MediaCommand::Repeat => "if song repeat is off then\nset song repeat to all\nelse if song repeat is all then\nset song repeat to one\nelse\nset song repeat to off\nend if".into(),
+        MediaCommand::Love if spotify => return,
+        MediaCommand::Love => "try\nset favorited of current track to not (favorited of current track)\non error\nset loved of current track to not (loved of current track)\nend try".into(),
+    };
+    let _ = run("osascript", &["-e", &format!("tell application \"{app}\"\n{cmd}\nend tell")]);
 }
 
 /// Is the primary mouse button held? Used to tell a drag (files being carried to the island) from a hover.

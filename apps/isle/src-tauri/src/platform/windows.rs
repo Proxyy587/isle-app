@@ -281,7 +281,8 @@ fn read_media(want_art: bool) -> windows::core::Result<Option<Media>> {
         }
         if c.sent { None } else { let a = c.art.clone(); if a.is_some() { c.sent = true; } a }
     };
-    Ok(Some(Media { title, artist, album, playing, position, duration, art, app, ..Default::default() }))
+    let (shuffle, repeat) = modes(&s);
+    Ok(Some(Media { title, artist, album, playing, position, duration, art, app, shuffle, repeat, ..Default::default() }))
 }
 
 /// "Spotify.exe" / "SpotifyAB.SpotifyMusic_zpdnekdrzrea0!Spotify" / "chrome.exe" -> a short name.
@@ -290,6 +291,16 @@ fn friendly_app(id: &str) -> String {
     let base = base.strip_suffix(".exe").unwrap_or(base);
     let mut c = base.chars();
     match c.next() { Some(f) => f.to_uppercase().collect::<String>() + c.as_str(), None => String::new() }
+}
+
+/// Shuffle and repeat, each only where the player both says how it is set and lets it be changed.
+fn modes(s: &Session) -> (Option<bool>, Option<&'static str>) {
+    use windows::Media::MediaPlaybackAutoRepeatMode as Mode;
+    let Ok(info) = s.GetPlaybackInfo() else { return (None, None) };
+    let Ok(can) = info.Controls() else { return (None, None) };
+    let shuffle = if can.IsShuffleEnabled().unwrap_or(false) { info.IsShuffleActive().and_then(|v| v.Value()).ok() } else { None };
+    let mode = if can.IsRepeatEnabled().unwrap_or(false) { info.AutoRepeatMode().and_then(|v| v.Value()).ok() } else { None };
+    (shuffle, mode.map(|m| if m == Mode::List { "all" } else if m == Mode::Track { "one" } else { "off" }))
 }
 
 pub fn media(want_art: bool) -> Option<Media> {
@@ -349,7 +360,13 @@ pub fn media_command(c: MediaCommand) {
             MediaCommand::Next => { wait!(s.TrySkipNextAsync()?)?; }
             MediaCommand::Prev => { wait!(s.TrySkipPreviousAsync()?)?; }
             MediaCommand::Seek(t) => { wait!(s.TryChangePlaybackPositionAsync((t.max(0.0) * 1e7) as i64)?)?; }
-            MediaCommand::Shuffle | MediaCommand::Repeat | MediaCommand::Love => {}
+            MediaCommand::Shuffle => { if let Some(on) = modes(&s).0 { wait!(s.TryChangeShuffleActiveAsync(!on)?)?; } }
+            MediaCommand::Repeat => {
+                use windows::Media::MediaPlaybackAutoRepeatMode as Mode;
+                let next = match modes(&s).1 { Some("off") => Mode::List, Some("all") => Mode::Track, Some(_) => Mode::None, None => return Ok(()) };
+                wait!(s.TryChangeAutoRepeatModeAsync(next)?)?;
+            }
+            MediaCommand::Love => {} // Windows does not offer it
         }
         Ok(())
     };

@@ -3,8 +3,10 @@
 // Cover art arrives once per track from the native side and is kept here until the track changes.
 import { bridge, type Media, type MediaCommand } from "../platform/bridge";
 import { beat } from "./beat";
+import { after, songKey } from "./music-model";
 
-let cur: Media | null = null, art = "", key = "", base = 0, baseAt = 0, started = false, getOpen = () => true;
+/** `artKey`: the song the cover belongs to. `firstKey`: what was there at the first look. */
+let cur: Media | null = null, art = "", key = "", artKey = "", firstKey: string | null = null, base = 0, baseAt = 0, started = false, getOpen = () => true;
 const subs = new Set<() => void>();
 let onLive: (on: boolean, text: string, art: string) => void = () => {};
 
@@ -20,9 +22,9 @@ function poll(): Promise<void> {
 async function ask() {
   const m = await bridge.media();
   polledAt = performance.now();
-  const k = m ? `${m.title}|${m.artist}` : "";
+  const k = songKey(m); firstKey ??= k;
   if (m?.art || k !== key) clearTimeout(artTimer);
-  if (m?.art) art = m.art;
+  if (m?.art) { art = m.art; artKey = k; }
   else if (k !== key) { // the new cover follows in a moment: keep the old one until then, not an empty square
     if (m && push && art) artTimer = setTimeout(() => { art = ""; publish(); }, ART_WAIT_MS) as unknown as number; else art = "";
   }
@@ -33,7 +35,7 @@ async function ask() {
 }
 /** Tell the island and the widgets, but only when there is something new to draw. The position is not: it is worked out on demand. */
 function publish() {
-  const now = cur ? [cur.title, cur.artist, cur.album, cur.playing, cur.duration, cur.app, art.length, art.slice(-64)].join("\n") : "";
+  const now = cur ? [cur.title, cur.artist, cur.album, cur.playing, cur.duration, cur.app, cur.shuffle, cur.repeat, cur.loved, cur.url, artKey, art.length, art.slice(-64)].join("\n") : "";
   if (now === told) return;
   told = now;
   beat.playback(!!cur?.playing, cur?.app ?? null);
@@ -56,9 +58,13 @@ function freshen() { if (push && !busy && getOpen() && performance.now() - polle
 export const music = {
   get: () => cur,
   art: () => art,
+  /** The cover is this song's own, not still the one before it. */
+  artReady: () => !!art && artKey === key,
+  /** The song at the first look ("" for none), or null before that. */
+  first: () => firstKey,
   /** Position now, extrapolated between polls while playing. */
   position: () => (freshen(), cur ? Math.min(cur.duration || Infinity, base + (cur.playing ? (performance.now() - baseAt) / 1000 : 0)) : 0),
   seekedTo(t: number) { base = t; baseAt = performance.now(); },
-  command(c: MediaCommand) { bridge.mediaCommand(c); if (typeof c === "string" && cur && c === "playpause") { base = this.position(); baseAt = performance.now(); cur = { ...cur, playing: !cur.playing }; publish(); } setTimeout(poll, 450); },
+  command(c: MediaCommand) { bridge.mediaCommand(c); if (cur) { if (c === "playpause") { base = this.position(); baseAt = performance.now(); } cur = after(cur, c); publish(); } setTimeout(poll, 450); },
   subscribe(f: () => void) { subs.add(f); return () => { subs.delete(f); }; },
 };
