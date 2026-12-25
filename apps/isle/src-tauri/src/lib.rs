@@ -199,14 +199,60 @@ async fn calendar(ask: bool) -> Option<Vec<platform::CalEvent>> {
     tauri::async_runtime::spawn_blocking(move || platform::calendar(ask)).await.ok().flatten()
 }
 
-#[derive(Serialize)]
-struct Display { id: String, name: String, main: bool, builtin: bool }
-/// The screens the island can live on.
+/// The screens, in the order of `mons`. Where the system says nothing more, a screen is known by its name.
+fn screens_of(app: &AppHandle, mons: &[tauri::Monitor]) -> Vec<platform::Screen> {
+    let known = platform::screens();
+    let main = app.primary_monitor().ok().flatten().map(|m| *m.position());
+    mons.iter().map(|m| {
+        let (p, k) = (m.position(), m.scale_factor());
+        let (x, y) = (p.x as f64 / k, p.y as f64 / k);
+        known.iter().find(|s| (s.x - x).abs() < 2.0 && (s.y - y).abs() < 2.0).cloned().unwrap_or_else(|| {
+            let name = m.name().cloned().unwrap_or_else(|| "Display".into());
+            platform::Screen { id: name.clone(), name, main: main == Some(*p), builtin: false, x, y }
+        })
+    }).collect()
+}
+/// Which screen the island goes on. `pointer`: the one the pointer is on. A screen that is gone gives way to the main one.
+fn choose(want: &str, screens: &[platform::Screen], pointer: Option<usize>) -> Option<usize> {
+    let main = || screens.iter().position(|s| s.main).or(if screens.is_empty() { None } else { Some(0) });
+    match want {
+        "pointer" | "" => pointer,
+        "main" => main(),
+        "builtin" => screens.iter().position(|s| s.builtin).or_else(main),
+        id => screens.iter().position(|s| s.id == id).or_else(main),
+    }
+}
+/// The screens the island can live on. On the main thread: only there does macOS tell their names.
 #[tauri::command]
-fn displays(_app: AppHandle) -> Vec<Display> { vec![] }
+fn displays(app: AppHandle) -> Vec<platform::Screen> { let m = app.available_monitors().unwrap_or_default(); screens_of(&app, &m) }
+
+/// What was chosen, and how often it changed.
+static PLACE: Mutex<(String, u32)> = Mutex::new((String::new(), 0));
+/// The screen the island is on: left, top, width, height in points.
+static SCREEN: Mutex<[f64; 4]> = Mutex::new([0.0; 4]);
+static HIDE_FULL: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+static WATCHING_FULL: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 /// Which screen the island is on ("pointer", "main", "builtin" or an id) and whether it leaves while an app fills it.
 #[tauri::command]
-fn set_placement(display: String, hide_full: bool) { let _ = (display, hide_full); }
+fn set_placement(app: AppHandle, display: String, hide_full: bool) {
+    use std::sync::atomic::Ordering::SeqCst;
+    { let mut p = PLACE.lock().unwrap(); if p.0 != display { *p = (display, p.1 + 1); } }
+    HIDE_FULL.store(hide_full, SeqCst);
+    if !hide_full || WATCHING_FULL.swap(true, SeqCst) { return; }
+    // Looks once a second, and only while this is switched on.
+    std::thread::spawn(move || {
+        let mut was = false;
+        loop {
+            let on = HIDE_FULL.load(SeqCst);
+            if !platform::screen_off() || !on {
+                let now = on && platform::covered(*SCREEN.lock().unwrap());
+                if now != was { was = now; let _ = app.emit("isle://covered", now); }
+            }
+            if !on { WATCHING_FULL.store(false, SeqCst); if !HIDE_FULL.load(SeqCst) || WATCHING_FULL.swap(true, SeqCst) { return; } }
+            std::thread::sleep(Duration::from_secs(1));
+        }
+    });
+}
 
 // `(async)`: these ask the system things that can take a few milliseconds, and the main thread draws the island.
 #[tauri::command(async)]
@@ -527,6 +573,8 @@ fn spawn_tracker(app: AppHandle) {
         let (mut full, mut moved) = (Instant::now(), Instant::now());
         let (mut wait, mut distance) = (0, f64::MAX);
         let (mut watching, mut presses) = (false, 0);
+        let mut place = (String::new(), u32::MAX);
+        let mut known: (Vec<(i32, i32, u32, u32)>, Vec<platform::Screen>) = Default::default(); // asked again only when a screen comes or goes
         loop {
             // Presses are counted, so a quick one is never missed. Looking more often only keeps "where" close to "when".
             std::thread::sleep(Duration::from_millis(if watching { wait.min(30) } else { wait }));
@@ -537,6 +585,7 @@ fn spawn_tracker(app: AppHandle) {
             if pressed { seen = None; }
             let Ok(pos) = app.cursor_position() else { wait = 125; continue };
             let hit = *shared.hit.lock().unwrap();
+            { let p = PLACE.lock().unwrap(); if p.1 != place.1 { place = p.clone(); seen = None; } }
             let look = ((pos.x, pos.y), hit, last_inside && platform::pointer_down());
             let still = seen.is_some_and(|s| s.0 == look.0);
             // Dark or locked screen and nobody moving the pointer: once a second is plenty.
@@ -551,16 +600,22 @@ fn spawn_tracker(app: AppHandle) {
             full = Instant::now();
             (wait, distance) = (125, f64::MAX);
             let mons = app.available_monitors().unwrap_or_default();
-            let mon = mons.iter().find(|m| {
+            let under = |m: &tauri::Monitor| {
                 let p = m.position();
                 let s = m.size();
                 pos.x >= p.x as f64 && pos.x < (p.x + s.width as i32) as f64 && pos.y >= p.y as f64 && pos.y < (p.y + s.height as i32) as f64
-            });
+            };
+            let mon = if place.0.is_empty() || place.0 == "pointer" { mons.iter().find(|m| under(m)) } else {
+                let keys: Vec<_> = mons.iter().map(|m| (m.position().x, m.position().y, m.size().width, m.size().height)).collect();
+                if keys != known.0 { known = (keys, screens_of(&app, &mons)); }
+                choose(&place.0, &known.1, None).and_then(|i| mons.get(i))
+            };
             let Some(m) = mon else { continue };
             let key = (m.position().x, m.position().y, m.size().width, m.size().height);
             let scale = m.scale_factor();
             if placed != Some(key) {
                 placed = Some(key);
+                *SCREEN.lock().unwrap() = [key.0 as f64 / scale, key.1 as f64 / scale, key.2 as f64 / scale, key.3 as f64 / scale];
                 let _ = win.set_size(tauri::LogicalSize::new(STAGE_W, STAGE_H));
                 let x = m.position().x + ((m.size().width as f64 - STAGE_W * scale) / 2.0).round() as i32;
                 let _ = win.set_position(PhysicalPosition::new(x, m.position().y));
@@ -580,7 +635,7 @@ fn spawn_tracker(app: AppHandle) {
             let origin_x = m.position().x as f64 + (m.size().width as f64 - STAGE_W * scale) / 2.0;
             let rx = (pos.x - origin_x) / scale;
             let ry = (pos.y - m.position().y as f64) / scale;
-            let inside = rx >= 0.0 && rx < STAGE_W && ry >= 0.0 && ry < STAGE_H;
+            let inside = under(m) && rx >= 0.0 && rx < STAGE_W && ry >= 0.0 && ry < STAGE_H;
             distance = zone_distance(rx, ry, hit);
             let near = inside && distance <= 0.0;
             wait = tracker_wait(distance, moved.elapsed());
@@ -742,5 +797,25 @@ mod tests {
         assert_eq!(tracker_wait(120.0, now), 30);
         assert!((66..=100).contains(&tracker_wait(900.0, now)));
         assert!(tracker_wait(900.0, Duration::from_secs(5)) <= 125);
+    }
+}
+
+#[cfg(test)]
+mod place_tests {
+    use super::{choose, platform::Screen};
+    fn s(id: &str, main: bool, builtin: bool) -> Screen { Screen { id: id.into(), name: id.into(), main, builtin, x: 0.0, y: 0.0 } }
+
+    #[test]
+    fn the_island_goes_where_it_was_put() {
+        let two = [s("lap", false, true), s("desk", true, false)];
+        assert_eq!(choose("pointer", &two, Some(0)), Some(0));
+        assert_eq!(choose("pointer", &two, None), None);
+        assert_eq!(choose("main", &two, Some(0)), Some(1));
+        assert_eq!(choose("builtin", &two, Some(1)), Some(0));
+        assert_eq!(choose("desk", &two, Some(0)), Some(1));
+        // The lid is closed or the cable is out: the main screen, until it is back.
+        assert_eq!(choose("lap", &two[1..], Some(0)), Some(0));
+        assert_eq!(choose("builtin", &two[1..], None), Some(0));
+        assert_eq!(choose("main", &[], None), None);
     }
 }

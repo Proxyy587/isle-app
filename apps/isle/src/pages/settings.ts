@@ -1,4 +1,4 @@
-import { bridge } from "../platform/bridge";
+import { bridge, type Display } from "../platform/bridge";
 import { icons } from "../shell/icons";
 import { PALETTES, glowColours, parseMix, ring } from "../shell/glow";
 import { DEFAULTS, PRESETS, presetPatch, SETTINGS_KEY, THEMES, type Settings } from "../shell/settings";
@@ -27,6 +27,13 @@ export { settingSpecs, settingsIndex } from "./settings-rows";
 
 /** A mouse with its right button lit. */
 const MOUSE = '<svg class="rcm" viewBox="0 0 24 24" aria-hidden="true"><path class="on" d="M12 3h1a5 5 0 0 1 5 5v2h-6Z"/><rect x="6" y="3" width="12" height="18" rx="6"/><path d="M12 3v7M6 10h12"/></svg>';
+/** Rows only a Mac can keep to. */
+const MAC_ONLY = new Set<string>(["volumeGlance", "brightnessGlance", "powerGlance", "deviceGlance", "calendarGlance", "calendarLead", "notchW", "notchH", "hideFull"]);
+/** The usual places, then each screen by name when there is more than one. A chosen screen that is unplugged stays in the list. */
+const displayOpts = (opts: readonly (readonly [string, string])[], now: string, here: Display[]) => {
+  const l = opts.filter(([k]) => k !== "builtin" || now === k || here.some((d) => d.builtin)), more = here.length > 1 ? here.map((d) => [d.id, d.name] as const) : [];
+  return [...l, ...more, ...(l.some(([k]) => k === now) || more.some(([k]) => k === now) ? [] : [[now, "Unplugged screen"] as const])];
+};
 const SWATCHES = ["#0A84FF", "#30D158", "#FF9F0A", "#FF453A", "#BF5AF2", "#F5F5F7"];
 const HELLO = "Hi, I am Isle. Tell me what you need, and I will take care of it.";
 let lastGroup = "voice";
@@ -43,7 +50,7 @@ export const settingsPage: Page = {
   id: "settings", name: "Settings", icon: "gear", width: 600,
   mount(el, ctx) {
     let entry = 0, allHistory = false;
-    let group = lastGroup, hasHaptics = false, hasHotkey = true, hasTaskbar = false, hasNotices = false, hasShots = false, version = "", brains: Provider[] | null = null, access: Access = { touch: true, see: true, reopen: false }, book: UsedBook | null = null, span: Span = "30", saying = "", own: NaturalState = { ready: false, have: [], bytes: 0 }, open = "", moreModels = false, typing: "" | "voiceFastModel" | "voiceNormalModel" = "", query = "";
+    let group = lastGroup, hasHaptics = false, hasHotkey = true, hasTaskbar = false, hasNotices = false, hasShots = false, isMac = false, screensHere: Display[] = [], version = "", brains: Provider[] | null = null, access: Access = { touch: true, see: true, reopen: false }, book: UsedBook | null = null, span: Span = "30", saying = "", own: NaturalState = { ready: false, have: [], bytes: 0 }, open = "", moreModels = false, typing: "" | "voiceFastModel" | "voiceNormalModel" = "", query = "";
     const s = ctx.settings as unknown as Record<string, unknown>;
     el.innerHTML = `<div class="settings"><div class="sside"><label class="sfind">${glyph("search")}<input data-find placeholder="Search" aria-label="Search settings" spellcheck="false" autocomplete="off"></label><nav class="snav" data-nav></nav><button class="rcside" data-customise title="Open the customise window">${MOUSE}<span><b>Right-click</b> to customise</span></button></div><div class="spanel" data-panel></div></div>`;
     el.addEventListener("click", (e) => { if ((e.target as Element).closest("[data-customise]")) ctx.edit(); else if ((e.target as Element).closest("[data-news]")) ctx.goto("news"); });
@@ -53,7 +60,7 @@ export const settingsPage: Page = {
     const mix = () => { const m = parseMix(st.glowMix); return m.length ? m : [...PALETTES.spectrum.c].slice(0, 3); };
     const ctl = (r: Row) => {
       const v = s[r.k as string];
-      if (r.kind === "choice") return `<div class="seg sm plain" data-choice="${r.k}">${r.opts.filter(([val]) => val !== "hotkey" || hasHotkey || v === "hotkey").map(([val, n]) => `<button type="button" data-v="${val}" aria-selected="${val === v}">${n}</button>`).join("")}</div>`;
+      if (r.kind === "choice") return `<div class="seg sm plain" data-choice="${r.k}">${(r.k === "display" ? displayOpts(r.opts, String(v), screensHere) : r.opts).filter(([val]) => val !== "hotkey" || hasHotkey || v === "hotkey").map(([val, n]) => `<button type="button" data-v="${esc(val)}" aria-selected="${val === v}">${esc(n)}</button>`).join("")}</div>`;
       if (r.kind === "range") return `<input type="range" data-range="${r.k}" min="${r.min}" max="${r.max}" step="${r.step}" value="${v}" style="--v:${((Number(v) - r.min) / (r.max - r.min)) * 100}%"><span class="tnum" data-out="${r.k}">${r.fmt ? r.fmt(Number(v)) : v}</span>`;
       if (r.kind === "switch") return `<button class="sw" role="switch" data-sw="${r.k}" aria-checked="${!!v}" aria-label="${esc(r.label)}"></button>`;
       if (r.kind === "theme") return `<div class="themes">${THEMES.map((t) => { const P = PRESETS[t.id]; return `<button class="theme${P.surface === "glass" ? " glassy" : ""}" data-theme="${t.id}" role="radio" aria-checked="${v === t.id}" style="--tb:${P.bgColor};--ti:${P.ink};--ta:${P.accent};--tl:${P.live};--tr:${Math.round(14 * P.roundness)}px;--tf:${P.face === "pixel" ? "Pixelify Sans" : P.face === "mono" ? "ui-monospace, Menlo, monospace" : "inherit"}" title="${t.name}"><em class="mini"><u></u><u></u><u></u><s></s><s></s><s></s><s></s><i></i></em><b>${t.name}</b><span>Aa ${P.surface === "glass" ? "glass" : P.face === "pixel" ? "pixel" : P.face === "mono" ? "mono" : t.id === "harbour" ? "sky" : "solid"}</span></button>`; }).join("")}</div>`;
@@ -121,7 +128,7 @@ export const settingsPage: Page = {
       if (r.kind === "palette" || r.kind === "pointer") return `<div class="srow col">${what}<div class="val">${ctl(r)}</div></div>`;
       return `<div class="srow">${what}<div class="val">${ctl(r)}</div></div>`;
     };
-    const has = (r: Row) => (r.k !== "haptics" || hasHaptics) && (r.k !== "taskbarLyrics" || hasTaskbar) && (r.k !== "sysNotices" || hasNotices) && (r.k !== "screenshotCopy" || hasShots);
+    const has = (r: Row) => (r.k !== "haptics" || hasHaptics) && (r.k !== "taskbarLyrics" || hasTaskbar) && (r.k !== "sysNotices" || hasNotices) && (r.k !== "screenshotCopy" || hasShots) && (isMac || !MAC_ONLY.has(r.k));
     const cardHtml = (c: Card, away = false) => {
       const rows = c.rows.filter((r) => has(r) && (away || !r.when || r.when(st))); if (!rows.length || (!away && c.when && !c.when(st))) return "";
       const plain = rows.every((r) => ["packs", "theme", "brain"].includes(r.kind));
@@ -165,7 +172,8 @@ export const settingsPage: Page = {
       const g = GROUPS.find((x) => x.id === group) ?? GROUPS[0]!, back = undoReset?.id === g.id;
       panel.innerHTML = `<header class="shd"><div><h3>${g.name}</h3><p>${g.about}</p></div>${back ? `<button class="chip sm" data-unreset>Undo reset</button>` : fresh(g) ? `<button class="chip sm" data-resetgroup>Reset</button>` : ""}</header>${g.id === "look" ? clickCard() : ""}${g.cards.map((c) => cardHtml(c)).join("")}${more(g.id)}`;
     };
-    bridge.capabilities().then((c) => { hasHaptics = c.haptics; hasHotkey = !c.docked; hasTaskbar = c.taskbar; hasNotices = c.notifications; hasShots = c.screenshots; draw(); }).catch(() => {});
+    bridge.capabilities().then((c) => { hasHaptics = c.haptics; hasHotkey = !c.docked; hasTaskbar = c.taskbar; hasNotices = c.notifications; hasShots = c.screenshots; isMac = c.glyphs === "symbols" || !bridge.native; draw(); }).catch(() => {});
+    bridge.displays().then((l) => { screensHere = l; draw(); }).catch(() => {});
     /** Only when the group is looked at: finding the tools and asking local servers is not free. */
     const look = (again = true): Promise<void> => { const found = bridge.assist.providers().then((p) => { brains = p; if (group === "voice") draw(); if (again && p.some((x) => x.id === "opencode" && x.ready && !x.models.length)) setTimeout(() => { if (group === "voice" && panel.isConnected) void look(false); }, 2500); }).catch(() => { brains = []; draw(); }); void permits(); void bridge.assist.natural.state().then((n) => { own = n; if (group === "voice") draw(); }).catch(() => {}); return found; };
     /** While something is missing it is looked at again and again, so the page follows the switch in System Settings. */

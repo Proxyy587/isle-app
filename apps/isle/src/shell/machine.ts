@@ -80,6 +80,12 @@ export class Machine {
     if (this.state !== "open") this.go("open");
   }
 
+  /** Fingers are moving on the closed island: do not open under them, wait until they rest. */
+  defer(ms: number) {
+    if (this.state === "open" || !this.inZone || !this.pending) return;
+    this.clear(); this.pending = this.schedule(() => { this.hovered = true; this.go("open"); this.hovered = false; }, Math.max(this.cfg.hoverInMs, ms));
+  }
+
   /** Hotkey or menu: toggle regardless of mode. */
   toggle() { this.clear(); this.state === "open" ? this.closeNow(true) : this.go("open"); }
 

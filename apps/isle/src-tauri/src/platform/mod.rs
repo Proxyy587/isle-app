@@ -90,6 +90,10 @@ pub struct CalEvent {
     pub join: Option<String>,
 }
 
+/// A screen the island can live on. `id` stays the same after a restart; `x`, `y`: its corner in the system's own points.
+#[derive(Serialize, serde::Deserialize, Clone, Debug, PartialEq)]
+pub struct Screen { pub id: String, pub name: String, pub main: bool, pub builtin: bool, #[serde(skip_serializing)] pub x: f64, #[serde(skip_serializing)] pub y: f64 }
+
 pub mod keepawake;
 pub mod voice_types;
 #[cfg_attr(target_os = "macos", path = "speech_macos.rs")]

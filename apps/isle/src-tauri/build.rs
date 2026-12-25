@@ -7,7 +7,7 @@ fn main() {
 /// nothing extra. Everything newer than the oldest macOS Isle runs on is linked weakly: it is simply absent there.
 fn swift() {
     use std::process::Command;
-    let files = ["src/platform/native_macos.swift", "src/platform/calendar_macos.swift"];
+    let files = ["src/platform/native_macos.swift", "src/platform/calendar_macos.swift", "src/platform/place_macos.swift"];
     for f in files { println!("cargo:rerun-if-changed={f}"); }
     println!("cargo:rerun-if-changed=build.rs");
     let out = std::env::var("OUT_DIR").unwrap();
