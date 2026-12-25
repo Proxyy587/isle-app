@@ -13,6 +13,14 @@ mod covers;
 #[path = "watch_macos.rs"]
 mod watch;
 
+/// Volume, brightness, power and devices as they change.
+#[path = "glances_macos.rs"]
+mod glances;
+
+#[path = "calendar_macos.rs"]
+mod calendar;
+pub use calendar::calendar;
+
 pub use watch::{mic_active, screen_off};
 pub use beat::others_listen as on_call;
 
@@ -24,6 +32,8 @@ pub fn beat_listen(app: &AppHandle, player: Option<&str>) -> bool {
 pub fn prepare_app(app: &AppHandle) {
     let _ = app.set_activation_policy(tauri::ActivationPolicy::Accessory);
     watch::start(app);
+    glances::start(app);
+    calendar::start(app);
 }
 
 pub fn configure_window(win: &WebviewWindow) {
@@ -158,6 +168,7 @@ pub fn media(_want_art: bool) -> Option<Media> {
             duration: num(l[5]),
             art,
             app: Some(app.into()),
+            ..Default::default()
         });
     }
     None
@@ -173,6 +184,7 @@ pub fn media_command(c: MediaCommand) {
             MediaCommand::Next => "next track".into(),
             MediaCommand::Prev => "previous track".into(),
             MediaCommand::Seek(s) => format!("set player position to {s}"),
+            MediaCommand::Shuffle | MediaCommand::Repeat | MediaCommand::Love => return,
         };
         let _ = run("osascript", &["-e", &format!("tell application \"{app}\" to {cmd}")]);
         return;

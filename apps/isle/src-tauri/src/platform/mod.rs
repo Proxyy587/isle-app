@@ -14,6 +14,11 @@ pub struct Media {
     pub duration: f64,
     pub art: Option<String>,
     pub app: Option<String>,
+    pub shuffle: Option<bool>,
+    /// "off", "all" or "one".
+    pub repeat: Option<&'static str>,
+    pub loved: Option<bool>,
+    pub url: Option<String>,
 }
 
 #[derive(Deserialize, Debug)]
@@ -22,6 +27,9 @@ pub enum MediaCommand {
     Playpause,
     Next,
     Prev,
+    Shuffle,
+    Repeat,
+    Love,
     Seek(f64),
 }
 
@@ -52,6 +60,34 @@ pub struct Notch {
     pub has: bool,
     pub width: f64,
     pub height: f64,
+}
+
+/// Something about the computer changed (`isle://system`). The page has the same type in bridge.ts.
+#[derive(Serialize, Clone, Debug, PartialEq)]
+#[serde(tag = "kind", rename_all = "camelCase")]
+#[allow(dead_code)] // so far only macOS tells
+pub enum SystemEvent {
+    Volume { level: u8, muted: bool, device: Option<String> },
+    Brightness { level: u8 },
+    /// `what`: plugged, unplugged, low, full, saver-on, saver-off.
+    Power { what: &'static str, percent: u8 },
+    /// `type`: headphones, speaker, display, other.
+    Device { name: String, r#type: &'static str, on: bool, percent: Option<u8> },
+}
+
+/// `start` and `end`: Unix milliseconds. `join`: the video call link found in the event.
+#[derive(Serialize, serde::Deserialize, Clone, Debug, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct CalEvent {
+    pub id: String,
+    pub title: String,
+    pub start: i64,
+    pub end: i64,
+    pub all_day: bool,
+    pub place: Option<String>,
+    pub calendar: String,
+    pub colour: String,
+    pub join: Option<String>,
 }
 
 pub mod keepawake;

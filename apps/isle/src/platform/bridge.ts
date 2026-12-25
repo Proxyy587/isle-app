@@ -5,7 +5,19 @@ import { demoAssist, nativeAssist, type AssistLink } from "./assist";
 import type { Reply, Visit } from "../voice/guest";
 
 export interface Pointer { x: number; y: number; inside: boolean; down?: boolean }
-export interface Media { title: string; artist: string; album?: string; playing: boolean; position: number; duration: number; art?: string; app?: string }
+export interface Media { title: string; artist: string; album?: string; playing: boolean; position: number; duration: number; art?: string; app?: string;
+  /** Left out where the player cannot say. */ shuffle?: boolean | null; repeat?: Repeat | null; loved?: boolean | null;
+  /** A page for this song that can be shared. */ url?: string | null }
+export type Repeat = "off" | "all" | "one";
+/** Something about the computer changed by itself or by a key. Only changes are told, never the state at the start. */
+export type SystemEvent =
+  | { kind: "volume"; level: number; muted: boolean; /** Where the sound goes. */ device?: string | null }
+  | { kind: "brightness"; level: number }
+  | { kind: "power"; what: "plugged" | "unplugged" | "low" | "full" | "saver-on" | "saver-off"; percent: number }
+  | { kind: "device"; name: string; type: "headphones" | "speaker" | "display" | "other"; on: boolean; percent?: number | null };
+/** `start` and `end`: Unix milliseconds. `join`: the video call link found in it. */
+export interface CalEvent { id: string; title: string; start: number; end: number; allDay: boolean; place: string | null; calendar: string; colour: string; join: string | null }
+export interface Display { id: string; name: string; main: boolean; builtin: boolean }
 export interface Lyrics { synced: string | null; plain: string | null }
 export interface Volume { level: number; muted: boolean }
 export interface Stats { cpu: number; ramUsed: number; ramTotal: number; netDown: number; netUp: number }
@@ -18,7 +30,7 @@ export interface Capabilities { hardwareNotch: boolean; haptics: boolean; media:
 export interface SysNotice { id: number; app: string; title: string; text: string; at: number }
 export interface MemoFile { name: string; size: number; /** Seconds since the epoch. */ at: number }
 export interface InUse { mic: string | null; camera: string | null }
-export type MediaCommand = "playpause" | "next" | "prev" | { seek: number };
+export type MediaCommand = "playpause" | "next" | "prev" | "shuffle" | "repeat" | "love" | { seek: number };
 
 export interface BeatPacket { l: number[]; p: number; state: "on" | "unavailable" }
 
@@ -69,6 +81,14 @@ export interface Bridge {
   /** What is playing may have changed: ask `media()` now. Fires only where `capabilities().push` is true. */
   onMediaChange(cb: () => void): void;
   mediaCommand(c: MediaCommand): void;
+  /** Volume, brightness, power and devices, as they change (macOS). */
+  onSystem(cb: (e: SystemEvent) => void): void;
+  /** Today's and tomorrow's events. `ask` may show the system's permission question. Null: not allowed or not available. */
+  calendar(ask: boolean): Promise<CalEvent[] | null>;
+  onCalendarChange(cb: () => void): void;
+  displays(): Promise<Display[]>;
+  /** Where the island lives: "pointer" follows the pointer, else "main", "builtin" or a display id. `hideFull`: gone while an app fills that screen. */
+  setPlacement(display: string, hideFull: boolean): void;
   /** Look lyrics up (only after the owner opted in: it sends title, artist and length to lrclib.net). Null: none exist.
    *  Rejects when the service could not be reached, so the caller can try again. */
   lyrics(m: { title: string; artist: string; duration: number }): Promise<Lyrics | null>;
@@ -152,6 +172,11 @@ export interface Bridge {
   onPeers(cb: () => void): void;
 }
 
+/** Made-up events around now, for the browser demo. */
+function demoDay(): CalEvent[] {
+  const at = (min: number) => Math.round(Date.now() / 6e4) * 6e4 + min * 6e4, e = (id: string, title: string, from: number, len: number, colour: string, more: Partial<CalEvent> = {}): CalEvent => ({ id, title, start: at(from), end: at(from + len), allDay: false, place: null, calendar: "Work", colour, join: null, ...more });
+  return [e("1", "Design review", 25, 45, "#0A84FF", { join: "https://meet.example.com/design" }), e("2", "Lunch with Maya", 110, 60, "#30D158", { place: "Corner cafe" }), e("3", "Focus time", 200, 90, "#BF5AF2")];
+}
 const demoMemos = new Map<string, { bytes: Uint8Array; at: number }>();
 const demo = new URLSearchParams(location.search).has("demo");
 const isTauri = "__TAURI_INTERNALS__" in window;
@@ -210,6 +235,9 @@ function browserBridge(): Bridge {
       return { title: "Midnight Run", artist: "The Paper Kites", playing, position: pos, duration: 221, app: "Spotify", art: DEMO_ART };
     },
     onMediaChange() {},
+    onSystem(cb) { addEventListener("isle-demo-system", (e) => cb((e as CustomEvent<SystemEvent>).detail)); },
+    async calendar() { return demo ? demoDay() : null; }, onCalendarChange() {},
+    displays: async () => (demo ? [{ id: "1", name: "Built-in display", main: true, builtin: true }] : []), setPlacement() {},
     async weather() { return null; }, async places(n) { return demo ? [{ name: n, where: "Sample", lat: 0, lon: 0 }] : []; },
     async lyrics() { return demo ? { synced: DEMO_LYRICS, plain: null } : null; },
     mediaCommand(c) {
@@ -321,6 +349,11 @@ function tauriBridge(): Bridge {
     media: () => call<Media | null>("media").catch(() => null),
     onMediaChange(cb) { import("@tauri-apps/api/event").then(({ listen }) => listen("isle://media", () => cb())); },
     mediaCommand(c) { call("media_command", { command: c }).catch(() => {}); },
+    onSystem(cb) { import("@tauri-apps/api/event").then(({ listen }) => listen<SystemEvent>("isle://system", (e) => cb(e.payload))); },
+    calendar: (ask) => call<CalEvent[] | null>("calendar", { ask }).catch(() => null),
+    onCalendarChange(cb) { import("@tauri-apps/api/event").then(({ listen }) => listen("isle://calendar", () => cb())); },
+    displays: () => call<Display[]>("displays").catch(() => []),
+    setPlacement(display, hideFull) { call("set_placement", { display, hideFull }).catch(() => {}); },
     weather: (at) => call<unknown>("weather", at), places: (name) => call("places", { name }),
     lyrics: (m) => call<Lyrics | null>("lyrics", m),
     taskbarLyrics: (on) => call<boolean>("taskbar_lyrics", { on }).catch(() => false),

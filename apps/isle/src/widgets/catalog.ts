@@ -52,6 +52,7 @@ export const CATALOG: CatalogEntry[] = [
   e("alarm", "Alarm", "time", "alarm", "#FF9F0A", "s", "s", "Rings once a day"),
   e("time", "Time", "time", "clock", "#1C1C1E", "sm", "s", "The time and date", { words: ["date", "clock"] }),
   e("weather", "Weather", "time", "sun", "#2F7FCB", "smlf", "l", "A living picture of today's weather", { words: ["forecast", "rain", "sun", "temperature", "lighthouse"] }),
+  e("calendar", "Calendar", "time", "calendar", "#FF3B30", "sml", "m", "What is next today", { words: ["events", "meeting", "agenda", "schedule", "join"] }),
   e("clock", "Clock", "time", "clock", "#1C1C1E", "s", "s", "Analog, with a second hand"),
   e("focus", "Focus", "time", "focus", "#5E5CE6", "s", "s", "What is counting now"),
 
