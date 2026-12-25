@@ -41,7 +41,7 @@ import { hue, mark } from "../widgets/agents/view";
 const HEAD_H = 34;
 const COMPACT_H = 34;
 const SLIVER = { w: 96, h: 4 };
-const EAR = 22, WING = 62, WING_MAX = 124, SIDE = 150;
+const EAR = 22, WING = 56, WING_MAX = 84, SIDE = 150;
 /** Things people do not think of asking, one at a time. */
 const TRY = ["play chess until you win", "what is on my screen", "email Priya that I am late", "make a one page resume as a PDF", "set a timer for ten minutes", "add lyrics to this screen", "ask Claude to fix the login page", "find my last invoice"];
 /** The words of a voice request, by Settings > Voice > Panel size. */
@@ -332,7 +332,8 @@ export class Island {
     let left = "", right = "";
     if (kind === "glance") {
       const g = this.glanced!, tone = g.tone ? ` ${g.tone}` : "", word = (t?: string) => (t ? `<span class="cword">${esc(t)}</span>` : "");
-      left = (g.image ? `<img class="cthumb" alt="" src="${esc(g.image)}">` : `<span class="cglyph gl${tone}">${glyph(g.icon)}</span>`) + word(g.label);
+      // One thing on each side: a picture, else words, else a sign.
+      left = g.image ? `<img class="cthumb" alt="" src="${esc(g.image)}">` : word(g.label) || `<span class="cglyph gl${tone}">${glyph(g.icon)}</span>`;
       right = g.value ? `<span class="cval tnum${g.tone === "warn" ? " warn" : ""}">${esc(g.value)}</span>` : word(g.sub);
     }
     else if (kind === "music") { left = art; right = bars ? eq : `<span class="cpause"></span>`; }
