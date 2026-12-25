@@ -209,13 +209,29 @@ pub fn clipboard_is_private() -> bool {
     })
 }
 
-/// The PNG on the clipboard (a screenshot or a copied image), if there is one and it is under 12 MB.
+/// Is the copied picture a screenshot? macOS puts one there as a bare picture, and so does Isle's own copy of a screenshot
+/// file. Browsers, editors and Finder always add a link, a page, a file or a format of their own.
+pub fn clipboard_is_shot() -> bool {
+    use objc2_app_kit::NSPasteboard;
+    objc2::rc::autoreleasepool(|_| {
+        let types: Vec<String> = NSPasteboard::generalPasteboard().types().map(|t| t.iter().map(|t| t.to_string()).collect()).unwrap_or_default();
+        bare_picture(&types)
+    })
+}
+fn bare_picture(types: &[String]) -> bool {
+    let has = |n: &str| types.iter().any(|t| t == n);
+    (has("public.png") || has("public.jpeg"))
+        && types.iter().all(|t| matches!(t.as_str(), "public.png" | "public.jpeg" | "public.tiff" | "Apple PNG pasteboard type" | "NeXT TIFF v4.0 pasteboard type" | "CorePasteboardFlavorType 0x4A504547"))
+}
+
+/// The PNG (or JPEG) on the clipboard, a screenshot or a copied image, if there is one and it is under 32 MB: a full
+/// screenshot of a large display passes 12 MB easily.
 pub fn clipboard_png() -> Option<Vec<u8>> {
     use objc2_app_kit::{NSPasteboard, NSPasteboardTypePNG};
     let pb = NSPasteboard::generalPasteboard();
-    let data = unsafe { pb.dataForType(NSPasteboardTypePNG) }?;
+    let data = unsafe { pb.dataForType(NSPasteboardTypePNG) }.or_else(|| pb.types()?.iter().find(|t| t.to_string() == "public.jpeg").and_then(|t| pb.dataForType(&t)))?;
     let bytes = data.to_vec();
-    (!bytes.is_empty() && bytes.len() < 12 * 1024 * 1024).then_some(bytes)
+    (!bytes.is_empty() && bytes.len() < 32 * 1024 * 1024).then_some(bytes)
 }
 
 pub fn reveal(path: &str) {
@@ -649,6 +665,17 @@ unsafe fn symbol(name: &str) -> Option<Vec<u8>> {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn a_screenshot_is_a_bare_picture() {
+        let t = |l: &[&str]| super::bare_picture(&l.iter().map(|s| s.to_string()).collect::<Vec<_>>());
+        assert!(t(&["public.png", "Apple PNG pasteboard type", "public.tiff", "NeXT TIFF v4.0 pasteboard type"]));
+        assert!(t(&["public.jpeg", "CorePasteboardFlavorType 0x4A504547", "public.tiff", "NeXT TIFF v4.0 pasteboard type"]));
+        assert!(!t(&["public.png", "public.html", "org.chromium.source-url"])); // a picture copied in a browser
+        assert!(!t(&["public.file-url", "public.png"])); // a file copied in Finder
+        assert!(!t(&["public.tiff"]));
+        assert!(!t(&[]));
+    }
+
     use super::*;
 
     #[test]

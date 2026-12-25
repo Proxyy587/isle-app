@@ -123,6 +123,10 @@ pub fn clipboard_png() -> Option<Vec<u8>> {
     None
 }
 
+pub fn clipboard_is_shot() -> bool {
+    false
+}
+
 pub fn clipboard_is_private() -> bool {
     false
 }

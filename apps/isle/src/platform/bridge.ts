@@ -97,9 +97,8 @@ export interface Bridge {
   setAutoUpdate(on: boolean): void;
   /** Opt-in install ping (shell/ping.ts): sends only `id` plus version, system and chip, which Rust adds. True when the server took it. */
   usagePing(id: string): Promise<boolean>;
-  /** macOS: copy each new screenshot to the clipboard. `onScreenshot` fires after one was copied. */
+  /** macOS: copy each new screenshot to the clipboard. */
   setScreenshotCopy(on: boolean): void;
-  onScreenshot(cb: () => void): void;
   version(): Promise<string>;
   /** Native blur behind the island rectangle (macOS); null hides it. */
   glass(rect: { x: number; y: number; w: number; h: number } | null, radius: number, roundTop: boolean): void;
@@ -131,8 +130,8 @@ export interface Bridge {
   onNotch(cb: (n: Notch) => void): void;
   /** A new text item was copied anywhere on the system (never password-manager items). */
   onClipboard(cb: (text: string) => void): void;
-  /** An image was copied (macOS): a PNG as a data URL. */
-  onClipboardImage(cb: (dataUrl: string) => void): void;
+  /** A picture was copied (Mac and Windows), as a data URL. `shot`: it is a screenshot. */
+  onClipboardImage(cb: (dataUrl: string, shot: boolean) => void): void;
   copy(text: string): void;
   /** Files are being dragged over the island / were dropped on it. */
   onDrag(cb: (over: boolean) => void): void;
@@ -235,7 +234,6 @@ function browserBridge(): Bridge {
     setAutoUpdate() {},
     async usagePing() { return false; }, // the demo never sends anything
     setScreenshotCopy() {},
-    onScreenshot() {},
     version: async () => "0.1.0",
     ...dropDemo(demo),
     onToggle() { /* no tray in a browser */ },
@@ -260,8 +258,8 @@ function browserBridge(): Bridge {
       if (demo) setTimeout(() => cb("https://example.com/launch-notes"), 800);
     },
     onClipboardImage(cb) {
-      document.addEventListener("paste", (e) => { const f = [...(e.clipboardData?.files ?? [])].find((x) => x.type.startsWith("image/")); if (f) { const r = new FileReader(); r.onload = () => cb(String(r.result)); r.readAsDataURL(f); } });
-      if (demo) setTimeout(() => { const c = document.createElement("canvas"); c.width = 480; c.height = 300; const g = c.getContext("2d")!; const gr = g.createLinearGradient(0, 0, 480, 300); gr.addColorStop(0, "#f2994a"); gr.addColorStop(1, "#5b2aa6"); g.fillStyle = gr; g.fillRect(0, 0, 480, 300); g.fillStyle = "rgba(255,255,255,.85)"; g.beginPath(); g.arc(340, 90, 38, 0, 7); g.fill(); g.fillStyle = "rgba(0,0,0,.35)"; g.beginPath(); g.moveTo(0, 300); g.lineTo(150, 150); g.lineTo(300, 300); g.fill(); cb(c.toDataURL("image/png")); }, 1200);
+      document.addEventListener("paste", (e) => { const f = [...(e.clipboardData?.files ?? [])].find((x) => x.type.startsWith("image/")); if (f) { const r = new FileReader(); r.onload = () => cb(String(r.result), false); r.readAsDataURL(f); } });
+      if (demo) setTimeout(() => { const c = document.createElement("canvas"); c.width = 480; c.height = 300; const g = c.getContext("2d")!; const gr = g.createLinearGradient(0, 0, 480, 300); gr.addColorStop(0, "#f2994a"); gr.addColorStop(1, "#5b2aa6"); g.fillStyle = gr; g.fillRect(0, 0, 480, 300); g.fillStyle = "rgba(255,255,255,.85)"; g.beginPath(); g.arc(340, 90, 38, 0, 7); g.fill(); g.fillStyle = "rgba(0,0,0,.35)"; g.beginPath(); g.moveTo(0, 300); g.lineTo(150, 150); g.lineTo(300, 300); g.fill(); cb(c.toDataURL("image/png"), false); }, 1200);
     },
     copy(text) { navigator.clipboard?.writeText(text).catch(() => {}); },
     onDrag(cb) { addEventListener("dragover", (e: DragEvent) => { e.preventDefault(); cb(true); }); addEventListener("dragleave", () => cb(false)); },
@@ -339,7 +337,6 @@ function tauriBridge(): Bridge {
     setAutoUpdate(on) { call("set_auto_update", { on }).catch(() => {}); },
     usagePing: (id) => call<boolean>("usage_ping", { id }).catch(() => false),
     setScreenshotCopy(on) { call("set_screenshot_copy", { on }).catch(() => {}); },
-    onScreenshot(cb) { import("@tauri-apps/api/event").then(({ listen }) => listen("isle://screenshot", () => cb())); },
     version: () => call<string>("app_version").catch(() => ""),
     dropState: () => call<DropState>("drop_state").catch(() => null),
     dropPairQr: () => call<{ url: string; svg: string }>("drop_pair_qr").catch(() => null),
@@ -372,7 +369,7 @@ function tauriBridge(): Bridge {
     haptic(kind) { call("haptic", { kind }).catch(() => {}); },
     notch: () => call<Notch>("notch").catch(() => ({ has: false, width: 0, height: 0 })),
     onNotch(cb) { import("@tauri-apps/api/event").then(({ listen }) => listen<Notch>("isle://notch", (e) => cb(e.payload))); },
-    onClipboardImage(cb) { import("@tauri-apps/api/event").then(({ listen }) => listen<{ png: string }>("isle://clipimage", (e) => cb(`data:image/png;base64,${e.payload.png}`))); },
+    onClipboardImage(cb) { import("@tauri-apps/api/event").then(({ listen }) => listen<{ png: string; shot: boolean }>("isle://clipimage", (e) => cb(`data:image/png;base64,${e.payload.png}`, e.payload.shot))); },
     onClipboard(cb) { import("@tauri-apps/api/event").then(({ listen }) => listen<{ text: string }>("isle://clipboard", (e) => cb(e.payload.text))); },
     copy(text) { call("copy_text", { text }).catch(() => {}); },
     onDrag(cb) { import("@tauri-apps/api/event").then(({ listen }) => listen<boolean>("isle://drag", (e) => cb(e.payload))); },

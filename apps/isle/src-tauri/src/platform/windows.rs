@@ -453,6 +453,19 @@ pub fn clipboard_png() -> Option<Vec<u8>> {
     }
 }
 
+/// Is the copied picture a screenshot? The snipping tools put a bare picture there; browsers add a page, Explorer a file,
+/// and Paint and Office an object of their own.
+pub fn clipboard_is_shot() -> bool {
+    use windows::core::w;
+    use windows::Win32::System::DataExchange::{IsClipboardFormatAvailable, RegisterClipboardFormatW};
+    const CF_UNICODETEXT: u32 = 13;
+    const CF_HDROP: u32 = 15;
+    unsafe {
+        let own = [RegisterClipboardFormatW(w!("HTML Format")), RegisterClipboardFormatW(w!("Embed Source")), RegisterClipboardFormatW(w!("Rich Text Format")), CF_UNICODETEXT, CF_HDROP];
+        own.iter().all(|f| IsClipboardFormatAvailable(*f).is_err())
+    }
+}
+
 pub fn clipboard_is_private() -> bool {
     // Password managers mark what they copy with this format so clipboard histories leave it alone.
     use windows::core::w;
