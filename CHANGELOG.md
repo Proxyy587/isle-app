@@ -6,6 +6,15 @@ Format: `- **Area:** what you can do now.` Use Added / Changed / Fixed. No inter
 
 ## Unreleased
 
+### Added
+- **Volume and brightness:** the notch shows a level bar when you change them. macOS still shows its own as well.
+- **Battery and headphones:** the notch tells you when you plug in, unplug, run low or fill up, and when headphones or speakers connect.
+- **Calendar:** a new widget with today's and tomorrow's events, and a Join button for video calls. The notch tells you when the next one is near.
+- **Music:** shuffle, repeat, favourite (Apple Music) and a link to the song (Spotify). Each new song shows its cover and title for a moment. Swipe the closed notch with two fingers to change song.
+- **Displays:** choose which screen Isle lives on, hide it while an app fills the screen, and fine-tune how it fits the camera.
+- **Outline:** a thin edge around the notch, for dark windows.
+- **Live notices:** a new Settings page to turn each of these on or off.
+
 ### Changed
 - **Screenshots:** take a screenshot and the notch widens for a moment, with a small picture of it on the left and a check mark on the right. Click it to open the clipboard. It also reaches the clipboard sooner.
 - **Copying text is silent:** the notch no longer says anything when you copy text or other pictures. They are still kept in the clipboard history.

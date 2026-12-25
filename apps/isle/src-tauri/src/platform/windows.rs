@@ -757,3 +757,8 @@ pub fn symbols(_names: &[String]) -> std::collections::HashMap<String, String> {
 
 /// The calendar is macOS only for now.
 pub fn calendar(_ask: bool) -> Option<Vec<super::CalEvent>> { None }
+
+/// Nothing beyond what the window library already says about the screens (lib.rs).
+pub fn screens() -> Vec<super::Screen> { vec![] }
+/// Hiding while an app fills the screen is macOS only for now.
+pub fn covered(_screen: [f64; 4]) -> bool { false }

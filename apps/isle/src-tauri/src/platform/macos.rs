@@ -21,6 +21,10 @@ mod glances;
 mod calendar;
 pub use calendar::calendar;
 
+#[path = "place_macos.rs"]
+mod place;
+pub use place::{covered, screens};
+
 pub use watch::{mic_active, screen_off};
 pub use beat::others_listen as on_call;
 

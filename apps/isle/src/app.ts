@@ -41,6 +41,7 @@ const island = new Island(stage, settings, settingsPage);
 
 startClipboard({ max: settings.clipboardMax, keepMs: settings.clipboardKeepHours * 3600_000 }, (t) => island.toast(t), (src) => island.screenshot(src));
 bridge.onToggle(() => island.toggle());
+if (!embed) island.place();
 bridge.setAutoUpdate(settings.autoUpdate);
 bridge.setScreenshotCopy(settings.screenshotCopy);
 startPing(() => island.ctx.settings.shareUsage === true);

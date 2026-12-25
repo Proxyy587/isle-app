@@ -89,6 +89,8 @@ export interface Bridge {
   displays(): Promise<Display[]>;
   /** Where the island lives: "pointer" follows the pointer, else "main", "builtin" or a display id. `hideFull`: gone while an app fills that screen. */
   setPlacement(display: string, hideFull: boolean): void;
+  /** An app began or stopped filling the island's screen. Only told while `hideFull` is on. */
+  onCovered(cb: (on: boolean) => void): void;
   /** Look lyrics up (only after the owner opted in: it sends title, artist and length to lrclib.net). Null: none exist.
    *  Rejects when the service could not be reached, so the caller can try again. */
   lyrics(m: { title: string; artist: string; duration: number }): Promise<Lyrics | null>;
@@ -188,6 +190,7 @@ const DEMO_ART = "data:image/svg+xml;utf8," + encodeURIComponent('<svg xmlns="ht
 // Original sample lines for the browser demo (not a real song's text).
 const DEMO_LYRICS = ["[00:04.00]Streetlights hum a quiet tune", "[00:13.00]I count the windows, one by one", "[00:23.00]The night is long and I am awake", "[00:34.00]Chasing the last of the sun", "[00:46.00]Hold the line, keep it low", "[00:58.00]Nobody needs to know where we go", "[01:10.00]Midnight run, midnight run", "[01:22.00]We leave the city and the noise behind", "[01:36.00]Midnight run, midnight run", "[01:50.00]Everything we want is on the way"].join("\n");
 
+const demoModes: { shuffle: boolean; repeat: Repeat } = { shuffle: false, repeat: "off" };
 const demoVol = { level: 62, muted: false };
 let demoAwake: AwakeState = { on: false, untilMs: null, supported: true };
 
@@ -232,17 +235,19 @@ function browserBridge(): Bridge {
       const now = performance.now();
       if (playing) pos = (pos + (now - last) / 1000) % 221;
       last = now;
-      return { title: "Midnight Run", artist: "The Paper Kites", playing, position: pos, duration: 221, app: "Spotify", art: DEMO_ART };
+      return { title: "Midnight Run", artist: "The Paper Kites", playing, position: pos, duration: 221, app: "Spotify", art: DEMO_ART, shuffle: demoModes.shuffle, repeat: demoModes.repeat };
     },
     onMediaChange() {},
     onSystem(cb) { addEventListener("isle-demo-system", (e) => cb((e as CustomEvent<SystemEvent>).detail)); },
     async calendar() { return demo ? demoDay() : null; }, onCalendarChange() {},
-    displays: async () => (demo ? [{ id: "1", name: "Built-in display", main: true, builtin: true }] : []), setPlacement() {},
+    displays: async () => (demo ? [{ id: "1", name: "Built-in display", main: true, builtin: true }] : []), setPlacement() {}, onCovered() {},
     async weather() { return null; }, async places(n) { return demo ? [{ name: n, where: "Sample", lat: 0, lon: 0 }] : []; },
     async lyrics() { return demo ? { synced: DEMO_LYRICS, plain: null } : null; },
     mediaCommand(c) {
       if (c === "playpause") playing = !playing;
       else if (typeof c === "object") pos = c.seek;
+      else if (c === "shuffle") demoModes.shuffle = !demoModes.shuffle;
+      else if (c === "repeat") demoModes.repeat = demoModes.repeat === "off" ? "all" : "off";
     },
     stats: async () => (demo ? { cpu: 14 + Math.random() * 8, ramUsed: 14.4, ramTotal: 24, netDown: 2.4e3, netUp: 2.6e3 } : null),
     battery: async () => (demo ? { percent: 100, charging: true, health: 0.91, cycles: 214 } : null),
@@ -352,6 +357,7 @@ function tauriBridge(): Bridge {
     onSystem(cb) { import("@tauri-apps/api/event").then(({ listen }) => listen<SystemEvent>("isle://system", (e) => cb(e.payload))); },
     calendar: (ask) => call<CalEvent[] | null>("calendar", { ask }).catch(() => null),
     onCalendarChange(cb) { import("@tauri-apps/api/event").then(({ listen }) => listen("isle://calendar", () => cb())); },
+    onCovered(cb) { import("@tauri-apps/api/event").then(({ listen }) => listen<boolean>("isle://covered", (e) => cb(e.payload))); },
     displays: () => call<Display[]>("displays").catch(() => []),
     setPlacement(display, hideFull) { call("set_placement", { display, hideFull }).catch(() => {}); },
     weather: (at) => call<unknown>("weather", at), places: (name) => call("places", { name }),

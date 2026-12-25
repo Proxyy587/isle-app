@@ -131,7 +131,7 @@ const ALL: Group[] = [
     ] },
     { title: "Calendar", rows: [
       { k: "calendarGlance", label: "Next event", full: "Say when an event is near", kind: "switch", hint: "Needs the Calendar widget once, to allow it (Mac)", find: "meeting reminder" },
-      { k: "calendarLead", label: "How long before", full: "Minutes before an event", kind: "range", min: 1, max: 60, step: 1, fmt: (v) => `${v} min`, when: (s) => s.calendarGlance },
+      { k: "calendarLead", label: "How long before", full: "Warn before an event", kind: "range", min: 1, max: 60, step: 1, fmt: (v) => `${v} min`, when: (s) => s.calendarGlance },
     ] },
   ] },
   { id: "glow", name: "Glow", tint: "#FFCC00", icon: "sun", about: "The light around the notch. It shows here as you change it", cards: [

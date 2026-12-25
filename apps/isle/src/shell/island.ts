@@ -27,6 +27,8 @@ import { editorPage, editScreen } from "../pages/editor";
 import { newsDue, newsPage } from "../pages/news";
 import { entry } from "../widgets/catalog";
 import { beat } from "./beat";
+import { music } from "./music";
+import { Swipe } from "./swipe";
 import { moveSel, rank, type Entry } from "./palette";
 import { settingsIndex, showSettingsGroup } from "../pages/settings";
 import { allWidgets } from "../widgets/registry";
@@ -95,6 +97,21 @@ export class Island {
   private reduce = matchMedia("(prefers-reduced-motion: reduce)");
   private lastRect = "";
   private pointerInside = false;
+  /** An app fills this screen and the person wants the island gone then. What needs them still shows. */
+  private covered = false;
+  setCovered(on: boolean) { if (on === this.covered) return; this.covered = on; if (on) this.machine.pointer(this.pointerInside = false); if (this.machine.state !== "open") this.aim("rest", true); }
+  /** A thin line along the visible edge (Settings > Layout > Outline). */
+  private edgeEl = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+  private edge = document.createElementNS("http://www.w3.org/2000/svg", "path");
+  private installSkip() {
+    const swipe = new Swipe();
+    this.root.addEventListener("wheel", (e) => {
+      if (this.machine.state === "open" || !this.settings.swipeSkip || !music.get()) return;
+      e.preventDefault(); this.machine.defer(700);
+      const k = e.deltaMode === 1 ? 16 : 1, dir = swipe.move(e.deltaX * k, e.deltaY * k, performance.now());
+      if (dir) { music.command(dir > 0 ? "next" : "prev"); this.haptic("tick"); }
+    }, { passive: false });
+  }
   readonly ctx: PageCtx;
 
   constructor(private stage: HTMLElement, private settings: Settings, settingsPage: Page) {
@@ -153,7 +170,10 @@ export class Island {
     this.wrap.className = "float"; this.shadowEl.className = "ishadow"; this.glowEl.className = "aura"; this.glowEl.innerHTML = "<div><i></i></div>"; this.dockWrap.className = "dockwrap"; this.wrap.append(this.shadowEl, this.glowEl, this.root, this.dockWrap);
     this.stage.append(this.wrap);
     this.root.addEventListener("click", () => { const g = this.machine.state !== "open" ? this.glanced : null; if (g?.press) { this.endGlance(); g.press(); } else if (this.machine.state !== "open" && this.pill() === "clip") this.reveal("clipboard"); else this.machine.click(); });
-    this.installSwipe(); this.installPaletteKeys();
+    this.installSwipe(); this.installSkip();
+    this.edgeEl.classList.add("outl"); this.edgeEl.append(this.edge); this.edgeEl.setAttribute("aria-hidden", "true"); this.edgeEl.style.display = "none"; this.root.after(this.edgeEl);
+    bridge.onCovered((on) => this.setCovered(on));
+    this.installPaletteKeys();
     // Right-click always does the same thing, wherever it lands: open the editor on the screen you are on (the first one from Settings).
     this.root.addEventListener("contextmenu", (e) => {
       if ((e.target as HTMLElement).closest("input, textarea")) return; // keep the normal text menu in fields
@@ -834,8 +854,11 @@ export class Island {
     // Anticipation: the pointer is on its way in, so the closed island swells a touch before it opens.
     return this.lean && b.w > 0 && this.motion() !== "none" ? { w: b.w + 10, h: b.h + (this.shape() === "notch" ? 2 : 3) } : b;
   }
+  /** The camera housing as the closed island draws it, with the person's own correction. The open one keeps to the real size. */
+  private get closedNotch() { const n = this.notch, s = this.settings; return { width: Math.max(40, n.width + s.notchW), height: Math.max(10, n.height + s.notchH) }; }
   private restBase() {
-    if (this.shape() === "notch") { const n = this.notch; return { w: n.width + (this.pill() ? 2 * this.wing : 0), h: n.height }; }
+    if (this.covered && this.pill() !== "voice") return { w: 0, h: 0 };
+    if (this.shape() === "notch") { const n = this.closedNotch; return { w: n.width + (this.pill() ? 2 * this.wing : 0), h: n.height }; }
     if (this.pill()) return { w: COMPACT.w * this.settings.scale, h: COMPACT.h * this.settings.scale };
     if (this.settings.idleState === "sliver") return this.peek ? { w: SLIVER.w * 1.35, h: SLIVER.h + 2 } : SLIVER;
     return { w: 0, h: 0 };
@@ -931,6 +954,14 @@ export class Island {
     } else {
       this.root.style.clipPath = `inset(${top}px ${L}px ${B}px ${L}px round ${rt}px ${rt}px ${r}px ${r}px)`;
     }
+    const line = this.settings.outline, es = this.edgeEl.style, lined = line !== "off" && !hidden;
+    if ((es.display === "none") === lined) es.display = lined ? "block" : "none";
+    if (lined) {
+      const e = shape === "pill" ? 0 : Math.min(this.ea.value, w / 4, h / 2), R = L + w, b = Math.max(0, Math.min(r, (w - 2 * e) / 2, shape === "pill" ? h / 2 : h - e)), Bt = top + h;
+      this.edge.setAttribute("d", shape === "pill" ? `M${L + b} ${top} H${R - b} A${b} ${b} 0 0 1 ${R} ${top + b} V${Bt - b} A${b} ${b} 0 0 1 ${R - b} ${Bt} H${L + b} A${b} ${b} 0 0 1 ${L} ${Bt - b} V${top + b} A${b} ${b} 0 0 1 ${L + b} ${top} Z`
+        : `M${L} 0 Q${L + e} 0 ${L + e} ${e} V${Bt - b} Q${L + e} ${Bt} ${L + e + b} ${Bt} H${R - e - b} Q${R - e} ${Bt} ${R - e} ${Bt - b} V${e} Q${R - e} 0 ${R} 0`);
+      this.edgeEl.dataset.k = line; es.opacity = String(clamp01(this.o.value)); es.transform = this.dy.value ? `translateY(${this.dy.value}px)` : "";
+    }
     // Squash and stretch: while the island grows or shrinks it stretches along its motion and thins a hair across it (never at a real notch, which must stay aligned with the camera).
     const sq = shape === "notch" || this.motion() === "none" ? 0 : Math.max(-0.035, Math.min(0.035, this.h.velocity / 26000));
     this.wrap.style.transform = sq ? `scale(${(1 - sq * 0.6).toFixed(4)},${(1 + sq).toFixed(4)})` : ""; this.wrap.style.transformOrigin = "50% 0";
@@ -948,8 +979,8 @@ export class Island {
     dk.transform = `translate(${STAGE.w / 2}px, ${dy}px) translateX(-50%) scale(${s})`;
     this.compactEl.style.opacity = String(comp);
     this.compactEl.style.transform = `translateX(-50%) translateY(${top}px) scale(${s})`; this.compactEl.style.transformOrigin = "50% 0";
-    this.compactEl.style.width = `${shape === "notch" ? this.notch.width + 2 * this.wing : COMPACT.w}px`;
-    this.compactEl.style.height = `${shape === "notch" ? this.notch.height : COMPACT.h}px`;
+    this.compactEl.style.width = `${shape === "notch" ? this.closedNotch.width + 2 * this.wing : COMPACT.w}px`;
+    this.compactEl.style.height = `${shape === "notch" ? this.closedNotch.height : COMPACT.h}px`;
     this.nat = { hidden, L, top, w, h, hit: h + (dockOn ? DOCK.gap * s + DOCK.h * s : 0), r, inset: shape !== "pill" ? Math.min(this.ea.value, w / 4, h / 2) : 0, pill: shape === "pill" };
     this.flushNative(false);
   }
@@ -997,6 +1028,7 @@ export class Island {
 
   // ---- input ----
   private onPointer(x: number, y: number, inside: boolean, down = false) {
+    if (this.covered && this.machine.state !== "open") inside = false;
     let hit = false;
     if (inside) {
       const s = this.shape() === "notch" ? 1 : this.settings.scale, open = this.machine.state === "open";
@@ -1044,6 +1076,7 @@ export class Island {
     else if ("lyrics" in patch && patch.taskbarLyrics === false) void bridge.taskbarLyrics(false);
     saveSettings(this.settings);
     this.machine.cfg = this.settings;
+    if ("display" in patch || "hideFull" in patch) this.place();
     if ("pinned" in patch) { this.pinRelease?.(); this.pinRelease = this.settings.pinned ? this.machine.hold() : null; }
     this.applyLook();
     if ("shape" in patch || "theme" in patch) { this.layoutHead(); this.drawCompact(); }
@@ -1053,6 +1086,8 @@ export class Island {
     if (this.machine.state !== "open") this.aim("rest", true);
     this.kick();
   }
+  /** Tells the window which screen it belongs on. */
+  place() { const s = this.settings; bridge.setPlacement(s.display, s.hideFull); if (!s.hideFull) this.setCovered(false); }
   private pinRelease: (() => void) | null = null;
   private applyLook() {
     const st = this.settings, root = document.documentElement, d = root.style;
