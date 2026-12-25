@@ -9,6 +9,7 @@ import { timerControl } from "../pages/timer";
 import { COLOURS, type Spec } from "./names";
 import { routines } from "./routines";
 import { TOOLS, type Stage } from "./tools";
+import { linkLine, linkNamed, linkText, linkTips, linked } from "./links";
 
 export type Mode = "fast" | "normal";
 
@@ -41,7 +42,10 @@ draw {"marks":[{"kind":"circle","n":7}]}
 The Save button is up here on the right.` },
 };
 export const topics = [...Object.keys(TOPICS), "settings"];
-export const topic = (name: string, specs: Spec[] = []): string => (name === "settings" ? settingsFor("settings", specs) : TOPICS[name]?.text() ?? "");
+export const topic = (name: string, specs: Spec[] = []): string => {
+  if (name === "settings") return settingsFor("settings", specs); if (name === "connections") return linkText(linked());
+  const l = linkNamed(name); return TOPICS[name]?.text() ?? (l ? linkText([l], "", true) : "");
+};
 const words = (t: string) => t.replace(/([a-z])([A-Z])/g, "$1 $2").toLowerCase().match(/\p{L}{4,}/gu)?.map((w) => w.replace(/(?:ness|ing|er|es|s)$/, "")) ?? [];
 /** Words in the names of settings that say nothing about which one is meant. */
 const VAGUE = new Set(["notch", "clos", "closed", "shape", "when", "while", "what", "from", "with", "them", "into", "only", "other", "open", "time", "show", "play", "runn", "work", "auto", "none", "full", "size", "small", "large", "step", "find", "keep", "kept", "item", "word", "name", "just", "every", "before", "after", "answ", "question", "email", "post", "line", "tool", "copy", "talk", "music", "tim", "agent", "island", "idle", "color", "colour", "automatically", "notification", "app", "isle", "click", "island", "desk", "card", "first", "never", "alway", "regular", "system", "active", "above", "below", "around", "follow", "once", "quick", "brief", "follow", "activity", "still", "flow", "solid", "subtle", "square", "arrow", "black", "white", "normal", "balanced"]);
@@ -53,7 +57,7 @@ export function settingsFor(said: string, specs: Spec[]): string {
   const list = hit.length && !/\bsettings?\b/i.test(said) ? hit : SOME.test(said) ? specs : hit; return list.length ? `SETTINGS for set${list.length < specs.length ? ' (more: help {"on":"settings"})' : ""}\n${list.map(specLine).join("\n")}` : "";
 }
 /** The parts of TOPICS that go with this request in this app. */
-export const tips = (said: string, front = "", skip: string[] = []): string => Object.entries(TOPICS).filter(([n, t]) => !skip.includes(n) && (t.when.test(said) || (n !== "teach" && n !== "agents" && t.when.test(front)))).map(([, t]) => t.text()).join("\n\n");
+export const tips = (said: string, front = "", skip: string[] = []): string => [...Object.entries(TOPICS).filter(([n, t]) => !skip.includes(n) && (t.when.test(said) || (n !== "teach" && n !== "agents" && t.when.test(front)))).map(([, t]) => t.text()), skip.includes("connections") ? "" : linkTips(said)].filter(Boolean).join("\n\n");
 
 /** How to work an app nobody taught it: look, do a little, look again. */
 const JOBS = (app: boolean, helper = false) => `WORKING THE COMPUTER
@@ -78,7 +82,7 @@ ${app ? "Writing: do it in the app itself. Never open an address that already ca
 /** Only where helpers can work side by side. */
 const CREW = new Set(["swarm", "helper.tell", "helper.stop", "helper.close"]);
 /** Told with a request that needs it: at first what is on the notch, files and agents; the rest once there is a job. */
-export const early = (said: string, specs: Spec[]): string => [settingsFor(said, specs), ...["files", "agents"].filter((n) => TOPICS[n]!.when.test(said)).map((n) => TOPICS[n]!.text())].filter(Boolean).join("\n\n");
+export const early = (said: string, specs: Spec[]): string => [settingsFor(said, specs), ...["files", "agents"].filter((n) => TOPICS[n]!.when.test(said)).map((n) => TOPICS[n]!.text()), linkTips(said)].filter(Boolean).join("\n\n");
 /** What a job in another app is made of: told when there is one. */
 const DEEP = new Set(["focus", "wait", "fill", "click", "drag", "hover", "watch", "chess", "wordle", "press", "remember", "menu", "show", "draw", "done", "slide"]);
 
@@ -131,7 +135,7 @@ type {"text":"Thanks, that works for me."}
 const HELPS = ["app", "url", "search", "look", "press", "fill", "focus", "menu", "click", "drag", "hover", "scroll", "type", "keys", "watch", "wait", "remember", "window", "help", "file.pdf", "file.write", "file.find", "file.list", "file.read", "file.open", "folder.make", "claude.start"];
 export const helps = (t: string) => HELPS.includes(t);
 /** Told when a job needs it (TOPICS), so not in the list that is read at every step. */
-const LATER = /^(?:file\.|folder\.|claude\.|chess$|slide$|wordle$|show$|draw$)/;
+const LATER = /^(?:mcp$|file\.|folder\.|claude\.|chess$|slide$|wordle$|show$|draw$)/;
 /** What one of several helpers is told. The same for all of them, so that it is read once; its own task comes with the first message. */
 export const helperSystem = (app: boolean): string => `You are one of several helpers of Isle, an assistant that lives in the notch of the person's screen. You work at the same time as the others, each of you in a window of your own. You see and touch only yours: the first app or url you open becomes it, and later addresses open in it too. Do your own task and leave the rest to the others.
 
@@ -194,6 +198,7 @@ export function state(st: Stage, front: string | null, now = new Date()): string
     ...screens.all().map((x) => `screen ${x.id} "${x.name}"${x.hidden ? " (hidden)" : ""}: ${x.items.map((i) => `${i.w}:${i.s}`).join(" ") || "empty"}`),
     `theme: ${String(s.theme)}, accent ${String(s.accent)}${changed.length ? `; changed settings: ${changed.join(", ")}` : ""}`,
     `music: ${m ? `${m.title} by ${m.artist}${m.playing ? "" : " (paused)"}` : "nothing"}; timer: ${t.running ? `${t.seconds} s left` : "off"}; open tasks: ${tasks}`,
+    ...(linkLine() ? [linkLine()] : []),
     ...(routines().length ? [`routines: ${routines().map((r) => r.name).join(", ")}`] : []),
   ].join("\n");
 }

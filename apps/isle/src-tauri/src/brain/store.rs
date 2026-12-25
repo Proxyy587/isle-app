@@ -38,13 +38,16 @@ pub fn change_at(path: &Path, f: impl FnOnce(&mut Store)) -> Result<(), String> 
     let _one = WRITING.lock().unwrap();
     let mut s = load_from(path);
     f(&mut s);
-    let bad = |_| "Isle could not save the key. Is the disk full?".to_string();
-    if let Some(d) = path.parent() { std::fs::create_dir_all(d).map_err(bad)?; }
+    write_private(path, &serde_json::to_vec(&s).unwrap_or_default()).map_err(|_| "Isle could not save the key. Is the disk full?".to_string())
+}
+/// Replaces a file in one step, readable by its owner only.
+pub fn write_private(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
+    if let Some(d) = path.parent() { std::fs::create_dir_all(d)?; }
     let tmp = path.with_extension("tmp");
     let _ = std::fs::remove_file(&tmp); // so the new file gets its own permissions, not those of a leftover
-    let mut out = private_file(&tmp).map_err(bad)?;
-    out.write_all(&serde_json::to_vec(&s).unwrap_or_default()).and_then(|_| out.sync_all()).map_err(bad)?;
-    std::fs::rename(&tmp, path).map_err(bad)
+    let mut out = private_file(&tmp)?;
+    out.write_all(bytes).and_then(|_| out.sync_all())?;
+    std::fs::rename(&tmp, path)
 }
 
 /// Keys are plain tokens. A quote, backslash, space or control character could break out of the curl config.
@@ -54,7 +57,7 @@ pub fn clean_key(k: &str) -> Option<String> {
 }
 
 /// This computer or the home or office network, where plain http is fine.
-fn is_near(host: &str) -> bool {
+pub fn is_near(host: &str) -> bool {
     let h = host.trim_matches(['[', ']']).to_ascii_lowercase();
     match h.parse::<std::net::IpAddr>() {
         Ok(std::net::IpAddr::V4(a)) => a.is_loopback() || a.is_private(),

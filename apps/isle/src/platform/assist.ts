@@ -5,6 +5,7 @@
 import type { HandLook } from "./hand";
 import type { InkKind } from "../hand/ink";
 import { speaker, type Natural } from "./natural";
+import { demoLinks, nativeLinks, type Links } from "./links";
 
 export interface SpeechSupport { available: boolean; onDevice: boolean; sharp?: boolean; permission: "granted" | "denied" | "ask"; hint: string }
 export type SpeechEvent = { t: "ready"; clean?: boolean } | { t: "partial"; text: string; /** The beginning of it that will hardly change any more. */ firm?: string } | { t: "final"; text: string; other?: string } | { t: "level"; level: number } | { t: "error"; text: string };
@@ -114,6 +115,8 @@ export interface AssistLink {
   warm(provider: string, model: string, system: string, greet?: boolean): void;
   ask(a: Ask): Promise<void>;
   cancel(id: string): void;
+  /** Tools of other services and programs that the person connected (MCP). */
+  links: Links;
   usage(): Promise<UsedBook>;
   clearUsage(): Promise<void>;
   onBrain(cb: (e: BrainEvent) => void): void;
@@ -193,6 +196,7 @@ const nativeLink = (call: Call): AssistLink => ({
   warm: (provider, model, system, greet = false) => { void call("brain_warm", { provider, model, system, greet }).catch(() => {}); },
   ask: (ask) => call("brain_ask", { ask }),
   cancel: (id) => { void call("brain_cancel", { id }).catch(() => {}); },
+  links: nativeLinks(call),
   usage: () => call("brain_usage"),
   clearUsage: () => call("brain_usage_clear"),
   onBrain: (cb) => listenTo<BrainEvent>("isle://brain", cb),
@@ -257,7 +261,7 @@ export function demoAssist(): AssistLink & { did: string[]; reply: string[]; hea
       setTimeout(tick, 30);
     },
     onBrain: (f: (e: BrainEvent) => void) => { brain.push(f); },
-    usage: async () => book, clearUsage: async () => { book.days = {}; },
+    links: demoLinks(did), usage: async () => book, clearUsage: async () => { book.days = {}; },
     transcribe: async () => "what time is it", escape: () => {},
     seats: async () => true, tidy: async () => { did.push("tidy"); return 2; },
     seat: (n: number): SeatLink => { const by = <A extends unknown[], T>(f: (...a: A) => Promise<T>) => async (...a: A): Promise<T> => { const at = did.length, out = await f(...a); for (let i = at; i < did.length; i++) if (!/^\d:/.test(did[i]!)) { did[i] = `${n}:${did[i]}`; break; } return out; };

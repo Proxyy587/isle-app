@@ -1375,3 +1375,8 @@ svg.g-play, svg.g-pause, svg.g-prev, svg.g-next { fill: currentColor; stroke: no
 .nw-foot { display: flex; align-items: center; justify-content: space-between; font-size: 11px; color: var(--ink2); }
 html:is([data-theme=pixel], [data-theme=harbour]) :is(.nw, .nw-hero) { border-radius: 0; } html[data-theme=harbour] .nw { clip-path: var(--step8); }
 html:is([data-theme=pixel], [data-theme=harbour]) :is(.ubar i, .usplit i, .ukey i, .urow i, .urow u) { border-radius: 0; }
+/* Connections: one line each, then the place to paste a new one. */
+.srow.cnx.off .what { opacity: .5; } .srow.cnx.bad .what span { color: #FF9F0A; } .srow.cnx .what span { overflow-wrap: anywhere; } .srow.cnx .val { gap: 8px; }
+.srow.cnxadd { display: grid; gap: 7px; } .srow.cnxadd p { margin: 0 2px; font-size: 11px; line-height: 1.45; color: var(--ink3); text-wrap: pretty; }
+.srow.cnxadd .cnxwait { display: flex; align-items: center; gap: 9px; color: var(--ink2); } .cnxwait i { flex: none; width: 7px; height: 7px; border-radius: 50%; background: var(--accent); animation: breathe 1.4s ease-in-out infinite; }
+@media (prefers-reduced-motion: reduce) { .cnxwait i { animation: none; } }
