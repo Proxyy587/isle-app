@@ -21,6 +21,7 @@ import type { InkKind } from "../hand/ink";
 import type { Call } from "./lines";
 import { SITES, SIZE_WORDS, address, findScreenNamed, findSpec, findWidget, norm, num, settingValue, stepSize, str, type Spec } from "./names";
 import { topic, topics } from "./prompt";
+import { carries, linkNamed, linked, plain, reads, refreshLinks, said as spoken, summary, toolNamed } from "./links";
 import { validateIntent } from "./router";
 
 export interface Stage extends Basic {
@@ -336,7 +337,18 @@ export const TOOLS: Record<string, Tool> = {
     try { for (const k of l) { if (n && n % 5 === 0 && job && !(await job.mine())) return no(`Pressed ${n} of ${l.length} keys, then the person used the computer`); await link.keys(k, 1); n++; await new Promise((r) => setTimeout(r, 60)); } return ok(`Pressed ${n} keys`); } catch (e) { return fail(e, "Could not press that"); }
   } try { await link.keys(str(a.combo, 40), Math.min(50, Math.max(1, Math.round(num(a.times) ?? 1)))); return ok(`Pressed ${str(a.combo, 24)}`); } catch (e) { return fail(e, "Could not press that"); } } },
   scroll: { args: '{"lines":10,"x":0,"y":0}', about: "down is positive. x and y: over that part of the picture, for a list or panel of its own; leave them out for the page", acts: true, async run(a, { link }) { const n = Math.round(num(a.lines) ?? 10), x = num(a.x), y = num(a.y); try { if (x && y) await link.point("move", x, y, x, y); await link.scroll(n); return ok(n < 0 ? "Scrolled up" : "Scrolled down"); } catch (e) { return fail(e, "Could not scroll"); } } },
-  help: { args: '{"on":"files"}', about: "how to do one kind of thing, with the commands for it", deep: true, run(a, { stage }) { const t = topic(str(a.on, 20).toLowerCase(), stage.specs()); return t ? ok("Read up on it", { data: t }) : no(`There is help on ${topics.join(", ")}`); } },
+  mcp: { args: '{"to":"notion","tool":"search","args":{"query":"trip"}}', about: "use a tool of a connection", deep: true, risk(a, { said: words = "" }, tainted) {
+    const l = linkNamed(str(a.to, 60)), t = l && toolNamed(l, str(a.tool, 130)); if (!l || !t) return null; const args = given(a);
+    if (!reads(l, t)) return { q: summary(l, t, args), yes: "Go ahead", no: "Not yet" };
+    return tainted && (carries(args, words) || !(spoken(l, words) || (asked.words === words && asked.to.has(l.id)))) ? summary(l, t, args) : null;
+  }, async run(a, { link, said: words = "" }) {
+    const l = linkNamed(str(a.to, 60)); if (!l) return no(linked().length ? `There is no such connection, only ${linked().map((x) => x.id).join(", ")}` : "Nothing is connected. They can add one in Settings, Connections");
+    const t = toolNamed(l, str(a.tool, 130)); if (!t) return no(`${l.name} has no tool of that name. help {"on":"${l.id}"} lists them`);
+    if (asked.words !== words) asked = { words, to: new Set() }; asked.to.add(l.id);
+    try { const r = await link.links.call(l.id, t.name, given(a)); return { ok: r.ok, text: `${l.name}: ${plain(l, t.name)}`, data: r.text.length > 9000 ? `${r.text.slice(0, 9000)}\n(there is more: ask for less at a time)` : r.text || "(it gave no words back)", outside: true }; }
+    catch (e) { return fail(e, `${l.name} did not answer`); } finally { void refreshLinks(link.links); }
+  } },
+  help: { args: '{"on":"files"}', about: "how to do one kind of thing, with the commands for it", deep: true, run(a, { stage }) { const t = topic(str(a.on, 20).toLowerCase(), stage.specs()); return t ? ok("Read up on it", { data: t }) : no(`There is help on ${[...topics, ...linked().map((l) => l.id)].join(", ")}`); } },
   look: { args: '{"all":false,"at":[x,y,width,height],"picture":false}', about: "see the app in front. all: the whole display. at: only that part of the last picture, enlarged. picture: true for a new picture", deep: true, run: () => ok("Looking") },
   click: { args: '{"n":3} or {"x":640,"y":400,"kind":"double|triple|right","with":"shift","final":false}', about: "element #n, or a point in the last picture. kind and with (keys held down) only when it is not a plain click; triple selects a line. final: true when it sends, posts, pays or deletes", deep: true, acts: true, async risk(a, { link }) {
     const p = spotOf(link, a); if (!p) { const n = mind(link).read.get(num(a.n) ?? -1) ?? ""; return byName(link, a) && (FINAL.test(n) || a.final === true) ? ready(n) : null; } const [x, y] = p, s = await link.under(x, y).catch(() => null), n = s && s.role && s.role !== "text" && s.role !== "field" ? s.name : "";
@@ -396,6 +408,10 @@ export const TOOLS: Record<string, Tool> = {
   wait: { args: '{"seconds":1}', about: "let a page or app load (5 at most)", deep: true, acts: true, async run(a) { await new Promise((r) => setTimeout(r, Math.min(5, Math.max(0.2, num(a.seconds) ?? 1)) * 1000)); return ok("Waited"); } },
 };
 
+/** The connections used in this request, so that one yes is enough to go on reading there. */
+let asked: { words: string; to: Set<string> } = { words: "", to: new Set() };
+/** What a tool of a connection is given. Some models leave the inner brackets out. */
+const given = (a: Args): Args => { let x: unknown = a.args; if (typeof x === "string") try { x = JSON.parse(x); } catch { /* not JSON */ } if (x && typeof x === "object" && !Array.isArray(x)) return x as Args; const { to: _to, tool: _tool, args: _args, ...rest } = a; return rest; };
 const path = (a: Args) => (Array.isArray(a.path) ? a.path : str(a.path, 300).split(/\s*>\s*/)).map((x) => String(x).trim().slice(0, 80)).filter(Boolean).slice(0, 5);
 const tail = (p: string) => short(p.replace(/[\\/]+$/, "").split(/[\\/]/).pop() || p, 34);
 /** The full path goes back to the model, so that it can open, show or upload exactly that. */

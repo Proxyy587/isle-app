@@ -5,12 +5,13 @@ import type { AssistLink, BrainEvent, Provider, Sight, SpeechEvent, SpeechSuppor
 import { isoDay } from "../platform/assist";
 import type { VoiceKey } from "../platform/bridge";
 import { aboutScreen, closed, hangs, nearly, ripe, sameWords, type Early } from "./ahead";
-import { instant } from "./instant";
+import { instant as local } from "./instant";
 import { Typist, messy, ready } from "./live";
 import { LineReader, type Call, type Line } from "./lines";
 import { releaseOutcome } from "./hold";
 import { known as recall } from "./memory";
 import { Diary } from "./diary";
+import { about, inside, linkNamed, refreshLinks } from "./links";
 import { named as routine, routines, type Did } from "./routines";
 import { LEAD, effort, quickFirst } from "./effort";
 import { early, jobSystem, state, system, tips, type Mode } from "./prompt";
@@ -59,6 +60,8 @@ export interface View {
 }
 const IDLE: View = { k: "idle", rest: false, dictate: false, handsFree: false, heard: "", say: "", acts: [], ask: null, ok: true, job: false, tell: false, opening: false, open: false, aloud: false, helpers: [], by: "" };
 
+/** Commands that need no model. What is to be done in a connection is never one of them. */
+const instant: typeof local = (t, k, now) => (inside(t) ? null : local(t, k, now));
 /** Only for requests that never look at the screen; a job goes on until it is done. */
 const STEPS: Record<Mode, number> = { fast: 4, normal: 14 }, TOKENS: Record<Mode, number> = { fast: 900, normal: 3000 };
 /** Something that takes many looks at the screen. It has no limit on steps: it ends when it is done, or when the person ends it. */
@@ -178,6 +181,7 @@ export class VoiceSession implements Lender {
 
   constructor(private stage: Stage, private link: AssistLink) {
     void link.seats().then((y) => { this.seats = y; }).catch(() => {});
+    void refreshLinks(link.links);
     link.onSpeech((e) => this.speech(e));
     link.onBrain((e) => { if (e.t === "done" && e.used && !e.id.startsWith("d")) this.diary.took(e.used); if (e.id === this.early1?.id) this.early1.events.push(e); else if (e.id === this.brainId) this.brain?.(e); else this.swarm?.brain(e); });
     // Nobody talks to a locked computer: the microphone closes and whatever was going on ends.
@@ -569,7 +573,7 @@ export class VoiceSession implements Lender {
 
   /** Run one call, asking first when it cannot be taken back. `direct`: the person said exactly this, so their words are the yes. */
   private async do(c: Call, env: Env, tainted: boolean, direct: boolean, run: number): Promise<Done> {
-    const tool = TOOLS[c.t]!, job = this.job; const act: Act = { text: LABEL[c.t] ?? "Working", state: "run" }, by = this.visiting;
+    const tool = TOOLS[c.t]!, job = this.job; const act: Act = { text: c.t === "mcp" ? `Asking ${linkNamed(String(c.a.to ?? ""))?.name ?? "a connection"}` : LABEL[c.t] ?? "Working", state: "run" }, by = this.visiting;
     if (by && !LEND.has(c.t)) return { ok: false, text: "not done: Isle does not do that for other agents" };
     if (c.t === "routine.run") return this.routine(String(c.a.name ?? ""), env, tainted, direct, run);
     if (this.stage.settings.voiceGuide && TOUCHES.has(c.t)) return { ok: false, text: direct ? "“Only show me how” is on in Settings, Voice, so I do not touch your apps" : "not done: they want to be shown, not have it done. Point at it with show or draw, one step at a time" };
@@ -739,10 +743,10 @@ export class VoiceSession implements Lender {
     const ask = `<now>\n${state(this.stage, front)}\n${this.swarm ? `helpers at work: ${this.swarm.views().map((v) => `${v.name} (${v.state === "work" ? v.text || "working" : v.state})`).join(", ")}\n` : ""}${mine ? `${mine}\n` : ""}${s.voiceGuide ? "they want to be shown how, never have it done: point and explain with show and draw, one step at a time, and do not click or type yourself\n" : ""}${before}</now>\n${said}${other ? `\n(a second listener heard: ${other})` : ""}`;
     const plain = (): Plan => {
       // What the conversation has been told already need not be told again.
-      const told = had.map((t) => t.text).join("\n"), more = early(`${said} ${other}`, by ? [] : this.stage.specs()).split("\n\n").filter((x) => !x.split("\n").every((l) => told.includes(l))).join("\n\n"), full = more ? `${ask}\n\n${more}` : ask;
+      const told = had.map((t) => t.text).join("\n"), more = (by ? "" : early(`${said} ${other}`, this.stage.specs())).split("\n\n").filter((x) => !x.split("\n").every((l) => told.includes(l))).join("\n\n"), full = more ? `${ask}\n\n${more}` : ask;
       return { p, mode, sys: this.system(mode), lift: new Lift(this.who(said) === "fast"), ask: full, turns: [...had, { role: "user", text: full }], looks: null, see: null };
     };
-    if (!own || !s.voiceScreen || this.swarm || !aboutScreen(said, !had.length)) return plain();
+    if (!own || !s.voiceScreen || this.swarm || !aboutScreen(said, !had.length) || about(said).length) return plain(); // a connection needs no picture of the screen
     const eyes = p.sees && !this.blind; // never a question about a permission here: they may still be speaking
     if (!(await Promise.all([this.link.allowed(false), eyes ? this.link.sight(false) : true])).every(Boolean)) return plain();
     let see: Sight; try { see = await this.link.see(eyes, false); } catch { return plain(); }
@@ -751,7 +755,7 @@ export class VoiceSession implements Lender {
     return { p: q, mode: "normal", sys: this.jobs(), lift, ask: full, turns: [...had, { role: "user", text: `${full}\n${l.text}`, ...(l.image ? { image: l.image } : {}) }], looks, see };
   }
   /** What this job needs to know beyond the usual. */
-  private tips(said: string, front: string | null, told = "") { return tips(this.stage.settings.voiceGuide ? `${said} (show how)` : said, front ?? "", [told.includes("\nFILES\n") ? "files" : "", told.includes("\nCODING AGENTS\n") ? "agents" : ""]); }
+  private tips(said: string, front: string | null, told = "") { return tips(this.stage.settings.voiceGuide ? `${said} (show how)` : said, front ?? "", [told.includes("\nFILES\n") ? "files" : "", told.includes("\nCODING AGENTS\n") ? "agents" : "", told.includes("\nCONNECTIONS\n") ? "connections" : ""]); }
   private request(id: string, p: Model, sys: string, turns: Turn[], mode: Mode, job: boolean) { return this.link.ask({ id, provider: p.id, model: p.model, system: sys, turns: p.id === "claude" ? turns : slim(turns), max_tokens: TOKENS[mode], what: job ? "job" : "ask", day: isoDay(), hour: new Date().getHours() }); }
 
   private async think(said: string, run: number, other = "", shown = said) {

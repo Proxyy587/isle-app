@@ -95,9 +95,9 @@ fn auth(t: &Target) -> String {
 }
 
 /// Printed by curl after the body, so the status arrives on the same pipe. Reads as a comment in an event stream.
-const STATUS: &str = ":isle-status ";
+pub const STATUS: &str = ":isle-status ";
 
-fn curl(cfg: &str, longest: u32, quiet: u32, job: Option<&Job>) -> Result<(tools::Owned, std::process::ChildStdout), String> {
+pub fn curl(cfg: &str, longest: u32, quiet: u32, job: Option<&Job>) -> Result<(tools::Owned, std::process::ChildStdout), String> {
     let (longest, quiet) = (longest.to_string(), quiet.to_string());
     let mut c = tools::command(std::path::Path::new("curl"), &tools::folder("tmp"));
     c.args(["-sSN", "--connect-timeout", "10", "--max-time", &longest, "--speed-limit", "1", "--speed-time", &quiet, "--proto", "=http,https", "-w", &format!("\\n{STATUS}%{{http_code}}\\n"), "--config", "-"]);

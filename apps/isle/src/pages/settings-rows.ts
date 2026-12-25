@@ -13,7 +13,7 @@ export type Row = Base & (
   | { kind: "choice"; opts: [string, string][] }
   | { kind: "range"; also?: (keyof Settings)[]; min: number; max: number; step: number; fmt?: (v: number) => string }
   | { kind: "text"; ph: string }
-  | { kind: "switch" | "swatch" | "color" | "palette" | "mix" | "theme" | "brain" | "access" | "packs" | "voice" | "pointer" | "talk" | "ahead" | "memory" | "routines" });
+  | { kind: "switch" | "swatch" | "color" | "palette" | "mix" | "theme" | "brain" | "access" | "packs" | "voice" | "pointer" | "talk" | "ahead" | "memory" | "routines" | "links" });
 export interface Card { title?: string; rows: Row[]; when?: (s: Settings) => boolean }
 export interface Group { id: string; name: string; tint: string; icon: GlyphName; about: string; cards: Card[]; /** A gap above it in the sidebar. */ gap?: boolean }
 
@@ -167,7 +167,12 @@ const ALL: Group[] = [
       { k: "agentScan", label: "Detect running agents", kind: "switch", hint: "Finds Claude Code, Codex, Gemini CLI and more" },
       { k: "agentsPill", label: "Show in the closed island", full: "Show agents in the closed island", kind: "switch", hint: "A dot beside the camera while one works" },
     ] },
-    { title: "Isle as their tool", rows: [
+  ] },
+  { id: "links", name: "Connections", tint: "#30B0C7", icon: "link", about: "Tools Isle can use, and agents that can use Isle", cards: [
+    { title: "What Isle can use", rows: [
+      { k: "voice", label: "Connect a service or program", kind: "links", hint: "Any MCP server. Then ask for it by name: “find the trip page in Notion”. Isle asks before it changes anything there", find: "mcp server connector integration plugin tools notion github linear" },
+    ] },
+    { title: "Who can use Isle", rows: [
       { k: "agentTools", label: "Let agents use Isle", kind: "switch", hint: "Claude Code, Codex or Cursor can look at your screen, point at things and work in your apps. Each session asks you first, and so does everything that sends, pays or deletes", find: "mcp server tool claude code codex cursor computer use" },
     ] },
   ] },

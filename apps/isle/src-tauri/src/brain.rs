@@ -11,8 +11,10 @@ use tauri::{AppHandle, Emitter};
 
 mod claude;
 mod http;
+pub mod links;
 mod oneshot;
 mod parse;
+mod signin;
 pub mod pictures;
 mod store;
 pub mod tools;

@@ -16,6 +16,9 @@ import { FIRST_MB, MORE_MB, NATURAL, PREFIX, type NaturalState } from "../platfo
 import { packById } from "../shell/packs";
 import { applyPack, canUndoPack, packCards, undoPack } from "./packs";
 import { clearClipboard } from "./clipboard";
+import { linksHtml } from "./links";
+import { refreshLinks } from "../voice/links";
+import type { Connection } from "../platform/links";
 import { copyHookSetup, copyToolSetup, testHook, type Setup } from "./agents";
 import { glyph } from "../shell/glyphs";
 import { MAX_SCREENS, addScreen, defaultScreens, moveScreen, patchScreen, removeScreen, type Screen } from "../shell/screens";
@@ -86,6 +89,15 @@ export const settingsPage: Page = {
       const left = brain + allow; return `${top}<div class="vkeys">${keys("V", "Hold and ask. Tap for a conversation")}${keys("D", "Hold or tap, and it types while you speak")}</div>${left ? `<div class="srow permit col"><div class="val">${left}</div></div>` : brains ? `<p class="vready"><i>${TICK}</i>Ready. Try “what is on my screen?”</p>` : ""}`;
     };
     const addRoutine = () => { const [n, w] = ["name", "words"].map((x) => panel.querySelector<HTMLInputElement>(`[data-routine="${x}"]`)); if (!n?.value.trim()) return n?.focus(); if (!w?.value.trim()) return w?.focus(); if (keepRoutine({ name: n.value, words: w.value })) { (document.activeElement as HTMLElement | null)?.blur(); n.value = w.value = ""; draw(); } };
+    /** Connections (MCP): what is kept, whether one is being added, and the one whose removal was pressed once. */
+    let links: Connection[] = [], adding = false, dropping = "";
+    const shown = () => panel.isConnected && group === "links" && !query.trim();
+    const connections = async () => { links = await bridge.assist.links.all().catch(() => links); void refreshLinks(bridge.assist.links); if (shown()) { const i = panel.querySelector<HTMLInputElement>("[data-link]"), was = i?.value ?? "", in_ = !!i && document.activeElement === i; draw(); const now = panel.querySelector<HTMLInputElement>("[data-link]"); if (now && was) now.value = was; if (in_) now?.focus(); } };
+    const addLink = async () => {
+      const i = panel.querySelector<HTMLInputElement>("[data-link]"); if (!i || adding) return; const t = i.value.trim(); if (!t) return i.focus(); adding = true; i.blur(); i.value = ""; draw();
+      try { const got = await bridge.assist.links.add(t); adding = false; await connections(); const bad = links.find((l) => got.includes(l.name) && l.error); ctx.toast(bad ? bad.error : `${got.join(" and ")} connected`); }
+      catch (e) { adding = false; ctx.toast(String(e)); if (shown()) { draw(); const n = panel.querySelector<HTMLInputElement>("[data-link]"); if (n) n.value = t; } }
+    };
     const addMemo = () => { const i = panel.querySelector<HTMLInputElement>("[data-memo]"); if (!i?.value.trim()) return i?.focus(); if (keep(i.value)) { i.blur(); i.value = ""; draw(); } };
     /** What cannot be undone asks once more, in place. True on the second press. */
     const sure = (b: HTMLElement, ask: string) => { if (b.dataset.sure) return true; const was = b.textContent; b.dataset.sure = "1"; b.textContent = ask; setTimeout(() => { delete b.dataset.sure; b.textContent = was; }, 4000); return false; };
@@ -123,6 +135,7 @@ export const settingsPage: Page = {
         return `<div class="srow">${what}<div class="val">${ctl(r)}</div></div>${!st.voiceRemember ? "" : `${l.map((m, i) => `<div class="srow memo"><div class="what"><b>${esc(m.text)}</b>${m.app ? `<span>Only in ${esc(m.app)}</span>` : ""}</div><div class="val"><button class="ibtn" data-dropmemo="${i}" aria-label="Forget this" title="Forget this">${glyph("trash")}</button></div></div>`).join("")}${l.length < MOST ? `<div class="srow memo"><div class="keyrow"><input class="stext" data-memo placeholder="${l.length ? "Something else to remember" : "I sign emails with Best, Sam"}" aria-label="Something to remember" maxlength="${LONG}" autocomplete="off"><button class="chip sm" data-addmemo>Add</button></div></div>` : ""}`}`; }
       if (r.kind === "routines") { const l = routines(); // what is in each is there to read, so nobody has to run it to find out
         return `<div class="srow">${what}</div>${away ? "" : `${l.map((x) => `<div class="srow memo"><div class="what"><b>${esc(x.name)}</b><span>${esc(describe(x).slice(0, 200))}</span></div><div class="val"><button class="ibtn" data-droproutine="${esc(x.name)}" aria-label="Remove ${esc(x.name)}" title="Remove">${glyph("trash")}</button></div></div>`).join("")}${l.length < MOST_ROUTINES ? `<div class="srow memo"><div class="keyrow rout"><input class="stext" data-routine="name" placeholder="Name" aria-label="Name of the routine" maxlength="${LONG_NAME}" autocomplete="off"><input class="stext" data-routine="words" placeholder="Open Mail and Slack, volume to 20" aria-label="What it does" maxlength="${LONG_WORDS}" autocomplete="off"><button class="chip sm" data-addroutine>Add</button></div></div>` : ""}`}`; }
+      if (r.kind === "links") return `<div class="srow">${what}${away ? `<div class="val"><button class="chip sm" data-goto="links">Open</button></div>` : ""}</div>${away ? "" : linksHtml(links, adding, dropping)}`;
       if (r.kind === "packs") return `<div class="srow col bare"><div class="val">${packCards(st.pack)}</div><div class="what"><span>A pack replaces your screens. Undo brings them back</span></div>${canUndoPack() ? `<div class="val"><button class="chip sm" data-undopack>Undo last pack</button></div>` : ""}</div>`;
       if (r.kind === "theme") return `<div class="srow col bare"><div class="val">${ctl(r)}</div></div>`;
       if (r.kind === "palette" || r.kind === "pointer") return `<div class="srow col">${what}<div class="val">${ctl(r)}</div></div>`;
@@ -139,7 +152,8 @@ export const settingsPage: Page = {
     /** What a page has beside its settings. */
     const more = (id: string): string => {
       if (id === "usage") return usageHtml(book, span, diary()) + historyHtml(diary(), st.voiceDiary, entry, allHistory);
-      if (id === "agents") return `${st.agentTools ? `<div class="scard"><div class="srow"><div class="what"><b>Add it to your agent</b><span>Copies what to run or paste, once. New sessions then have Isle</span></div><div class="val"><button class="chip sm" data-copytool="claude">Claude Code</button><button class="chip sm" data-copytool="codex">Codex</button><button class="chip sm" data-copytool="json">Cursor</button></div></div></div>` : ""}<h4>Questions</h4><div class="scard"><div class="srow"><div class="what"><b>Answer Claude Code from here</b><span>Copy the setup and paste it into ~/.claude/settings.json once. Isle never changes that file. Try it sends a pretend question</span></div><div class="val"><button class="chip sm" data-testhook>Try it</button><button class="chip sm" data-copyhook>Copy setup</button></div></div></div>`;
+      if (id === "links") return st.agentTools ? `<div class="scard"><div class="srow"><div class="what"><b>Add it to your agent</b><span>Copies what to run or paste, once. New sessions then have Isle</span></div><div class="val"><button class="chip sm" data-copytool="claude">Claude Code</button><button class="chip sm" data-copytool="codex">Codex</button><button class="chip sm" data-copytool="json">Cursor</button></div></div></div>` : "";
+      if (id === "agents") return `<h4>Questions</h4><div class="scard"><div class="srow"><div class="what"><b>Answer Claude Code from here</b><span>Copy the setup and paste it into ~/.claude/settings.json once. Isle never changes that file. Try it sends a pretend question</span></div><div class="val"><button class="chip sm" data-testhook>Try it</button><button class="chip sm" data-copyhook>Copy setup</button></div></div></div>`;
       if (id === "clip") return `<div class="scard"><div class="srow"><div class="what"><b>History</b></div><div class="val"><button class="chip sm warn" data-clear>Clear clipboard history</button></div></div></div>`;
       if (id === "about") return `<div class="scard"><div class="srow"><div class="what"><b>Isle${version ? ` ${esc(version)}` : ""}</b><span data-upnote></span></div><div class="val"><button class="chip sm" data-news>What's new</button><button class="chip sm" data-check>Check for updates</button></div></div>
           <div class="srow"><div class="what"><b>Start over</b><span>Every setting back to how it came. Your screens stay</span></div><div class="val"><button class="chip sm" data-reset>Reset all settings</button></div></div>
@@ -154,7 +168,7 @@ export const settingsPage: Page = {
     const fresh = (g: Group): Partial<Settings> | null => {
       if (g.id === "packs" || g.id === "tabs") return null;
       const d: Partial<Settings> = g.id === "look" ? { ...presetPatch(DEFAULTS.theme) } : {}, out = d as Record<string, unknown>;
-      for (const r of rowsOf(g)) if (!["brain", "access", "voice", "talk", "memory", "routines"].includes(r.kind) && !(r.k in d)) { out[r.k] = DEFAULTS[r.k]; if (r.kind === "range") for (const a of r.also ?? []) out[a] = DEFAULTS[a]; }
+      for (const r of rowsOf(g)) if (!["brain", "access", "voice", "talk", "memory", "routines", "links"].includes(r.kind) && !(r.k in d)) { out[r.k] = DEFAULTS[r.k]; if (r.kind === "range") for (const a of r.also ?? []) out[a] = DEFAULTS[a]; }
       for (const k of ["shareUsage", "autoUpdate"]) delete out[k];
       return Object.keys(out).some((k) => s[k] !== out[k]) ? d : null;
     };
@@ -180,10 +194,10 @@ export const settingsPage: Page = {
     let permitT = 0;
     const permits = async () => { clearTimeout(permitT); const a = await bridge.assist.access().catch(() => null); if (!panel.isConnected) return; if (a && (a.touch !== access.touch || a.see !== access.see || a.reopen !== access.reopen)) { access = a; if (group === "voice" && !panel.contains(document.activeElement?.closest("input[type=text], .stext, select") ?? null)) draw(); } if (group === "voice" && a && !(a.touch && a.see)) permitT = setTimeout(() => void permits(), 2500) as unknown as number; };
     const tally = async () => { book = await bridge.assist.usage().catch(() => ({ days: {} })); if (panel.isConnected && group === "usage") draw(); };
-    if (group === "voice") void look(); if (group === "usage") void tally();
+    if (group === "voice") void look(); if (group === "usage") void tally(); if (group === "links") void connections();
     bridge.version().then((v) => { version = v; if (group === "about") draw(); });
 
-    const go = (id: string) => { group = id; undoReset = null; query = find.value = ""; draw(); if (id === "voice") void look(); if (id === "usage") void tally(); panel.scrollTop = 0; panel.animate([{ opacity: 0, transform: "translateY(6px)" }, { opacity: 1, transform: "none" }], { duration: 220, easing: "cubic-bezier(.22,1,.36,1)" }); };
+    const go = (id: string) => { group = id; undoReset = null; query = find.value = ""; draw(); if (id === "voice") void look(); if (id === "usage") void tally(); if (id === "links") void connections(); panel.scrollTop = 0; panel.animate([{ opacity: 0, transform: "translateY(6px)" }, { opacity: 1, transform: "none" }], { duration: 220, easing: "cubic-bezier(.22,1,.36,1)" }); };
     nav.addEventListener("click", (e) => { const b = (e.target as HTMLElement).closest<HTMLElement>("[data-g]"); if (b && (b.dataset.g !== group || query)) { ctx.haptic("tick"); go(b.dataset.g!); } });
     find.addEventListener("input", () => { query = find.value; draw(); panel.scrollTop = 0; });
     find.addEventListener("focus", () => { if (!find.dataset.held) { find.dataset.held = "1"; holdWhileTyping(find, ctx.hold); } });
@@ -196,7 +210,7 @@ export const settingsPage: Page = {
     // A day under the pointer, or under the keyboard, is read out above the bars.
     const point = (e: Event) => { const out = panel.querySelector<HTMLElement>("[data-uread]"); if (out) out.textContent = (e.type === "pointerleave" ? null : (e.target as HTMLElement).closest<HTMLElement>("[data-day]")?.dataset.day) ?? out.dataset.rest!; };
     for (const t of ["pointerover", "pointerleave", "focusin"]) panel.addEventListener(t, point);
-    panel.addEventListener("keydown", (e) => { if (e.key !== "Enter") return; const d = (e.target as HTMLElement).dataset; if (d.memo !== undefined) addMemo(); else if (d.routine) addRoutine(); });
+    panel.addEventListener("keydown", (e) => { if (e.key !== "Enter") return; const d = (e.target as HTMLElement).dataset; if (d.memo !== undefined) addMemo(); else if (d.link !== undefined) void addLink(); else if (d.routine) addRoutine(); });
     panel.addEventListener("input", (e) => {
       const t = e.target as HTMLInputElement; const k = t.dataset.range; if (!k) return;
       const r = GROUPS.flatMap(rowsOf).find((x) => x.k === k) as Extract<Row, { kind: "range" }>;
@@ -264,6 +278,16 @@ export const settingsPage: Page = {
       if (t.closest("[data-allhistory]")) { allHistory = true; draw(); return; }
       const hc = t.closest<HTMLElement>("[data-clearhistory]"); if (hc) { if (!sure(hc, "Press again to clear it")) return; clearDiary(); draw(); return; }
       if (t.closest("[data-addmemo]")) { addMemo(); return; }
+      if (t.closest("[data-addlink]")) { void addLink(); return; }
+      const ln = t.closest<HTMLElement>("[data-lnk]"), was = dropping; dropping = "";
+      if (ln) {
+        const id = ln.dataset.id!, what = ln.dataset.lnk, L = bridge.assist.links; ctx.haptic("tick");
+        if (what === "on") { const on = ln.getAttribute("aria-checked") !== "true"; ln.setAttribute("aria-checked", String(on)); setTimeout(() => void L.set(id, on).then(connections), 200); }
+        else if (what === "again") { ln.textContent = "Trying…"; (ln as HTMLButtonElement).disabled = true; void L.check(id).catch((e) => ctx.toast(String(e))).then(connections); }
+        else if (was === id) void L.remove(id).then(connections); else { dropping = id; draw(); } // its key goes with it, so one press is not enough
+        return;
+      }
+      if (was) draw();
       const gv = t.closest<HTMLElement>("[data-getvoice]"); if (gv) { void getVoice(gv.dataset.getvoice!); return; }
       if (t.closest("[data-stopvoice]")) { bridge.assist.natural.stop(); return; }
       const dv = t.closest<HTMLElement>("[data-dropvoice]"); if (dv) { if (!sure(dv, "Press again to remove them")) return; bridge.assist.natural.remove().then(async () => { if (st.voiceVoice.startsWith(PREFIX)) ctx.update({ voiceVoice: "" }); own = await bridge.assist.natural.state(); draw(); ctx.toast("Natural voices removed"); }).catch((e) => ctx.toast(String(e))); return; }

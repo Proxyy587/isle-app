@@ -7,6 +7,7 @@ Format: `- **Area:** what you can do now.` Use Added / Changed / Fixed. No inter
 ## Unreleased
 
 ### Added
+- **Connections (MCP):** connect Notion, Linear, your files or any other MCP server in Settings, Connections, by pasting its address, command or JSON. Then ask for it by voice: “find the trip page in Notion”. Services that need it open your browser to sign in. Isle asks before it changes anything there, and a connection only costs tokens when you use it.
 - **Volume and brightness:** the notch shows the new level when you change them. macOS still shows its own as well.
 - **Battery and headphones:** the notch tells you when you plug in, unplug, run low or fill up, and when headphones or speakers connect.
 - **Calendar:** a new widget with today's and tomorrow's events, and a Join button for video calls. The notch tells you when the next one is near.
@@ -16,6 +17,7 @@ Format: `- **Area:** what you can do now.` Use Added / Changed / Fixed. No inter
 - **Live notices:** a new Settings page to turn each of these on or off.
 
 ### Changed
+- **Let agents use Isle** is now in Settings under Connections, next to what Isle can use itself.
 - **A cleaner closed notch:** both sides are the same width and only as wide as they need to be, with one small thing on the left and one on the right. Nothing hides behind the camera, and it opens and closes without the bounce.
 - **Screenshots:** take a screenshot and the notch widens for a moment, with a small picture of it on the left and a check mark on the right. Click it to open the clipboard. It also reaches the clipboard sooner.
 - **Copying text is silent:** the notch no longer says anything when you copy text or other pictures. They are still kept in the clipboard history.
