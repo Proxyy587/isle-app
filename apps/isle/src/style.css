@@ -50,6 +50,7 @@ html.dev #stage { outline: 1px dashed rgba(255,255,255,0.08); }
 .cthumb.ph { background: var(--t3); }
 .cglyph { display: grid; place-items: center; color: var(--ink2); }
 .cglyph svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; }
+.cthumb.cshot { width: 34px; border-radius: 5px; object-position: top; }
 .cpause { width: 10px; height: 10px; border-radius: 2px; background: var(--ink3); }
 .compact .bars { align-self: center; margin: 0; color: var(--ink); height: 14px; }
 .dot.run { background: var(--live); width: 8px; height: 8px; }

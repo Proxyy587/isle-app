@@ -3,7 +3,6 @@ import { icons } from "../shell/icons";
 import { esc, holdWhileTyping, seg } from "../shell/ui";
 import { load, save } from "../shell/store";
 import { add, addImage, ago, expire, remove, togglePin, view, type Filter, type Item } from "./clipboard-model";
-import { copyLabel } from "../shell/copyglance";
 import { register } from "../widgets/registry";
 import type { Page, PageCtx } from "./types";
 
@@ -24,11 +23,11 @@ function persist() {
   }
 }
 
-export function startClipboard(opts: { max: number; keepMs: number }, toast: (t: string) => void, glance?: (label: string) => void) {
+export function startClipboard(opts: { max: number; keepMs: number }, toast: (t: string) => void, onShot?: (src: string) => void) {
   max = opts.max; onCopied = toast;
   items = expire(items, opts.keepMs);
-  bridge.onClipboard((text) => { glance?.(copyLabel(text)); items = add(items, text, max); persist(); subs.forEach((f) => f()); });
-  bridge.onClipboardImage((url) => { if (Date.now() - ownImageAt < 2500) return; glance?.("Copied image"); void shrink(url).then((img) => { items = addImage(items, img, max); persist(); subs.forEach((f) => f()); }); });
+  bridge.onClipboard((text) => { items = add(items, text, max); persist(); subs.forEach((f) => f()); });
+  bridge.onClipboardImage((url, shot) => { if (Date.now() - ownImageAt < 2500) return; void shrink(url).then((img) => { if (shot) onShot?.(img); items = addImage(items, img, max); persist(); subs.forEach((f) => f()); }); });
 }
 export function clearClipboard() { items = items.filter((i) => i.pinned); persist(); subs.forEach((f) => f()); }
 /** The text copied last (voice). */

@@ -152,7 +152,7 @@ export class Island {
     this.root.append(this.compactEl, this.sheet);
     this.wrap.className = "float"; this.shadowEl.className = "ishadow"; this.glowEl.className = "aura"; this.glowEl.innerHTML = "<div><i></i></div>"; this.dockWrap.className = "dockwrap"; this.wrap.append(this.shadowEl, this.glowEl, this.root, this.dockWrap);
     this.stage.append(this.wrap);
-    this.root.addEventListener("click", () => this.machine.click());
+    this.root.addEventListener("click", () => { if (this.machine.state !== "open" && this.pill() === "clip") this.reveal("clipboard"); else this.machine.click(); });
     this.installSwipe(); this.installPaletteKeys();
     // Right-click always does the same thing, wherever it lands: open the editor on the screen you are on (the first one from Settings).
     this.root.addEventListener("contextmenu", (e) => {
@@ -228,18 +228,19 @@ export class Island {
     this.refreshPill();
   }
   private clipTimer = 0;
-  /** Something was copied: say so in the closed notch for a moment ("Copied", or how much for long text). */
-  copied(label: string) {
-    this.setLive("clip", true, label); clearTimeout(this.clipTimer);
-    this.clipTimer = setTimeout(() => this.setLive("clip", false), 2400) as unknown as number;
+  /** A screenshot was copied: the closed notch widens for a moment, with the picture on the left and a check on the right. Copied text never says anything. */
+  screenshot(src: string) {
+    if (this.machine.state === "open") { this.toast("Screenshot copied"); return; }
+    this.setLive("clip", true, src); clearTimeout(this.clipTimer);
+    this.clipTimer = setTimeout(() => this.setLive("clip", false), 2600) as unknown as number;
   }
   private musicSince = 0; private briefTimer = 0;
   private agentsSince = 0; private agentsTimer = 0;
-  /** What the closed island shows, in priority order: music, a timer, a working agent. null shows nothing. */
+  /** What the closed island shows, in priority order: a new screenshot, voice, music, a timer, a working agent. */
   private eligible(): Kind[] {
     const out: Kind[] = [], m = this.settings.musicActivity;
+    if (this.live.has("clip")) out.push("clip"); // only for a moment, so it goes before everything
     if (this.live.has("voice")) out.push("voice");
-    if (this.live.has("clip")) out.push("clip");
     if (this.live.has("music") && m !== "off" && (m === "keep" || performance.now() - this.musicSince < 6000)) out.push("music");
     if (this.live.has("timer") && this.settings.timerPill) out.push("timer");
     const ag = this.live.get("agents");
@@ -288,7 +289,7 @@ export class Island {
     else if (kind === "voice") {
       left = voiceMark(markOf(this.voice)); right = this.voice.open || this.voice.k === "listening" ? `<span class="vmic">${icons.mic}</span>` : "";
     }
-    else if (kind === "clip") { left = `<span class="cglyph">${icons.check}</span>`; right = `<span class="tnum clabel">${(this.live.get("clip") ?? "").replace(/[&<>"]/g, "")}</span>`; }
+    else if (kind === "clip") { left = `<img class="cthumb cshot" alt="Screenshot" src="${this.live.get("clip")!}">`; right = `<span class="cglyph">${icons.check}</span>`; }
     else if (kind === "timer") { left = `<span class="cglyph">${icons.timer}</span>`; right = `<span class="tnum clabel">${(this.live.get("timer") ?? "").replace(/</g, "&lt;")}</span>`; }
     else if (kind === "agents") { 
       const rows0 = visibleRows(), act = rows0.filter((r) => r.state === "running" || r.state === "waiting"), rows = act, need = rows.some((r) => r.state === "waiting");
@@ -835,6 +836,7 @@ export class Island {
     if (this.askOnly && next !== "open") { clearTimeout(this.askEndT); this.askEndT = setTimeout(() => this.endAskOnly(), 400) as unknown as number; }
     if (next === "open" && !this.asking) this.endAskOnly(); // opened by hand while the last question was still fading
     if (next === "open") {
+      if (this.live.has("clip")) { clearTimeout(this.clipTimer); this.setLive("clip", false); }
       this.startClock(); this.root.setAttribute("data-open", ""); if (from !== "open" && this.machine.hovered) this.haptic("snap");
       if (from !== "open" && this.machine.hovered) { if (newsDue() && bridge.native && this.cur?.page.id !== "news") setTimeout(() => { if (this.machine.state === "open") this.news(true); }, 60); else this.tellEdit(); }
       if (from !== "open") { // Staggering, but frequency of use wins: after the 40th open the rise-in is skipped, the island is simply there.

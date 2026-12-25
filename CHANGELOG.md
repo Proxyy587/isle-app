@@ -6,6 +6,13 @@ Format: `- **Area:** what you can do now.` Use Added / Changed / Fixed. No inter
 
 ## Unreleased
 
+### Changed
+- **Screenshots:** take a screenshot and the notch widens for a moment, with a small picture of it on the left and a check mark on the right. Click it to open the clipboard. It also reaches the clipboard sooner.
+- **Copying text is silent:** the notch no longer says anything when you copy text or other pictures. They are still kept in the clipboard history.
+
+### Fixed
+- Very large screenshots and screenshots saved as JPEG now reach the clipboard history too.
+
 ## 2.0.3 - 2026-12-25
 
 ### Added

@@ -249,6 +249,8 @@ struct ClipEvent {
 struct ClipImage {
     /// PNG, base64.
     png: String,
+    /// It is a screenshot: only that is announced in the notch.
+    shot: bool,
 }
 
 /// Standard base64, written here so images need no new dependency.
@@ -287,7 +289,7 @@ fn spawn_clipboard(app: AppHandle) {
                 // No text: maybe an image (a screenshot). Only when the change counter told us something was copied.
                 if !first && now.is_some() {
                     if let Some(png) = platform::clipboard_png() {
-                        let _ = app.emit("isle://clipimage", ClipImage { png: base64(&png) });
+                        let _ = app.emit("isle://clipimage", ClipImage { png: base64(&png), shot: platform::clipboard_is_shot() });
                     }
                 }
                 first = false;
@@ -692,7 +694,7 @@ pub fn run() {
             approvals::spawn(app.handle().clone(), app.state::<Arc<approvals::Asks>>().inner().clone(), app.state::<Arc<guest::Guests>>().inner().clone());
             spawn_clipboard(app.handle().clone());
             #[cfg(target_os = "macos")]
-            screenshots::spawn(app.handle().clone());
+            screenshots::spawn();
             spawn_tracker(app.handle().clone());
             updater::spawn(app.handle().clone());
             Ok(())

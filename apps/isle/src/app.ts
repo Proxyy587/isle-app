@@ -36,12 +36,11 @@ screens.start(settings.pages, !embed); // the demo on the website always starts 
 const island = new Island(stage, settings, settingsPage);
 (window as unknown as { isle: Island }).isle = island;
 
-startClipboard({ max: settings.clipboardMax, keepMs: settings.clipboardKeepHours * 3600_000 }, (t) => island.toast(t), (l) => island.copied(l));
+startClipboard({ max: settings.clipboardMax, keepMs: settings.clipboardKeepHours * 3600_000 }, (t) => island.toast(t), (src) => island.screenshot(src));
 bridge.onToggle(() => island.toggle());
 bridge.setAutoUpdate(settings.autoUpdate);
 bridge.setScreenshotCopy(settings.screenshotCopy);
 startPing(() => island.ctx.settings.shareUsage === true);
-bridge.onScreenshot(() => island.toast("Screenshot copied"));
 if (settings.taskbarLyrics && settings.lyrics === "on") void bridge.taskbarLyrics(true); // bring the taskbar strip back after a restart
 bridge.onUpdate((u) => island.showUpdate(u));
 /** Files can be dropped only while a Shelf is on one of the screens. */
