@@ -11,7 +11,7 @@ export function startSongPeek(ctx: PageCtx) {
     peek ??= new Peek(first);
     const m = music.get(), next = peek.look(performance.now(), songKey(m), !!m?.playing, music.artReady());
     if (typeof next === "number") timer = setTimeout(look, next + 5) as unknown as number;
-    else if (next === "show" && m?.title && ctx.settings.songGlance && ctx.settings.musicActivity !== "off" && !ctx.isOpen()) ctx.glance?.({ id: "song", icon: "music", image: (music.artReady() && music.art()) || undefined, text: m.title, ms: 2600 });
+    else if (next === "show" && m?.title && ctx.settings.songGlance && ctx.settings.musicActivity !== "off" && !ctx.isOpen()) ctx.glance?.({ id: "song", icon: "music", image: (music.artReady() && music.art()) || undefined, label: m.title, sub: m.artist, ms: 2600 });
   };
   music.subscribe(look); look();
 }

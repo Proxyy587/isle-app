@@ -39,9 +39,9 @@ import { visibleRows, subscribeAgents, answerAsk } from "../widgets/agents/store
 import { hue, mark } from "../widgets/agents/view";
 
 const HEAD_H = 34;
-const COMPACT = { w: 250, h: 34 };
+const COMPACT_H = 34;
 const SLIVER = { w: 96, h: 4 };
-const EAR = 22, WING = 54, GLANCE_WING = 112, SIDE = 150;
+const EAR = 22, WING = 62, WING_MAX = 124, SIDE = 150;
 /** Things people do not think of asking, one at a time. */
 const TRY = ["play chess until you win", "what is on my screen", "email Priya that I am late", "make a one page resume as a PDF", "set a timer for ten minutes", "add lyrics to this screen", "ask Claude to fix the login page", "find my last invoice"];
 /** The words of a voice request, by Settings > Voice > Panel size. */
@@ -254,14 +254,21 @@ export class Island {
     if (this.machine.state === "open") { if (g.loud && g.text) this.toast(g.text, g.ms ?? 1600); return; }
     const same = this.glanced?.id === g.id; this.glanced = g;
     clearTimeout(this.glanceT); this.glanceT = setTimeout(() => this.endGlance(), g.ms ?? 1600) as unknown as number;
-    if (same) { // a key held down: only the bar and the words move
-      const bar = this.compactEl.querySelector<HTMLElement>("[data-glance=bar]"); if (bar && g.level !== undefined) { bar.style.setProperty("--p", String(g.level / 100)); bar.classList.toggle("warn", g.tone === "warn"); const i = this.compactEl.querySelector(".cglyph"); if (i) i.innerHTML = glyph(g.icon); return; }
-    }
+    if (same && this.pill() === "glance") { this.drawCompact(); this.aim("rest", true); return; } // a key held down: only the number moves
     this.refreshPill();
   }
   endGlance(id?: string) { if (!this.glanced || (id && this.glanced.id !== id)) return; clearTimeout(this.glanceT); this.glanced = null; this.refreshPill(); }
-  /** Room beside the camera, one side. A glance has words to say. */
-  private get wing() { return this.pill() === "glance" ? GLANCE_WING : WING; }
+  /** Room beside the camera, one side, as wide as what stands there. Both sides are the same, so the camera stays in the middle. */
+  private wing = WING;
+  /** The whole closed island where there is no camera to go around. */
+  private snug = 120;
+  /** Measures what was just drawn, so no word can end up behind the camera and no side is wider than it needs. */
+  private fitCompact() {
+    const [l, r] = [...this.compactEl.children].map((c) => (c.firstElementChild as HTMLElement | null)?.offsetWidth ?? 0), ear = this.earFor(false);
+    this.wing = Math.min(WING_MAX, Math.max(WING, Math.max(l ?? 0, r ?? 0) + ear + 16));
+    this.snug = Math.max(96, (l ?? 0) + (r ?? 0) + 2 * (ear + 13) + 26);
+    this.compactEl.style.setProperty("--wing", `${this.wing}px`); this.compactEl.style.setProperty("--ear", `${ear}px`);
+  }
   /** A screenshot was copied: the closed notch widens for a moment, with the picture on the left and a check on the right. Copied text never says anything. */
   screenshot(src: string) {
     if (this.machine.state === "open") { this.toast("Screenshot copied"); return; }
@@ -290,8 +297,8 @@ export class Island {
     this.lastKind = kind;
     this.machine.setLive(kind !== null);
     this.drawCompact();
-    // Exaggeration + secondary action: a new badge pops in (overshoots, then settles) so the eye catches it.
-    if (appeared && this.machine.state !== "open" && this.motion() !== "none") this.compactEl.animate([{ scale: "0.84" }, { scale: "1.09", offset: 0.55 }, { scale: "1" }], { duration: 420, easing: "cubic-bezier(.3,1,.4,1)" });
+    // What is new comes out from behind the camera, a little to each side. Nothing swells or bounces.
+    if (appeared && this.machine.state !== "open" && this.motion() !== "none") [...this.compactEl.children].forEach((c, i) => c.animate([{ opacity: 0, transform: `translateX(${i ? -10 : 10}px)` }, { opacity: 1, transform: "none" }], { duration: 260, delay: 40, fill: "backwards", easing: "cubic-bezier(.2,.8,.2,1)" }));
     this.syncBeat();
     if (this.machine.state !== "open") this.aim("rest", true);
   }
@@ -315,28 +322,33 @@ export class Island {
     return out.length ? `<span class="pmks">${out.join("")}</span>` : `<i class="dot run"></i>`;
   }
 
+  private drawn = "";
   private drawCompact() {
     const kind = this.pill(), bars = this.settings.musicBars;
     const art = this.liveArt ? `<img class="cthumb" alt="" src="${this.liveArt}">` : `<span class="cthumb ph"></span>`;
     const eq = `<span class="bars${bars ? " on" : ""}"><s></s><s></s><s></s><s></s></span>`;
+    this.compactEl.classList.toggle("out", !kind);
+    if (!kind) return; // what was there fades where it stands while the sides close over it
     let left = "", right = "";
     if (kind === "glance") {
-      const g = this.glanced!, tone = g.tone ? ` ${g.tone}` : "";
-      left = g.image ? `<img class="cthumb" alt="" src="${esc(g.image)}">` : `<span class="cglyph gl${tone}">${glyph(g.icon)}</span>`;
-      right = g.level !== undefined ? `<i class="gbar${tone}" data-glance="bar" style="--p:${Math.min(100, Math.max(0, g.level)) / 100}"></i>` : `<span class="clabel gtext${tone}">${esc(g.text ?? "")}</span>`;
+      const g = this.glanced!, tone = g.tone ? ` ${g.tone}` : "", word = (t?: string) => (t ? `<span class="cword">${esc(t)}</span>` : "");
+      left = (g.image ? `<img class="cthumb" alt="" src="${esc(g.image)}">` : `<span class="cglyph gl${tone}">${glyph(g.icon)}</span>`) + word(g.label);
+      right = g.value ? `<span class="cval tnum${g.tone === "warn" ? " warn" : ""}">${esc(g.value)}</span>` : word(g.sub);
     }
     else if (kind === "music") { left = art; right = bars ? eq : `<span class="cpause"></span>`; }
     else if (kind === "voice") {
       left = voiceMark(markOf(this.voice)); right = this.voice.open || this.voice.k === "listening" ? `<span class="vmic">${icons.mic}</span>` : "";
     }
     else if (kind === "clip") { left = `<img class="cthumb cshot" alt="Screenshot" src="${this.live.get("clip")!}">`; right = `<span class="cglyph">${icons.check}</span>`; }
-    else if (kind === "timer") { left = `<span class="cglyph">${icons.timer}</span>`; right = `<span class="tnum clabel">${(this.live.get("timer") ?? "").replace(/</g, "&lt;")}</span>`; }
+    else if (kind === "timer") { left = `<span class="cglyph">${icons.timer}</span>`; right = `<span class="tnum cval">${(this.live.get("timer") ?? "").replace(/</g, "&lt;")}</span>`; }
     else if (kind === "agents") { 
       const rows0 = visibleRows(), act = rows0.filter((r) => r.state === "running" || r.state === "waiting"), rows = act, need = rows.some((r) => r.state === "waiting");
       left = this.agentMarks(); right = `<span class="tnum cnt${need ? " attn" : ""}" title="${(this.live.get("agents") ?? "").replace(/[<"]/g, "")}">${rows.length || ""}</span>`;
     }
     this.compactEl.classList.toggle("wings", this.shape() === "notch");
-    this.compactEl.innerHTML = left + right;
+    const html = `<span class="cside"><span>${left}</span></span><span class="cside"><span>${right}</span></span>`;
+    if (html !== this.drawn) { this.drawn = html; this.compactEl.innerHTML = html; }
+    this.fitCompact();
   }
 
   // ---- notch layout (docs/isle/architecture.md; mirrors Belay's NotchBand) ----
@@ -859,7 +871,7 @@ export class Island {
   private restBase() {
     if (this.covered && this.pill() !== "voice") return { w: 0, h: 0 };
     if (this.shape() === "notch") { const n = this.closedNotch; return { w: n.width + (this.pill() ? 2 * this.wing : 0), h: n.height }; }
-    if (this.pill()) return { w: COMPACT.w * this.settings.scale, h: COMPACT.h * this.settings.scale };
+    if (this.pill()) return { w: this.snug * this.settings.scale, h: COMPACT_H * this.settings.scale };
     if (this.settings.idleState === "sliver") return this.peek ? { w: SLIVER.w * 1.35, h: SLIVER.h + 2 } : SLIVER;
     return { w: 0, h: 0 };
   }
@@ -979,8 +991,8 @@ export class Island {
     dk.transform = `translate(${STAGE.w / 2}px, ${dy}px) translateX(-50%) scale(${s})`;
     this.compactEl.style.opacity = String(comp);
     this.compactEl.style.transform = `translateX(-50%) translateY(${top}px) scale(${s})`; this.compactEl.style.transformOrigin = "50% 0";
-    this.compactEl.style.width = `${shape === "notch" ? this.closedNotch.width + 2 * this.wing : COMPACT.w}px`;
-    this.compactEl.style.height = `${shape === "notch" ? this.closedNotch.height : COMPACT.h}px`;
+    this.compactEl.style.width = `${shape === "notch" ? this.closedNotch.width + 2 * this.wing : this.snug}px`;
+    this.compactEl.style.height = `${shape === "notch" ? this.closedNotch.height : COMPACT_H}px`;
     this.nat = { hidden, L, top, w, h, hit: h + (dockOn ? DOCK.gap * s + DOCK.h * s : 0), r, inset: shape !== "pill" ? Math.min(this.ea.value, w / 4, h / 2) : 0, pill: shape === "pill" };
     this.flushNative(false);
   }

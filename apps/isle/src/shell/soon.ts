@@ -22,7 +22,7 @@ export function startSoon(ctx: PageCtx) {
     for (const [k, t] of told) if (now - t > 2 * 864e5) told.delete(k);
     if (say) {
       for (const k of say.keys) told.set(k, now);
-      ctx.glance?.({ id: `calendar:${say.keys[0]}`, icon: say.events.some(joinOf) ? "video" : "calendar", text: say.text, ms: SHOWN, press: () => press(say), loud: true });
+      ctx.glance?.({ id: `calendar:${say.keys[0]}`, icon: say.events.some(joinOf) ? "video" : "calendar", label: say.what, value: say.when, text: say.text, ms: SHOWN, press: () => press(say), loud: true });
     }
     again(Math.min(RECHECK, Math.max(say ? SHOWN + 500 : 250, next === null ? RECHECK : next - now)));
   };

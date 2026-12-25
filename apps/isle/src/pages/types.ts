@@ -5,9 +5,13 @@ export interface Glance {
   icon: import("../shell/glyphs").GlyphName;
   /** Shown in place of the icon. */
   image?: string;
+  /** Beside the camera on the right: a number or a word or two ("62%", "in 5 min"). */
+  value?: string;
+  /** Words need both sides: `label` goes next to the icon, and `sub` (or `value`) stands across from it. */
+  label?: string;
+  sub?: string;
+  /** The whole thing in words, for the header of the open island. */
   text?: string;
-  /** 0..100: draws a bar. */
-  level?: number;
   tone?: "ok" | "warn";
   /** How long it stays; 1600 when left out. */
   ms?: number;

@@ -43,7 +43,7 @@ export function when(e: CalEvent, now: number): string {
 
 /** Waking up late still tells about a start this long after it. */
 export const LATE = 2 * MIN;
-export interface Moment { kind: "soon" | "start"; events: CalEvent[]; keys: string[]; text: string }
+export interface Moment { kind: "soon" | "start"; events: CalEvent[]; keys: string[]; text: string; /** The two halves of `text`, one for each side of the camera. */ what: string; when: string }
 /** What to say now (events that share a moment are said together) and when to look again. `told` holds the keys of what was said. */
 export function moments(list: CalEvent[], now: number, lead: number, told: { has(key: string): boolean }): { say: Moment | null; next: number | null } {
   const due: { kind: Moment["kind"]; e: CalEvent; key: string }[] = []; let next = Infinity;
@@ -60,5 +60,6 @@ export function moments(list: CalEvent[], now: number, lead: number, told: { has
   const first = due[0], when = Number.isFinite(next) ? next : null; if (!first) return { say: null, next: when };
   const same = due.filter((d) => d.kind === first.kind && d.e.start === first.e.start), more = same.length - 1;
   const lead1 = first.kind === "start" ? "Now" : `${Math.max(1, Math.round((first.e.start - now) / MIN))} min`;
-  return { say: { kind: first.kind, events: same.map((d) => d.e), keys: same.map((d) => d.key), text: `${lead1} · ${more ? `${more + 1} events` : titleOf(first.e)}` }, next: due.length > same.length ? now : when };
+  const what = more ? `${more + 1} events` : titleOf(first.e);
+  return { say: { kind: first.kind, events: same.map((d) => d.e), keys: same.map((d) => d.key), text: `${lead1} · ${what}`, what, when: first.kind === "start" ? "Now" : `in ${lead1}` }, next: due.length > same.length ? now : when };
 }
