@@ -1,0 +1,21 @@
+/* Calendar widget. Uses the shell's tokens only; the one other colour is the calendar's own, on the line. */
+.cal-q { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ink2); font-size: 11px; }
+.cal .w-top { flex: none; } .cal .w-top .w-head { flex: none; }
+.cal-b { flex: 1; min-height: 0; } .cal-b:not(.w-body) { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; }
+.cal-b.two { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 16px; align-items: stretch; }
+.cal-l { flex: none; align-self: stretch; width: 3px; border-radius: 2px; background: var(--c); }
+.cal-t { flex: 1; min-width: 0; display: grid; gap: 1px; } .cal-t > * { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cal-t b { color: var(--ink); font-weight: 600; font-size: 12px; } .cal-t span { color: var(--ink2); font-size: 11px; }
+.cal-m { display: flex; flex-direction: column; gap: 8px; width: 100%; min-width: 0; min-height: 0; flex: 1; }
+.cal-n { display: flex; gap: 9px; min-width: 0; } .cal-n b { font-size: 14px; letter-spacing: -.01em; }
+.cal-f { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 24px; margin-top: auto; }
+.cal-f em, .cal-a em { font-style: normal; color: var(--ink); font-size: 12px; font-weight: 500; white-space: nowrap; }
+.cal-x { display: grid; align-content: start; gap: 9px; min-width: 0; }
+.cal-r { display: flex; align-items: center; gap: 8px; min-width: 0; min-height: 22px; } .cal-w { flex: none; color: var(--ink2); font-size: 11px; white-space: nowrap; }
+.cal .w-body { grid-template-columns: minmax(0, 1fr); gap: 8px; } .cal .w-body .cal-r { min-height: 32px; } .cal .w-body .cal-w { width: 54px; }
+.cal h5 { margin: 0; color: var(--ink2); font-size: 11px; font-weight: 500; } .cal h5:not(:first-child) { margin-top: 6px; }
+.cal-a { display: flex; align-items: center; gap: 8px; min-width: 0; color: var(--ink2); font-size: 11px; } .cal-a .cal-l { min-height: 12px; }
+.cal-a span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .cal-a em { color: var(--ink2); font-size: 11px; font-weight: 400; }
+.cal-e { color: var(--ink2); font-size: 12px; } .cal-j { flex: none; }
+.cal-p { margin: 0; color: var(--ink2); font-size: 12px; line-height: 1.4; } .cal > .cal-b > .w-empty { align-self: stretch; }
+html:is([data-theme=pixel], [data-theme=harbour]) .cal-l { border-radius: 0; }

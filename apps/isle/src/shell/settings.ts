@@ -90,6 +90,8 @@ export interface Settings {
   /** Other agents may use Isle as a tool (voice/guest.ts). Each session still asks. */
   agentTools: boolean;
   agentsPill: boolean;
+  /** Files from a connected phone or computer wait for a yes. */
+  shareAsk: boolean;
   /** Download new versions in the background and say so in the notch. Off: Isle only tells you one exists. */
   autoUpdate: boolean;
   /** Opt-in, off by default: once a day send a random install id, the version, the system and the chip (shell/ping.ts). Nothing else. */
@@ -112,6 +114,24 @@ export interface Settings {
   statusUpper: boolean;
   face: Face;
   timerPill: boolean;
+  /** Short notices in the closed notch (shell/system.ts, shell/songpeek.ts, shell/soon.ts). */
+  volumeGlance: boolean;
+  brightnessGlance: boolean;
+  powerGlance: boolean;
+  deviceGlance: boolean;
+  songGlance: boolean;
+  calendarGlance: boolean;
+  /** Minutes before an event that the notch says so. */
+  calendarLead: number;
+  /** Two fingers sideways on the closed notch skip the song. */
+  swipeSkip: boolean;
+  /** Fine tuning on top of the measured camera housing, in points. */
+  notchW: number;
+  notchH: number;
+  /** "pointer", "main", "builtin" or a display id. */
+  display: string;
+  hideFull: boolean;
+  outline: "off" | "soft" | "accent";
   roundness: number; // 0..1.6, 1 = Belay
   accent: string;
   reduceMotion: "system" | "on" | "off";
@@ -149,6 +169,8 @@ export interface Settings {
   voiceCalls: boolean;
   /** Ask the model at the first short silence instead of waiting for the end of the request. */
   voiceAhead: boolean;
+  /** Do what is clear and harmless while the person is still speaking. */
+  voiceEarly: boolean;
   /** Point and explain, never click or type. */
   voiceGuide: boolean;
   /** What it was asked to remember goes along with each request. */
@@ -165,13 +187,17 @@ export interface Settings {
   voiceHands: "app" | "quick";
   /** It asks before every step in another app, not only before what cannot be taken back. */
   voiceAsk: boolean;
-  /** What is dictated is tidied by the chosen model before it is typed. */
+  /** "nice": what is dictated is written as one would write it (voice/write.ts). "exact": every word, only without um and uh. */
+  voiceWrite: "nice" | "exact";
+  /** The chosen model may go over it too, which costs tokens. */
   voicePolish: boolean;
   /** "" follows the system, else a language tag such as en-GB. */
   voiceLang: string;
   /** Names and jargon, comma separated, so they are spelled right. */
   voiceVocab: string;
   voiceStay: VoiceStay;
+  /** Listens for "Hey Isle" from the moment it starts, so no key is ever needed. */
+  voiceWake: boolean;
   voiceLinger: number; // 2..20 s an answer stays in view
   voiceSize: "small" | "regular" | "large";
   /** The coloured light around the notch while it listens and works. */
@@ -220,12 +246,26 @@ export const DEFAULTS: Settings = {
   agentScan: true,
   agentTools: false,
   agentsPill: true,
+  shareAsk: false,
   autoUpdate: true,
   shareUsage: false,
   theme: "midnight",
   layout: DEFAULT_LAYOUT,
   ...MID,
   timerPill: true,
+  volumeGlance: true,
+  brightnessGlance: true,
+  powerGlance: true,
+  deviceGlance: true,
+  songGlance: true,
+  calendarGlance: true,
+  calendarLead: 10,
+  swipeSkip: true,
+  notchW: 0,
+  notchH: 0,
+  display: "pointer",
+  hideFull: false,
+  outline: "off",
   reduceMotion: "system",
   pinned: false,
   hour12: SYSTEM_HOUR12,
@@ -246,6 +286,7 @@ export const DEFAULTS: Settings = {
   voiceVoice: "",
   voiceCalls: true,
   voiceAhead: true,
+  voiceEarly: true,
   voiceGuide: false,
   voiceRemember: true,
   voiceDiary: true,
@@ -256,11 +297,13 @@ export const DEFAULTS: Settings = {
   voicePointerSay: false,
   voiceHands: "app",
   voiceAsk: false,
-  voicePolish: true,
+  voiceWrite: "nice",
+  voicePolish: false,
   voiceScreen: true,
   voiceLang: "",
   voiceVocab: "",
   voiceStay: "follow",
+  voiceWake: false,
   voiceLinger: 5,
   voiceSize: "small",
   glowVoice: true,
@@ -305,6 +348,10 @@ export function normalize(raw: unknown): Settings {
   if (!(o.pagesSeen as string[] | undefined)?.includes?.("v14")) n.hoverInMs = HOVER_MS;
   n.hoverOutMs = n.hoverInMs;
   if (n.lyrics !== "on") n.taskbarLyrics = false; // the strip is a lyrics view: it cannot outlive the opt-in
+  n.calendarLead = clamp(n.calendarLead, 1, 60);
+  n.notchW = clamp(n.notchW, -40, 60);
+  n.notchH = clamp(n.notchH, -8, 16);
+  if (!["off", "soft", "accent"].includes(n.outline)) n.outline = "off";
   n.glowStrength = clamp(n.glowStrength, 0.1, 1);
   n.glowSize = clamp(n.glowSize, 0.5, 2);
   if (!PALETTE_IDS.includes(n.glowPalette)) n.glowPalette = "spectrum";
@@ -324,12 +371,15 @@ export function normalize(raw: unknown): Settings {
   if (!["fast", "normal"].includes(n.voiceMode)) n.voiceMode = "fast";
   // v15: voice arrived, and the glow became one you can see. The old stored values were defaults nobody had chosen on a page.
   if (!(o.pagesSeen as string[] | undefined)?.includes?.("v15")) { n.voice = true; if (n.glowStrength === 0.3) n.glowStrength = DEFAULTS.glowStrength; }
+  // v16: rules on this computer write dictation now. The model costs tokens, so it is only used by those who ask for it.
+  if (!(o.pagesSeen as string[] | undefined)?.includes?.("v16")) n.voicePolish = false;
+  if (!["nice", "exact"].includes(n.voiceWrite)) n.voiceWrite = "nice";
   if (!/^[a-z]{0,20}$/.test(n.voiceBrain)) n.voiceBrain = "";
   for (const k of ["voiceFastModel", "voiceNormalModel"] as const) if (!/^[\w./:@+-]{0,120}$/.test(n[k])) n[k] = "";
   if (!/^[A-Za-z-]{0,12}$/.test(n.voiceLang)) n.voiceLang = "";
   n.pack = n.pack.slice(0, 24);
   n.voiceVocab = n.voiceVocab.slice(0, 400);
-  n.pagesSeen = ["v10", "v13", "v14", "v15"];
+  n.pagesSeen = ["v10", "v13", "v14", "v15", "v16"];
   return n;
 }
 

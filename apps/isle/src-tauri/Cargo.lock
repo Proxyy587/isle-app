@@ -1640,6 +1640,7 @@ dependencies = [
  "battery",
  "blake3",
  "block2",
+ "gio",
  "isle-voice",
  "mdns-sd",
  "objc2",

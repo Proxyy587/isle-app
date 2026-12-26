@@ -10,9 +10,9 @@ const MESSY = /\bscratch that\b|\bi mean\b|\b(?:no|wait|sorry|actually),? (?:no|
 export const messy = (t: string) => MESSY.test(t);
 
 /** What of the words so far can be typed already. */
-export function ready(firm: string, capitals: boolean): string {
+export function ready(firm: string, capitals: boolean, write = tidy): string {
   let t = firm.trim(); if (!/[.?!…]["”’)]*$/.test(t)) t = t.replace(/\s*\S+$/, ""); // the last word may be half a word
-  t = t.replace(HALF, ""); return t ? tidy(t, capitals) : "";
+  t = t.replace(HALF, ""); return t ? write(t, capitals) : "";
 }
 
 const words = (t: string) => t.split(/\s+/).filter((w) => /[\p{L}\p{N}]/u.test(w)).length;

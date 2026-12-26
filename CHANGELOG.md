@@ -6,6 +6,49 @@ Format: `- **Area:** what you can do now.` Use Added / Changed / Fixed. No inter
 
 ## Unreleased
 
+## 2.0.4 - 2026-12-27
+
+### Added
+- **Share files with your phone:** a new Share widget shows a code. Scan it with your phone's camera and a page opens, no app needed. Send photos and files to the computer, or from the computer to the phone, as many as you like and both ways at once. What you receive is in Downloads, in the Isle folder.
+- **Share with another computer:** type the six-digit code it shows, once. From then on the two find each other. Mac, Windows and Linux.
+- **As fast as your network and disk allow:** files go straight from one device to the other, encrypted, over every connection the two have in common. Nothing passes through a server. If the connection drops, it goes on where it stopped.
+- **Drop to send:** drag files to the notch and let go on the device they are for, or send them from the Shelf. The closed notch shows how far it is.
+- **Ask before receiving:** in Settings, Share, if you want to say yes to each delivery first.
+- **Microphone off and on:** the microphone sign beside the X is a button now. Click it, say “mute yourself”, use the menu bar, or press Control Option M (Control Alt M on Windows), and Isle hears nothing until you turn it back on. “Mute yourself for ten minutes” works too.
+- **Signs in and fills in forms:** ask Isle to sign you in, fill in a form or pay, and it does it. It uses a sign-in you have saved first. Otherwise you say your password or card number, letter by letter or in words. That is heard on your computer only, goes straight into the field, and no AI model, history or file ever gets it. Mac and Windows.
+- **Hands-free from the start:** switch on “Wait for Hey Isle” in Settings, Voice, and no key is needed at all. Only its name is listened for, on your computer. Mac and Windows.
+- **Show numbers:** say “show numbers” and everything you can press gets one. Then say “seven”, “right click 7” or “double click 7”. No AI needed. Mac and Windows.
+- **Edit by voice:** “delete the last three words”, “go to the end of the line”, “select the paragraph”, “next field”.
+- **Better hearing:** Isle can use a free, open speech model that runs entirely on your Mac. In our tests it got fewer words wrong than Apple's, most of all in noisy rooms. Get it once in Settings, Voice (about 600 MB, Apple chips, macOS 14 or later). Your voice never leaves the computer.
+- **The computer by voice, without AI:** dark mode, brightness, Wi-Fi, lock, sleep, screenshots, the desktop, any settings page, and windows (“put this on the left”, “full screen”, “close this window”). Also sums and measures: “what is 15 percent of 240”, “5 miles in kilometres”.
+- **Acts while you talk:** say “open Notes and write a shopping list” and Notes opens before you have finished the sentence. Only harmless things happen early, such as opening, searching and volume. Anything that types, sends or deletes waits until you are done. You can turn it off in Settings, Voice.
+- **More without AI:** many more everyday phrases run at once and cost no tokens, and when part of a request does need your model, it only gets that part. “Open YouTube and search for cats” goes straight to the results.
+- **Click by place:** “click the second tab”, “open the first video”, “choose the first result”.
+- **Connections (MCP):** connect Notion, Linear, your files or any other MCP server in Settings, Connections, by pasting its address, command or JSON. Then ask for it by voice: “find the trip page in Notion”. Services that need it open your browser to sign in. Isle asks before it changes anything there, and a connection only costs tokens when you use it.
+- **Volume and brightness:** the notch shows the new level when you change them. macOS still shows its own as well.
+- **Battery and headphones:** the notch tells you when you plug in, unplug, run low or fill up, and when headphones or speakers connect.
+- **Calendar:** a new widget with today's and tomorrow's events, and a Join button for video calls. The notch tells you when the next one is near.
+- **Music:** shuffle, repeat, favourite (Apple Music) and a link to the song (Spotify). Each new song shows its cover and title for a moment. Swipe the closed notch with two fingers to change song.
+- **Displays:** choose which screen Isle lives on, hide it while an app fills the screen, and fine-tune how it fits the camera.
+- **Outline:** a thin edge around the notch, for dark windows.
+- **Live notices:** a new Settings page to turn each of these on or off.
+
+### Changed
+- **Dictation writes itself nicely:** filler words go, corrections are put in place, and lists, times and amounts are written as you would type them. This happens on your computer and costs no tokens. Choose “Word for word” if you want every word. Your model only goes over it if you switch that on.
+- **One pointer, every time:** whenever Isle opens, searches or presses something outside the notch, its pointer comes out and shows where, with or without AI.
+- **“Go back”** now goes back a page. It means the previous song only right after a music command.
+- **Let agents use Isle** is now in Settings under Connections, next to what Isle can use itself.
+- **A cleaner closed notch:** both sides are the same width and only as wide as they need to be, with one small thing on the left and one on the right. Nothing hides behind the camera, and it opens and closes without the bounce.
+- **Screenshots:** take a screenshot and the notch widens for a moment, with a small picture of it on the left and a check mark on the right. Click it to open the clipboard. It also reaches the clipboard sooner.
+- **Copying text is silent:** the notch no longer says anything when you copy text or other pictures. They are still kept in the clipboard history.
+
+### Fixed
+- The last word is no longer cut off when you let go of the key while still speaking.
+- A longer pause for thought no longer ends dictation.
+- Very large screenshots and screenshots saved as JPEG now reach the clipboard history too.
+- **Music on Linux:** Isle shows what is playing without needing `playerctl` installed, and a new song shows at once. With two players open it follows the one that is playing, not a paused browser tab.
+- **Music that can't be read:** the player says so, instead of “Nothing playing”.
+
 ## 2.0.3 - 2026-12-25
 
 ### Added

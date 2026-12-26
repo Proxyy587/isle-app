@@ -7,8 +7,8 @@ fn main() {
 /// nothing extra. Everything newer than the oldest macOS Isle runs on is linked weakly: it is simply absent there.
 fn swift() {
     use std::process::Command;
-    let file = "src/platform/native_macos.swift";
-    println!("cargo:rerun-if-changed={file}");
+    let files = ["src/platform/native_macos.swift", "src/platform/ear_macos.swift", "src/platform/calendar_macos.swift", "src/platform/place_macos.swift"];
+    for f in files { println!("cargo:rerun-if-changed={f}"); }
     println!("cargo:rerun-if-changed=build.rs");
     let out = std::env::var("OUT_DIR").unwrap();
     let arch = if std::env::var("CARGO_CFG_TARGET_ARCH").unwrap() == "aarch64" { "arm64" } else { "x86_64" };
@@ -18,8 +18,8 @@ fn swift() {
     c.args(["--sdk", "macosx", "swiftc", "-O", "-parse-as-library", "-emit-library", "-static", "-module-name", "IsleNative", "-target", &format!("{arch}-apple-macosx12.0"), "-Xfrontend", "-disable-all-autolinking", "-runtime-compatibility-version", "none"]);
     // The newer speech engine needs the macOS 26 developer tools. With older ones Isle still builds and uses the earlier engine.
     if sdk >= 26 { c.args(["-D", "NEW_SPEECH"]); } else { println!("cargo:warning=built without the macOS 26 speech engine: these developer tools are older"); }
-    let ok = c.args([file, "-o", &format!("{out}/libislenative.a")]).status().is_ok_and(|s| s.success());
-    assert!(ok, "swiftc could not compile {file}");
+    let ok = c.args(files).args(["-o", &format!("{out}/libislenative.a")]).status().is_ok_and(|s| s.success());
+    assert!(ok, "swiftc could not compile {files:?}");
     println!("cargo:rustc-link-search=native={out}");
     println!("cargo:rustc-link-lib=static=islenative");
     let lib = xcrun(&["--sdk", "macosx", "--show-sdk-path"]) + "/usr/lib/swift";
@@ -33,6 +33,6 @@ fn swift() {
     for l in libs {
         if std::path::Path::new(&format!("{lib}/lib{l}.tbd")).exists() { println!("cargo:rustc-link-arg=-Wl,-weak-l{l}"); }
     }
-    for f in ["Speech", "ScreenCaptureKit", "AVFoundation", "AVFAudio", "CoreMedia", "ImageIO", "CoreGraphics", "Foundation", "AppKit", "WebKit", "PDFKit"] { println!("cargo:rustc-link-arg=-Wl,-weak_framework,{f}"); }
+    for f in ["Speech", "ScreenCaptureKit", "AVFoundation", "AVFAudio", "CoreMedia", "ImageIO", "CoreGraphics", "Foundation", "AppKit", "WebKit", "PDFKit", "EventKit", "CoreML"] { println!("cargo:rustc-link-arg=-Wl,-weak_framework,{f}"); }
     println!("cargo:rustc-link-arg=-Wl,-rpath,/usr/lib/swift");
 }

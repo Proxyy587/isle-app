@@ -14,6 +14,11 @@ pub struct Media {
     pub duration: f64,
     pub art: Option<String>,
     pub app: Option<String>,
+    pub shuffle: Option<bool>,
+    /// "off", "all" or "one".
+    pub repeat: Option<&'static str>,
+    pub loved: Option<bool>,
+    pub url: Option<String>,
 }
 
 #[derive(Deserialize, Debug)]
@@ -22,6 +27,9 @@ pub enum MediaCommand {
     Playpause,
     Next,
     Prev,
+    Shuffle,
+    Repeat,
+    Love,
     Seek(f64),
 }
 
@@ -54,8 +62,42 @@ pub struct Notch {
     pub height: f64,
 }
 
+/// Something about the computer changed (`isle://system`). The page has the same type in bridge.ts.
+#[derive(Serialize, Clone, Debug, PartialEq)]
+#[serde(tag = "kind", rename_all = "camelCase")]
+#[allow(dead_code)] // so far only macOS tells
+pub enum SystemEvent {
+    Volume { level: u8, muted: bool, device: Option<String> },
+    Brightness { level: u8 },
+    /// `what`: plugged, unplugged, low, full, saver-on, saver-off.
+    Power { what: &'static str, percent: u8 },
+    /// `type`: headphones, speaker, display, other.
+    Device { name: String, r#type: &'static str, on: bool, percent: Option<u8> },
+}
+
+/// `start` and `end`: Unix milliseconds. `join`: the video call link found in the event.
+#[derive(Serialize, serde::Deserialize, Clone, Debug, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct CalEvent {
+    pub id: String,
+    pub title: String,
+    pub start: i64,
+    pub end: i64,
+    pub all_day: bool,
+    pub place: Option<String>,
+    pub calendar: String,
+    pub colour: String,
+    pub join: Option<String>,
+}
+
+/// A screen the island can live on. `id` stays the same after a restart; `x`, `y`: its corner in the system's own points.
+#[derive(Serialize, serde::Deserialize, Clone, Debug, PartialEq)]
+pub struct Screen { pub id: String, pub name: String, pub main: bool, pub builtin: bool, #[serde(skip_serializing)] pub x: f64, #[serde(skip_serializing)] pub y: f64 }
+
 pub mod keepawake;
 pub mod voice_types;
+#[cfg(target_os = "macos")]
+mod ear_macos;
 #[cfg_attr(target_os = "macos", path = "speech_macos.rs")]
 #[cfg_attr(target_os = "windows", path = "speech_windows.rs")]
 #[cfg_attr(all(unix, not(target_os = "macos")), path = "speech_linux.rs")]
@@ -263,3 +305,6 @@ mod bmp_tests {
         assert_eq!(bmp_first_pixel_hex(b"nope"), None);
     }
 }
+
+/// Where a dragged file is, in the page's own measure. Only Windows reports it in the screen's dots.
+pub fn drag_point(x: f64, y: f64, scale: f64) -> [f64; 2] { let k = if cfg!(target_os = "windows") { scale.max(0.5) } else { 1.0 }; [x / k, y / k] }

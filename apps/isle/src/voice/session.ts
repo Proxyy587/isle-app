@@ -1,16 +1,18 @@
 // One conversation with the notch, from the key going down to the last thing done. Hearing is native and streams words
 // while you speak; what is said goes to the instant router first and to a model only when that cannot place it. The island
 // only draws `View`.
-import type { AssistLink, BrainEvent, Provider, Sight, SpeechEvent, SpeechSupport, Turn } from "../platform/assist";
+import type { AssistLink, BrainEvent, PrivateSpot, Provider, Sight, SpeechEvent, SpeechSupport, Turn } from "../platform/assist";
 import { isoDay } from "../platform/assist";
 import type { VoiceKey } from "../platform/bridge";
 import { aboutScreen, closed, hangs, nearly, ripe, sameWords, type Early } from "./ahead";
-import { instant } from "./instant";
+import { instant as local, type Known } from "./instant";
+import { left, lead, soon, type Early as Begun } from "./reflex";
 import { Typist, messy, ready } from "./live";
 import { LineReader, type Call, type Line } from "./lines";
 import { releaseOutcome } from "./hold";
 import { known as recall } from "./memory";
 import { Diary } from "./diary";
+import { about, inside, linkNamed, refreshLinks } from "./links";
 import { named as routine, routines, type Did } from "./routines";
 import { LEAD, effort, quickFirst } from "./effort";
 import { early, jobSystem, state, system, tips, type Mode } from "./prompt";
@@ -19,13 +21,16 @@ import { bridge } from "../platform/bridge";
 import { pointerFill } from "../hand/pointers";
 import { load, save } from "../shell/store";
 import { POLISH, plainEnough, question, same, tidy } from "./polish";
+import { named, write as nicely } from "./write";
 import { dictation, stripWake } from "./router";
+import { parseDuration } from "./spoken";
+import { CALLS, SPELL, kindOf, order, spelled, veil } from "./secret";
 import { meant, over, tokens, verdict } from "./turns";
 import { forgetGames } from "./games";
 import { Stopped, type Lender, type Loan, type Reply } from "./guest";
 import { LABEL, LASTING, area, beside, byEye, Lift, Looks, outside, say, shorten, shows, slim, step, tooLong, type Part } from "./steps";
 import { MAX, Swarm, named as who, type HelperView } from "./swarm";
-import { TERMINAL, TOOLS, isTool, looked, snapshot, write, type Done, type Env, type Stage, type Task } from "./tools";
+import { TERMINAL, TOOLS, isTool, looked, numbered, signed, snapshot, write, type Done, type Env, type Stage, type Task } from "./tools";
 import { encodeWav, hasSpeech, toBase64 } from "./wav";
 
 export interface Act { text: string; state: "run" | "ok" | "bad" }
@@ -50,6 +55,12 @@ export interface View {
   opening: boolean;
   /** The microphone is open while it thinks, talks, asks or works: speaking is enough to be heard. */
   open: boolean;
+  /** The person turned the microphone off: nothing opens it but them. */
+  muted: boolean;
+  /** It only waits for its name. What else is said is dropped at once and goes nowhere. */
+  waits: boolean;
+  /** Something private is being said: only dots are shown, and it goes nowhere but into the field. */
+  secret: boolean;
   /** It is reading something aloud right now. */
   aloud: boolean;
   /** The helpers that are at work, or have just finished. */
@@ -57,8 +68,10 @@ export interface View {
   /** The agent from outside that is using Isle right now, or that is telling the person something. */
   by: string;
 }
-const IDLE: View = { k: "idle", rest: false, dictate: false, handsFree: false, heard: "", say: "", acts: [], ask: null, ok: true, job: false, tell: false, opening: false, open: false, aloud: false, helpers: [], by: "" };
+const IDLE: View = { k: "idle", rest: false, dictate: false, handsFree: false, heard: "", say: "", acts: [], ask: null, ok: true, job: false, tell: false, opening: false, open: false, muted: false, waits: false, secret: false, aloud: false, helpers: [], by: "" };
 
+/** Commands that need no model. What is to be done in a connection is never one of them. */
+const instant: typeof local = (t, k, now) => (inside(t) ? null : local(t, k, now));
 /** Only for requests that never look at the screen; a job goes on until it is done. */
 const STEPS: Record<Mode, number> = { fast: 4, normal: 14 }, TOKENS: Record<Mode, number> = { fast: 900, normal: 3000 };
 /** Something that takes many looks at the screen. It has no limit on steps: it ends when it is done, or when the person ends it. */
@@ -92,9 +105,15 @@ const FOLLOW_MS = 6000;
 const ECHO_MS = 900;
 /** In a long job without a word from anybody the microphone closes; the key opens it again. */
 const DEAF_MS = 8 * 60_000;
+/** What was done while the person was still speaking (reflex.ts). `stuck`: something did not work, so the rest waits for the end. */
+interface Ledger { done: Begun[]; said: Done[]; busy: Promise<void> | null; stuck: boolean }
+const OPENS = /^(?:app|url|search|play|window)$/;
+const ledger = (): Ledger => ({ done: [], said: [], busy: null, stuck: false });
 /** An open microphone while Isle is busy with something else. */
 interface Ear { /** Words so far that are Isle's own, or were not meant for it. */ base: number; at: number; heardAt: number; /** The system takes the sound of this computer out of it. */ clean: boolean; count: number }
 type Ask = "act" | "system" | "stuck";
+/** What the panel's buttons say. */
+export type Press = "yes" | "no" | "stop" | "mic" | `stop:${number}`;
 interface Model { id: string; name: string; model: string; sees: boolean }
 /** Everything the model needs for its first answer. `looks`: the request is about the screen, so the first look goes along. */
 interface Plan { p: Model; mode: Mode; sys: string; lift: Lift; ask: string; turns: Turn[]; looks: Looks | null; see: Sight | null }
@@ -104,6 +123,9 @@ const LEAN_MS = 240;
 const HUSH_MS = 330;
 /** A pause this long ends dictation that was started by a tap. */
 const PAUSE_MS = 3000;
+/** With an engine whose words are typed at every pause nobody waits for the end, so there is time to think. */
+const THINK_MS = 8000;
+const CHAT = /^(?:whatsapp|messages|telegram|signal|discord|slack|messenger|wechat)\b/i;
 /** "Type what I say": from here on the words go where the cursor is. */
 const DICTATE = /^(?:(?:start|begin|take|turn on|switch to)\s+)?(?:dictat(?:e|ing|ion))(?: mode| for me| here| now)?[\s.!]*$|^(?:start |begin )?(?:typ(?:e|ing)|writ(?:e|ing))(?: down)? (?:what|everything|whatever) i(?:'m| am)? (?:say|saying|speak|speaking|tell you|dictate)(?: now| here)?[\s.!]*$/i;
 
@@ -160,6 +182,10 @@ export class VoiceSession implements Lender {
 
   /** The head start: the model has been asked although the person may still go on (ahead.ts). */
   private early1: Early<Plan> | null = null; private leanT = 0; private tries = 0; private readied = false;
+  /** Acting along: what has been done of this request already, and what the model is told about it. */
+  private led = ledger(); private ledT = 0; private part = ""; private full = "";
+  /** This request has just opened something: what is on the screen now is not what it is about. */
+  private moved = false;
   /** Of the answer that is being written: what the voice has already been given. */
   private talked = "";
   /** Another app has the microphone, as in a call: Isle keeps quiet and only its name counts. */
@@ -168,7 +194,7 @@ export class VoiceSession implements Lender {
   private trail: Did[] = []; private here: Did | null = null; private lastCall: Call | null = null;
   private diary = new Diary(() => this.stage.settings.voiceDiary);
   /** Something of Isle's is drawn on the screen. */
-  private inked = false;
+  private inked = false; private numbers = false; private numberT = 0;
 
   /** Another agent has Isle's eyes and hands (guest.ts), for as long as `run` lasts: whatever the person begins ends it. */
   private guest: { key: string; by: string; run: number } | null = null; private lent = { by: "", run: -1 }; private homeT = 0;
@@ -178,10 +204,12 @@ export class VoiceSession implements Lender {
 
   constructor(private stage: Stage, private link: AssistLink) {
     void link.seats().then((y) => { this.seats = y; }).catch(() => {});
+    void refreshLinks(link.links);
     link.onSpeech((e) => this.speech(e));
     link.onBrain((e) => { if (e.t === "done" && e.used && !e.id.startsWith("d")) this.diary.took(e.used); if (e.id === this.early1?.id) this.early1.events.push(e); else if (e.id === this.brainId) this.brain?.(e); else this.swarm?.brain(e); });
-    // Nobody talks to a locked computer: the microphone closes and whatever was going on ends.
-    setInterval(() => { if (this.view.k !== "idle" || this.view.open) void this.link.locked().then((y) => { if (y) this.cancel(); }).catch(() => {}); }, 4000);
+    // Nobody talks to a locked computer: the microphone closes and whatever was going on ends. Once it is open again, Isle waits for its name again.
+    setInterval(() => { if (this.quietly && this.doze && !this.wakes && this.stage.settings.voiceStay !== "always") return this.quit(); if (this.view.k !== "idle" || this.view.open || this.wakes) void this.link.locked().then((y) => { this.shut = y; if (y) { if (this.view.k !== "idle") this.cancel(); } else if (this.view.k === "idle") this.wait(); }).catch(() => {}); }, 4000);
+    setTimeout(() => this.wait(), 1500);
     this.rec.onLevel = (l) => this.lvl.forEach((f) => f(l));
     this.rec.onLimit = () => this.commit();
     // Isle was started again for a permission: carry on with what was asked, once.
@@ -192,7 +220,7 @@ export class VoiceSession implements Lender {
   get mode(): Mode { return this.stage.settings.voiceMode; }
 
   private put(p: Partial<View>) {
-    const keys = (v: View) => v.k !== "idle" && !(v.rest && this.doze), was = keys(this.view); this.view = { ...this.view, ...p, helpers: p.helpers ?? this.swarm?.views() ?? (p.acts && !p.acts.length ? [] : this.view.helpers) }; // Esc belongs to the other apps again while it only waits for its name
+    const keys = (v: View) => v.k !== "idle" && !(v.rest && (v.waits || v.muted)), was = keys(this.view); this.view = { ...this.view, ...p, waits: this.doze, muted: p.muted ?? this.off, helpers: p.helpers ?? this.swarm?.views() ?? (p.acts && !p.acts.length ? [] : this.view.helpers) }; // Esc belongs to the other apps again while it only waits for its name
     if (keys(this.view) !== was) this.link.escape(!was);
     if (p.k) { this.phase++; clearTimeout(this.hideT); clearTimeout(this.resumeT); if (p.k === "done") this.resumeT = setTimeout(() => void this.after(this.phase), 60) as unknown as number; }
     this.subs.forEach((f) => f(this.view));
@@ -200,6 +228,7 @@ export class VoiceSession implements Lender {
   /** After an answer: once it has been read out, the conversation goes on or the answer leaves after a while. */
   private async after(phase: number) {
     while (phase === this.phase && this.voice.on) await pause(60); if (phase !== this.phase) return;
+    if (this.off) { if (!this.view.rest) this.hideT = setTimeout(() => this.fold(), this.linger()) as unknown as number; return; }
     if (this.chat && !this.view.dictate && this.support?.available) return this.resume();
     if (this.ear) { await pause(700); if (phase !== this.phase) return; this.deaf(); } // a last chance to say something
     this.hideT = setTimeout(() => this.idle(), this.linger()) as unknown as number;
@@ -209,6 +238,7 @@ export class VoiceSession implements Lender {
   /** After an answer: the microphone opens again with the answer still there, then only the orb is left. */
   private async resume() {
     if (this.swarm) { this.stay ||= this.chat; return this.idle(); } // while helpers work, its ear is open anyway
+    if (this.off) return this.fold();
     const stay = this.stage.settings.voiceStay; if (!this.chat || this.view.k !== "done" || stay === "once") { if (this.view.k === "done") this.idle(); return; }
     // A recording that ends at once, over and over, means the microphone is not really there.
     this.short = performance.now() - this.began < 1500 ? this.short + 1 : 0; if (this.short > 3) return this.idle();
@@ -222,7 +252,7 @@ export class VoiceSession implements Lender {
   private on() { return this.view.k === "listening"; }
   /** Overheard while waiting for its name: forget it and listen afresh. */
   private async afresh() {
-    clearTimeout(this.quietT); this.halt(); this.view = { ...this.view, k: "done", heard: "" }; this.short = performance.now() - this.began < 1000 ? this.short + 1 : 0; if (this.short > 3) return this.idle();
+    clearTimeout(this.quietT); this.halt(); if (this.off) return this.fold(); this.view = { ...this.view, k: "done", heard: "" }; this.short = performance.now() - this.began < 1000 ? this.short + 1 : 0; if (this.short > 3) return this.idle();
     this.again = true; await this.begin(true, false, true);
   }
   /** Nothing said yet: fold away to the orb, still listening. */
@@ -233,9 +263,60 @@ export class VoiceSession implements Lender {
     const j = this.job; if (!j) return; clearTimeout(this.quietT); if (this.view.k === "listening") { this.halt(); this.put({ k: "working", heard: "", rest: false }); }
     if (note) { j.notes.push(note); this.link.wake(); } j.held = false; void this.hark(); // whoever waits for the screen wakes up and hears it
   }
-  private idle() { this.deaf(); this.phase++; clearTimeout(this.hideT); clearTimeout(this.dozeT); this.doze = false; clearTimeout(this.restT); clearTimeout(this.resumeT); this.chat = false; this.again = false;
+  private idle() { this.brief = this.doze && performance.now() - this.waitedAt < 1500 ? this.brief + 1 : 0; this.holdOff = this.brief > 1 ? performance.now() + Math.min(60_000, 1000 * 2 ** this.brief) : 0; this.deaf(); this.phase++; clearTimeout(this.hideT); clearTimeout(this.dozeT); this.doze = false; clearTimeout(this.restT); clearTimeout(this.resumeT); this.chat = false; this.again = false;
     this.view = { ...IDLE }; if (this.swarm) { this.put({ k: "working", job: true }); void this.hark(); return; } // the helpers go on, so they are what there is to see
-    this.link.escape(false); this.subs.forEach((f) => f(this.view)); }
+    this.link.escape(false); this.subs.forEach((f) => f(this.view)); if (this.wakes) { if (this.off) this.fold(); else setTimeout(() => this.wait(), 350); } }
+
+  // ---- the microphone, on and off
+  /** Turned off by the person. Work goes on, and so do answers, but nothing opens the microphone until they turn it on. */
+  private off = false; private offT = 0;
+  /** The computer is locked. */
+  private shut = false;
+  /** A microphone that closes at once, again and again, is tried less and less often. */
+  private holdOff = 0; private waitedAt = 0; private brief = 0;
+  private get wakes() { const s = this.stage.settings; return s.voice && s.voiceWake; }
+  /** Nothing of Isle's is going on that Escape could stop. */
+  get quietly() { const v = this.view; return v.k === "idle" || (v.rest && (v.waits || v.muted)); }
+  /** Only the sign beside the camera is left, with the microphone off: a click on it, or the shortcut, goes on listening. */
+  private fold() {
+    if (!this.wakes) this.chat = true; clearTimeout(this.restT); clearTimeout(this.dozeT); this.doze = false; const chat = this.chat;
+    this.view = { ...IDLE, k: "done", muted: true }; this.put({ k: "done", rest: true }); this.chat = chat; this.link.escape(false);
+    if (!this.wakes && this.stage.settings.voiceStay !== "always") this.hideT = setTimeout(() => this.idle(), FOLD_MS) as unknown as number;
+  }
+  /** Hands-free from the start: listens for its name whenever nothing else is going on. */
+  private wait() {
+    if (!this.wakes || this.off || this.shut || this.view.k !== "idle" || this.swarm || this.job || this.ear) return;
+    const now = performance.now(); if (now < this.holdOff || (this.support && !this.support.here)) return; // what is said in the room must not leave the computer
+    void (async () => {
+      this.support ??= await this.link.speechSupport().catch(() => null); if (!this.support?.here || !this.support.available || this.support.permission === "denied" || this.view.k !== "idle" || !this.wakes || this.off) return;
+      this.doze = true; this.again = true; this.chat = this.stage.settings.voiceStay !== "once"; this.waitedAt = performance.now(); await this.begin(true, false, true);
+    })();
+  }
+  /** On or off. `ms`: turns itself on again after that. */
+  mute(on = !this.off, ms = 0) {
+    clearTimeout(this.offT); const v = this.view;
+    if (v.k === "idle" && !this.wakes) { this.off = false; this.view = { ...IDLE }; this.put({ k: "done", say: `The microphone is off. ${TALK()}` }); return; }
+    if (on === this.off && !ms) return;
+    this.off = on; if (on && ms) this.offT = setTimeout(() => this.unmute(), ms) as unknown as number;
+    if (!on) {
+      if (v.k === "listening") return; if (v.k === "done") { if (!this.chat && this.wakes) { this.idle(); return; } if (this.stage.settings.voiceStay === "once") { this.view = { ...IDLE, k: "done" }; void this.begin(true, false); return; } this.put({ k: "done" }); return; }
+      this.put({}); void this.hark(); return;
+    }
+    if (v.k !== "listening") { this.deaf(); this.put({}); return; }
+    if (v.dictate) { this.off = false; clearTimeout(this.offT); if (v.heard || this.recording) this.commit(); else this.nothing(); return; } // what was said is still written, and that ends it
+    if (this.answer) { this.halt(); this.put({ k: "confirm", heard: "" }); return; } if (this.job) return this.carryOn();
+    this.diary.close("stopped"); this.here = null; this.run++; this.halt(); this.fold();
+  }
+  /** Turned off by voice. Whoever has no key to turn it on again gets it back after a while. */
+  private deafen(ms: number) {
+    const t = ms || (this.wakes ? DEAF_FOR : 0); clearTimeout(this.offT); this.off = true; if (t) this.offT = setTimeout(() => this.unmute(), t) as unknown as number;
+    this.deaf(); this.put({ k: "done", say: t ? `The microphone is off for ${long(t)}. After that I wait for “Hey Isle”` : `The microphone is off. ${TALK()}`, ok: true, acts: [] }); this.aloud(this.view.say);
+  }
+  /** The time is up: it is on again, but only its name counts, because nobody may remember. */
+  private unmute() {
+    if (!this.off) return; this.off = false; const v = this.view; if (v.k === "idle") return this.wait(); if (v.k !== "done" || !v.rest) { this.put({}); void this.hark(); return; }
+    this.doze = true; this.again = true; void this.begin(true, false, true);
+  }
   private end(p: Partial<View> = {}) {
     this.wrote(p.ok !== false, p.say ?? "");
     this.put({ k: "done", ask: null, ok: true, ...p }); const had = this.talked; this.talked = ""; if (!had || !this.view.say.startsWith(had)) return this.aloud(this.view.say);
@@ -271,9 +352,9 @@ export class VoiceSession implements Lender {
   private shush() { this.voice.turn++; this.link.say("", ""); this.silent(); }
   /** Opens the microphone beside whatever is going on. Nothing is said about it when that does not work: the key still does. */
   private async hark() {
-    const s = this.stage.settings; if (!s.voiceCut || this.visiting || this.ear || this.view.dictate || this.recording || this.earFails > 2 || this.view.k === "listening" || this.view.k === "idle") return;
+    const s = this.stage.settings; if (!s.voiceCut || this.off || this.visiting || this.ear || this.view.dictate || this.recording || this.earFails > 2 || this.view.k === "listening" || this.view.k === "idle") return;
     const run = this.run, now = performance.now(), ear: Ear = { base: 0, at: now, heardAt: now, clean: false, count: 0 }; this.ear = ear; this.armed = false; this.lead = 0;
-    try { this.support ??= await this.link.speechSupport(); if (this.ear !== ear) return; if (this.support.permission === "ask") this.support = await this.link.speechSupport(); if (this.ear !== ear) return; if (!this.support.available || this.support.permission !== "granted") { this.ear = null; return; } await this.link.speechStart(s.voiceLang, this.vocab(), true); if (this.ear !== ear && run !== this.run && !this.busy()) void this.link.speechCancel().catch(() => {}); }
+    try { this.support ??= await this.link.speechSupport(); if (this.ear !== ear) return; if (this.support.permission === "ask") this.support = await this.link.speechSupport(); if (this.ear !== ear) return; if (!this.support.available || this.support.permission !== "granted") { this.ear = null; return; } await this.link.speechStart(s.voiceLang, this.vocab(), true); if (this.off || (this.ear !== ear && run !== this.run && !this.busy())) void this.link.speechCancel().catch(() => {}); }
     catch { if (this.ear === ear) { this.ear = null; this.earFails++; } }
   }
   /** Somebody needs the microphone now. */
@@ -281,7 +362,7 @@ export class VoiceSession implements Lender {
   private deaf() { if (!this.ear) return; this.ear = null; void this.link.speechCancel().catch(() => {}); if (this.view.open) this.put({ open: false }); }
   /** The open microphone becomes the one that listens for the next request. */
   private adopt(heard: string) {
-    const ear = this.ear; if (!ear) return; this.ear = null; this.lead = Math.max(this.lead, heard ? 0 : ear.count); this.released = false; this.again = true; this.began = performance.now(); clearTimeout(this.restT); this.partialAt = performance.now();
+    const ear = this.ear; if (!ear) return; this.ear = null; this.fresh(); this.lead = Math.max(this.lead, heard ? 0 : ear.count); this.released = false; this.again = true; this.began = performance.now(); clearTimeout(this.restT); this.partialAt = performance.now();
     this.put({ k: "listening", handsFree: true, dictate: false, opening: false, open: false, heard, rest: false, ...(heard && !this.answer ? { say: "", acts: [], ok: true } : {}) });
   }
   /** Words while Isle is busy: its own voice, somebody else's, or the person who wants something. */
@@ -318,6 +399,9 @@ export class VoiceSession implements Lender {
   key(k: VoiceKey) {
     if (k === "escape") { this.cancel(); return; }
     if (!this.stage.settings.voice) return;
+    if (this.keep) { if (/^(?:dictate-)?(?:down|tap)$/.test(k)) this.keep.press("on"); else if (k === "mute") this.keep.press("mic"); return; }
+    if (k === "mute") return this.mute();
+    if (/^(?:dictate-)?(?:down|tap)$/.test(k)) { clearTimeout(this.offT); this.off = false; } // whoever presses to talk wants to be heard
     const dictate = k === "dictate-down", v = this.view;
     if (k === "down" || dictate) {
       this.downAt = performance.now();
@@ -330,25 +414,27 @@ export class VoiceSession implements Lender {
     } else if (v.k === "listening" && !this.doze) { if (v.heard || this.recording) this.commit(); else this.nothing(); } else { const write = k === "dictate-tap"; this.again = false; this.chat = !write && this.stage.settings.voiceStay !== "once"; void this.begin(true, write); } // the tray menu, which has no key-up
   }
   /** The buttons in the panel. */
-  press(a: "yes" | "no" | "stop" | `stop:${number}`) { if (a === "stop") this.cancel(); else if (a.startsWith("stop:")) this.swarm?.stop(Number(a.slice(5))); else this.answer?.(a === "yes"); }
+  press(a: Press) { if (a === "stop") this.cancel(); else if (this.keep) this.keep.press(a); else if (a === "mic") this.mute(); else if (a.startsWith("stop:")) this.swarm?.stop(Number(a.slice(5))); else this.answer?.(a === "yes"); }
   /** Stop everything: the microphone, the model, what is queued, and every helper. */
   cancel() { const sw = this.swarm; this.swarm = null; this.stay = false; sw?.end(); this.quit(); }
   /** What Isle itself was doing ends. Helpers go on. */
   private quit() {
-    if (this.job) { this.job = null; this.link.rest(); } this.cutOff = "";
-    this.diary.close("stopped"); this.here = null; this.run++; this.chat = false; this.halt(); this.answer?.(false); this.stopOnUp = false; this.shush();
+    if (this.job) { this.job = null; this.rest(); } this.cutOff = "";
+    this.keep?.end(); this.diary.close("stopped"); this.here = null; this.run++; this.chat = false; this.halt(); this.answer?.(false); this.stopOnUp = false; this.shush();
     if (this.brainId) { this.link.cancel(this.brainId); this.brainId = ""; } this.brain?.({ t: "error", id: "", text: "" }); this.brain = null;
     clearTimeout(this.hideT); if (this.view.k !== "idle") this.idle();
   }
-  private halt() { this.lead = 0; this.unhand(); this.unlean(); this.deaf(); clearTimeout(this.quietT); clearTimeout(this.endT); if (this.recording) { this.recording = false; this.rec.cancel(); } else if (this.view.k === "listening" || this.released) void this.link.speechCancel().catch(() => {}); this.released = false; }
+  private fresh() { clearTimeout(this.ledT); this.led = ledger(); this.part = ""; }
+  private halt() { clearTimeout(this.ledT); this.lead = 0; this.unhand(); this.unlean(); this.deaf(); clearTimeout(this.quietT); clearTimeout(this.endT); if (this.recording) { this.recording = false; this.rec.cancel(); } else if (this.view.k === "listening" || this.released) void this.link.speechCancel().catch(() => {}); this.released = false; }
 
   // ---- hearing
   private async begin(handsFree: boolean, dictate: boolean, dozing = false) {
+    if (this.off) return;
     clearTimeout(this.dozeT); if (!dozing) this.doze = false; this.ear = null; this.lead = 0; const said = this.voice.on ? this.view.say : ""; this.shush(); this.earFails = 0; const again = this.again;
     const pending = this.answer ?? this.job; // speaking while a question is up answers it, and during a job it adds to the job
     if (this.job) this.job.held = true;
     if (!pending) { if (!again && (this.view.k !== "idle")) this.dropped(said); if (this.view.k !== "idle") this.cancelQuietly(); this.run++; }
-    this.tries = 0; this.readied = false; this.phone();
+    this.tries = 0; this.readied = false; this.phone(); this.fresh();
     const run = this.run, s = this.stage.settings; this.released = false; this.armed = false; this.partialAt = 0; this.began = performance.now();
     clearTimeout(this.restT); clearTimeout(this.resumeT);
     if (pending || again) { this.view = { ...this.view, heard: "", rest: dozing }; } else this.view = { ...IDLE };
@@ -359,9 +445,9 @@ export class VoiceSession implements Lender {
     }
     try {
       this.support ??= await this.link.speechSupport();
-      if (run !== this.run) return;
-      if (this.support.available) { clearTimeout(this.openT); if (!again) this.openT = setTimeout(() => { if (run === this.run && this.on() && !this.armed) this.put({ opening: true }); }, 380) as unknown as number; await this.link.speechStart(s.voiceLang, this.vocab(), false); }
-      else { await this.rec.start(); this.recording = true; if (run !== this.run) this.halt(); }
+      if (run !== this.run || this.off) return;
+      if (this.support.available) { clearTimeout(this.openT); if (!again) this.openT = setTimeout(() => { if (run === this.run && this.on() && !this.armed) this.put({ opening: true }); }, 380) as unknown as number; await this.link.speechStart(s.voiceLang, dozing && !this.support.onDevice ? CALLS : this.vocab(), false, dozing && this.support.here !== false); if (this.off) void this.link.speechCancel().catch(() => {}); }
+      else { await this.rec.start(); this.recording = true; if (run !== this.run || this.off) this.halt(); }
       if (handsFree && !again) this.quiet();
     } catch (e) { this.support = null; if (this.job && run === this.run) return this.carryOn(); if (run === this.run) this.chat = false; if (run === this.run && again) this.idle(); else if (run === this.run) this.fail(say(e, "Allow the microphone for Isle")); }
   }
@@ -382,7 +468,13 @@ export class VoiceSession implements Lender {
   /** Names the engine should expect: the person's own first, then what is on the notch, then the apps they have. */
   private vocab() { return [...new Set(["Isle", ...this.stage.settings.voiceVocab.split(",").map((x) => x.trim()).filter(Boolean), "Claude", "Codex", "GitHub", "Wordle", "Spotify", "YouTube", "notch", "widget", "glow", "shelf", ...this.stage.screens().map((x) => x.name), ...this.apps.filter((a) => a.length < 24)])].slice(0, 96); }
 
+  /** Names that may have been misheard: the person's own, their apps, and a few everybody knows. */
+  private names() { return [...this.stage.settings.voiceVocab.split(","), ...this.apps, "VS Code", "GitHub", "Spotify", "YouTube", "Codex", "Claude"].map((x) => x.trim()).filter(Boolean); }
+  /** Dictation the way it is to be written, by rules on this computer. */
+  private pen() { return this.stage.settings.voiceWrite === "exact" ? tidy : nicely; }
+
   private speech(e: SpeechEvent) {
+    if (this.keep) return this.keep.hear(e);
     if (e.t === "level" && this.ear) { if (this.job && performance.now() - this.ear.heardAt > DEAF_MS) { this.earFails = 9; this.deaf(); } return; }
     if (e.t !== "level" && this.ear) {
       if (e.t === "ready") { this.armed = true; this.ear.clean = !!e.clean; this.put({ open: true }); return; } if (!this.armed && e.t !== "error") return;
@@ -401,16 +493,39 @@ export class VoiceSession implements Lender {
     if (this.doze && (e.t === "partial" || e.t === "final")) {
       if (!NAMED.test(e.text.trim())) { if (e.t === "final") void this.afresh(); else if (e.text) { clearTimeout(this.quietT); this.quietT = setTimeout(() => void this.afresh(), 1200) as unknown as number; } return; }
       this.doze = false; this.link.escape(true);
+      // Where only its name can be heard on the computer itself, the real microphone opens now.
+      if (this.support && !this.support.onDevice) { this.halt(); this.again = true; this.view = { ...this.view, k: "done", heard: "" }; void this.begin(true, false); return; }
     }
     if (e.t === "partial") {
       if (this.view.dictate && e.firm) this.typeAlong(e.firm);
       // The same words, only written better: that is no new sign of life, so the silence goes on counting.
       if (e.text !== this.view.heard && this.view.heard && sameWords(e.text, this.view.heard)) { this.put({ heard: e.text }); if (!this.released) this.quiet(true); }
-      else if (e.text !== this.view.heard) { this.partialAt = performance.now(); clearTimeout(this.restT); clearTimeout(this.dozeT); this.put({ heard: e.text, rest: false, ...(this.answer ? {} : { say: "", acts: [], ok: true }) }); if (!this.released || !this.support?.sharp) this.lean(); if (this.released) this.early(); else this.quiet(); } }
+      else if (e.text !== this.view.heard) { this.partialAt = performance.now(); clearTimeout(this.restT); clearTimeout(this.dozeT); this.put({ heard: e.text, rest: false, ...(this.answer ? {} : { say: "", acts: this.led.done.length ? this.view.acts : [], ok: true }) }); this.reflex(); if (!this.released || !this.support?.sharp) this.lean(); if (this.released) this.early(); else this.quiet(); } }
     else if (e.t === "final") { clearTimeout(this.quietT); clearTimeout(this.endT); this.released = false; void this.heard(e.text || this.view.heard, e.other); }
   }
-  /** The words so far, without its name. */
-  private words() { return stripWake(this.view.heard).rest.trim() || this.view.heard.trim(); }
+  /** The words so far, without its name and without what has been done already. */
+  private words(heard = this.view.heard) { const t = stripWake(heard).rest.trim() || heard.trim(); return this.led.done.length ? left(t, this.led.done, this.known()).rest : t; }
+  /** Does what is clear and harmless while they go on speaking. */
+  private reflex() {
+    clearTimeout(this.ledT); const l = this.led, v = this.view, s = this.stage.settings;
+    if (!s.voiceEarly || s.voiceGuide || l.busy || l.stuck || l.done.length >= 6 || v.k !== "listening" || v.dictate || !v.heard || this.doze || this.answer || this.job || this.swarm || this.recording || this.call || this.visiting) return;
+    const n = soon(this.words(), this.known(), !v.handsFree); if (!n) return;
+    if (n.wait) { const now = performance.now(), more = Math.max(n.wait - (now - this.partialAt), HUSH_MS - (now - this.voiceAt)); if (more > 0) { this.ledT = setTimeout(() => this.reflex(), more + 5) as unknown as number; return; } }
+    const run = this.run; l.busy = this.act(n, l, run).catch(() => { l.stuck = true; }).finally(() => { l.busy = null; if (this.led === l && run === this.run) { this.lean(); this.reflex(); } });
+  }
+  private async act(n: Begun, l: Ledger, run: number) {
+    const c = n.call, s = this.stage.settings, env = this.env(); if (ELSEWHERE.has(c.t) && (!s.voiceScreen || !(await this.link.allowed(false).catch(() => false)))) { l.stuck = true; return; } // questions wait for the end
+    if (await TOOLS[c.t]!.risk?.(c.a, env, false)) { l.stuck = true; return; } if (run !== this.run || this.view.k !== "listening") return;
+    if (!l.done.length) { this.here = null; this.put({ acts: [] }); }
+    await this.loaded(l.done[l.done.length - 1]?.call, c); if (run !== this.run || this.view.k !== "listening") return;
+    const it: Begun = { text: n.text, call: c }; l.done.push(it); const d = await this.do(c, env, false, true, run, true);
+    if (d.ok) l.said.push(d); else { l.done.pop(); l.stuck = true; if (run === this.run) this.put({ acts: this.view.acts.slice(0, -1) }); }
+  }
+  /** What the model has to know when it only gets the rest of a request. */
+  private partly(whole: string, done: Begun[], wrong: Begun[] = []) {
+    const list = (l: Begun[]) => l.map((d) => `${d.call.t} ${JSON.stringify(d.call.a)}`).join(", ");
+    return `${done.length ? `They said: “${whole.slice(0, 600)}”. The first part is done already, never do it again: ${list(done)}. What follows is only the rest of it\n` : ""}${wrong.length ? `Done too early, they did not mean it: ${list(wrong)}\n` : ""}`;
+  }
   private may() { const s = this.stage.settings, v = this.view; return v.k === "listening" && !v.dictate && !!v.heard && !this.doze && !this.answer && !this.job && !this.swarm && !this.recording && !!s.voiceBrain && s.voiceBrain !== "none"; }
   /** New words: a head start that was made without them is worth nothing, and the next silence may bring another. */
   private lean() {
@@ -422,11 +537,11 @@ export class VoiceSession implements Lender {
   private unlean() { clearTimeout(this.leanT); const e = this.early1; if (!e) return; this.early1 = null; e.off = true; if (e.sent) this.link.cancel(e.id); }
   /** Ask the model now. What it answers waits until the request is over and turns out to be the same (`think`). */
   private guess(over = false) {
-    if (!this.may() || this.early1) return; const said = this.words(), loud = performance.now() - this.voiceAt;
+    if (!this.may() || this.early1) return; if (this.led.busy) { this.leanT = setTimeout(() => this.guess(over), 60) as unknown as number; return; } const all = this.words(), begun = this.stage.settings.voiceGuide ? { first: [], rest: all } : lead(all, this.known()), said = begun.rest, loud = performance.now() - this.voiceAt;
     if (!over && loud < HUSH_MS) { this.leanT = setTimeout(() => this.guess(), HUSH_MS + 20 - loud) as unknown as number; return; } // still speaking, the words are late
     // Every wrong guess has cost something: two are enough, and one when it means that a running model has to start again.
-    if (this.tries >= (this.turns.length && this.stage.settings.voiceBrain === "claude" ? 1 : 2) || !(over ? tokens(said).length >= 3 : ripe(said)) || HALT.test(said) || QUIET.test(said) || BYE.test(said) || DICTATE.test(said) || instant(said, this.known())) return;
-    this.tries++; this.forget(); const e: Early<Plan> = { id: `a${this.run}-${Math.random().toString(36).slice(2, 8)}`, said, events: [], sent: false, off: false, plan: Promise.resolve(null) }; this.early1 = e;
+    if (this.tries >= (this.turns.length && this.stage.settings.voiceBrain === "claude" ? 1 : 2) || !(over ? tokens(said).length >= 3 : ripe(said)) || HALT.test(said) || QUIET.test(said) || BYE.test(said) || DICTATE.test(said) || instant(all, this.known())) return;
+    this.part = this.partly(stripWake(this.view.heard).rest, [...this.led.done, ...begun.first]); this.moved = OPENS.test([...this.led.done, ...begun.first].pop()?.call.t ?? ""); this.tries++; this.forget(); const e: Early<Plan> = { id: `a${this.run}-${Math.random().toString(36).slice(2, 8)}`, said, events: [], sent: false, off: false, plan: Promise.resolve(null) }; this.early1 = e;
     e.plan = (async () => {
       try {
         const [p, front] = await Promise.all([this.pick(this.who(said)), this.link.front().catch(() => null)]); if (!p || e.off) return null;
@@ -439,7 +554,7 @@ export class VoiceSession implements Lender {
   private quiet(on = false) {
     clearTimeout(this.quietT); const v = this.view; if (v.k !== "listening" || !v.handsFree) return; const fast = this.mode !== "normal", from = performance.now();
     // Short when the words are a clear command or a whole sentence, long when they break off in the middle of one.
-    const ms = !v.heard ? 9000 : v.dictate ? PAUSE_MS : this.sure(v.heard) ? (fast ? 400 : 550) : closed(v.heard) ? (fast ? 600 : 850) : hangs(v.heard) ? (fast ? 1250 : 1600) : fast ? 700 : 1000;
+    const ms = !v.heard ? 9000 : v.dictate ? (this.support?.sharp ? THINK_MS : PAUSE_MS) : this.sure(v.heard) ? (fast ? 400 : 550) : closed(v.heard) ? (fast ? 600 : 850) : hangs(v.heard) ? (fast ? 1250 : 1600) : fast ? 700 : 1000;
     const end = () => {
       // The words can lag behind the voice: while somebody is still talking it is not over, unless the noise goes on without words.
       const still = performance.now() - this.voiceAt; if (this.view.heard && still < Math.min(ms, 800) && performance.now() - from < 4500) { this.quietT = setTimeout(end, Math.min(ms, 800) - still + 20) as unknown as number; return; }
@@ -447,7 +562,7 @@ export class VoiceSession implements Lender {
     };
     this.quietT = setTimeout(end, on && v.heard ? Math.max(0, ms - (from - this.partialAt)) : ms) as unknown as number;
   }
-  private sure(text: string) { if (this.answer) return false; const t = stripWake(text).rest; return QUIET.test(t) || BYE.test(t) || DICTATE.test(t) || !!instant(t, this.known()); }
+  private sure(text: string) { if (this.answer) return false; const t = this.led.done.length ? this.words(text) : stripWake(text).rest; return (!t && !!this.led.done.length) || QUIET.test(t) || BYE.test(t) || DICTATE.test(t) || muting(t) !== null || !!instant(t, this.known()); }
   /** The key is up. In fast mode a clear command that has been steady for a moment runs now, without waiting for the last word on it. */
   private commit() {
     if (this.view.k !== "listening") return;
@@ -472,7 +587,7 @@ export class VoiceSession implements Lender {
   }
   /** `other`: the same words as a second engine heard them. */
   private async heard(text: string, other = "") {
-    const t = text.trim(); this.lead = 0; const cutOff = this.cutOff; this.cutOff = "";
+    const t = this.view.dictate ? text.trim() : named(text.trim(), other, this.names()); this.lead = 0; const cutOff = this.cutOff; this.cutOff = "";
     if (this.job && !this.answer) { // spoken into a job: it stops, or it takes this along
       if (HALT.test(stripWake(t).rest) || BYE.test(t)) return this.cancel(); return this.carryOn(t);
     }
@@ -483,12 +598,14 @@ export class VoiceSession implements Lender {
       return this.again ? this.quit() : this.fail("Didn't hear anything");
     }
     if (this.answer) return this.reply(t);
+    if (!this.view.dictate && !this.swarm && ONLY.test(t)) { this.again = true; this.view = { ...this.view, k: "done", heard: "", rest: false }; return this.begin(true, false); } // called, and nothing asked yet
     if (this.swarm && !this.view.dictate) { // "stop" is meant for the helpers, with a name for that one
       const plain = stripWake(t).rest, one = plain.match(/^(?:please )?(?:stop|cancel|end) (?:the )?(.+?)(?: (?:one|helper|agent))?[.!]*$/i), h = one && who(this.swarm.helpers, one[1]!, true);
       if (h) { this.swarm.stop(h.id); return this.idle(); } if (HALT.test(plain)) return this.cancel();
     }
     if (this.view.dictate) return this.dictate(t, other);
-    return this.handle(t, other);
+    clearTimeout(this.ledT); const l = this.led, run = this.run; if (l.busy) { await l.busy; if (run !== this.run) return; } this.led = ledger();
+    return this.handle(t, other, l);
   }
   /** The answer to a question. What is neither yes nor no is something new to go by, and never a yes. */
   private reply(t: string): void {
@@ -529,31 +646,44 @@ export class VoiceSession implements Lender {
     if (!(await this.confirm(`Isle is allowed now. It has to open once more for that to count${this.asked ? ", then it carries on" : ""}`, "Reopen", "Not now", run))) return false;
     if (this.asked) save(LEFT, { said: this.asked, at: Date.now() }); this.link.restart(); await new Promise((r) => setTimeout(r, 4000)); return false;
   }
-  private known() { return { screens: this.stage.screens(), current: this.stage.current(), apps: this.apps, specs: this.stage.specs(), crew: this.crew, ink: this.inked, routines: routines(), last: this.visiting ? null : this.lastCall }; }
+  private known(): Known { return { prev: this.led.done[this.led.done.length - 1]?.call ?? null, screens: this.stage.screens(), current: this.stage.current(), apps: this.apps, specs: this.stage.specs(), crew: this.crew, ink: this.inked, numbers: numbered(this.link), routines: routines(), last: this.visiting ? null : this.lastCall }; }
   /** The words are known: decide and act. Also the way in for tests and the browser. */
-  async handle(text: string, other = "") {
-    if (this.job) { this.job = null; this.link.rest(); }
-    const run = ++this.run, said = stripWake(text).rest.trim() || text.trim(); this.asked = said; this.forget();
-    this.view = { ...this.view, dictate: false, ask: null, say: "", acts: [], ok: true, helpers: [] };
+  async handle(text: string, other = "", led = ledger()) {
+    if (this.job) { this.job = null; this.rest(); }
+    const run = ++this.run, whole = stripWake(text).rest.trim() || text.trim(), before = led.done, known = (): Known => ({ ...this.known(), prev: wanted[wanted.length - 1]?.call ?? null }), gone = before.length ? left(whole, before, { ...this.known(), prev: null }) : { rest: whole, kept: 0 }, wanted = before.slice(0, gone.kept);
+    let said = gone.rest; this.asked = said; this.full = before.length ? whole : ""; this.part = this.partly(whole, wanted, before.slice(gone.kept)); this.moved = OPENS.test(before[before.length - 1]?.call.t ?? ""); this.forget();
+    this.view = { ...this.view, dictate: false, ask: null, say: "", acts: before.length ? this.view.acts : [], ok: true, helpers: [] };
     if (BYE.test(said) || QUIET.test(said)) this.unlean();
     // "Shut down", "that's all": out of the way, but in a conversation still there for the next thing you say.
     if (BYE.test(said)) return this.idle();
     if (QUIET.test(said)) return this.hush();
+    const deaf = this.visiting ? null : muting(said); if (deaf !== null) { this.unlean(); return this.deafen(deaf); }
     if (DICTATE.test(said) && !this.visiting) { this.chat = false; this.again = false; return this.begin(true, true); }
-    this.here = { said, calls: [], job: false }; this.diary.open(said);
+    this.here = { said: whole, calls: before.map((d) => d.call), job: false }; this.diary.open(whole); for (const d of led.said) this.diary.step(d.text, d.ok); if (before.length) this.lastCall = before[before.length - 1]!.call;
+    const finished = (last: Done | null, calls: Call[]) => { this.forget(); this.turnsAt = performance.now(); this.since = [...this.since, `"${whole.slice(0, 160)}" (done: ${calls.map((c) => c.t).join(", ")})`].slice(-6); this.showChange(last); return this.end({ say: last?.say ?? (last && !last.ok ? last.text : ""), ok: !!last?.ok }); };
+    if (!said && before.length) { this.unlean(); return finished(led.said[led.said.length - 1] ?? null, before.map((d) => d.call)); } // all of it was done while they were speaking
     if (!this.apps.length) this.apps = await this.link.apps().catch(() => []);
     if (run !== this.run) return;
     // Two engines rarely make the same mistake: when the first version is no command, the second may be one.
-    const second = stripWake(other).rest.trim(), now = instant(said, this.known()) ?? (second ? instant(second, this.known()) : null);
+    const heard2 = stripWake(other).rest.trim(), l2 = before.length && heard2 ? left(heard2, before, { ...this.known(), prev: null }) : null, second = l2 ? (l2.kept === gone.kept ? l2.rest : "") : heard2, now = instant(said, known()) ?? (second ? instant(second, known()) : null);
     if (now) {
       this.unlean(); const kept = now.length === 1 && now[0]!.t === "routine.run" ? routine(routines(), String(now[0]!.a.name)) : null;
       if (kept?.words) return this.think(kept.words, run, "", said); // in their own words, so they are carried out as if said now
-      this.put({ k: "working", heard: said }); const env = this.env(); let last: Done | null = null, edited = false;
-      for (const c of now) { if (TOOLS[c.t]?.edits && !edited) { edited = true; snapshot(this.stage); } last = await this.do(c, env, false, true, run); if (run !== this.run) return; if (!last.ok) break; }
+      this.put({ k: "working", heard: whole }); const env = this.env(); let last: Done | null = null, edited = false;
+      let prev = known().prev; for (const c of now) { await this.loaded(prev, c); if (run !== this.run) return; prev = c; if (TOOLS[c.t]?.edits && !edited) { edited = true; snapshot(this.stage); } last = await this.do(c, env, false, true, run); if (run !== this.run) return; if (!last.ok) break; }
       // Nothing by exactly that name: someone has to look for it.
       if (last && !last.ok && last.data === "miss") { this.put({ acts: [] }); return this.think(said, run, ""); }
-      this.forget(); this.turnsAt = performance.now(); this.since = [...this.since, `"${said.slice(0, 160)}" (done: ${now.map((c) => c.t).join(", ")})`].slice(-6); this.showChange(last);
-      return this.end({ say: last?.say ?? (last && !last.ok ? last.text : ""), ok: !!last?.ok });
+      return finished(last, [...before.map((d) => d.call), ...now]);
+    }
+    // Not clear as a whole. What it begins with may be: that is done now, and the model only gets the rest.
+    if (!this.stage.settings.voiceGuide) {
+      const l = lead(said, known()), did: Begun[] = []; let edited = false; if (l.first.length) { this.full = whole; this.put({ k: "working", heard: whole }); }
+      let prev = known().prev; for (const f of l.first) {
+        await this.loaded(prev, f.call); if (run !== this.run) return; prev = f.call;
+        if (TOOLS[f.call.t]?.edits && !edited) { edited = true; snapshot(this.stage); } const d = await this.do(f.call, this.env(), false, true, run); if (run !== this.run) return;
+        if (!d.ok) { this.put({ acts: this.view.acts.slice(0, -1) }); if (d.text === "You said no") return this.end({ ok: false }); break; } did.push(f);
+      }
+      if (did.length) { const all = [...wanted, ...did]; said = did.length === l.first.length ? l.rest : left(said, did, known()).rest; this.asked = said; this.part = this.partly(whole, all, before.slice(gone.kept)); this.moved = OPENS.test(all[all.length - 1]!.call.t); return this.think(said, run, ""); }
     }
     await this.think(said, run, plainly(second) === plainly(said) ? "" : second);
   }
@@ -567,14 +697,15 @@ export class VoiceSession implements Lender {
   private forget() { if (performance.now() - this.turnsAt > FORGET_MS) { this.turns = []; this.since = []; this.tainted = false; this.trail = []; this.lastCall = null; } }
   private showChange(d: Done | null) { if (d?.ok && d.show) this.stage.reveal(d.show); }
 
-  /** Run one call, asking first when it cannot be taken back. `direct`: the person said exactly this, so their words are the yes. */
-  private async do(c: Call, env: Env, tainted: boolean, direct: boolean, run: number): Promise<Done> {
-    const tool = TOOLS[c.t]!, job = this.job; const act: Act = { text: LABEL[c.t] ?? "Working", state: "run" }, by = this.visiting;
+  /** Run one call, asking first when it cannot be taken back. `along`: they are still speaking, so it goes on listening. `direct`: the person said exactly this, so their words are the yes. */
+  private async do(c: Call, env: Env, tainted: boolean, direct: boolean, run: number, along = false): Promise<Done> {
+    const tool = TOOLS[c.t]!, job = this.job; const act: Act = { text: c.t === "mcp" ? `Asking ${linkNamed(String(c.a.to ?? ""))?.name ?? "a connection"}` : LABEL[c.t] ?? "Working", state: "run" }, by = this.visiting;
     if (by && !LEND.has(c.t)) return { ok: false, text: "not done: Isle does not do that for other agents" };
     if (c.t === "routine.run") return this.routine(String(c.a.name ?? ""), env, tainted, direct, run);
     if (this.stage.settings.voiceGuide && TOUCHES.has(c.t)) return { ok: false, text: direct ? "“Only show me how” is on in Settings, Voice, so I do not touch your apps" : "not done: they want to be shown, not have it done. Point at it with show or draw, one step at a time" };
     if (ELSEWHERE.has(c.t) && !this.stage.settings.voiceScreen) return { ok: false, text: "Acting in other apps is off in Settings, Voice" };
     if (ELSEWHERE.has(c.t) && !(await this.access(run))) return { ok: false, text: NEEDS };
+    if (c.t === "secret") return along || by ? { ok: false, text: "not done: only the person can start that" } : this.secret(c, run);
     const r = (direct && c.t === "keys") || (by && c.t === "url" && LOCAL.test(String(c.a.url ?? ""))) ? null : ((await tool.risk?.(c.a, env, tainted)) ?? null), once = (r && typeof r === "object" && r.once) || "", q = (r && typeof r === "object" ? r.q : r) || (this.stage.settings.voiceAsk && !direct ? step(this.link, c) : null);
     if (run !== this.run) return { ok: false, text: "Stopped" };
     if (q && !(once && job?.granted.has(once))) {
@@ -582,22 +713,81 @@ export class VoiceSession implements Lender {
       if (once) job?.granted.add(once);
     }
     if (run !== this.run) return { ok: false, text: "Stopped" };
-    this.put({ k: "working", acts: [...this.view.acts, act].slice(-5) }); if (job) this.link.handSay(beside(this.link, c));
+    this.put({ ...(along ? {} : { k: "working" as const }), acts: [...this.view.acts, act].slice(-5) }); const out = (OUT.has(c.t) || SEEN.test(String(c.t === "computer" && c.a.do))) && !by && this.point(); if (job || out) this.link.handSay(beside(this.link, c));
     // Isle's own Escape would come straight back to it as "stop".
     const esc = c.t === "keys" && /(?:^|\+)\s*esc(?:ape)?\s*$/i.test(String(c.a.combo ?? "")); if (esc) { this.link.escape(false); await new Promise((r) => setTimeout(r, 50)); }
     let d: Done; try { d = await tool.run(c.a, env); } catch (e) { d = { ok: false, text: say(e, "That did not work") }; }
-    if (d.ok && c.t.startsWith("draw")) this.inked = c.t === "draw"; else if (tool.acts && this.inked) { this.inked = false; this.link.wipe(); } // it is about what was there before
+    if (d.ok && c.t.startsWith("draw")) { this.inked = c.t !== "draw.clear"; this.numbers = c.t === "draw.numbers"; } else if (tool.acts && this.inked) { this.inked = false; this.link.wipe(); } // it is about what was there before
+    if (this.numbers && tool.acts && direct && d.ok) { clearTimeout(this.numberT); this.numberT = setTimeout(() => { if (this.numbers && !this.job && !this.swarm) void Promise.resolve(TOOLS["draw.numbers"]!.run({}, this.env())).then((x) => { this.inked = x.ok; }); }, 1100) as unknown as number; } // the next ones, until they say "hide numbers"
     if (esc) setTimeout(() => { if (run === this.run && this.view.k !== "idle") this.link.escape(true); }, 90);
     this.diary.step(d.ok && c.t === "type" ? `Typed ${[...String(c.a.text ?? "")].length} letters` : c.t === "remember" ? "Noted what it found" : d.text, d.ok); if (d.ok && this.here && run === this.run && !by) { this.here.calls.push(c); if (job) this.here.job = true; this.lastCall = c; }
-    if (job && run === this.run) this.link.handSay(""); if (run === this.run) this.put({ acts: this.view.acts.map((x) => (x === act ? { text: d.text, state: d.ok ? "ok" : "bad" } : x)) });
+    if (out && d.ok && (OPENS.test(c.t) || c.t === "file.open" || c.t === "computer")) this.link.arrive(); if (out) this.home();
+    if (job && run === this.run && !(out && OPENS.test(c.t))) this.link.handSay(""); if (run === this.run) this.put({ acts: this.view.acts.map((x) => (x === act ? { text: d.text, state: d.ok ? "ok" : "bad" } : x)) });
     return d;
   }
+  /** What was just opened needs a moment before anything in it can be used. */
+  private async loaded(prev: Call | null | undefined, c: Call) { if (prev && OPENS.test(prev.t) && TOOLS[c.t]?.acts) await new Promise((r) => setTimeout(r, /^(?:app|window)$/.test(prev.t) ? 350 : 1400)); }
   /** What was kept under a name, step by step. One that does not work does not stop the rest. */
   private async routine(name: string, env: Env, tainted: boolean, direct: boolean, run: number): Promise<Done> {
     const r = routine(routines(), name); if (!r) return { ok: false, text: "No routine with that name" }; if (!r.steps) return { ok: true, text: r.name, data: `they saved this, do it now: ${r.words}` };
     const bad: string[] = []; if (r.steps.some((c) => TOOLS[c.t]?.edits)) snapshot(this.stage);
     for (const c of r.steps) { if (!isTool(c.t) || c.t.startsWith("routine.")) continue; const d = await this.do(c, env, tainted, direct, run); if (run !== this.run) return { ok: false, text: "Stopped" }; if (!d.ok) bad.push(d.text); }
     return { ok: bad.length < r.steps.length, text: r.name, say: bad.length ? `${r.name}, but not all of it: ${bad.join(". ").slice(0, 200)}` : `${r.name}: done` };
+  }
+  // ---- something private, said aloud
+  /** While it is being said every word goes here and nowhere else: not to a model, the history, the memory or a file. */
+  private keep: { hear(e: SpeechEvent): void; press(a: Press | "on"): void; end(): void } | null = null;
+  /** What was put into fields that show it, to be taken out of what a model gets to see. Forgotten after a while. */
+  private veils: { text: string; at: number }[] = [];
+  /** One look, without anything private the person has just put there. */
+  private async eye(...a: Parameters<AssistLink["see"]>): Promise<Sight> {
+    const see = await this.link.see(...a), now = Date.now(); this.veils = this.veils.filter((v) => now - v.at < VEIL_MS); if (!this.veils.length) return see;
+    const all = this.veils.map((v) => v.text); let hit = this.veils.some((v) => now - v.at < 60_000); const over = (t: string) => { const x = veil(t, all); if (x !== t) hit = true; return x; };
+    const elements = see.elements.map((e) => ({ ...e, name: over(e.name), ...(e.value ? { value: over(e.value) } : {}) })), selection = over(see.selection), title = over(see.title); return { ...see, elements, selection, title, image: hit ? "" : see.image };
+  }
+  private async secret(c: Call, run: number): Promise<Done> {
+    const kind = kindOf(c.a.what), n = Number.isInteger(c.a.n) ? (c.a.n as number) : null, no = (text: string): Done => ({ ok: false, text });
+    let spot: PrivateSpot; try { spot = await this.link.privateSpot(n); } catch (e) { return no(say(e, "That field cannot be filled in")); } if (run !== this.run) return no("Stopped");
+    if (kind === "password" && !spot.secure) return no("That is not a password field, so a password would be there for all to read. Look for the right one");
+    this.support = await this.link.speechSupport().catch(() => this.support); if (run !== this.run) return no("Stopped");
+    if (!this.support?.here || this.support.permission === "denied") return no("not done: this computer cannot hear it without sending the sound away, so Isle does not ask for it. Try the sign-in that is saved in the browser or password manager, or another way to sign in");
+    const act: Act = { text: `Your ${kind} for ${spot.site || spot.app}`, state: "run" }, job = this.job; if (job) job.held = true; this.shush(); this.deaf(); this.put({ acts: [...this.view.acts, act].slice(-5) });
+    const text = await this.told(kind, spot.site || spot.title || spot.app, run); if (job && job === this.job) job.held = false;
+    const end = (d: Done): Done => { if (run === this.run) this.put({ k: "working", ask: null, heard: "", secret: false, open: false, tell: false, acts: this.view.acts.map((x) => (x === act ? { text: d.text, state: d.ok ? "ok" : "bad" } : x)) }); this.diary.step(d.text, d.ok); if (run === this.run) void this.hark(); return d; };
+    if (run !== this.run) return no("Stopped"); if (text === null) return end(no("You said no"));
+    if (!text) return end({ ok: true, text: "They filled it in themselves" });
+    if (!spot.secure) this.veils.push({ text, at: Date.now() });
+    if (job) job.since = performance.now(); this.point();
+    try { await this.link.privateFill(n, spot.site, text); signed(this.link); return end({ ok: true, text: `Filled in the ${kind}` }); } catch (e) { return end(no(say(e, "It could not be filled in"))); }
+  }
+  /** Asks for it and listens. The words, "" when they have typed it themselves, or null when they would rather not. */
+  private told(kind: string, where: string, run: number): Promise<string | null> {
+    const s = this.stage.settings, k = kindOf(kind); return new Promise((done) => {
+      let all: string[] = [], now = "", open = false, off = false, shown = false, fails = 0, over = false, turn = 0, pauseT = 0; const whole = () => all.join("") + now;
+      const last = setTimeout(() => end(null), 5 * 60_000), end = (t: string | null) => { if (over) return; over = true; clearTimeout(last); clearTimeout(pauseT); this.keep = null; void this.link.speechCancel().catch(() => {}); if (this.speaks()) this.link.say("", ""); all = []; now = ""; done(t); };
+      const draw = () => { const t = whole(); this.put({ k: "confirm", secret: true, tell: true, open, muted: off, say: "", heard: shown ? t.replace(/ /g, "␣") : "•".repeat([...t].length), ask: { text: t ? `${[...t].length} characters for ${where}. Fill it in?` : `Say your ${kind} for ${where}`, yes: t ? "Fill in" : "I typed it", no: "Cancel" } }); };
+      const listen = async () => { if (over || off) return; const mine = ++turn; open = false; try { await this.link.speechStart(s.voiceLang, SPELL, false, true); if (over || off || mine !== turn) void this.link.speechCancel().catch(() => {}); } catch (e) { wrong(say(e, "The microphone did not open")); } };
+      const wrong = (why: string) => { if (over) return; if (++fails > 3) { this.put({ say: why }); off = true; open = false; draw(); return; } setTimeout(() => void listen(), 400); };
+      const take = (text: string) => {
+        now = ""; const o = order(text, !!whole());
+        if (o === "cancel") return end(null); if (o === "yes") return end(whole());
+        if (o === "again") all = []; else if (o === "back") { const t = [...whole()].slice(0, -1).join(""); all = t ? [t] : []; } else if (o === "show") shown = !shown; else { const t = spelled(text, k); if (t) all.push(t); }
+        draw(); void listen();
+      };
+      this.keep = {
+        end: () => end(null),
+        press: (a) => { if (a === "yes") return end(whole()); if (a === "no") return end(null); if (a === "on" ? !off : a !== "mic") return; off = a === "mic" ? !off : false; clearTimeout(pauseT); now = ""; if (off) { turn++; open = false; void this.link.speechCancel().catch(() => {}); } else { fails = 0; void listen(); } draw(); },
+        hear: (e) => {
+          if (over || off) return; if (e.t === "level") { this.lvl.forEach((f) => f(e.level)); return; }
+          if (e.t === "ready") { open = true; draw(); return; } if (!open) return; if (e.t === "error") { open = false; return wrong(e.text); }
+          if (e.t === "partial") { if (!e.text) return; fails = 0; now = order(e.text, !!all.length) ? "" : spelled(e.text, k); draw(); clearTimeout(pauseT); pauseT = setTimeout(() => void this.link.speechStop().catch(() => {}), order(e.text, !!all.length) ? 600 : 1800) as unknown as number; return; }
+          clearTimeout(pauseT); open = false; take(e.text);
+        },
+      };
+      draw(); if (!this.speaks()) return void listen();
+      this.link.say(`Say your ${kind} for ${where}`, s.voiceVoice); // it must not hear itself, so it waits until that is said
+      void (async () => { await pause(300); for (let i = 0; i < 200 && !over && (await this.link.saying().catch(() => false)); i++) await pause(80); if (run === this.run) void listen(); })();
+    });
   }
   private confirm(text: string, yes: string, no: string, run: number, about: Ask = "system"): Promise<boolean> {
     if (run !== this.run) return Promise.resolve(false);
@@ -609,7 +799,7 @@ export class VoiceSession implements Lender {
 
   // ---- lent to another agent
   /** Nobody is using Isle: it rests, or only waits for its name. An answer that is still being read is left to be read. */
-  private get spare() { const v = this.view; return !this.answer && !this.job && !this.swarm && !this.voice.on && (v.k === "idle" || (v.k === "done" && !!v.by) || (v.k === "listening" && v.rest && !v.heard)); }
+  private get spare() { const v = this.view; return !this.answer && !this.job && !this.swarm && !this.voice.on && (v.k === "idle" || (v.k === "done" && !!v.by) || (v.rest && !v.heard && (v.k === "listening" || (v.k === "done" && v.muted)))); }
   async lend<T>(key: string, by: string, wanted: () => boolean, f: (l: Loan) => Promise<T>): Promise<T> {
     for (let i = 0; i < 200 && wanted() && !this.spare; i++) await pause(200);
     if (await this.link.locked().catch(() => false)) throw new Error("The computer is locked, so there is nobody to ask and nothing to see");
@@ -630,7 +820,7 @@ export class VoiceSession implements Lender {
         this.diary.close("ok"); this.job = null; this.lent = { by: owner, run }; this.link.handSay(""); if (this.view.k !== "done") { if (chat) this.view = { ...IDLE, k: "done" }; else this.idle(); }
         if (chat) { this.chat = true; void this.resume().then(() => this.settle()); }
         // Its cursor stays out for a moment, because agents come back; then it goes home and the pictures are forgotten.
-        this.homeT = setTimeout(() => { if (!this.job && !this.swarm) this.link.rest(); }, 20_000) as unknown as number;
+        this.homeT = setTimeout(() => { if (!this.job && !this.swarm) this.rest(); }, 20_000) as unknown as number;
       }
       if (this.guest?.run === run && run !== this.run) this.guest = null;
     }
@@ -648,7 +838,7 @@ export class VoiceSession implements Lender {
     if (o.app) { if (VAULT.test(o.app)) return { text: "Isle shows no agent what is in there", error: true }; try { await this.link.openApp(o.app); await pause(500); } catch (e) { return { text: say(e, "Could not open that app"), error: true }; } }
     if (run !== this.run) return { text: "" }; this.put({ acts: [{ text: "Looking", state: "run" }] });
     const b = await this.barred(by, o.picture, run); if (b.why || run !== this.run) return { text: b.why, error: true }; const part = area(o.at);
-    let why = ""; for (let i = 0; i < 3; i++) { try { const see = await this.link.see(b.eyes, o.all, b.eyes ? part : undefined); looked(this.link, see.elements, see); this.diary.step(`Looked at ${see.app || "the screen"}`, true); const l = new Looks().take(see, "", part, [], 0); return { text: l.text, image: l.image }; } catch (e) { why = say(e, "The screen could not be read"); await pause(350); } if (run !== this.run) break; }
+    let why = ""; for (let i = 0; i < 3; i++) { try { const see = await this.eye(b.eyes, o.all, b.eyes ? part : undefined); looked(this.link, see.elements, see); this.diary.step(`Looked at ${see.app || "the screen"}`, true); const l = new Looks().take(see, "", part, [], 0); return { text: l.text, image: l.image }; } catch (e) { why = say(e, "The screen could not be read"); await pause(350); } if (run !== this.run) break; }
     return { text: why, error: true };
   }
   private async lendAct(steps: Call[], picture: boolean, granted: Set<string>, by: string, run: number, same: boolean): Promise<Reply> {
@@ -735,27 +925,27 @@ export class VoiceSession implements Lender {
 
   /** Puts together what the model is asked. When it is about the screen, and Isle may look, it sees it straight away: that saves asking for it. */
   private async plan(said: string, other: string, p: Model, front: string | null, own: boolean): Promise<Plan> {
-    const s = this.stage.settings, by = this.visiting, had = by ? [] : this.turns, mode = this.mode, before = this.since.length && !by ? `Before this:\n${this.since.join("\n")}\n` : "", mine = s.voiceRemember && !by ? recall(front) : "";
+    const s = this.stage.settings, by = this.visiting, had = by ? [] : this.turns, mode = this.mode, before = `${this.since.length && !by ? `Before this:\n${this.since.join("\n")}\n` : ""}${by ? "" : this.part}`, mine = s.voiceRemember && !by ? recall(front) : "";
     const ask = `<now>\n${state(this.stage, front)}\n${this.swarm ? `helpers at work: ${this.swarm.views().map((v) => `${v.name} (${v.state === "work" ? v.text || "working" : v.state})`).join(", ")}\n` : ""}${mine ? `${mine}\n` : ""}${s.voiceGuide ? "they want to be shown how, never have it done: point and explain with show and draw, one step at a time, and do not click or type yourself\n" : ""}${before}</now>\n${said}${other ? `\n(a second listener heard: ${other})` : ""}`;
     const plain = (): Plan => {
       // What the conversation has been told already need not be told again.
-      const told = had.map((t) => t.text).join("\n"), more = early(`${said} ${other}`, by ? [] : this.stage.specs()).split("\n\n").filter((x) => !x.split("\n").every((l) => told.includes(l))).join("\n\n"), full = more ? `${ask}\n\n${more}` : ask;
+      const told = had.map((t) => t.text).join("\n"), more = (by ? "" : early(`${said} ${other}`, this.stage.specs())).split("\n\n").filter((x) => !x.split("\n").every((l) => told.includes(l))).join("\n\n"), full = more ? `${ask}\n\n${more}` : ask;
       return { p, mode, sys: this.system(mode), lift: new Lift(this.who(said) === "fast"), ask: full, turns: [...had, { role: "user", text: full }], looks: null, see: null };
     };
-    if (!own || !s.voiceScreen || this.swarm || !aboutScreen(said, !had.length)) return plain();
+    if (!own || this.moved || !s.voiceScreen || this.swarm || !aboutScreen(said, !had.length) || about(said).length) return plain(); // a connection needs no picture of the screen
     const eyes = p.sees && !this.blind; // never a question about a permission here: they may still be speaking
     if (!(await Promise.all([this.link.allowed(false), eyes ? this.link.sight(false) : true])).every(Boolean)) return plain();
-    let see: Sight; try { see = await this.link.see(eyes, false); } catch { return plain(); }
+    let see: Sight; try { see = await this.eye(eyes, false); } catch { return plain(); }
     const lift = this.lift(said, p), q = lift.quick ? p : ((await this.pick("normal").catch(() => null)) ?? p), looks = new Looks(), l = looks.take(see, "", undefined, [], 0);
     const tip = this.tips(said, front), full = tip ? `${ask}\n\n${tip}` : ask;
     return { p: q, mode: "normal", sys: this.jobs(), lift, ask: full, turns: [...had, { role: "user", text: `${full}\n${l.text}`, ...(l.image ? { image: l.image } : {}) }], looks, see };
   }
   /** What this job needs to know beyond the usual. */
-  private tips(said: string, front: string | null, told = "") { return tips(this.stage.settings.voiceGuide ? `${said} (show how)` : said, front ?? "", [told.includes("\nFILES\n") ? "files" : "", told.includes("\nCODING AGENTS\n") ? "agents" : ""]); }
+  private tips(said: string, front: string | null, told = "") { return tips(this.stage.settings.voiceGuide ? `${said} (show how)` : said, front ?? "", [told.includes("\nFILES\n") ? "files" : "", told.includes("\nCODING AGENTS\n") ? "agents" : "", told.includes("\nCONNECTIONS\n") ? "connections" : ""]); }
   private request(id: string, p: Model, sys: string, turns: Turn[], mode: Mode, job: boolean) { return this.link.ask({ id, provider: p.id, model: p.model, system: sys, turns: p.id === "claude" ? turns : slim(turns), max_tokens: TOKENS[mode], what: job ? "job" : "ask", day: isoDay(), hour: new Date().getHours() }); }
 
   private async think(said: string, run: number, other = "", shown = said) {
-    const s = this.stage.settings, from = this.partialAt && performance.now() - this.partialAt < 8000 ? this.partialAt : performance.now(); this.talked = ""; this.phone(); this.put({ k: "thinking", heard: shown }); void this.hark(); this.link.brisk(this.mode === "fast");
+    const s = this.stage.settings, from = this.partialAt && performance.now() - this.partialAt < 8000 ? this.partialAt : performance.now(); this.talked = ""; this.phone(); this.put({ k: "thinking", heard: (shown === said && this.full) || shown }); void this.hark(); this.link.brisk(this.mode === "fast");
     if (s.voiceBrain === "none") return this.fail("That needs an AI model. Pick one in Settings, Voice");
     let p: Awaited<ReturnType<VoiceSession["pick"]>>; let front: string | null;
     try { [p, front] = await Promise.all([this.pick(this.who(said)), this.link.front().catch(() => null)]); } catch (e) { return this.fail(say(e, "Could not reach a model")); }
@@ -771,7 +961,7 @@ export class VoiceSession implements Lender {
     // Asked already, with these very words? Then the answer is on its way, or here.
     let head = this.early1 && !this.early1.off && sameWords(this.early1.said, said) && nearly(said, other) ? this.early1 : null; if (!head) this.unlean();
     let plan = head ? await head.plan : null; if (run !== this.run) return; if (!plan || !head || head.off || head.events.some((e) => e.t === "error")) { this.unlean(); head = null; plan = await this.plan(said, other, p, front, shown === said); if (run !== this.run) return; }
-    const led = !!head; p = plan.p; let { mode, sys, lift, turns, ask } = plan;
+    this.part = this.full = ""; this.moved = false; const led = !!head; p = plan.p; let { mode, sys, lift, turns, ask } = plan;
     if (plan.looks) { this.job = { run, since: performance.now(), held: false, notes: [], granted: new Set(), looks: plan.looks, log: [] }; looked(this.link, plan.see!.elements, plan.see); this.tainted = true; env.job = this.solo(run, this.mode === "fast"); }
     const asks = !!plan.looks && ASKS.test(said) && !DOES.test(said); // "where is the send button" must never press it
     let first = 0; const began = () => { if (first) return; first = performance.now() - from; clock({ ms: Math.round(first), ahead: led, screen: !!plan!.looks, at: Date.now() }); };
@@ -863,12 +1053,20 @@ export class VoiceSession implements Lender {
   }
 
   // ---- a job: look, act, look again
-  private finish() { if (this.job) { this.job = null; this.link.rest(); this.view = { ...this.view, job: false, tell: false }; } }
+  private finish() { if (this.job) { this.job = null; this.rest(); this.view = { ...this.view, job: false, tell: false }; } }
   /** Its hands come out: from now on it can be seen that it is working in an app. For a question about the screen they never do. */
   private reach() {
-    if (!this.job || this.job.shown) return; this.job.shown = true; if (!this.view.job) this.put({ job: true }); const s = this.stage.settings; if (!s.voiceCursor) return;
-    this.link.hand({ pointer: s.voicePointer, fill: pointerFill(s.voicePointerColour, s.accent), say: s.voicePointerSay, mac: /mac/i.test(globalThis.navigator?.platform ?? ""), text: "" });
+    if (!this.job || this.job.shown) return; this.job.shown = true; if (!this.view.job) this.put({ job: true }); this.point();
   }
+  /** One rule for Isle's pointer: it is out whenever Isle does something outside the notch, with a model or without. */
+  private pointing = false; private homeAt = 0;
+  private point(): boolean {
+    const s = this.stage.settings; if (!s.voiceCursor || this.swarm) return false; clearTimeout(this.homeAt); if (this.pointing) return true; this.pointing = true;
+    this.link.hand({ pointer: s.voicePointer, fill: pointerFill(s.voicePointerColour, s.accent), say: s.voicePointerSay, mac: /mac/i.test(globalThis.navigator?.platform ?? ""), text: "" }); return true;
+  }
+  /** It goes home when nothing more has come for a moment. A job keeps it until it is over. */
+  private home() { clearTimeout(this.homeAt); this.homeAt = setTimeout(() => { if (this.pointing && !this.job && !this.swarm) this.rest(); }, 1900) as unknown as number; }
+  private rest() { clearTimeout(this.homeAt); this.pointing = false; this.link.rest(); }
   /** Is what the model said would be there really there? Apps need a moment, so it is looked for a few times. */
   private async there(expect: string, run: number): Promise<boolean> {
     const before = this.job?.looks.lines ?? []; for (let i = 0; i < 7; i++) { const now = await this.link.read().catch(() => null); if (run !== this.run) return false; if (now && shows(before, now, expect)) return true; await pause(220); } return false;
@@ -897,7 +1095,7 @@ export class VoiceSession implements Lender {
     const eyes = await this.eyes(p, run); if (run !== this.run) return null; if (this.job && !this.job.held) this.put({ k: "working" });
     // Everything it needs is there: now its cursor comes out.
     this.reach();
-    let see: Awaited<ReturnType<AssistLink["see"]>> | null = null, why = ""; for (let i = 0; i < 3 && !see; i++) { try { see = await this.link.see(eyes, whole, eyes && i === 0 ? part : undefined); } catch (e) { why = say(e, "The screen could not be read"); await new Promise((r) => setTimeout(r, 400)); } if (run !== this.run) return null; }
+    let see: Awaited<ReturnType<AssistLink["see"]>> | null = null, why = ""; for (let i = 0; i < 3 && !see; i++) { try { see = await this.eye(eyes, whole, eyes && i === 0 ? part : undefined); } catch (e) { why = say(e, "The screen could not be read"); await new Promise((r) => setTimeout(r, 400)); } if (run !== this.run) return null; }
     const notes = this.job?.notes.splice(0) ?? []; this.tainted = true; looked(this.link, see?.elements ?? [], see);
     const l = (this.job?.looks ?? new Looks()).take(see, why, part, results, idle);
     turns.push({ role: "user", ...(l.image ? { image: l.image } : {}), text: [l.text, ...notes.map((n) => `The person just said: ${n}\n(It changes or adds to what you are doing. If it was plainly not meant for you, take no notice.)`)].join("\n") });
@@ -932,12 +1130,12 @@ export class VoiceSession implements Lender {
     // An engine without punctuation leaves that to the model, which needs all of it. And while the key is held, only a Mac keeps it apart from what is typed.
     if (!this.support?.sharp && (s.voicePolish || !v.handsFree)) return;
     if (s.voicePolish && messy(firm)) return; // they changed their mind: what is there stays until the end, then it is put right
-    (this.typist ??= this.hand()).along(ready(firm, !this.plainApp));
+    (this.typist ??= this.hand()).along(ready(firm, !this.plainApp, this.pen()));
   }
   /** The typing hand is taken away. What it has written stays, and can still be taken back. */
   private unhand() { const t = this.typist; if (!t) return; this.typist = null; t.stop(); if (t.text) this.typed = { len: [...t.text].length, at: performance.now(), text: t.text }; }
   private async dictate(text: string, other = "") {
-    const run = this.run, hand = (this.typist ??= this.hand()); const front = (await this.link.front().catch(() => "")) ?? "", d = dictation(tidy(text, !TERMINAL.test(front))); let out = d.text; this.asked = "";
+    const run = this.run, hand = (this.typist ??= this.hand()); const front = (await this.link.front().catch(() => "")) ?? "", caps = !TERMINAL.test(front); text = named(text, other, this.names()); const d = dictation(tidy(text, caps)); let out = d.scratch ? "" : this.pen()(d.text, caps); this.asked = "";
     if (!(await this.access(run))) { if (run !== this.run) return; this.typist = null; if (!out) return this.fail(NEEDS); bridge.copy(out); return this.fail("Copied instead, so you can paste it. Isle needs Accessibility to type for you"); }
     try {
       if (d.scratch) {
@@ -947,7 +1145,12 @@ export class VoiceSession implements Lender {
       const near = this.typed && performance.now() - this.typed.at < 60_000 ? this.typed : null, names = this.stage.settings.voiceVocab.split(",").map((x) => x.trim().toLowerCase()).filter(Boolean);
       // Good words with good marks need no model, so they are there at once. It helps where only sense tells what was meant.
       const help = !this.support?.sharp || messy(out) || names.some((n) => other.toLowerCase().includes(n) && !out.toLowerCase().includes(n));
-      if (out && help && !plainEnough(out)) { this.put({ k: "thinking", heard: out }); out = await this.tidied(out, text, other, near?.text ?? "", run); if (run !== this.run) return; }
+      if (out && help && this.stage.settings.voicePolish && !plainEnough(out)) { this.put({ k: "thinking", heard: out }); out = await this.tidied(out, text, other, near?.text ?? "", run); if (run !== this.run) return; }
+      if (out && caps && this.stage.settings.voiceWrite !== "exact") {
+        // It goes on where the last one stopped in the middle of a sentence. And a short line in a chat ends without a full stop.
+        if (near && /[\p{L}\p{N},]\s*$/u.test(near.text) && /[.!?]/.test(out) && !/^(?:I\b|\p{Lu}\S*\p{Lu})/u.test(out) && !this.names().some((n) => out.toLowerCase().startsWith(n.toLowerCase()))) out = out[0]!.toLowerCase() + out.slice(1);
+        if (CHAT.test(front) && /^[^.!?\n]{1,80}\.$/.test(out)) out = out.slice(0, -1);
+      }
       if (out) { const free = await this.swarm?.floor.take(); try { await hand.finish(out); } finally { free?.(); } }
       if (run !== this.run) return; this.unhand(); for (const k of d.keys) await this.link.keys(k, 1);
       if (run === this.run) this.end({ heard: out, acts: [{ text: "Typed", state: "ok" }] });
@@ -984,11 +1187,29 @@ const LEFT = "voice.left";
 const pause = (ms: number) => new Promise((r) => setTimeout(r, ms));
 /** The same words, for the ear: no quotation marks, addresses or lists. */
 const spoken = (t: string) => t.replace(/https?:\/\/(?:www\.)?([^\s/]+)\S*/g, "$1").replace(/[“”"*_`#]/g, "").replace(/\s*\n+\s*/g, ". ").replace(/([.?!])\. /g, "$1 ").trim();
+/** How long a conversation with the microphone off can still be picked up. */
+/** How long something private that was filled in is looked for on the screen. */
+const VEIL_MS = 30 * 60_000;
+const FOLD_MS = 10 * 60_000, DEAF_FOR = 10 * 60_000;
+const long = (ms: number) => { const m = Math.max(1, Math.round(ms / 60_000)); return m === 1 ? "one minute" : m % 60 ? `${m} minutes` : m === 60 ? "one hour" : `${m / 60} hours`; };
+const MUTING = /^(?:(?:ok(?:ay)?|please|isle|now),? )*(?:mute (?:yourself|me|isle|(?:the |your |my )?mic(?:rophone)?)|(?:turn|switch) (?:off |your )?(?:yourself|(?:the |your |my )?(?:mic(?:rophone)?|ears))(?: off)?|(?:stop listening|do(?:n'?t| not) listen)(?= (?:to (?:me|us)|for)\b)(?: to (?:me|us))?|mute(?= for\b))(?: for (.+?)| (?:now|please))*[\s.!]*$/i;
+/** "Mute yourself for ten minutes": how long, 0 for until they turn it on, or null when it is about something else. */
+export function muting(t: string): number | null {
+  const m = t.trim().match(MUTING); if (!m || (/\bon\b/i.test(t) && !/\boff\b/i.test(t))) return null; if (!m[1]) return 0;
+  const s = parseDuration(m[1]) ?? (/while|moment|bit/i.test(m[1]) ? 600 : 0); return Math.min(12 * 3600, s) * 1000;
+}
+const TALK = () => (/mac/i.test(globalThis.navigator?.platform ?? "") ? "Hold ⌃⌥V to talk" : /linux/i.test(globalThis.navigator?.platform ?? "") ? "Isle's menu in the tray opens it" : "Hold Ctrl+Alt+V to talk");
 const NEEDS = "Isle needs Accessibility for that. Ask again to turn it on";
 /** Its name, as the system tends to write it. A bare "I'll" starts too many sentences to count. */
+/** Its name and nothing else. */
+const ONLY = /^(?:(?:hey|ok|okay|hi)[\s,]+)(?:isle|aisle|iles?|eyel)[\s.,!?]*$/i;
 const NAMED = /^(?:(?:hey|ok|okay)[\s,]+)?(?:isle|aisle|iles?|eyel)\b|^(?:hey|ok|okay)[\s,]+(?:i'll|ill)\b/i;
 /** What the "May act in other apps" switch covers. */
-const ELSEWHERE = new Set(["type", "keys", "scroll", "press", "focus", "fill", "click", "drag", "hover", "window", "swarm", "menu", "show", "tap", "draw"]);
+/** What can be seen to happen outside the notch. */
+const OUT = new Set(["app", "url", "search", "play", "window", "file.open", "email", "post", "event", "tap", "type", "keys", "scroll", "press", "focus", "fill", "click", "drag", "hover", "menu"]);
+/** Of the computer itself: not what makes the screen dark, and never in a screenshot. */
+const SEEN = /^(?:settings|private|win\.(?:left|right|top|bottom|max|center|full))$/;
+const ELSEWHERE = new Set(["secret", "type", "keys", "scroll", "press", "focus", "fill", "click", "drag", "hover", "window", "swarm", "menu", "show", "tap", "draw"]);
 /** A question, and one that also wants something done. */
 const ASKS = /^(?:(?:and|so|ok|okay|hey|please|wait)[\s,]+)*(?:where|what|why|which|who|whose)\b/i, DOES = /\b(?:and|then|if so)\b.*\b(?:open|click|press|send|write|reply|fill|change|do|pick|choose|select|close|delete|add|type|answer|fix|save|go)\b/i;
 /** What another agent may have done. Nothing of the notch, the person's files, notes or clipboard, and no agents of its own. */
@@ -998,4 +1219,4 @@ const LOCAL = /^(?:https?:\/\/)?(?:localhost|127\.0\.0\.1|\[::1\])(?::\d{1,5})?(
 /** Where passwords are kept. */
 const VAULT = /^(?:1password|passwords$|keychain access|bitwarden|dashlane|lastpass|keepass|proton pass|nordpass|enpass)/i;
 /** What "Only show me how" leaves to the person. */
-const TOUCHES = new Set(["type", "keys", "press", "focus", "fill", "click", "drag", "tap", "menu", "swarm", "chess", "slide", "email", "post", "event", "claude.start", "file.move", "file.trash"]);
+const TOUCHES = new Set(["secret", "type", "keys", "press", "focus", "fill", "click", "drag", "tap", "menu", "swarm", "chess", "slide", "email", "post", "event", "claude.start", "file.move", "file.trash"]);

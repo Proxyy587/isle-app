@@ -1,3 +1,25 @@
+/** A short notice in the closed notch: a picture or icon on the left, a bar or a few words on the right. */
+export interface Glance {
+  /** A new one with the same id takes the place of the old one without starting over. */
+  id: string;
+  icon: import("../shell/glyphs").GlyphName;
+  /** Shown in place of the icon. */
+  image?: string;
+  /** Beside the camera on the right: a number or a word or two ("62%", "in 5 min"). */
+  value?: string;
+  /** Words need both sides: `label` goes next to the icon, and `sub` (or `value`) stands across from it. */
+  label?: string;
+  sub?: string;
+  /** The whole thing in words, for the header of the open island. */
+  text?: string;
+  tone?: "ok" | "warn";
+  /** How long it stays; 1600 when left out. */
+  ms?: number;
+  /** Pressing it does this instead of opening the island. */
+  press?: () => void;
+  /** Also say it in the header while the island is open. */
+  loud?: boolean;
+}
 export interface PageCtx {
   settings: import("../shell/settings").Settings;
   update(patch: Partial<import("../shell/settings").Settings>): void;
@@ -12,6 +34,7 @@ export interface PageCtx {
   /** Whether the island is in its extended (larger) view, and a way to hear about changes. */
   expanded(): boolean;
   onExpand(cb: (on: boolean) => void): () => void;
+  glance?(g: Glance): void;
   /** A short confirmation in the header ("Copied"). */
   toast(text: string): void;
   /** Say whether the page has more to show when extended; with nothing more, the expand button hides. */

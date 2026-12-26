@@ -233,15 +233,27 @@ test("a game whose board can be read off the screen needs the model only to find
 
 // ---- dictation, permissions, the cursor
 const dictated = async (text: string, other?: string) => { voice.key("dictate-down"); await settle(400); link.hear({ t: "ready" }); voice.key("dictate-up"); link.hear({ t: "final", text, other }); await until(() => voice.view.k === "done"); };
-test("dictation is tidied by the chosen model, which hears both versions", async () => {
+test("dictation is tidied by the chosen model when that is wanted, which hears both versions", async () => {
+  stage.settings.voicePolish = true;
   const ask = link.ask; let sent = ""; link.ask = (a) => { sent = a.turns[0]!.text; return ask(a); }; link.reply.push("Can you send me the report by six?");
   await dictated("um can you send me the report by five no by six", "can you send me the report by 5 no by 6"); expect(link.did).toEqual(["type Can you send me the report by six?"]); expect(sent).toContain("<second>"); link.ask = ask;
 });
 test("a model that answers instead of tidying is not listened to, and a lost one costs no words", async () => {
+  stage.settings.voicePolish = true;
   link.reply.push("I am sorry, but as an assistant I have no access to your calendar or to anybody else's plans for the coming week."); await dictated("what are we doing on friday evening then"); expect(link.did).toEqual(["type What are we doing on friday evening then"]);
   link.did.length = 0; const ask = link.ask; link.ask = async () => { throw new Error("offline"); }; await dictated("so we should talk about the budget"); expect(link.did).toEqual(["type  So we should talk about the budget"]); link.ask = ask;
 });
 test("no model chosen: dictation goes nowhere", async () => { stage.settings.voiceBrain = ""; let asked = 0; link.ask = async () => { asked++; }; await dictated("please write this down for me now"); expect(asked).toBe(0); expect(link.did).toEqual(["type Please write this down for me now"]); });
+test("dictation is written nicely without any model", async () => {
+  stage.settings.voiceBrain = "claude"; let asked = 0; const ask = link.ask; link.ask = async () => { asked++; };
+  await dictated("So basically, um, the meeting is on Thursday, no wait, Friday at three thirty, you know."); expect(link.did).toEqual(["type The meeting is on Friday at 3:30."]);
+  link.did.length = 0; await dictated("Open versus code first.", "open VS Code first"); expect(link.did).toEqual(["type  Open VS Code first."]);
+  link.did.length = 0; stage.settings.voiceWrite = "exact"; await dictated("I'm gonna um go now, you know."); expect(link.did).toEqual(["type  I'm gonna go now, you know."]); expect(asked).toBe(0); link.ask = ask;
+});
+test("a short line in a chat has no full stop, and a sentence that was cut goes on small", async () => {
+  link.front = async () => "WhatsApp"; await dictated("On my way."); expect(link.did).toEqual(["type On my way"]);
+  link.did.length = 0; await dictated("But I will be late. Sorry about that."); expect(link.did).toEqual(["type  but I will be late. Sorry about that."]);
+});
 test("line breaks never send a message or run a command", async () => {
   stage.settings.voicePolish = false; link.focus = async () => ({ app: "WhatsApp", title: "", role: "field", name: "Message", secure: false }); await dictated("hello new line how are you"); expect(link.did).toEqual(["type Hello", "keys shift+enter 1", "type How are you"]);
   link.did.length = 0; link.front = async () => "Terminal"; link.focus = async () => ({ app: "Terminal", title: "", role: "field", name: "", secure: false }); await dictated("ls new line pwd"); expect(link.did).toEqual(["type  ls pwd"]);
@@ -250,10 +262,18 @@ test("a permission that only counts after a restart: Isle reopens, and carries o
   link.allowed = async () => false; link.access = async () => ({ touch: false, see: false, reopen: true }); const p = voice.handle("type hello"); await until(() => voice.view.ask?.yes === "Allow"); voice.press("yes"); await until(() => voice.view.ask?.yes === "Reopen"); voice.press("yes"); await until(() => link.did.includes("restart")); voice.cancel(); await p;
   const next = demoAssist(); new Session(stage, next as AssistLink); await settle(2100); expect(next.did).toEqual(["type hello"]); const third = demoAssist(); new Session(stage, third as AssistLink); await settle(2100); expect(third.did).toEqual([]);
 }, 15_000);
-test("the cursor comes out for a job and goes home after it, not for a plain command", async () => {
-  const seen: string[] = []; link.hand = () => { seen.push("out"); }; link.rest = () => { seen.push("home"); }; link.handSay = (t) => { if (t) seen.push(t); };
-  await voice.handle("type hello"); expect(seen).toEqual([]); link.reply.push("look", 'press {"n":2}', "There you go."); await voice.handle("open the message box for me please"); expect(seen).toEqual(["out", "Pressing Message", "home"]);
+test("the cursor comes out for everything outside the notch, with a model or without, and goes home after it", async () => {
+  const seen: string[] = []; link.hand = () => { seen.push("out"); }; link.rest = () => { seen.push("home"); }; link.handSay = (t) => { if (t) seen.push(t); }; const arrive = link.arrive; link.arrive = () => { seen.push("there"); };
+  await voice.handle("turn the volume down"); expect(seen).toEqual([]);
+  await voice.handle("open youtube and search for lofi beats"); expect(seen).toEqual(["out", "Searching YouTube: lofi beats", "there"]); await settle(2000); expect(seen.splice(0)).toContain("home");
+  await voice.handle("open notes"); expect(seen).toEqual(["out", "Opening Notes", "there"]); await settle(2000); seen.length = 0; link.arrive = arrive; link.reply.push("look", 'press {"n":2}', "There you go."); await voice.handle("open the message box for me please"); expect(seen).toEqual(["out", "Pressing Message", "home"]);
   seen.length = 0; stage.settings.voiceCursor = false; link.reply.push("look", "Nothing."); await voice.handle("what is this window about"); expect(seen).not.toContain("out");
+});
+test("things of the computer itself are done without a model, and the pointer stays out of a screenshot", async () => {
+  const seen: string[] = []; link.hand = () => { seen.push("out"); }; link.did.length = 0; link.reply.push("The model was asked.");
+  await voice.handle("turn on dark mode"); await voice.handle("take a screenshot"); expect(seen).toEqual([]);
+  await voice.handle("put this window on the left"); expect(seen).toEqual(["out"]);
+  expect(link.did.filter((x) => x.startsWith("computer"))).toEqual(["computer dark", "computer shot", "computer win.left"]); expect(link.reply.length).toBe(1); link.reply.length = 0;
 });
 test("a closer look goes to the screen with its part", async () => {
   const parts: unknown[] = [], see = link.see; link.see = (a, b, c) => { parts.push(c); return see(a, b, c); }; link.reply.push("look", 'look {"at":[10,20,300,200]}', "It says 42."); await voice.handle("what does the small print say"); expect(parts).toEqual([undefined, [10, 20, 300, 200]]); link.see = see;
@@ -424,6 +444,110 @@ test("what needed looking is kept in words, and still asks before it sends", asy
 });
 test("the history says what was asked, done and used, and nothing when it is off", async () => {
   type E = { said: string; did: string[]; how: string; took?: { input: number; answers: number } }; const all = () => load<E[]>("voice.diary", []); clearDiary();
-  await voice.handle("open Notes"); link.reply.push("Forty two."); await voice.handle("what is six times seven"); await settle(30); expect(all().map((e) => [e.said, e.did.join(), e.how, e.took?.answers ?? 0])).toEqual([["open Notes", "Opened Notes", "ok", 0], ["what is six times seven", "", "ok", 1]]); expect(all()[1]!.took!.input).toBe(4200);
+  await voice.handle("open Notes"); link.reply.push("Forty two."); await voice.handle("what is the meaning of life"); await settle(30); expect(all().map((e) => [e.said, e.did.join(), e.how, e.took?.answers ?? 0])).toEqual([["open Notes", "Opened Notes", "ok", 0], ["what is the meaning of life", "", "ok", 1]]); expect(all()[1]!.took!.input).toBe(4200);
   const p = voice.handle("tell me a long story about a boat"); await settle(20); voice.cancel(); await p; expect(all()[2]!.how).toBe("stopped"); stage.settings.voiceDiary = false; await voice.handle("open Notes"); expect(all().length).toBe(3);
+});
+
+// ---- acting while they speak (reflex.ts)
+const sites = () => link.did.filter((x) => /^(?:url|open)/.test(x));
+const speak = async (hold = true) => { voice.key("down"); await settle(hold ? 380 : 20); if (!hold) voice.key("up"); link.hear({ t: "ready" }); };
+const finish = async (text: string) => { voice.key("up"); link.hear({ t: "final", text }); await until(() => voice.view.k === "done"); };
+/** What the model was asked, and nothing it would have to answer slowly. */
+const listenIn = () => { const all: string[] = [], ask = link.ask; link.ask = async (a) => { all.push(a.turns.at(-1)!.text); return ask(a); }; return all; };
+test("it opens the first thing while the second is still being said, once, and the model gets only the rest", async () => {
+  link.apps = async () => ["Notes", "Safari"]; const all = listenIn(); await voice.handle("mute"); await speak(); said("open notes"); await settle(20); expect(sites()).toEqual([]);
+  said("open notes and write"); await settle(30); expect(sites()).toEqual(["open Notes"]); expect(voice.view.k).toBe("listening"); expect(voice.view.acts.length).toBe(1);
+  link.reply.push("Here you go."); said("open notes and write me a poem about boats"); await settle(20); expect(voice.view.acts.length).toBe(1); await finish("Open Notes and write me a poem about boats.");
+  expect(sites()).toEqual(["open Notes"]); const last = all.at(-1)!; expect(last).toContain("done already, never do it again: app"); expect(last.split("</now>")[1]!.trimStart()).toStartWith("write me a poem about boats"); expect(voice.view.say).toBe("Here you go.");
+});
+test("a short silence is enough for something harmless, and letting go does not do it again", async () => {
+  link.apps = async () => ["Notes", "Safari"]; const all = listenIn(); await voice.handle("mute"); await speak(); said("open safari"); await settle(150); expect(sites()).toEqual([]); await settle(260); expect(sites()).toEqual(["open Safari"]);
+  await finish("Open Safari."); expect(sites()).toEqual(["open Safari"]); expect(all).toEqual([]); expect(voice.view.ok).toBe(true);
+});
+test("they go on with the name after all: the right thing is done as well, and only that", async () => {
+  link.apps = async () => ["Notes", "Notes Plus"]; await voice.handle("mute"); await speak(); said("open notes"); await settle(500); expect(sites()).toEqual([]); await settle(400); expect(sites()).toEqual(["open Notes"]); said("open notes plus"); await settle(20); await finish("open notes plus"); expect(sites()).toEqual(["open Notes", "open Notes Plus"]);
+});
+test("nothing early when it is typed, sent, taken back or switched off", async () => {
+  link.apps = async () => ["Notes", "Safari"]; await voice.handle("mute");
+  for (const t of ["type hello and open notes", "don't open notes and", "open notes no wait"]) { await speak(); said(t); await settle(420); expect(link.did.filter((x) => /^(?:type|open)/.test(x))).toEqual([]); voice.cancel(); await settle(20); }
+  stage.settings.voiceEarly = false; await speak(); said("open notes and write"); await settle(420); expect(sites()).toEqual([]); voice.cancel();
+});
+test("Escape in the middle ends it, and the next request knows nothing of it", async () => {
+  link.apps = async () => ["Notes", "Safari"]; await voice.handle("mute"); await speak(); said("open notes and scroll"); await settle(30); expect(sites()).toEqual(["open Notes"]); voice.key("escape"); expect(voice.view.k).toBe("idle");
+  await voice.handle("open notes"); expect(sites()).toEqual(["open Notes", "open Notes"]);
+});
+test("a site and a search on it become one page, whole and in one go", async () => {
+  await speak(); said("open youtube and"); await settle(100); said("open youtube and search for harbour lights"); await settle(100); expect(sites()).toEqual([]); await finish("Open YouTube and search for harbour lights."); expect(sites()).toEqual(["url https://www.youtube.com/results?search_query=harbour%20lights"]);
+});
+test("what fails early is left for the end", async () => {
+  link.apps = async () => ["Notes", "Safari"]; await voice.handle("mute"); let n = 0; const open = link.openApp; link.openApp = async (a) => { if (!n++) throw new Error("busy"); return open(a); };
+  await speak(); said("open notes and mute"); await settle(40); expect(sites()).toEqual([]); expect(voice.view.acts).toEqual([]); await finish("open notes and mute"); expect(sites()).toEqual(["open Notes"]); link.openApp = open;
+});
+test("in a conversation without the key it acts along as well, and finishes by itself", async () => {
+  link.apps = async () => ["Notes", "Safari"]; stage.settings.voiceStay = "once"; await voice.handle("mute"); await speak(false); said("open notes and open safari"); await settle(40); expect(sites()).toEqual(["open Notes"]); await settle(420); expect(sites()).toEqual(["open Notes", "open Safari"]); await settle(500); expect(voice.view.k).not.toBe("listening"); expect(sites().length).toBe(2);
+});
+test("a job begins with what is clear, and never looks at the page that was there before", async () => {
+  const all = listenIn(); link.reply.push("It is open."); await voice.handle("open youtube and tell me about this page"); expect(sites()).toEqual(["url https://www.youtube.com"]); expect(all[0]).not.toContain("<look>"); expect(all[0]!.trimEnd().endsWith("tell me about this page")).toBe(true);
+  all.length = 0; link.reply.push("Fine."); await voice.handle("how are you today my friend"); expect(all[0]).not.toContain("done already, never"); // and the next request starts afresh
+});
+
+// ---- the microphone, off and on
+const inner = () => voice as unknown as { chat: boolean; off: boolean; doze: boolean; wait(): void; unmute(): void };
+const ears = () => { const p = phone(); let open = false; const start = link.speechStart, stop = link.speechCancel; link.speechStart = async (l, v, o) => { open = true; return start(l, v, o); }; link.speechCancel = async () => { open = false; return stop(); }; return { ...p, live: () => open }; };
+test("muted in a conversation, nothing opens the microphone until the person does", async () => {
+  const p = ears(); voice.key("tap"); await until(() => p.live()); await settle(40); p.hear("so what I wanted to tell you"); voice.press("mic"); await settle(900);
+  expect(voice.view.muted).toBe(true); expect(voice.view.rest).toBe(true); expect(voice.view.heard).toBe(""); expect(p.live()).toBe(false); expect(voice.quietly).toBe(true); const n = p.opened(); await settle(400); expect(p.opened()).toBe(n);
+  voice.key("mute"); await until(() => p.live()); expect(voice.view.muted).toBe(false); expect(voice.view.k).toBe("listening"); voice.cancel(); inner().off = false;
+});
+test("muted during a job, the job goes on and nobody listens", async () => {
+  const p = ears(); link.reply = ["look {}", 'keys {"combo":"a"}\nwait {"seconds":0.5}\nkeys {"combo":"b"}', "Done."]; void voice.handle("fill in the form"); await until(() => link.did.includes("keys a 1") && voice.view.open);
+  voice.key("mute"); await until(() => !p.live()); expect(voice.view.muted).toBe(true); expect(voice.view.job).toBe(true); const n = p.opened(); await until(() => link.did.includes("keys b 1")); await until(() => voice.view.k === "done"); expect(p.opened()).toBe(n); voice.cancel(); inner().off = false;
+});
+test("pressing the talk key while muted turns it on again", async () => {
+  const p = ears(); voice.key("tap"); await until(() => p.live()); voice.press("mic"); await settle(60); expect(p.live()).toBe(false); voice.key("tap"); await until(() => p.live()); expect(voice.view.muted).toBe(false); voice.cancel();
+});
+test("mute yourself for ten minutes is not about the sound", async () => {
+  const { muting } = await import("./session"); expect(muting("mute")).toBeNull(); expect(muting("mute the music")).toBeNull(); expect(muting("mute yourself")).toBe(0); expect(muting("mute for ten minutes")).toBe(600_000); expect(muting("turn off your microphone for an hour")).toBe(3_600_000); expect(muting("don't listen to me for five minutes")).toBe(300_000); expect(muting("turn your mic off")).toBe(0); expect(muting("turn on the mic")).toBeNull(); expect(muting("stop listening")).toBeNull();
+  const p = ears(); inner().chat = true; await voice.handle("mute yourself for five minutes"); expect(voice.view.say).toContain("5 minutes"); expect(voice.view.muted).toBe(true); expect(link.did.some((x) => x.startsWith("vol"))).toBe(false); p.quiet(); await settle(300); expect(p.live()).toBe(false);
+  inner().unmute(); await settle(200); voice.cancel(); inner().off = false;
+});
+test("waiting for its name from the start: other words go nowhere, its name begins a request", async () => {
+  const p = ears(); stage.settings.voiceWake = true; const all = asks(); link.reply = ["It is nine."]; inner().wait(); await until(() => p.live()); await settle(40); expect(voice.view.waits).toBe(true); expect(voice.view.rest).toBe(true); expect(voice.quietly).toBe(true);
+  p.hear("we should paint the kitchen"); await settle(60); expect(voice.view.heard).toBe(""); expect(all.length).toBe(0); await until(() => p.opened() === 2); await settle(40); p.hear("hey isle how late is it for Marie"); expect(voice.view.waits).toBe(false); await until(() => all.length === 1);
+  await until(() => voice.view.k === "done"); p.quiet(); voice.cancel(); await until(() => voice.view.waits && p.live()); // and it waits again
+  voice.key("mute"); await until(() => !p.live()); expect(voice.view.muted).toBe(true); await settle(500); expect(p.live()).toBe(false); stage.settings.voiceWake = false; voice.cancel(); inner().off = false;
+});
+
+// ---- something private, said aloud
+const SECRET = "Hunter2!";
+test("a password goes from the voice into the field and nowhere else", async () => {
+  const p = phone(), all: string[] = []; stage.settings.voiceSpeak = false; const ask = link.ask; link.ask = async (a) => { all.push(JSON.stringify(a)); return ask(a); }; const starts: unknown[] = [], start = link.speechStart; link.speechStart = async (l, v, o, h) => { starts.push(h); return start(l, v, o, h); };
+  const views: string[] = []; voice.onView((v) => { if (v.secret) views.push(JSON.stringify(v)); }); link.did.length = 0; link.reply = ["look {}", 'secret {"n":2,"what":"password"}\nkeys {"combo":"enter"}', "You are signed in."];
+  const job = voice.handle("sign me in to github"); await until(() => voice.view.secret && voice.view.open); expect(voice.view.ask!.text).toBe("Say your password for github.com"); expect(starts.at(-1)).toBe(true);
+  p.hear("capital h u n t e r two exclamation mark"); await until(() => voice.view.heard === "••••••••"); p.hear("", true); await until(() => voice.view.ask!.text.startsWith("8 characters")); expect(voice.view.heard).toBe("••••••••"); await until(() => voice.view.open); p.hear("yes", true); await job;
+  expect(link.did).toContain(`private 2 github.com ${SECRET}`); expect(link.did).toContain("keys enter 1"); // no needless question before Enter
+  expect(all.length).toBe(3); expect(all.join().toLowerCase()).not.toContain("hunter2"); expect(all.join()).not.toContain("exclamation"); expect(views.join().toLowerCase()).not.toContain("hunter2"); expect(JSON.stringify([...kept]).toLowerCase()).not.toContain("hunter2"); expect(all[2]).toContain("Filled in the password"); voice.cancel();
+});
+test("cancel, stop, and a computer that cannot hear privately", async () => {
+  const p = phone(); stage.settings.voiceSpeak = false; link.did.length = 0; link.reply = ["look {}", 'secret {"n":2,"what":"password"}', "Alright."]; const a = voice.handle("sign me in to github"); await until(() => voice.view.secret && voice.view.open); p.hear("a b c", true); await until(() => voice.view.ask!.text.startsWith("3 ") && voice.view.open); p.hear("cancel", true); await a; expect(link.did.some((x) => x.startsWith("private"))).toBe(false);
+  link.reply = ["look {}", 'secret {"n":2,"what":"password"}', "never"]; const b = voice.handle("sign me in to gitlab"); await until(() => voice.view.secret && voice.view.open); voice.key("escape"); await b; expect(voice.view.k).toBe("idle"); p.hear("a b c", true); await settle(50); expect(voice.view.k).toBe("idle");
+  link.speechSupport = async () => ({ available: true, onDevice: false, permission: "granted", hint: "" }); const all = asks(); link.reply = ["look {}", 'secret {"n":2,"what":"password"}', "You need to use the saved one."]; await voice.handle("sign me in to gitea"); expect(all.at(-1)!.text).toContain("cannot hear it without sending"); expect(link.did.some((x) => x.startsWith("private"))).toBe(false); voice.cancel();
+});
+test("a card number that stays readable on the page is not shown to the model", async () => {
+  const p = phone(); stage.settings.voiceSpeak = false; let there = false; link.privateSpot = async () => ({ app: "Safari", title: "Shop", site: "shop.example", name: "Card number", secure: false }); const fill = link.privateFill; link.privateFill = async (n, s, t) => { there = true; return fill(n, s, t); };
+  const see = link.see; link.see = async (...a) => { const x = await see(...a); return there ? { ...x, elements: [...x.elements, { n: 3, role: "field", name: "Card number", value: "4242 4242 4242 4242" }] } : x; };
+  const all: { text: string; image?: string }[] = [], ask = link.ask; link.ask = async (a) => { all.push(a.turns.at(-1)!); return ask(a); }; link.reply = ["look {}", 'secret {"n":3,"what":"card number"}', "It is in."]; const job = voice.handle("fill in my card in the shop"); await until(() => voice.view.secret && voice.view.open); p.hear("4242 4242 4242 4242", true); await until(() => voice.view.ask!.text.startsWith("16 ") && voice.view.open); voice.press("yes"); await job;
+  expect(link.did).toContain("private 3 shop.example 4242424242424242"); expect(all.at(-1)!.text).not.toContain("4242"); expect(all.at(-1)!.text).toContain("(filled in)"); expect(all.at(-1)!.image).toBeFalsy(); (voice as unknown as { veils: unknown[] }).veils = []; voice.cancel();
+});
+test("called by name and nothing asked yet: it listens, and no model is asked", async () => { const p = ears(), all = asks(); stage.settings.voiceSpeak = false; voice.key("tap"); await until(() => p.live()); await settle(40); const n = p.opened(); p.hear("hey isle", true); await until(() => p.opened() > n); expect(voice.view.k).toBe("listening"); expect(all.length).toBe(0); voice.cancel(); });
+test("numbers on the screen: shown, pressed without a model, and gone when told", async () => {
+  const all = asks(); stage.settings.voiceSpeak = false; link.did.length = 0; await voice.handle("show numbers"); expect(voice.view.acts.at(-1)?.state).toBe("ok"); expect(link.did.some((x) => x.startsWith("draw"))).toBe(true);
+  await voice.handle("click two"); expect(voice.view.acts.at(-1)).toMatchObject({ state: "ok" }); expect(link.did.some((x) => /press/.test(x) && /2/.test(x))).toBe(true);
+  const send = voice.handle("click one"); await until(() => voice.view.k === "confirm"); expect(link.did.some((x) => /press/.test(x) && /1/.test(x))).toBe(false); voice.press("no"); await send; // it sends, so that is asked first expect(all.length).toBe(0); await voice.handle("hide numbers"); expect(all.length).toBe(0); voice.cancel();
+});
+test("the microphone turned off before anything was said: the sign stays, and a second click listens again", async () => {
+  for (const stay of ["once", "follow", "always"] as const) {
+    const p = ears(); stage.settings.voiceStay = stay; voice.key("tap"); await until(() => p.live()); voice.press("mic"); await until(() => !p.live()); expect(voice.view).toMatchObject({ k: "done", muted: true, rest: true });
+    await settle(500); expect(p.live()).toBe(false); voice.press("mic"); await until(() => p.live()); expect(voice.view.k).toBe("listening"); expect(voice.view.muted).toBe(false); voice.cancel(); await settle(60); expect(voice.view.k).toBe("idle");
+  }
 });

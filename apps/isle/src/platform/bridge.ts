@@ -2,10 +2,23 @@
 // Everything OS-specific is behind Rust commands; the UI asks for capabilities, never for the OS name.
 
 import { demoAssist, nativeAssist, type AssistLink } from "./assist";
+import { shareDemo } from "./share-demo";
 import type { Reply, Visit } from "../voice/guest";
 
 export interface Pointer { x: number; y: number; inside: boolean; down?: boolean }
-export interface Media { title: string; artist: string; album?: string; playing: boolean; position: number; duration: number; art?: string; app?: string }
+export interface Media { title: string; artist: string; album?: string; playing: boolean; position: number; duration: number; art?: string; app?: string;
+  /** Left out where the player cannot say. */ shuffle?: boolean | null; repeat?: Repeat | null; loved?: boolean | null;
+  /** A page for this song that can be shared. */ url?: string | null }
+export type Repeat = "off" | "all" | "one";
+/** Something about the computer changed by itself or by a key. Only changes are told, never the state at the start. */
+export type SystemEvent =
+  | { kind: "volume"; level: number; muted: boolean; /** Where the sound goes. */ device?: string | null }
+  | { kind: "brightness"; level: number }
+  | { kind: "power"; what: "plugged" | "unplugged" | "low" | "full" | "saver-on" | "saver-off"; percent: number }
+  | { kind: "device"; name: string; type: "headphones" | "speaker" | "display" | "other"; on: boolean; percent?: number | null };
+/** `start` and `end`: Unix milliseconds. `join`: the video call link found in it. */
+export interface CalEvent { id: string; title: string; start: number; end: number; allDay: boolean; place: string | null; calendar: string; colour: string; join: string | null }
+export interface Display { id: string; name: string; main: boolean; builtin: boolean }
 export interface Lyrics { synced: string | null; plain: string | null }
 export interface Volume { level: number; muted: boolean }
 export interface Stats { cpu: number; ramUsed: number; ramTotal: number; netDown: number; netUp: number }
@@ -18,16 +31,34 @@ export interface Capabilities { hardwareNotch: boolean; haptics: boolean; media:
 export interface SysNotice { id: number; app: string; title: string; text: string; at: number }
 export interface MemoFile { name: string; size: number; /** Seconds since the epoch. */ at: number }
 export interface InUse { mic: string | null; camera: string | null }
-export type MediaCommand = "playpause" | "next" | "prev" | { seek: number };
+export type MediaCommand = "playpause" | "next" | "prev" | "shuffle" | "repeat" | "love" | { seek: number };
 
 export interface BeatPacket { l: number[]; p: number; state: "on" | "unavailable" }
 
 export interface Belayd { send(type: string, data?: object): void; onMessage(cb: (m: { type: string; [k: string]: unknown }) => void): void; onStatus(cb: (connected: boolean) => void): void }
 
-export interface DropDevice { fp: string; name: string; online: boolean; addr: string | null }
-export interface DropPolicy { ask: boolean; autoMb: number; maxMb: number }
-export interface DropState { name: string; fp: string; port: number; recvDir: string; devices: DropDevice[]; policy: DropPolicy }
-export interface Xfer { id: string; dir: "send" | "recv"; peer: string; name: string; done: number; total: number; bps: number; state: "ask" | "active" | "done" | "failed"; path: string | null; why: string | null }
+/** Sharing files with phones and other computers (src-tauri/src/share). `state`: "ask" waits for a yes, "wait" for the other side. */
+export interface SharePeer { id: string; name: string; phone: boolean; online: boolean }
+export interface Transfer { id: string; peer: string; from: string; phone: boolean; incoming: boolean; title: string; files: number; done: number; total: number; bps: number; state: "ask" | "wait" | "active" | "done" | "failed" | "stopped"; why: string; paths: string[]; at: number }
+export interface ShareView { name: string; folder: string; ask: boolean; peers: SharePeer[]; transfers: Transfer[]; /** Changes when the QR or the code did. */ invite: number }
+/** `qr`: rows of 0 and 1. `own`: the phone opens the page from this computer, not from the website. */
+export interface ShareTicket { url: string; qr: string[]; code: string | null; addr: string; own: boolean }
+export interface ShareLink {
+  /** Starts sharing if nothing has yet. */
+  view(): Promise<ShareView>;
+  onView(cb: (v: ShareView) => void): void;
+  /** Rejects with "offline" when the computer is on no network. */
+  invite(own: boolean): Promise<ShareTicket>;
+  close(): void;
+  /** A code from another computer, or the link behind its QR. Several computers showing one: `choose` has [id, name]. */
+  enter(text: string, which?: string): Promise<{ peer: string | null; choose: [string, string][] }>;
+  send(peer: string, paths: string[]): Promise<void>;
+  answer(id: string, yes: boolean): void;
+  stop(id: string): void;
+  clear(): void;
+  forget(peer: string): void;
+  ask(on: boolean): void;
+}
 
 /** A coding agent asking permission, relayed by the hook that Isle itself hosts (docs/isle/approvals.md). */
 export interface AgentAsk { id: string; session: string; cwd: string; tool: string; summary: string }
@@ -46,7 +77,7 @@ export interface AskLink {
 export interface UpdateInfo { stage: "available" | "downloading" | "ready"; version: string; current: string; kind: "major" | "minor"; notes: string; percent?: number | null }
 
 /** "tap": Talk was chosen in the tray menu, which has no key-up. "escape" comes only while Isle is listening or working. */
-export type VoiceKey = "down" | "up" | "tap" | "dictate-down" | "dictate-up" | "dictate-tap" | "escape";
+export type VoiceKey = "down" | "up" | "tap" | "dictate-down" | "dictate-up" | "dictate-tap" | "mute" | "escape";
 export interface Bridge {
   /** The voice keys. */
   onVoiceKey(cb: (k: VoiceKey) => void): void;
@@ -69,6 +100,16 @@ export interface Bridge {
   /** What is playing may have changed: ask `media()` now. Fires only where `capabilities().push` is true. */
   onMediaChange(cb: () => void): void;
   mediaCommand(c: MediaCommand): void;
+  /** Volume, brightness, power and devices, as they change (macOS). */
+  onSystem(cb: (e: SystemEvent) => void): void;
+  /** Today's and tomorrow's events. `ask` may show the system's permission question. Null: not allowed or not available. */
+  calendar(ask: boolean): Promise<CalEvent[] | null>;
+  onCalendarChange(cb: () => void): void;
+  displays(): Promise<Display[]>;
+  /** Where the island lives: "pointer" follows the pointer, else "main", "builtin" or a display id. `hideFull`: gone while an app fills that screen. */
+  setPlacement(display: string, hideFull: boolean): void;
+  /** An app began or stopped filling the island's screen. Only told while `hideFull` is on. */
+  onCovered(cb: (on: boolean) => void): void;
   /** Look lyrics up (only after the owner opted in: it sends title, artist and length to lrclib.net). Null: none exist.
    *  Rejects when the service could not be reached, so the caller can try again. */
   lyrics(m: { title: string; artist: string; duration: number }): Promise<Lyrics | null>;
@@ -97,9 +138,8 @@ export interface Bridge {
   setAutoUpdate(on: boolean): void;
   /** Opt-in install ping (shell/ping.ts): sends only `id` plus version, system and chip, which Rust adds. True when the server took it. */
   usagePing(id: string): Promise<boolean>;
-  /** macOS: copy each new screenshot to the clipboard. `onScreenshot` fires after one was copied. */
+  /** macOS: copy each new screenshot to the clipboard. */
   setScreenshotCopy(on: boolean): void;
-  onScreenshot(cb: () => void): void;
   version(): Promise<string>;
   /** Native blur behind the island rectangle (macOS); null hides it. */
   glass(rect: { x: number; y: number; w: number; h: number } | null, radius: number, roundTop: boolean): void;
@@ -131,28 +171,26 @@ export interface Bridge {
   onNotch(cb: (n: Notch) => void): void;
   /** A new text item was copied anywhere on the system (never password-manager items). */
   onClipboard(cb: (text: string) => void): void;
-  /** An image was copied (macOS): a PNG as a data URL. */
-  onClipboardImage(cb: (dataUrl: string) => void): void;
+  /** A picture was copied (Mac and Windows), as a data URL. `shot`: it is a screenshot. */
+  onClipboardImage(cb: (dataUrl: string, shot: boolean) => void): void;
   copy(text: string): void;
-  /** Files are being dragged over the island / were dropped on it. */
-  onDrag(cb: (over: boolean) => void): void;
-  onDrop(cb: (paths: string[]) => void): void;
+  /** Files are being dragged over the island (where the pointer is, in the page), or no longer; or were dropped on it. */
+  onDrag(cb: (at: [number, number] | null) => void): void;
+  onDrop(cb: (paths: string[], at: [number, number]) => void): void;
+  /** The system's own window for choosing files. */
+  chooseFiles(): Promise<string[]>;
   reveal(path: string): void;
   open(path: string): void;
-  /** Isle Drop: pair once with a QR code, then send files between your devices. */
-  dropState(): Promise<DropState | null>;
-  dropPairQr(): Promise<{ url: string; svg: string } | null>;
-  dropPair(url: string): Promise<DropDevice>;
-  dropForget(fp: string): Promise<void>;
-  dropSend(fp: string, paths: string[]): Promise<number>;
-  dropAnswer(key: string, accept: boolean): Promise<boolean>;
-  dropSetPolicy(p: DropPolicy): Promise<void>;
+  share: ShareLink;
   /** The tray menu or the global shortcut asked to open or close the island. */
   onToggle(cb: () => void): void;
-  onXfer(cb: (x: Xfer) => void): void;
-  onPeers(cb: () => void): void;
 }
 
+/** Made-up events around now, for the browser demo. */
+function demoDay(): CalEvent[] {
+  const at = (min: number) => Math.round(Date.now() / 6e4) * 6e4 + min * 6e4, e = (id: string, title: string, from: number, len: number, colour: string, more: Partial<CalEvent> = {}): CalEvent => ({ id, title, start: at(from), end: at(from + len), allDay: false, place: null, calendar: "Work", colour, join: null, ...more });
+  return [e("1", "Design review", 25, 45, "#0A84FF", { join: "https://meet.example.com/design" }), e("2", "Lunch with Maya", 110, 60, "#30D158", { place: "Corner cafe" }), e("3", "Focus time", 200, 90, "#BF5AF2")];
+}
 const demoMemos = new Map<string, { bytes: Uint8Array; at: number }>();
 const demo = new URLSearchParams(location.search).has("demo");
 const isTauri = "__TAURI_INTERNALS__" in window;
@@ -164,6 +202,7 @@ const DEMO_ART = "data:image/svg+xml;utf8," + encodeURIComponent('<svg xmlns="ht
 // Original sample lines for the browser demo (not a real song's text).
 const DEMO_LYRICS = ["[00:04.00]Streetlights hum a quiet tune", "[00:13.00]I count the windows, one by one", "[00:23.00]The night is long and I am awake", "[00:34.00]Chasing the last of the sun", "[00:46.00]Hold the line, keep it low", "[00:58.00]Nobody needs to know where we go", "[01:10.00]Midnight run, midnight run", "[01:22.00]We leave the city and the noise behind", "[01:36.00]Midnight run, midnight run", "[01:50.00]Everything we want is on the way"].join("\n");
 
+const demoModes: { shuffle: boolean; repeat: Repeat } = { shuffle: false, repeat: "off" };
 const demoVol = { level: 62, muted: false };
 let demoAwake: AwakeState = { on: false, untilMs: null, supported: true };
 
@@ -174,7 +213,7 @@ function browserBridge(): Bridge {
   if (demo) setTimeout(() => askCbs.forEach((f) => f({ id: "h:demo:1", session: "demo", cwd: "~/Developer/isle", tool: "Bash", summary: "bun test src && git push origin main" })), 9000);
   return {
     assist: demoAssist(),
-    onVoiceKey(cb) { addEventListener("keydown", (e: KeyboardEvent) => { if (e.ctrlKey && e.altKey && e.code === "KeyV" && !e.repeat) cb("tap"); }); },
+    onVoiceKey(cb) { addEventListener("keydown", (e: KeyboardEvent) => { if (e.ctrlKey && e.altKey && !e.repeat) { if (e.code === "KeyV") cb("tap"); else if (e.code === "KeyM") cb("mute"); } }); },
     asks: {
       onAsk: (f) => askCbs.push(f), onDone: (f) => doneCbs.push(f),
       answer: (id, allow) => { doneCbs.forEach((f) => f(id)); answers.get(id)?.(allow ? "allow" : "deny"); answers.delete(id); },
@@ -208,14 +247,19 @@ function browserBridge(): Bridge {
       const now = performance.now();
       if (playing) pos = (pos + (now - last) / 1000) % 221;
       last = now;
-      return { title: "Midnight Run", artist: "The Paper Kites", playing, position: pos, duration: 221, app: "Spotify", art: DEMO_ART };
+      return { title: "Midnight Run", artist: "The Paper Kites", playing, position: pos, duration: 221, app: "Spotify", art: DEMO_ART, shuffle: demoModes.shuffle, repeat: demoModes.repeat };
     },
     onMediaChange() {},
+    onSystem(cb) { addEventListener("isle-demo-system", (e) => cb((e as CustomEvent<SystemEvent>).detail)); },
+    async calendar() { return demo ? demoDay() : null; }, onCalendarChange() {},
+    displays: async () => (demo ? [{ id: "1", name: "Built-in display", main: true, builtin: true }] : []), setPlacement() {}, onCovered() {},
     async weather() { return null; }, async places(n) { return demo ? [{ name: n, where: "Sample", lat: 0, lon: 0 }] : []; },
     async lyrics() { return demo ? { synced: DEMO_LYRICS, plain: null } : null; },
     mediaCommand(c) {
       if (c === "playpause") playing = !playing;
       else if (typeof c === "object") pos = c.seek;
+      else if (c === "shuffle") demoModes.shuffle = !demoModes.shuffle;
+      else if (c === "repeat") demoModes.repeat = demoModes.repeat === "off" ? "all" : "off";
     },
     stats: async () => (demo ? { cpu: 14 + Math.random() * 8, ramUsed: 14.4, ramTotal: 24, netDown: 2.4e3, netUp: 2.6e3 } : null),
     battery: async () => (demo ? { percent: 100, charging: true, health: 0.91, cycles: 214 } : null),
@@ -235,9 +279,9 @@ function browserBridge(): Bridge {
     setAutoUpdate() {},
     async usagePing() { return false; }, // the demo never sends anything
     setScreenshotCopy() {},
-    onScreenshot() {},
     version: async () => "0.1.0",
-    ...dropDemo(demo),
+    share: shareDemo(demo),
+    chooseFiles: async () => (demo ? ["~/Movies/Goa trip.mov", "~/Pictures/Sunset.jpg"] : []),
     onToggle() { /* no tray in a browser */ },
     glass() {},
     onBeat() {},
@@ -260,12 +304,12 @@ function browserBridge(): Bridge {
       if (demo) setTimeout(() => cb("https://example.com/launch-notes"), 800);
     },
     onClipboardImage(cb) {
-      document.addEventListener("paste", (e) => { const f = [...(e.clipboardData?.files ?? [])].find((x) => x.type.startsWith("image/")); if (f) { const r = new FileReader(); r.onload = () => cb(String(r.result)); r.readAsDataURL(f); } });
-      if (demo) setTimeout(() => { const c = document.createElement("canvas"); c.width = 480; c.height = 300; const g = c.getContext("2d")!; const gr = g.createLinearGradient(0, 0, 480, 300); gr.addColorStop(0, "#f2994a"); gr.addColorStop(1, "#5b2aa6"); g.fillStyle = gr; g.fillRect(0, 0, 480, 300); g.fillStyle = "rgba(255,255,255,.85)"; g.beginPath(); g.arc(340, 90, 38, 0, 7); g.fill(); g.fillStyle = "rgba(0,0,0,.35)"; g.beginPath(); g.moveTo(0, 300); g.lineTo(150, 150); g.lineTo(300, 300); g.fill(); cb(c.toDataURL("image/png")); }, 1200);
+      document.addEventListener("paste", (e) => { const f = [...(e.clipboardData?.files ?? [])].find((x) => x.type.startsWith("image/")); if (f) { const r = new FileReader(); r.onload = () => cb(String(r.result), false); r.readAsDataURL(f); } });
+      if (demo) setTimeout(() => { const c = document.createElement("canvas"); c.width = 480; c.height = 300; const g = c.getContext("2d")!; const gr = g.createLinearGradient(0, 0, 480, 300); gr.addColorStop(0, "#f2994a"); gr.addColorStop(1, "#5b2aa6"); g.fillStyle = gr; g.fillRect(0, 0, 480, 300); g.fillStyle = "rgba(255,255,255,.85)"; g.beginPath(); g.arc(340, 90, 38, 0, 7); g.fill(); g.fillStyle = "rgba(0,0,0,.35)"; g.beginPath(); g.moveTo(0, 300); g.lineTo(150, 150); g.lineTo(300, 300); g.fill(); cb(c.toDataURL("image/png"), false); }, 1200);
     },
     copy(text) { navigator.clipboard?.writeText(text).catch(() => {}); },
-    onDrag(cb) { addEventListener("dragover", (e: DragEvent) => { e.preventDefault(); cb(true); }); addEventListener("dragleave", () => cb(false)); },
-    onDrop(cb) { addEventListener("drop", (e: DragEvent) => { e.preventDefault(); cb([...(e.dataTransfer?.files ?? [])].map((f) => f.name)); }); },
+    onDrag(cb) { addEventListener("dragover", (e: DragEvent) => { e.preventDefault(); cb([e.clientX, e.clientY]); }); addEventListener("dragleave", (e: DragEvent) => { if (!e.relatedTarget) cb(null); }); addEventListener("drop", () => setTimeout(() => cb(null))); },
+    onDrop(cb) { addEventListener("drop", (e: DragEvent) => { e.preventDefault(); cb([...(e.dataTransfer?.files ?? [])].map((f) => f.name), [e.clientX, e.clientY]); }); },
     reveal() {}, open() {},
   };
 }
@@ -323,6 +367,12 @@ function tauriBridge(): Bridge {
     media: () => call<Media | null>("media").catch(() => null),
     onMediaChange(cb) { import("@tauri-apps/api/event").then(({ listen }) => listen("isle://media", () => cb())); },
     mediaCommand(c) { call("media_command", { command: c }).catch(() => {}); },
+    onSystem(cb) { import("@tauri-apps/api/event").then(({ listen }) => listen<SystemEvent>("isle://system", (e) => cb(e.payload))); },
+    calendar: (ask) => call<CalEvent[] | null>("calendar", { ask }).catch(() => null),
+    onCalendarChange(cb) { import("@tauri-apps/api/event").then(({ listen }) => listen("isle://calendar", () => cb())); },
+    onCovered(cb) { import("@tauri-apps/api/event").then(({ listen }) => listen<boolean>("isle://covered", (e) => cb(e.payload))); },
+    displays: () => call<Display[]>("displays").catch(() => []),
+    setPlacement(display, hideFull) { call("set_placement", { display, hideFull }).catch(() => {}); },
     weather: (at) => call<unknown>("weather", at), places: (name) => call("places", { name }),
     lyrics: (m) => call<Lyrics | null>("lyrics", m),
     taskbarLyrics: (on) => call<boolean>("taskbar_lyrics", { on }).catch(() => false),
@@ -339,18 +389,16 @@ function tauriBridge(): Bridge {
     setAutoUpdate(on) { call("set_auto_update", { on }).catch(() => {}); },
     usagePing: (id) => call<boolean>("usage_ping", { id }).catch(() => false),
     setScreenshotCopy(on) { call("set_screenshot_copy", { on }).catch(() => {}); },
-    onScreenshot(cb) { import("@tauri-apps/api/event").then(({ listen }) => listen("isle://screenshot", () => cb())); },
     version: () => call<string>("app_version").catch(() => ""),
-    dropState: () => call<DropState>("drop_state").catch(() => null),
-    dropPairQr: () => call<{ url: string; svg: string }>("drop_pair_qr").catch(() => null),
-    dropPair: (url) => call<DropDevice>("drop_pair", { url }),
-    dropForget: (fp) => call<void>("drop_forget", { fp }).catch(() => {}),
-    dropSend: (fp, paths) => call<number>("drop_send", { fp, paths }),
-    dropAnswer: (key, accept) => call<boolean>("drop_answer", { key, accept }).catch(() => false),
-    dropSetPolicy: (p) => call<void>("drop_set_policy", { ask: p.ask, autoMb: p.autoMb, maxMb: p.maxMb }).catch(() => {}),
+    share: {
+      view: () => call<ShareView>("share_view"), onView(cb) { import("@tauri-apps/api/event").then(({ listen }) => listen<ShareView>("isle://share", (e) => cb(e.payload))); },
+      invite: (own) => call<ShareTicket>("share_invite", { own }), close() { call("share_close").catch(() => {}); },
+      enter: (text, which) => call("share_enter", { text, which: which ?? null }), send: (peer, paths) => call<void>("share_send", { peer, paths }),
+      answer(id, yes) { call("share_answer", { id, yes }).catch(() => {}); }, stop(id) { call("share_stop", { id }).catch(() => {}); }, clear() { call("share_clear").catch(() => {}); },
+      forget(id) { call("share_forget", { id }).catch(() => {}); }, ask(on) { call("share_ask", { on }).catch(() => {}); },
+    },
+    chooseFiles: () => call<string[]>("choose_files").catch(() => []),
     onToggle(cb) { import("@tauri-apps/api/event").then(({ listen }) => listen("isle://toggle", () => cb())); },
-    onXfer(cb) { import("@tauri-apps/api/event").then(({ listen }) => listen<Xfer>("isle://xfer", (e) => cb(e.payload))); },
-    onPeers(cb) { import("@tauri-apps/api/event").then(({ listen }) => listen("isle://peers", () => cb())); },
     glass(rect, radius, roundTop) { call("glass", { rect, radius, roundTop }).catch(() => {}); },
     onBeat(cb) { import("@tauri-apps/api/event").then(({ listen }) => listen<BeatPacket>("isle://beat", (e) => cb(e.payload))); },
     beatListen: (player) => call<boolean>("beat_listen", { player }).catch(() => false),
@@ -372,45 +420,14 @@ function tauriBridge(): Bridge {
     haptic(kind) { call("haptic", { kind }).catch(() => {}); },
     notch: () => call<Notch>("notch").catch(() => ({ has: false, width: 0, height: 0 })),
     onNotch(cb) { import("@tauri-apps/api/event").then(({ listen }) => listen<Notch>("isle://notch", (e) => cb(e.payload))); },
-    onClipboardImage(cb) { import("@tauri-apps/api/event").then(({ listen }) => listen<{ png: string }>("isle://clipimage", (e) => cb(`data:image/png;base64,${e.payload.png}`))); },
+    onClipboardImage(cb) { import("@tauri-apps/api/event").then(({ listen }) => listen<{ png: string; shot: boolean }>("isle://clipimage", (e) => cb(`data:image/png;base64,${e.payload.png}`, e.payload.shot))); },
     onClipboard(cb) { import("@tauri-apps/api/event").then(({ listen }) => listen<{ text: string }>("isle://clipboard", (e) => cb(e.payload.text))); },
     copy(text) { call("copy_text", { text }).catch(() => {}); },
-    onDrag(cb) { import("@tauri-apps/api/event").then(({ listen }) => listen<boolean>("isle://drag", (e) => cb(e.payload))); },
-    onDrop(cb) { import("@tauri-apps/api/event").then(({ listen }) => listen<string[]>("isle://drop", (e) => cb(e.payload))); },
+    onDrag(cb) { import("@tauri-apps/api/event").then(({ listen }) => listen<[number, number] | null>("isle://drag", (e) => cb(e.payload))); },
+    onDrop(cb) { import("@tauri-apps/api/event").then(({ listen }) => listen<{ paths: string[]; at: [number, number] }>("isle://drop", (e) => cb(e.payload.paths, e.payload.at))); },
     reveal(path) { call("reveal", { path }).catch(() => {}); },
     open(path) { call("open_path", { path }).catch(() => {}); },
   };
 }
 
 export const bridge: Bridge = isTauri ? tauriBridge() : browserBridge();
-
-/** Browser/dev stand-in so the Drop page can be designed and tested without the native shell. */
-function dropDemo(demo: boolean): Pick<Bridge, "dropState" | "dropPairQr" | "dropPair" | "dropForget" | "dropSend" | "dropAnswer" | "dropSetPolicy" | "onXfer" | "onPeers"> {
-  let policy: DropPolicy = { ask: true, autoMb: 25, maxMb: 0 }, asked = false;
-  const emitRecv = (state: Xfer["state"], done: number, why: string | null = null) => subs.forEach((f) => f({ id: "demo-in", dir: "recv", peer: "Abhijit's iPhone", name: "IMG_4021.MOV", done, total: 480e6, bps: state === "active" ? 96e6 : 0, state, path: null, why }));
-  let devices: DropDevice[] = demo ? [{ fp: "a".repeat(64), name: "Abhijit's iPhone", online: true, addr: "192.168.1.24:47821" }, { fp: "b".repeat(64), name: "Studio PC", online: false, addr: null }] : [];
-  const subs: ((x: Xfer) => void)[] = [], peers: (() => void)[] = [];
-  const qr = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 25 25" shape-rendering="crispEdges"><rect width="25" height="25" fill="#fff"/>' + Array.from({ length: 625 }, (_, i) => { const x = i % 25, y = (i / 25) | 0, f = (x < 7 && y < 7) || (x > 17 && y < 7) || (x < 7 && y > 17); const edge = (a: number, b: number) => a === 0 || b === 0 || a === 6 || b === 6 || (a > 1 && a < 5 && b > 1 && b < 5); const on = f ? edge(x % 18 === x ? x : x - 18, y % 18 === y ? y : y - 18) : ((x * 7 + y * 13 + x * y) % 5 < 2); return on ? `<rect x="${x}" y="${y}" width="1" height="1"/>` : ""; }).join("") + "</svg>";
-  return {
-    dropState: async () => {
-      // Demo only: a few seconds after Drop opens, the paired phone offers a large video so the Accept prompt can be tried.
-      if (demo && !asked) { asked = true; setTimeout(() => emitRecv("ask", 0), 4000); }
-      return { name: "This Mac", fp: "c".repeat(64), port: 47821, recvDir: "~/Downloads/Isle", devices, policy };
-    },
-    dropAnswer: async (_key, accept) => {
-      if (!accept) { emitRecv("failed", 0, "declined"); return true; }
-      let done = 0; const t = setInterval(() => { done = Math.min(480e6, done + 48e6); emitRecv(done >= 480e6 ? "done" : "active", done); if (done >= 480e6) clearInterval(t); }, 150); return true;
-    },
-    dropSetPolicy: async (p) => { policy = p; },
-    dropPairQr: async () => ({ url: "isledrop://pair?demo", svg: qr }),
-    dropPair: async () => { const d = { fp: "d".repeat(64), name: "New device", online: true, addr: null }; devices = [...devices, d]; peers.forEach((f) => f()); return d; },
-    dropForget: async (fp) => { devices = devices.filter((d) => d.fp !== fp); peers.forEach((f) => f()); },
-    dropSend: async (fp, paths) => {
-      const peer = devices.find((d) => d.fp === fp)?.name ?? "";
-      paths.forEach((p, k) => { const total = 640e6 * (k + 1), id = `demo-${Date.now()}-${k}`; let done = 0; const t = setInterval(() => { done = Math.min(total, done + 58e6); const state = done >= total ? "done" : "active"; subs.forEach((f) => f({ id, dir: "send", peer, name: p.split(/[\\/]/).pop() ?? p, done, total, bps: 58e6 / 0.12, state, path: null, why: null })); if (state === "done") clearInterval(t); }, 120); });
-      return paths.length;
-    },
-    onXfer(cb) { subs.push(cb); },
-    onPeers(cb) { peers.push(cb); },
-  };
-}

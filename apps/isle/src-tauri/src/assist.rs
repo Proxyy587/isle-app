@@ -14,7 +14,12 @@ async fn at<T: Send + 'static>(s: Option<u32>, f: impl FnOnce() -> Result<T, Str
 #[tauri::command]
 pub async fn speech_support() -> SpeechSupport { tauri::async_runtime::spawn_blocking(speech::support).await.unwrap_or_default() }
 #[tauri::command]
-pub async fn speech_start(app: AppHandle, lang: String, vocab: Vec<String>, over: bool) -> Result<(), String> { off(move || speech::start(&app, &lang, &vocab, over)).await }
+pub async fn speech_start(app: AppHandle, lang: String, vocab: Vec<String>, over: bool, here: Option<bool>) -> Result<(), String> { off(move || speech::start(&app, &lang, &vocab, over, here.unwrap_or(false))).await }
+/// Where something private would go, and putting it there. What is put there is never logged or kept.
+#[tauri::command]
+pub async fn control_private_spot(n: Option<u32>) -> Result<control_types::PrivateSpot, String> { off(move || control::private_spot(n)).await }
+#[tauri::command]
+pub async fn control_private_fill(n: Option<u32>, site: String, text: String) -> Result<(), String> { off(move || control::private_fill(n, &site, &text.chars().filter(|c| !c.is_control()).take(256).collect::<String>())).await }
 #[tauri::command]
 pub async fn speech_stop() { let _ = off(|| { speech::stop(); Ok(()) }).await; }
 #[tauri::command]
@@ -41,6 +46,11 @@ pub async fn control_open_app(name: String) -> Result<String, String> { off(move
 pub async fn control_quit_app(name: String) -> Result<String, String> { off(move || control::quit_app(&name)).await }
 #[tauri::command]
 pub async fn control_open_url(url: String) -> Result<(), String> { off(move || if safe_url(&url) { control::open_url(url.trim()) } else { Err("That address cannot be opened".into()) }).await }
+/// Something about the computer itself: light or dark, its windows, the brightness, its settings.
+#[tauri::command]
+pub async fn control_computer(what: String, to: f64, of: String) -> Result<String, String> { off(move || control::computer(&what, if to.is_finite() { to } else { 0.0 }, &of)).await }
+#[tauri::command]
+pub async fn control_arrive() { let _ = off(|| { control::arrive(); Ok(()) }).await; }
 #[tauri::command]
 pub async fn control_keys(seat: Option<u32>, combo: String, times: u32) -> Result<(), String> { at(seat, move || control::keys(&combo, times.clamp(1, 200))).await }
 #[tauri::command]
@@ -115,6 +125,11 @@ pub struct Drawn { kind: String, #[serde(default)] n: Option<u32>, #[serde(defau
 pub async fn hand_draw(app: AppHandle, marks: Vec<Drawn>, add: bool) -> Result<(), String> {
     crate::hand::know(&app);
     off(move || {
+        // Numbers for everything that can be pressed. What is gone meanwhile simply gets none.
+        if marks.first().is_some_and(|m| m.kind == "tag") {
+            let marks: Vec<_> = marks.into_iter().take(120).filter_map(|m| { let r = control::outline_of(m.n?)?; Some(crate::hand::Mark { kind: "tag".into(), at: [r.0, r.1, r.2, r.3], text: m.text.chars().filter(char::is_ascii_digit).take(3).collect(), colour: String::new() }) }).collect();
+            return crate::hand::draw(&app, marks, add);
+        }
         let marks = marks.into_iter().take(24).map(|m| {
             let kind = match m.kind.as_str() { "circle" | "box" | "underline" | "cross" | "arrow" | "line" | "note" => m.kind, _ => return Err("Isle does not know that shape".to_string()) };
             // An arrow that only has a target: the page picks the side it comes from.

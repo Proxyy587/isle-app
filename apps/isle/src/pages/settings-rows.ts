@@ -13,13 +13,14 @@ export type Row = Base & (
   | { kind: "choice"; opts: [string, string][] }
   | { kind: "range"; also?: (keyof Settings)[]; min: number; max: number; step: number; fmt?: (v: number) => string }
   | { kind: "text"; ph: string }
-  | { kind: "switch" | "swatch" | "color" | "palette" | "mix" | "theme" | "brain" | "access" | "packs" | "voice" | "pointer" | "talk" | "ahead" | "memory" | "routines" });
+  | { kind: "switch" | "swatch" | "color" | "palette" | "mix" | "theme" | "brain" | "access" | "packs" | "voice" | "pointer" | "talk" | "ahead" | "memory" | "routines" | "links" | "ear" });
 export interface Card { title?: string; rows: Row[]; when?: (s: Settings) => boolean }
 export interface Group { id: string; name: string; tint: string; icon: GlyphName; about: string; cards: Card[]; /** A gap above it in the sidebar. */ gap?: boolean }
 
 const pct = (v: number) => `${Math.round(v * 100)}%`, ms = (v: number) => (v === 0 ? "None" : `${v} ms`), times = (v: number) => `${v.toFixed(v % 1 && (v * 100) % 10 ? 2 : 1)}×`;
 const lit = (s: Settings) => s.glow !== "off" || (VOICE && s.glowVoice), glowing = (s: Settings) => s.glow !== "off", talks = (s: Settings) => s.voice, works = (s: Settings) => s.voice && s.voiceScreen;
 
+const on = (re: RegExp) => re.test(globalThis.navigator?.platform ?? ""), ON = { linux: on(/linux/i), win: on(/win/i) };
 /** What matters most comes first: talking to it, then how it looks and opens, then its parts, then what is set once. */
 const ALL: Group[] = [
   { id: "voice", name: "Voice", tint: "#FF453A", icon: "mic", about: "Say what you want done on this computer, and Isle does it", cards: [
@@ -32,7 +33,9 @@ const ALL: Group[] = [
     ] },
     { title: "Conversation", when: talks, rows: [
       { k: "voiceStay", label: "After an answer", kind: "choice", opts: [["once", "Close"], ["follow", "Listen on"], ["always", "Stay on"]], hint: "Stay on: until you say “stop listening”. After a pause it waits for “Hey Isle”", find: "stay open keep listening" },
+      { k: "voiceWake", label: "Wait for “Hey Isle”", kind: "switch", when: (s) => s.voice && !ON.linux, hint: `Hands-free: listens for its name from the moment it starts, so no key is needed. Heard on this computer. ${ON.win ? "Say “Hey Isle”, wait for the sign, then say what you want" : "Whatever does not begin with its name is dropped at once"}`, find: "wake word hands free always listen alexa siri start hotword" },
       { k: "voiceMode", label: "Mode", full: "Voice mode", kind: "choice", opts: [["fast", "Fast"], ["normal", "Normal"]], hint: "Fast: the quick model, with the stronger one when it is stuck" },
+      { k: "voiceEarly", label: "Act while I speak", kind: "switch", hint: "Opens and searches as soon as you have said it. Whatever sends, deletes or types waits until you have finished", find: "speed fast quick latency instant reflex" },
       { k: "voiceAhead", label: "Head start", kind: "ahead", hint: "Your model starts thinking at your first short pause. If you go on, that is thrown away, which costs a few more tokens", find: "speed fast quick latency" },
     ] },
     { title: "In your apps", when: talks, rows: [
@@ -46,7 +49,9 @@ const ALL: Group[] = [
       { k: "voicePointerSay", label: "Words beside it", full: "Words beside Isle's pointer", kind: "switch", when: (s) => works(s) && s.voiceCursor, find: "label cursor" },
     ] },
     { title: "Dictation", when: talks, rows: [
-      { k: "voicePolish", label: "Tidy what I dictate", kind: "switch", hint: "When you correct yourself or list things, your model puts it right. That text is sent to it", find: "punctuation clean typing whisper flow" },
+      { k: "voice", label: "Better hearing", kind: "ear", find: "speech recognition model parakeet transcribe accuracy accent whisper flow offline" },
+      { k: "voiceWrite", label: "Write it", full: "How dictation is written", kind: "choice", opts: [["nice", "Nicely"], ["exact", "Word for word"]], hint: "Nicely: without filler words, false starts and slang, with your corrections and lists in place. Done on this computer, no tokens", find: "punctuation clean typing whisper flow tidy" },
+      { k: "voicePolish", label: "Let my model go over it", full: "Dictation: let my model go over it", kind: "switch", hint: "Only where you correct yourself or list things. Sends that text to your model and uses its tokens", find: "tidy clean polish" },
       { k: "voiceVocab", label: "Names and words", kind: "text", ph: "Priya, Kubernetes, Figma", hint: "So they are spelled right", find: "spelling vocabulary dictionary" },
     ] },
     { title: "Memory", when: talks, rows: [{ k: "voiceRemember", label: "Remember what I ask it to", kind: "memory", hint: "Say “remember that…”. Kept on this computer, and sent to your model with each request", find: "notes facts preferences about me forget" }] },
@@ -77,6 +82,7 @@ const ALL: Group[] = [
     { title: "Arrangement", rows: [
       { k: "layout", label: "Layout", kind: "choice", opts: LAYOUTS.map((l) => [l.id, l.name] as [string, string]), hint: "Island: tabs float under it. Command: tabs and search on top. Desk: tabs down the side" },
       { k: "shape", label: "Shape", kind: "choice", opts: [["auto", "Auto"], ["notch", "Notch"], ["pill", "Pill"], ["flush", "Flush"]], hint: "Notch merges with the camera housing" },
+      { k: "outline", label: "Outline", kind: "choice", opts: [["off", "Off"], ["soft", "Soft"], ["accent", "Accent"]], hint: "A thin edge, so it stands out on dark windows", find: "border edge contrast" },
       { k: "dockLabels", label: "Names in the dock", kind: "choice", opts: [["active", "Open tab"], ["all", "All"], ["none", "None"]], find: "tabs labels" },
     ] },
     { title: "Size", rows: [
@@ -84,6 +90,16 @@ const ALL: Group[] = [
       { k: "scale", label: "Size", full: "Island size", kind: "range", min: 0.8, max: 1.3, step: 0.05, fmt: pct },
       { k: "roundness", label: "Roundness", kind: "range", min: 0, max: 1.6, step: 0.05, fmt: pct, find: "corners radius" },
       { k: "density", label: "Density", kind: "choice", opts: [["compact", "Compact"], ["regular", "Regular"], ["comfortable", "Roomy"]], find: "spacing" },
+    ] },
+  ] },
+  { id: "place", name: "Displays", tint: "#64D2FF", icon: "computer", about: "Which screen it is on, and how it fits the camera", cards: [
+    { rows: [
+      { k: "display", label: "Show on", full: "Display", kind: "choice", opts: [["pointer", "Where I am"], ["main", "Main"], ["builtin", "Built-in"]], find: "monitor screen external" },
+      { k: "hideFull", label: "Hide in full screen", kind: "switch", hint: "While an app fills the screen (Mac)", find: "fullscreen video game" },
+    ] },
+    { title: "Fit the camera", rows: [
+      { k: "notchW", label: "Wider or narrower", full: "Notch width", kind: "range", min: -40, max: 60, step: 1, fmt: (v) => `${v > 0 ? "+" : ""}${v} pt`, find: "fine tune" },
+      { k: "notchH", label: "Taller or shorter", full: "Notch height", kind: "range", min: -8, max: 16, step: 1, fmt: (v) => `${v > 0 ? "+" : ""}${v} pt`, find: "fine tune" },
     ] },
   ] },
   { id: "tabs", name: "Screens", tint: "#8E8E93", icon: "computer", about: "Your tabs: order, names and what is on them", cards: [] },
@@ -105,6 +121,22 @@ const ALL: Group[] = [
       { k: "blur", label: "Blur", full: "Page blur", kind: "range", min: 0, max: 16, step: 1, fmt: (v) => `${v} pt`, hint: "Softens pages as they change" },
       { k: "reduceMotion", label: "Reduce motion", kind: "choice", opts: [["system", "System"], ["on", "On"], ["off", "Off"]], hint: "Also holds the glow still" },
       { k: "intro", label: "Intro animation", kind: "choice", opts: [["first-run", "First run"], ["always", "Always"], ["never", "Never"]] },
+    ] },
+  ] },
+  { id: "notices", name: "Live notices", tint: "#FF9F0A", icon: "bell", about: "What the closed notch tells you for a moment", cards: [
+    { title: "This computer", rows: [
+      { k: "volumeGlance", label: "Volume", full: "Show volume changes", kind: "switch", hint: "macOS may show its own as well (Mac)", find: "sound hud" },
+      { k: "brightnessGlance", label: "Brightness", full: "Show brightness changes", kind: "switch", hint: "Of the built-in screen (Mac)", find: "display hud" },
+      { k: "powerGlance", label: "Charging and battery", kind: "switch", hint: "Plugged in, unplugged, low and Low Power Mode (Mac)", find: "power" },
+      { k: "deviceGlance", label: "Headphones and speakers", kind: "switch", hint: "When they connect or disconnect (Mac)", find: "airpods bluetooth audio" },
+    ] },
+    { title: "Music", rows: [
+      { k: "songGlance", label: "New song", full: "Show each new song", kind: "switch", hint: "Cover and title for a moment", find: "track" },
+      { k: "swipeSkip", label: "Swipe to skip", kind: "switch", hint: "Two fingers sideways on the closed notch", find: "gesture next previous" },
+    ] },
+    { title: "Calendar", rows: [
+      { k: "calendarGlance", label: "Next event", full: "Say when an event is near", kind: "switch", hint: "Needs the Calendar widget once, to allow it (Mac)", find: "meeting reminder" },
+      { k: "calendarLead", label: "How long before", full: "Warn before an event", kind: "range", min: 1, max: 60, step: 1, fmt: (v) => `${v} min`, when: (s) => s.calendarGlance },
     ] },
   ] },
   { id: "glow", name: "Glow", tint: "#FFCC00", icon: "sun", about: "The light around the notch. It shows here as you change it", cards: [
@@ -140,7 +172,12 @@ const ALL: Group[] = [
       { k: "agentScan", label: "Detect running agents", kind: "switch", hint: "Finds Claude Code, Codex, Gemini CLI and more" },
       { k: "agentsPill", label: "Show in the closed island", full: "Show agents in the closed island", kind: "switch", hint: "A dot beside the camera while one works" },
     ] },
-    { title: "Isle as their tool", rows: [
+  ] },
+  { id: "links", name: "Connections", tint: "#30B0C7", icon: "link", about: "Tools Isle can use, and agents that can use Isle", cards: [
+    { title: "What Isle can use", rows: [
+      { k: "voice", label: "Connect a service or program", kind: "links", hint: "Any MCP server. Then ask for it by name: “find the trip page in Notion”. Isle asks before it changes anything there", find: "mcp server connector integration plugin tools notion github linear" },
+    ] },
+    { title: "Who can use Isle", rows: [
       { k: "agentTools", label: "Let agents use Isle", kind: "switch", hint: "Claude Code, Codex or Cursor can look at your screen, point at things and work in your apps. Each session asks you first, and so does everything that sends, pays or deletes", find: "mcp server tool claude code codex cursor computer use" },
     ] },
   ] },
@@ -159,6 +196,11 @@ const ALL: Group[] = [
       { k: "clipboardMax", label: "Items kept", kind: "range", min: 10, max: 300, step: 10 },
       { k: "clipboardKeepHours", label: "Keep for", kind: "range", min: 0, max: 720, step: 24, fmt: (v) => (v === 0 ? "Until quit" : v < 48 ? `${v} h` : `${Math.round(v / 24)} days`) },
       { k: "screenshotCopy", label: "Copy screenshots automatically", kind: "switch", hint: "A new screenshot goes straight to the clipboard, and is kept here" },
+    ] },
+  ] },
+  { id: "share", name: "Share", tint: "#34C759", icon: "share", about: "Files to and from your phone and other computers", cards: [
+    { rows: [
+      { k: "shareAsk", label: "Ask before receiving", kind: "switch", hint: "Files from a connected device wait until you accept them. Off: they go straight to Downloads, in the Isle folder" },
     ] },
   ] },
   { id: "packs", name: "Packs", tint: "#FF9F0A", icon: "layout", about: "A ready-made set of screens, widgets and colour", gap: true, cards: [{ rows: [{ k: "pack", label: "Pack", kind: "packs", hint: "Sets your screens, widgets and colour in one go" }] }] },

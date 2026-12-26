@@ -16,13 +16,17 @@
   <string>Isle works with files here only when you ask it to.</string>
   <key>NSCameraUsageDescription</key>
   <string>Isle shows a mirror and takes a snapshot only when you open the Camera card. Nothing is recorded or sent anywhere.</string>
+  <key>NSCalendarsFullAccessUsageDescription</key>
+  <string>Isle shows your next events in the notch and in the Calendar widget. They stay on this Mac.</string>
+  <key>NSCalendarsUsageDescription</key>
+  <string>Isle shows your next events in the notch and in the Calendar widget. They stay on this Mac.</string>
   <key>NSAppleEventsUsageDescription</key>
   <string>Isle asks Spotify and Music what is playing so it can show the track and its controls.</string>
 	<key>NSLocalNetworkUsageDescription</key>
-	<string>Isle Drop finds your paired phone and computers on this network to send files between them.</string>
+	<string>Isle sends files straight between this Mac and your phone or other computers on the same network.</string>
 	<key>NSBonjourServices</key>
 	<array>
-		<string>_isledrop._udp</string>
+		<string>_isle-share._tcp</string>
 	</array>
 </dict>
 </plist>

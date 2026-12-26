@@ -1,9 +1,11 @@
-//! Linux. Media through `playerctl` (MPRIS over D-Bus) when installed. UNVERIFIED: never run on Linux yet.
+//! Linux. Media is in media_linux.rs, tested against a pretend player in CI. The window is UNVERIFIED: never run by hand on Linux yet.
 //! Window: X11 dock hints and gtk-layer-shell for Wayland are Phase 1 follow-ups (docs/isle/architecture.md).
 use super::{Notch, run, Capabilities, Media, MediaCommand};
+#[path = "media_linux.rs"] // beside this file, not in a folder of its own
+mod media_linux;
 use tauri::{AppHandle, WebviewWindow};
 
-pub fn prepare_app(_app: &AppHandle) {}
+pub fn prepare_app(app: &AppHandle) { media_linux::watch(app); }
 
 pub fn configure_window(win: &WebviewWindow) {
     let _ = win.set_always_on_top(true);
@@ -15,7 +17,8 @@ pub const SEES_THROUGH: bool = false;
 pub fn pointer_size() -> f64 { 1.0 }
 pub fn show_quietly(win: &WebviewWindow) { let _ = win.show(); }
 pub fn capabilities() -> Capabilities {
-    Capabilities { hardware_notch: false, haptics: false, media: run("playerctl", &["--version"]).is_some(), blur: false, docked: true, taskbar: false, screenshots: false, notifications: false, glyphs: "own", push: false }
+    let media = media_linux::can();
+    Capabilities { hardware_notch: false, haptics: false, media, blur: false, docked: true, taskbar: false, screenshots: false, notifications: false, glyphs: "own", push: media }
 }
 
 /// The cover the player names, fetched beside the answer and handed to the page once per picture; the next look picks it up.
@@ -30,7 +33,9 @@ fn art_for(url: &str) -> Option<String> {
         if !url.is_empty() {
             std::thread::spawn(move || {
                 let data = fetch_art(&url);
+                let got = data.is_some();
                 if let Ok(mut c) = ART.lock() { if c.url == url { c.data = data; } }
+                if got { media_linux::changed(); }
             });
         }
         return None;
@@ -67,33 +72,8 @@ fn unescape(s: &str) -> Option<String> {
     String::from_utf8(out).ok()
 }
 
-pub fn media(_want_art: bool) -> Option<Media> {
-    let out = run("playerctl", &["metadata", "--format", "{{title}}\n{{artist}}\n{{album}}\n{{status}}\n{{position}}\n{{mpris:length}}\n{{mpris:artUrl}}\n{{playerName}}"])?;
-    let l: Vec<&str> = out.lines().collect();
-    if l.len() < 6 || l[0].is_empty() {
-        return None;
-    }
-    let micros = |s: &str| s.parse::<f64>().unwrap_or(0.0) / 1e6;
-    Some(Media {
-        title: l[0].into(),
-        artist: l[1].into(),
-        album: Some(l[2].into()),
-        playing: l[3] == "Playing",
-        position: micros(l[4]),
-        duration: micros(l[5]),
-        art: art_for(l.get(6).copied().unwrap_or("")),
-        app: l.get(7).map(|s| s.to_string()),
-    })
-}
-
-pub fn media_command(c: MediaCommand) {
-    let _ = match c {
-        MediaCommand::Playpause => run("playerctl", &["play-pause"]),
-        MediaCommand::Next => run("playerctl", &["next"]),
-        MediaCommand::Prev => run("playerctl", &["previous"]),
-        MediaCommand::Seek(s) => run("playerctl", &["position", &format!("{s}")]),
-    };
-}
+pub fn media(_want_art: bool) -> Option<Media> { media_linux::media() }
+pub fn media_command(c: MediaCommand) { media_linux::command(c) }
 
 pub fn pointer_down() -> bool {
     false // UNVERIFIED stub: X11 button-state query not written yet, so file drops need the island to be open first
@@ -121,6 +101,10 @@ pub fn clipboard_change_token() -> Option<i64> {
 /// Images on the clipboard are read on macOS only for now.
 pub fn clipboard_png() -> Option<Vec<u8>> {
     None
+}
+
+pub fn clipboard_is_shot() -> bool {
+    false
 }
 
 pub fn clipboard_is_private() -> bool {
@@ -207,4 +191,19 @@ pub fn pick_colour() -> Option<String> {
 /// Only macOS hands out its symbols as pictures.
 pub fn symbols(_names: &[String]) -> std::collections::HashMap<String, String> {
     Default::default()
+}
+
+/// The calendar is macOS only for now.
+pub fn calendar(_ask: bool) -> Option<Vec<super::CalEvent>> { None }
+
+/// Nothing beyond what the window library already says about the screens (lib.rs).
+pub fn screens() -> Vec<super::Screen> { vec![] }
+/// Hiding while an app fills the screen is macOS only for now.
+pub fn covered(_screen: [f64; 4]) -> bool { false }
+
+/// The desktop's window for choosing files: GNOME's, else KDE's.
+pub fn choose_files() -> Vec<String> {
+    let list = run("zenity", &["--file-selection", "--multiple", "--separator=\n", "--title=Choose files to send"])
+        .or_else(|| run("kdialog", &["--getopenfilename", ".", "--multiple", "--separate-output", "--title", "Choose files to send"]));
+    list.unwrap_or_default().lines().filter(|l| l.starts_with('/')).map(String::from).collect()
 }

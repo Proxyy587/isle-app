@@ -5,13 +5,15 @@
 import type { HandLook } from "./hand";
 import type { InkKind } from "../hand/ink";
 import { speaker, type Natural } from "./natural";
+import { demoLinks, nativeLinks, type Links } from "./links";
 
-export interface SpeechSupport { available: boolean; onDevice: boolean; sharp?: boolean; permission: "granted" | "denied" | "ask"; hint: string }
+export interface SpeechSupport { available: boolean; onDevice: boolean; /** Can hear without sending the sound anywhere: all of it, or on Windows a fixed list of words. */ here?: boolean; sharp?: boolean; permission: "granted" | "denied" | "ask"; hint: string }
 export type SpeechEvent = { t: "ready"; clean?: boolean } | { t: "partial"; text: string; /** The beginning of it that will hardly change any more. */ firm?: string } | { t: "final"; text: string; other?: string } | { t: "level"; level: number } | { t: "error"; text: string };
 export interface ScreenItem { n: number; role: string; name: string; value?: string; at?: [number, number] }
 export interface ScreenRead { app: string; title: string; selection: string; elements: ScreenItem[] }
 /** One look at the app in front: its numbered list, and the name of a picture when Isle may take one. */
 export interface Sight extends ScreenRead { image: string; width: number; height: number; changed: boolean }
+export interface PrivateSpot { app: string; title: string; /** "github.com", empty when it is no web page. */ site: string; name: string; secure: boolean }
 export interface Spot { app: string; title: string; role: string; name: string; secure: boolean }
 export interface Provider { id: string; name: string; kind: "cli" | "local" | "key"; ready: boolean; models: string[]; hint: string; sees?: boolean }
 export interface Turn { role: "user" | "assistant"; text: string; image?: string }
@@ -42,7 +44,12 @@ export interface Drawn { kind: InkKind; n?: number; at: number[]; text: string; 
 export interface AssistLink {
   speechSupport(): Promise<SpeechSupport>;
   /** `over`: Isle goes on speaking meanwhile, so what this computer plays is taken out where the system can. */
-  speechStart(lang: string, vocab: string[], over: boolean): Promise<void>;
+  /** `here`: only on this computer, or not at all. Where the system cannot do that freely it hears nothing but the words of `vocab`. */
+  speechStart(lang: string, vocab: string[], over: boolean, here?: boolean): Promise<void>;
+  /** Where something private would go: element `n` of the last look, or where the cursor is. Told by the app itself, never by a model. */
+  privateSpot(n: number | null): Promise<PrivateSpot>;
+  /** Puts it there, if it is still the same field of the same site. */
+  privateFill(n: number | null, site: string, text: string): Promise<void>;
   speechStop(): Promise<void>;
   speechCancel(): Promise<void>;
   onSpeech(cb: (e: SpeechEvent) => void): void;
@@ -52,6 +59,8 @@ export interface AssistLink {
   sayMore(text: string, voice: string): void;
   /** Is it still speaking? */
   saying(): Promise<boolean>;
+  /** The better ear that Isle can fetch (src-tauri/src/ear.rs). */
+  ear: Ear;
   /** The natural voice that Isle can fetch. */
   natural: Natural;
   apps(): Promise<string[]>;
@@ -74,6 +83,10 @@ export interface AssistLink {
   hand(look: HandLook): void;
   /** A few words beside that cursor; empty shows that it is thinking. */
   handSay(text: string, stay?: boolean): void;
+  /** Something about the computer itself (src/voice/computer.ts). Says what it did. */
+  computer(what: string, to: number, of: string): Promise<string>;
+  /** The pointer goes into the window that was just opened. Nobody has to wait for it. */
+  arrive(): void;
   /** Draws on the screen, around things from the last look or at places in its picture. Only a picture: nothing is pressed. */
   draw(marks: Drawn[], add: boolean): Promise<void>;
   wipe(): void;
@@ -114,6 +127,8 @@ export interface AssistLink {
   warm(provider: string, model: string, system: string, greet?: boolean): void;
   ask(a: Ask): Promise<void>;
   cancel(id: string): void;
+  /** Tools of other services and programs that the person connected (MCP). */
+  links: Links;
   usage(): Promise<UsedBook>;
   clearUsage(): Promise<void>;
   onBrain(cb: (e: BrainEvent) => void): void;
@@ -146,11 +161,16 @@ export function nativeAssist(call: Call): AssistLink {
 const SEATED = /^(?:control_(?:keys|type|scroll|read|act|see|point|under|menu|focus|watch|wake|window|front|board)|hand_(?:show|say))$/;
 const nativeLink = (call: Call): AssistLink => ({
   speechSupport: () => call("speech_support"),
-  speechStart: (lang, vocab, over) => call("speech_start", { lang, vocab, over }),
+  speechStart: (lang, vocab, over, here) => call("speech_start", { lang, vocab, over, here: !!here }),
+  privateSpot: (n) => call("control_private_spot", { n }), privateFill: (n, site, text) => call("control_private_fill", { n, site, text }),
   speechStop: () => call("speech_stop"),
   speechCancel: () => call("speech_cancel"),
   onSpeech: (cb) => listenTo<SpeechEvent>("isle://speech", cb),
   ...speaker(call),
+  ear: {
+    state: () => call<EarState>("ear_state"), stop: () => { void call("ear_get_stop").catch(() => {}); }, remove: () => call("ear_remove"),
+    get: async (on) => { const { Channel } = await import("@tauri-apps/api/core"), c = new Channel<number>(); c.onmessage = on; await call("ear_get", { on: c }); },
+  },
   apps: () => call("control_apps"),
   front: () => call("control_front"),
   openApp: (name) => call("control_open_app", { name }),
@@ -165,6 +185,8 @@ const nativeLink = (call: Call): AssistLink => ({
   access: () => call("control_access"),
   restart: () => { void call("restart").catch(() => {}); },
   hand: (look) => { void call("hand_show", { look }).catch(() => {}); },
+  computer: (what, to, of) => call<string>("control_computer", { what, to, of }),
+  arrive: () => { void call("control_arrive").catch(() => {}); },
   handSay: (text, stay) => { void call("hand_say", { text, stay: !!stay }).catch(() => {}); },
   draw: (marks, add) => call("hand_draw", { marks, add }), wipe: () => { void call("hand_wipe").catch(() => {}); }, onCall: () => call("on_call"),
   menu: (path) => call("control_menu", { path }),
@@ -193,6 +215,7 @@ const nativeLink = (call: Call): AssistLink => ({
   warm: (provider, model, system, greet = false) => { void call("brain_warm", { provider, model, system, greet }).catch(() => {}); },
   ask: (ask) => call("brain_ask", { ask }),
   cancel: (id) => { void call("brain_cancel", { id }).catch(() => {}); },
+  links: nativeLinks(call),
   usage: () => call("brain_usage"),
   clearUsage: () => call("brain_usage_clear"),
   onBrain: (cb) => listenTo<BrainEvent>("isle://brain", cb),
@@ -204,6 +227,10 @@ const nativeLink = (call: Call): AssistLink => ({
 });
 
 /** The browser stand-in keeps a list of what it was asked to do (`did`), which is what the hand tests look at. */
+/** An open speech model on this computer. `can`: it runs here. */
+export interface EarState { can: boolean; ready: boolean; bytes: number }
+export interface Ear { state(): Promise<EarState>; /** `on` hears how far it is, 0 to 1. At 1 it is still being made ready. */ get(on: (part: number) => void): Promise<void>; stop(): void; remove(): Promise<void> }
+const demoEar = (): Ear => { let ready = false; return { state: async () => ({ can: true, ready, bytes: 632e6 }), get: async (on) => { for (let i = 1; i <= 20; i++) { await new Promise((r) => setTimeout(r, 60)); on(i / 20); } ready = true; }, stop: () => {}, remove: async () => { ready = false; } }; };
 const demoNatural = (): Natural => { let have: string[] = []; return { state: async () => ({ ready: have.length > 0, have, bytes: have.length ? 78e6 : 0 }), get: async (v, on) => { for (let i = 1; i <= 20; i++) { await new Promise((r) => setTimeout(r, 60)); on(i / 20); } have = [...have, v]; }, stop: () => {}, remove: async () => { have = []; } }; };
 const byHour = (n: number, end: number) => { const w = Array.from({ length: end }, (_, h) => (h < Math.min(9, end - 1) ? 0 : Math.abs(Math.sin(h * 1.7 + n)))), sum = w.reduce((a, b) => a + b, 0) || 1; return Object.fromEntries(w.flatMap((x, h) => (x ? [[h, Math.round((n * x) / sum)]] : []))); };
 function demoUsage(): UsedBook {
@@ -220,16 +247,17 @@ export function demoAssist(): AssistLink & { did: string[]; reply: string[]; hea
   const book = demoUsage(); const note = async (s: string) => { did.push(s); };
   const link = {
     did, reply: [] as string[], hear: (e: SpeechEvent) => speech.forEach((f) => f(e)),
-    speechSupport: async (): Promise<SpeechSupport> => ({ available: true, onDevice: true, permission: "granted", hint: "" }),
-    speechStart: async (_lang: string, _vocab: string[], over: boolean) => { setTimeout(() => link.hear({ t: "ready", clean: over }), 20); }, speechStop: async () => {}, speechCancel: async () => {},
+    speechSupport: async (): Promise<SpeechSupport> => ({ available: true, onDevice: true, here: true, permission: "granted", hint: "" }),
+    privateSpot: async (_n: number | null): Promise<PrivateSpot> => ({ app: "Safari", title: "Sign in", site: "github.com", name: "Password", secure: true }), privateFill: async (n: number | null, site: string, t: string) => { did.push(`private ${n} ${site} ${t}`); },
+    speechStart: async (_lang: string, _vocab: string[], over: boolean, _here?: boolean) => { setTimeout(() => link.hear({ t: "ready", clean: over }), 20); }, speechStop: async () => {}, speechCancel: async () => {},
     onSpeech: (f: (e: SpeechEvent) => void) => { speech.push(f); },
-    say: (t: string) => { if (t) void note(`say ${t}`); }, sayMore: (t: string) => { void note(`more ${t}`); }, saying: async () => false, natural: demoNatural(),
+    say: (t: string) => { if (t) void note(`say ${t}`); }, sayMore: (t: string) => { void note(`more ${t}`); }, saying: async () => false, natural: demoNatural(), ear: demoEar(),
     apps: async () => ["Safari", "Notes", "Spotify", "Visual Studio Code", "Calendar", "Mail", "Terminal"], front: async () => "Safari",
     openApp: async (n: string) => { await note(`open ${n}`); return n; }, quitApp: async (n: string) => { await note(`quit ${n}`); return n; },
     openUrl: (u: string) => note(`url ${u}`), keys: (c: string, n: number) => note(`keys ${c} ${n}`), type: (t: string) => note(`type ${t}`), erase: async (t: string) => { await note(`erase ${t}`); return true; }, scroll: (n: number) => note(`scroll ${n}`),
     read: async (): Promise<ScreenRead> => ({ app: "Safari", title: "Example", selection: "", elements: [{ n: 1, role: "button", name: "Send" }, { n: 2, role: "field", name: "Message" }] }),
     act: async (n: number, a: string, t: string) => { await note(`act ${a} ${n} ${t}`.trim()); return "ok"; }, allowed: async (_ask: boolean) => true,
-    access: async (): Promise<Access> => ({ touch: true, see: true, reopen: false }), restart: () => { did.push("restart"); }, hand: () => {}, handSay: (_t: string, _stay?: boolean) => {}, draw: async (m: Drawn[], add: boolean) => { await note(`draw${add ? " more" : ""} ${m.map((x) => `${x.kind} ${x.n ?? x.at.join(",")}${x.text ? ` ${x.text}` : ""}`).join("; ")}`); }, wipe: () => { did.push("wipe"); }, onCall: async () => false,
+    access: async (): Promise<Access> => ({ touch: true, see: true, reopen: false }), restart: () => { did.push("restart"); }, hand: () => {}, arrive: () => {}, computer: async (what: string, to: number, of: string) => { await note(["computer", what, to || "", of].filter(Boolean).join(" ")); return "Done"; }, handSay: (_t: string, _stay?: boolean) => {}, draw: async (m: Drawn[], add: boolean) => { await note(`draw${add ? " more" : ""} ${m.map((x) => `${x.kind} ${x.n ?? x.at.join(",")}${x.text ? ` ${x.text}` : ""}`).join("; ")}`); }, wipe: () => { did.push("wipe"); }, onCall: async () => false,
     menu: async (p: string[]) => { await note(`menu ${p.join(" > ")}`); return p.join(" > "); }, locked: async () => false, brisk: () => {}, board: async (): Promise<Uint8Array> => { throw new Error("no picture"); }, wake: () => {},
     files: {
       write: async (f: string, n: string, _t: string) => { await note(`write ${f}/${n}`); return `~/${f || "Downloads"}/${n}`; }, pdf: async (f: string, n: string, _h: string) => { await note(`pdf ${f}/${n}`); return `~/${f || "Downloads"}/${n}.pdf`; },
@@ -257,7 +285,7 @@ export function demoAssist(): AssistLink & { did: string[]; reply: string[]; hea
       setTimeout(tick, 30);
     },
     onBrain: (f: (e: BrainEvent) => void) => { brain.push(f); },
-    usage: async () => book, clearUsage: async () => { book.days = {}; },
+    links: demoLinks(did), usage: async () => book, clearUsage: async () => { book.days = {}; },
     transcribe: async () => "what time is it", escape: () => {},
     seats: async () => true, tidy: async () => { did.push("tidy"); return 2; },
     seat: (n: number): SeatLink => { const by = <A extends unknown[], T>(f: (...a: A) => Promise<T>) => async (...a: A): Promise<T> => { const at = did.length, out = await f(...a); for (let i = at; i < did.length; i++) if (!/^\d:/.test(did[i]!)) { did[i] = `${n}:${did[i]}`; break; } return out; };

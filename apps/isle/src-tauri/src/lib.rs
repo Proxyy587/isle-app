@@ -9,8 +9,9 @@ mod brain;
 mod files;
 mod guest;
 mod hand;
-mod drop;
+mod share;
 mod memos;
+mod ear;
 mod natural;
 mod platform;
 mod seat;
@@ -193,6 +194,67 @@ async fn media_command(command: MediaCommand) {
     let _ = tauri::async_runtime::spawn_blocking(move || platform::media_command(command)).await;
 }
 
+/// Events of today and tomorrow. `ask` may show the system's permission question.
+#[tauri::command]
+async fn calendar(ask: bool) -> Option<Vec<platform::CalEvent>> {
+    tauri::async_runtime::spawn_blocking(move || platform::calendar(ask)).await.ok().flatten()
+}
+
+/// The screens, in the order of `mons`. Where the system says nothing more, a screen is known by its name.
+fn screens_of(app: &AppHandle, mons: &[tauri::Monitor]) -> Vec<platform::Screen> {
+    let known = platform::screens();
+    let main = app.primary_monitor().ok().flatten().map(|m| *m.position());
+    mons.iter().map(|m| {
+        let (p, k) = (m.position(), m.scale_factor());
+        let (x, y) = (p.x as f64 / k, p.y as f64 / k);
+        known.iter().find(|s| (s.x - x).abs() < 2.0 && (s.y - y).abs() < 2.0).cloned().unwrap_or_else(|| {
+            let name = m.name().cloned().unwrap_or_else(|| "Display".into());
+            platform::Screen { id: name.clone(), name, main: main == Some(*p), builtin: false, x, y }
+        })
+    }).collect()
+}
+/// Which screen the island goes on. `pointer`: the one the pointer is on. A screen that is gone gives way to the main one.
+fn choose(want: &str, screens: &[platform::Screen], pointer: Option<usize>) -> Option<usize> {
+    let main = || screens.iter().position(|s| s.main).or(if screens.is_empty() { None } else { Some(0) });
+    match want {
+        "pointer" | "" => pointer,
+        "main" => main(),
+        "builtin" => screens.iter().position(|s| s.builtin).or_else(main),
+        id => screens.iter().position(|s| s.id == id).or_else(main),
+    }
+}
+/// The screens the island can live on. On the main thread: only there does macOS tell their names.
+#[tauri::command]
+fn displays(app: AppHandle) -> Vec<platform::Screen> { let m = app.available_monitors().unwrap_or_default(); screens_of(&app, &m) }
+
+/// What was chosen, and how often it changed.
+static PLACE: Mutex<(String, u32)> = Mutex::new((String::new(), 0));
+/// The screen the island is on: left, top, width, height in points.
+static SCREEN: Mutex<[f64; 4]> = Mutex::new([0.0; 4]);
+static HIDE_FULL: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+static WATCHING_FULL: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+/// Which screen the island is on ("pointer", "main", "builtin" or an id) and whether it leaves while an app fills it.
+#[tauri::command]
+fn set_placement(app: AppHandle, display: String, hide_full: bool) {
+    use std::sync::atomic::Ordering::SeqCst;
+    { let mut p = PLACE.lock().unwrap(); if p.0 != display { *p = (display, p.1 + 1); } }
+    HIDE_FULL.store(hide_full, SeqCst);
+    if !hide_full || WATCHING_FULL.swap(true, SeqCst) { return; }
+    // Looks once a second, and only while this is switched on.
+    std::thread::spawn(move || {
+        let mut was = false;
+        loop {
+            let on = HIDE_FULL.load(SeqCst);
+            if !platform::screen_off() || !on {
+                let now = on && platform::covered(*SCREEN.lock().unwrap());
+                if now != was { was = now; let _ = app.emit("isle://covered", now); }
+            }
+            if !on { WATCHING_FULL.store(false, SeqCst); if !HIDE_FULL.load(SeqCst) || WATCHING_FULL.swap(true, SeqCst) { return; } }
+            std::thread::sleep(Duration::from_secs(1));
+        }
+    });
+}
+
 // `(async)`: these ask the system things that can take a few milliseconds, and the main thread draws the island.
 #[tauri::command(async)]
 fn stats(s: State<Mutex<Sampler>>) -> Option<Stats> {
@@ -249,6 +311,8 @@ struct ClipEvent {
 struct ClipImage {
     /// PNG, base64.
     png: String,
+    /// It is a screenshot: only that is announced in the notch.
+    shot: bool,
 }
 
 /// Standard base64, written here so images need no new dependency.
@@ -287,7 +351,7 @@ fn spawn_clipboard(app: AppHandle) {
                 // No text: maybe an image (a screenshot). Only when the change counter told us something was copied.
                 if !first && now.is_some() {
                     if let Some(png) = platform::clipboard_png() {
-                        let _ = app.emit("isle://clipimage", ClipImage { png: base64(&png) });
+                        let _ = app.emit("isle://clipimage", ClipImage { png: base64(&png), shot: platform::clipboard_is_shot() });
                     }
                 }
                 first = false;
@@ -399,40 +463,60 @@ fn glass(app: AppHandle, rect: Option<Rect>, radius: f64, round_top: bool) {
     });
 }
 
-// ---- Isle Drop (src/drop) ----
-static DROP: tokio::sync::OnceCell<Arc<drop::Drop>> = tokio::sync::OnceCell::const_new();
+// ---- sharing files (src/share) ----
+static SHARE: tokio::sync::OnceCell<Arc<share::Share>> = tokio::sync::OnceCell::const_new();
 
-async fn drop_get(app: &AppHandle) -> Result<Arc<drop::Drop>, String> {
-    DROP.get_or_try_init(|| async {
-        let data = app.path().app_data_dir().map_err(|e| e.to_string())?.join("drop");
-        let recv = app.path().download_dir().map_err(|e| e.to_string())?.join("Isle");
+fn share_dir(app: &AppHandle) -> Result<std::path::PathBuf, String> { Ok(app.path().app_data_dir().map_err(|e| e.to_string())?.join("share")) }
+/// Nothing listens or looks around until sharing is used for the first time, or a computer connected earlier may come by.
+async fn share_get(app: &AppHandle) -> Result<Arc<share::Share>, String> {
+    SHARE.get_or_try_init(|| async {
+        let folder = app.path().download_dir().map_err(|e| e.to_string())?.join("Isle");
         let (a, b) = (app.clone(), app.clone());
-        let emit: drop::Emit = Arc::new(move |p| { let _ = a.emit("isle://xfer", p); });
-        let changed: Arc<dyn Fn() + Send + Sync> = Arc::new(move || { let _ = b.emit("isle://peers", ()); });
-        drop::Drop::start(data, recv, emit, changed).await
+        let emit: share::Emit = Arc::new(move |v| { let _ = a.emit("isle://share", v); });
+        let hold = Arc::new(move |on: bool| { let h = &b.state::<Holding>().0; if on { h.start(None); } else { h.stop(); } });
+        share::Share::start(share_dir(app)?, folder, emit, hold).await
     }).await.cloned()
 }
+/// Keeps the computer awake during a transfer, apart from the Keep awake tool so that neither ends the other.
+#[derive(Default)]
+struct Holding(platform::keepawake::Awake);
 
 #[tauri::command]
-async fn drop_state(app: AppHandle) -> Result<drop::Snapshot, String> { Ok(drop_get(&app).await?.snapshot()) }
-
-#[derive(Serialize)]
-struct PairQr { url: String, svg: String }
+async fn share_view(app: AppHandle) -> Result<share::View, String> { Ok(share_get(&app).await?.view()) }
 #[tauri::command]
-async fn drop_pair_qr(app: AppHandle) -> Result<PairQr, String> { let (url, svg) = drop_get(&app).await?.pair_link()?; Ok(PairQr { url, svg }) }
-
+async fn share_invite(app: AppHandle, own: bool) -> Result<share::Ticket, String> {
+    let s = share_get(&app).await?;
+    let own = own || !tauri::async_runtime::spawn_blocking(phone_page_is_up).await.unwrap_or(false);
+    s.invite(own)
+}
+/// Whether isleapp.site has the page a phone opens. Without it (no internet, or the site is down) the phone gets the same
+/// page from this computer. Asked at most every ten minutes, and sooner after a no.
+fn phone_page_is_up() -> bool {
+    static LAST: Mutex<Option<(Instant, bool)>> = Mutex::new(None);
+    if let Some((at, up)) = *LAST.lock().unwrap() { if at.elapsed() < Duration::from_secs(if up { 600 } else { 45 }) { return up; } }
+    let up = platform::run("curl", &["-s", "-f", "-L", "--max-time", "3", "-H", "User-Agent: Isle (notch app)", share::PAGE]).is_some_and(|b| b.contains(share::PAGE_MARK));
+    *LAST.lock().unwrap() = Some((Instant::now(), up));
+    up
+}
+/// The system's own window for choosing files. Empty: nothing was chosen.
 #[tauri::command]
-async fn drop_pair(app: AppHandle, url: String) -> Result<drop::DeviceView, String> { drop_get(&app).await?.pair_with(&url).await }
-
+async fn choose_files() -> Vec<String> { tauri::async_runtime::spawn_blocking(platform::choose_files).await.unwrap_or_default() }
 #[tauri::command]
-async fn drop_answer(app: AppHandle, key: String, accept: bool) -> Result<bool, String> { Ok(drop_get(&app).await?.answer(&key, accept)) }
+async fn share_close(app: AppHandle) { if SHARE.initialized() { if let Ok(s) = share_get(&app).await { s.close(); } } }
 #[tauri::command]
-async fn drop_set_policy(app: AppHandle, ask: bool, auto_mb: u64, max_mb: u64) -> Result<(), String> { drop_get(&app).await?.set_policy(drop::Policy { ask, auto_mb, max_mb }); Ok(()) }
+async fn share_enter(app: AppHandle, text: String, which: Option<String>) -> Result<share::Entered, String> { share_get(&app).await?.enter(&text, which).await }
 #[tauri::command]
-async fn drop_forget(app: AppHandle, fp: String) -> Result<(), String> { drop_get(&app).await?.forget(&fp); Ok(()) }
-
+async fn share_send(app: AppHandle, peer: String, paths: Vec<String>) -> Result<(), String> { share_get(&app).await?.send(&peer, paths).await }
 #[tauri::command]
-async fn drop_send(app: AppHandle, fp: String, paths: Vec<String>) -> Result<usize, String> { drop_get(&app).await?.send(&fp, paths).await }
+async fn share_answer(app: AppHandle, id: String, yes: bool) -> Result<(), String> { share_get(&app).await?.answer(&id, yes); Ok(()) }
+#[tauri::command]
+async fn share_stop(app: AppHandle, id: String) -> Result<(), String> { share_get(&app).await?.stop(&id); Ok(()) }
+#[tauri::command]
+async fn share_clear(app: AppHandle) -> Result<(), String> { share_get(&app).await?.clear(); Ok(()) }
+#[tauri::command]
+async fn share_forget(app: AppHandle, id: String) -> Result<(), String> { share_get(&app).await?.forget(&id); Ok(()) }
+#[tauri::command]
+async fn share_ask(app: AppHandle, on: bool) -> Result<(), String> { share_get(&app).await?.set_ask(on); Ok(()) }
 
 /// What came of a call from another agent (guest.rs).
 #[tauri::command]
@@ -510,6 +594,8 @@ fn spawn_tracker(app: AppHandle) {
         let (mut full, mut moved) = (Instant::now(), Instant::now());
         let (mut wait, mut distance) = (0, f64::MAX);
         let (mut watching, mut presses) = (false, 0);
+        let mut place = (String::new(), u32::MAX);
+        let mut known: (Vec<(i32, i32, u32, u32)>, Vec<platform::Screen>) = Default::default(); // asked again only when a screen comes or goes
         loop {
             // Presses are counted, so a quick one is never missed. Looking more often only keeps "where" close to "when".
             std::thread::sleep(Duration::from_millis(if watching { wait.min(30) } else { wait }));
@@ -520,6 +606,7 @@ fn spawn_tracker(app: AppHandle) {
             if pressed { seen = None; }
             let Ok(pos) = app.cursor_position() else { wait = 125; continue };
             let hit = *shared.hit.lock().unwrap();
+            { let p = PLACE.lock().unwrap(); if p.1 != place.1 { place = p.clone(); seen = None; } }
             let look = ((pos.x, pos.y), hit, last_inside && platform::pointer_down());
             let still = seen.is_some_and(|s| s.0 == look.0);
             // Dark or locked screen and nobody moving the pointer: once a second is plenty.
@@ -534,16 +621,22 @@ fn spawn_tracker(app: AppHandle) {
             full = Instant::now();
             (wait, distance) = (125, f64::MAX);
             let mons = app.available_monitors().unwrap_or_default();
-            let mon = mons.iter().find(|m| {
+            let under = |m: &tauri::Monitor| {
                 let p = m.position();
                 let s = m.size();
                 pos.x >= p.x as f64 && pos.x < (p.x + s.width as i32) as f64 && pos.y >= p.y as f64 && pos.y < (p.y + s.height as i32) as f64
-            });
+            };
+            let mon = if place.0.is_empty() || place.0 == "pointer" { mons.iter().find(|m| under(m)) } else {
+                let keys: Vec<_> = mons.iter().map(|m| (m.position().x, m.position().y, m.size().width, m.size().height)).collect();
+                if keys != known.0 { known = (keys, screens_of(&app, &mons)); }
+                choose(&place.0, &known.1, None).and_then(|i| mons.get(i))
+            };
             let Some(m) = mon else { continue };
             let key = (m.position().x, m.position().y, m.size().width, m.size().height);
             let scale = m.scale_factor();
             if placed != Some(key) {
                 placed = Some(key);
+                *SCREEN.lock().unwrap() = [key.0 as f64 / scale, key.1 as f64 / scale, key.2 as f64 / scale, key.3 as f64 / scale];
                 let _ = win.set_size(tauri::LogicalSize::new(STAGE_W, STAGE_H));
                 let x = m.position().x + ((m.size().width as f64 - STAGE_W * scale) / 2.0).round() as i32;
                 let _ = win.set_position(PhysicalPosition::new(x, m.position().y));
@@ -563,7 +656,7 @@ fn spawn_tracker(app: AppHandle) {
             let origin_x = m.position().x as f64 + (m.size().width as f64 - STAGE_W * scale) / 2.0;
             let rx = (pos.x - origin_x) / scale;
             let ry = (pos.y - m.position().y as f64) / scale;
-            let inside = rx >= 0.0 && rx < STAGE_W && ry >= 0.0 && ry < STAGE_H;
+            let inside = under(m) && rx >= 0.0 && rx < STAGE_W && ry >= 0.0 && ry < STAGE_H;
             distance = zone_distance(rx, ry, hit);
             let near = inside && distance <= 0.0;
             wait = tracker_wait(distance, moved.elapsed());
@@ -606,6 +699,8 @@ pub fn run() {
     }
     // Started by an agent that may use Isle as a tool: speaks MCP until the agent is gone, no window.
     if std::env::args().any(|a| a == "--isle-mcp") { guest::run(); return; }
+    // Started by a keyboard shortcut of the system: passes it on and exits.
+    if let Some(i) = std::env::args().position(|a| a == "--isle-voice") { guest::shortcut(&std::env::args().nth(i + 1).unwrap_or_default()); return; }
     // Started by Isle itself to learn what macOS allows it now: answer and exit.
     if std::env::args().any(|a| a == "--isle-access") { platform::control::print_access(); return; }
     tauri::Builder::default()
@@ -618,6 +713,7 @@ pub fn run() {
         })
         .manage(Shared::default())
         .manage(platform::keepawake::Awake::default())
+        .manage(Holding::default())
         .manage(Mutex::new(agents::Scanner::default()))
         .manage(ClipLast::default())
         .manage(Arc::new(belayd::Link::default()))
@@ -630,7 +726,7 @@ pub fn run() {
             rx: 0,
             tx: 0,
         }))
-        .invoke_handler(tauri::generate_handler![tool_answer, capabilities, symbols, hook_test, set_hit_rect, watch_outside, media, media_command, taskbar_lyrics, lyrics, weather, places, usage_ping, stats, battery, notch, belayd_send, belayd_connected, ask_answer, hook_info, agent_scan, haptic, beat_listen, mic_active, set_screenshot_copy, in_use, notifications, volume, set_volume, glass, drop_state, drop_pair_qr, drop_pair, drop_forget, drop_answer, drop_set_policy, drop_send, quit, copy_text, reveal, open_path, updater::set_auto_update, updater::update_now, updater::check_update, updater::restart, updater::app_version, assist::speech_support, assist::speech_start, assist::speech_stop, assist::speech_cancel, assist::say, assist::control_apps, assist::control_front, assist::control_open_app, assist::control_quit_app, assist::control_open_url, assist::control_keys, assist::control_type, assist::control_erase, assist::control_scroll, assist::control_read, assist::control_act, assist::control_allowed, assist::control_see, assist::control_point, assist::control_under, assist::control_focus, assist::control_watch, assist::control_rest, assist::control_seats, assist::control_locked, assist::control_tidy, assist::control_menu, assist::control_sit, assist::control_leave, assist::control_sight, assist::control_untouched, assist::control_window, assist::control_access, assist::control_wake, assist::saying, natural::natural_state, natural::natural_get, natural::natural_get_stop, natural::natural_remove, natural::natural_say, natural::natural_stop, assist::hand_show, assist::hand_say, assist::hand_brisk, assist::hand_draw, assist::hand_wipe, assist::on_call, assist::control_board, hand::hand_ready, files::file_write, files::file_pdf, files::file_find, files::file_list, files::file_read, files::file_move, files::file_trash, files::folder_make, files::file_open, assist::projects, assist::agent_start, assist::voice_escape, brain::brain_providers, brain::brain_set_key, brain::brain_warm, brain::brain_ask, brain::brain_cancel, brain::brain_usage, brain::brain_usage_clear, brain::brain_transcribe, thismac::disk, keep_awake, keep_awake_status, memos::memo_save, memos::memo_list, memos::memo_read, memos::memo_delete, disk_free, pick_colour])
+        .invoke_handler(tauri::generate_handler![assist::control_private_spot, assist::control_private_fill, calendar, displays, set_placement, tool_answer, capabilities, symbols, hook_test, set_hit_rect, watch_outside, media, media_command, taskbar_lyrics, lyrics, weather, places, usage_ping, stats, battery, notch, belayd_send, belayd_connected, ask_answer, hook_info, agent_scan, haptic, beat_listen, mic_active, set_screenshot_copy, in_use, notifications, volume, set_volume, glass, share_view, share_invite, share_close, share_enter, share_send, share_answer, share_stop, share_clear, share_forget, share_ask, choose_files, quit, copy_text, reveal, open_path, updater::set_auto_update, updater::update_now, updater::check_update, updater::restart, updater::app_version, assist::speech_support, assist::speech_start, assist::speech_stop, assist::speech_cancel, assist::say, assist::control_apps, assist::control_front, assist::control_open_app, assist::control_quit_app, assist::control_open_url, assist::control_keys, assist::control_type, assist::control_erase, assist::control_scroll, assist::control_read, assist::control_act, assist::control_allowed, assist::control_see, assist::control_point, assist::control_under, assist::control_focus, assist::control_watch, assist::control_rest, assist::control_seats, assist::control_locked, assist::control_tidy, assist::control_menu, assist::control_sit, assist::control_leave, assist::control_sight, assist::control_untouched, assist::control_window, assist::control_access, assist::control_arrive, assist::control_computer, assist::control_wake, assist::saying, ear::ear_state, ear::ear_get, ear::ear_get_stop, ear::ear_remove, natural::natural_state, natural::natural_get, natural::natural_get_stop, natural::natural_remove, natural::natural_say, natural::natural_stop, assist::hand_show, assist::hand_say, assist::hand_brisk, assist::hand_draw, assist::hand_wipe, assist::on_call, assist::control_board, hand::hand_ready, files::file_write, files::file_pdf, files::file_find, files::file_list, files::file_read, files::file_move, files::file_trash, files::folder_make, files::file_open, assist::projects, assist::agent_start, assist::voice_escape, brain::brain_providers, brain::brain_set_key, brain::brain_warm, brain::brain_ask, brain::brain_cancel, brain::brain_usage, brain::brain_usage_clear, brain::brain_transcribe, brain::links::links_all, brain::links::link_add, brain::links::link_set, brain::links::link_remove, brain::links::link_check, brain::links::link_call, thismac::disk, keep_awake, keep_awake_status, memos::memo_save, memos::memo_list, memos::memo_read, memos::memo_delete, disk_free, pick_colour])
         .setup(|app| {
             platform::prepare_app(app.handle());
             if let Some(win) = app.get_webview_window("main") {
@@ -643,10 +739,12 @@ pub fn run() {
             let show_item = MenuItem::with_id(app, "toggle", "Open or close Isle", true, None::<&str>)?;
             let talk_item = MenuItem::with_id(app, "talk", "Tell Isle what to do", true, None::<&str>)?;
             let write_item = MenuItem::with_id(app, "dictate", "Type what I say", true, None::<&str>)?;
+            let mute_item = MenuItem::with_id(app, "mute", "Turn the microphone off or on", true, None::<&str>)?;
             let quit_item = MenuItem::with_id(app, "quit", "Quit Isle", true, None::<&str>)?;
             let menu = Menu::new(app)?;
             menu.append(&talk_item)?;
             menu.append(&write_item)?;
+            menu.append(&mute_item)?;
             menu.append(&show_item)?;
             menu.append(&PredefinedMenuItem::separator(app)?)?;
             menu.append(&quit_item)?;
@@ -662,6 +760,7 @@ pub fn run() {
                     "toggle" => { let _ = app.emit("isle://toggle", ()); }
                     "talk" => { let _ = app.emit("isle://voice", "tap"); }
                     "dictate" => { let _ = app.emit("isle://voice", "dictate-tap"); }
+                    "mute" => { let _ = app.emit("isle://voice", "mute"); }
                     _ => {}
                 });
             tray.build(app)?;
@@ -671,17 +770,19 @@ pub fn run() {
                 win.on_window_event(move |ev| {
                     use tauri::{DragDropEvent, WindowEvent};
                     if let WindowEvent::DragDrop(d) = ev {
+                        // Where the pointer is, in the page's own measure.
+                        let at = |p: &tauri::PhysicalPosition<f64>| { let k = handle.get_webview_window("main").and_then(|w| w.scale_factor().ok()).unwrap_or(1.0); platform::drag_point(p.x, p.y, k) };
                         match d {
-                            DragDropEvent::Enter { .. } | DragDropEvent::Over { .. } => {
-                                let _ = handle.emit("isle://drag", true);
+                            DragDropEvent::Enter { position, .. } | DragDropEvent::Over { position } => {
+                                let _ = handle.emit("isle://drag", Some(at(position)));
                             }
                             DragDropEvent::Leave => {
-                                let _ = handle.emit("isle://drag", false);
+                                let _ = handle.emit("isle://drag", None::<[f64; 2]>);
                             }
-                            DragDropEvent::Drop { paths, .. } => {
+                            DragDropEvent::Drop { paths, position } => {
                                 let list: Vec<String> = paths.iter().map(|p| p.to_string_lossy().to_string()).collect();
-                                let _ = handle.emit("isle://drop", list);
-                                let _ = handle.emit("isle://drag", false);
+                                let _ = handle.emit("isle://drop", serde_json::json!({ "paths": list, "at": at(position) }));
+                                let _ = handle.emit("isle://drag", None::<[f64; 2]>);
                             }
                             _ => {}
                         }
@@ -691,8 +792,13 @@ pub fn run() {
             belayd::spawn(app.handle().clone(), app.state::<Arc<belayd::Link>>().inner().clone());
             approvals::spawn(app.handle().clone(), app.state::<Arc<approvals::Asks>>().inner().clone(), app.state::<Arc<guest::Guests>>().inner().clone());
             spawn_clipboard(app.handle().clone());
+            // A computer that was connected before may come by; without one nothing starts until Share is opened.
+            if share_dir(app.handle()).is_ok_and(|d| share::wanted(&d)) {
+                let a = app.handle().clone();
+                tauri::async_runtime::spawn(async move { if let Err(why) = share_get(&a).await { eprintln!("share: {why}"); } });
+            }
             #[cfg(target_os = "macos")]
-            screenshots::spawn(app.handle().clone());
+            screenshots::spawn();
             spawn_tracker(app.handle().clone());
             updater::spawn(app.handle().clone());
             Ok(())
@@ -703,6 +809,8 @@ pub fn run() {
             // Release the keep-awake hold however Isle ends (a child process would otherwise outlive it).
             if matches!(ev, tauri::RunEvent::Exit) {
                 app.state::<platform::keepawake::Awake>().stop();
+                app.state::<Holding>().0.stop();
+                brain::links::stop_all();
             }
         });
 }
@@ -725,5 +833,25 @@ mod tests {
         assert_eq!(tracker_wait(120.0, now), 30);
         assert!((66..=100).contains(&tracker_wait(900.0, now)));
         assert!(tracker_wait(900.0, Duration::from_secs(5)) <= 125);
+    }
+}
+
+#[cfg(test)]
+mod place_tests {
+    use super::{choose, platform::Screen};
+    fn s(id: &str, main: bool, builtin: bool) -> Screen { Screen { id: id.into(), name: id.into(), main, builtin, x: 0.0, y: 0.0 } }
+
+    #[test]
+    fn the_island_goes_where_it_was_put() {
+        let two = [s("lap", false, true), s("desk", true, false)];
+        assert_eq!(choose("pointer", &two, Some(0)), Some(0));
+        assert_eq!(choose("pointer", &two, None), None);
+        assert_eq!(choose("main", &two, Some(0)), Some(1));
+        assert_eq!(choose("builtin", &two, Some(1)), Some(0));
+        assert_eq!(choose("desk", &two, Some(0)), Some(1));
+        // The lid is closed or the cable is out: the main screen, until it is back.
+        assert_eq!(choose("lap", &two[1..], Some(0)), Some(0));
+        assert_eq!(choose("builtin", &two[1..], None), Some(0));
+        assert_eq!(choose("main", &[], None), None);
     }
 }

@@ -33,7 +33,7 @@ const words = (v: unknown, max: number) => (typeof v === "string" ? v.replace(/\
 const SOON = 45_000, KEPT_MS = 15 * 60_000, NO_MS = 60_000;
 interface Session { name: string; yes: boolean; no: number; granted: Set<string>; at: number }
 interface Task { id: string; call: string; session: string; end: Promise<Reply>; at: number; over: boolean; off: boolean }
-export const OFF = "Isle is not open to other agents. The person can turn it on in Isle under Settings, Agents: Let agents use Isle";
+export const OFF = "Isle is not open to other agents. The person can turn it on in Isle under Settings, Connections: Let agents use Isle";
 const bad = (text: string): Reply => ({ text, error: true });
 
 export class Guests {

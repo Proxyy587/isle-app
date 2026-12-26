@@ -92,7 +92,7 @@ export class Helper {
     const { host, link, task } = this, sys = helperSystem(host.stage.settings.voiceHands === "app"); const lift = new Lift(host.quick); let p = await host.pick(lift.quick); if (!p) throw new Error("No AI model is ready");
     if (host.look) this.raw.hand({ ...host.look, fill: this.colour, name: this.name });
     const others = this.swarm.helpers.filter((h) => h !== this).map((h) => h.name).join(", "), env: Env = { stage: host.stage, link, apps: host.apps, said: task.do };
-    const tip = tips(task.do, task.start, ["teach"]), ask = `<now>\ntime: ${new Date().toString().slice(0, 21)}\nyou are the helper "${this.name}"${others ? `; at work next to you: ${others}` : ""}\n</now>\nYour task: ${task.do}${tip ? `\n\n${tip}` : ""}`;
+    const tip = tips(task.do, task.start, ["teach", "connections"]), ask = `<now>\ntime: ${new Date().toString().slice(0, 21)}\nyou are the helper "${this.name}"${others ? `; at work next to you: ${others}` : ""}\n</now>\nYour task: ${task.do}${tip ? `\n\n${tip}` : ""}`;
     let turns: Turn[] = [], results: string[] = [], idle = 0, bad = 0, acted = 0, asked = false, was = "", fails = 0, words = "";
     // The place to begin with is known, so the first thing the model gets is a look at it.
     if (task.start) { const web = address(task.start); const d = await this.do(web ? { t: "url", a: { url: web } } : { t: "app", a: { name: task.start } }, env, true); results.push(`${web ? "url" : "app"}: ${d.ok ? "ok" : "failed"}, ${d.text}`); this.letGo(); if (!this.alive) return; if (this.window) await pause(web ? 900 : 300); }

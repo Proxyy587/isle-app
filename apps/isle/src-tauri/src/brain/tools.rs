@@ -6,7 +6,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
 
 fn env_dir(k: &str) -> Option<PathBuf> { std::env::var_os(k).filter(|v| !v.is_empty()).map(PathBuf::from) }
-fn home() -> PathBuf { env_dir("HOME").or_else(|| env_dir("USERPROFILE")).unwrap_or_default() }
+pub fn home() -> PathBuf { env_dir("HOME").or_else(|| env_dir("USERPROFILE")).unwrap_or_default() }
 
 /// Newest first, so a tool installed under several Node versions is taken from the latest.
 fn node_versions(root: &Path) -> Vec<PathBuf> {
@@ -55,6 +55,9 @@ pub fn find(name: &'static str) -> Option<PathBuf> {
     f.push((name, p.clone()));
     Some(p)
 }
+
+/// The same for a name somebody typed. Not remembered: it is only looked for when it is started.
+pub fn locate(name: &str) -> Option<PathBuf> { find_in(&dirs(), name) }
 
 fn child_path() -> &'static OsString {
     static P: OnceLock<OsString> = OnceLock::new();

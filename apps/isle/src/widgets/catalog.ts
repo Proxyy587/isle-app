@@ -52,11 +52,13 @@ export const CATALOG: CatalogEntry[] = [
   e("alarm", "Alarm", "time", "alarm", "#FF9F0A", "s", "s", "Rings once a day"),
   e("time", "Time", "time", "clock", "#1C1C1E", "sm", "s", "The time and date", { words: ["date", "clock"] }),
   e("weather", "Weather", "time", "sun", "#2F7FCB", "smlf", "l", "A living picture of today's weather", { words: ["forecast", "rain", "sun", "temperature", "lighthouse"] }),
+  e("calendar", "Calendar", "time", "calendar", "#FF3B30", "sml", "m", "What is next today", { words: ["events", "meeting", "agenda", "schedule", "join"] }),
   e("clock", "Clock", "time", "clock", "#1C1C1E", "s", "s", "Analog, with a second hand"),
   e("focus", "Focus", "time", "focus", "#5E5CE6", "s", "s", "What is counting now"),
 
   e("clipboard", "Clipboard", "capture", "clipboard", "#0A84FF", "smlf", "m", "Everything you copied", { page: true, width: 500, words: ["copy", "paste", "history"] }),
   e("shelf", "Shelf", "capture", "shelf", "#30B0C7", "smlf", "m", "Files you set aside", { page: true, words: ["files", "drop"] }),
+  e("share", "Share", "capture", "share", "#34C759", "smlf", "m", "Scan, and files cross to or from your phone", { page: true, width: 560, words: ["qr", "send", "phone", "transfer", "files", "receive", "airdrop", "code", "pair", "upload"] }),
   e("tasks", "Tasks", "capture", "tasks", "#FF9500", "sml", "s", "A short list", { words: ["todo", "reminders"] }),
   e("notes", "Notepad", "capture", "notes", "#FFCC00", "sml", "s", "Plain text, always here", { words: ["notes", "text"] }),
   e("memo", "Voice memo", "capture", "mic", "#FF3B30", "slf", "s", "Record, replay, delete", { words: ["record", "audio"] }),
