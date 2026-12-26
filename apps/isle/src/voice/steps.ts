@@ -73,8 +73,10 @@ export class Lift {
     if (!this.back || stuck || --this.left > 0) return false; this.quick = true; return true;
   }
 }
+const SAID: Record<string, string> = { youtube: "YouTube", github: "GitHub", maps: "Maps", reddit: "Reddit", amazon: "Amazon", wikipedia: "Wikipedia", gmail: "Gmail" };
+const cut = (s: string, n: number) => (s.length > n ? `${s.slice(0, n - 1).trimEnd()}…` : s);
 /** The few words beside the cursor. Key presses show as keys there, so they need none. */
-export const beside = (link: AssistLink, c: Call) => { const n = named(link, c.a.n); return c.t === "keys" || c.t === "wait" ? "" : c.t === "press" && n ? `Pressing ${n}` : c.t === "fill" && n ? `Filling in ${n}` : c.t === "focus" && n ? n : LABEL[c.t] ?? ""; };
+export const beside = (link: AssistLink, c: Call) => { const n = named(link, c.a.n); return c.t === "keys" || c.t === "wait" ? "" : c.t === "app" ? `Opening ${cut(String(c.a.name ?? ""), 30)}` : c.t === "search" || c.t === "play" ? `${c.t === "play" ? "Playing" : `Searching ${SAID[String(c.a.on ?? "").toLowerCase()] ?? "Google"}:`} ${cut(String(c.a.q ?? ""), 34)}` : c.t === "url" ? `Opening ${cut(String(c.a.url ?? "").replace(/^https?:\/\/(?:www\.)?/, "").split(/[/?#]/)[0]!, 34)}` : c.t === "tap" && c.a.name ? `Clicking ${cut(String(c.a.name), 30)}` : c.t === "press" && n ? `Pressing ${n}` : c.t === "fill" && n ? `Filling in ${n}` : c.t === "focus" && n ? n : LABEL[c.t] ?? ""; };
 /** The question before a step, for people who want to be asked every time. Null for what only looks or goes back to the person anyway. */
 export const step = (link: AssistLink, c: Call): string | null => {
   if (/^(?:wait|watch|scroll|hover|look|show|draw|focus|remember|swarm)$/.test(c.t) || !TOOLS[c.t]?.acts) return null; const n = named(link, c.a.n), t = (k: string) => String(c.a[k] ?? "").replace(/\s+/g, " ").slice(0, 60);

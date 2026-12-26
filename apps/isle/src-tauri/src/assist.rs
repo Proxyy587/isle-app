@@ -42,6 +42,8 @@ pub async fn control_quit_app(name: String) -> Result<String, String> { off(move
 #[tauri::command]
 pub async fn control_open_url(url: String) -> Result<(), String> { off(move || if safe_url(&url) { control::open_url(url.trim()) } else { Err("That address cannot be opened".into()) }).await }
 #[tauri::command]
+pub async fn control_arrive() { let _ = off(|| { control::arrive(); Ok(()) }).await; }
+#[tauri::command]
 pub async fn control_keys(seat: Option<u32>, combo: String, times: u32) -> Result<(), String> { at(seat, move || control::keys(&combo, times.clamp(1, 200))).await }
 #[tauri::command]
 pub async fn control_type(seat: Option<u32>, text: String) -> Result<(), String> { at(seat, move || control::type_text(&text.chars().take(20_000).collect::<String>())).await }

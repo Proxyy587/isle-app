@@ -262,9 +262,11 @@ test("a permission that only counts after a restart: Isle reopens, and carries o
   link.allowed = async () => false; link.access = async () => ({ touch: false, see: false, reopen: true }); const p = voice.handle("type hello"); await until(() => voice.view.ask?.yes === "Allow"); voice.press("yes"); await until(() => voice.view.ask?.yes === "Reopen"); voice.press("yes"); await until(() => link.did.includes("restart")); voice.cancel(); await p;
   const next = demoAssist(); new Session(stage, next as AssistLink); await settle(2100); expect(next.did).toEqual(["type hello"]); const third = demoAssist(); new Session(stage, third as AssistLink); await settle(2100); expect(third.did).toEqual([]);
 }, 15_000);
-test("the cursor comes out for a job and goes home after it, not for a plain command", async () => {
-  const seen: string[] = []; link.hand = () => { seen.push("out"); }; link.rest = () => { seen.push("home"); }; link.handSay = (t) => { if (t) seen.push(t); };
-  await voice.handle("type hello"); expect(seen).toEqual([]); link.reply.push("look", 'press {"n":2}', "There you go."); await voice.handle("open the message box for me please"); expect(seen).toEqual(["out", "Pressing Message", "home"]);
+test("the cursor comes out for everything outside the notch, with a model or without, and goes home after it", async () => {
+  const seen: string[] = []; link.hand = () => { seen.push("out"); }; link.rest = () => { seen.push("home"); }; link.handSay = (t) => { if (t) seen.push(t); }; const arrive = link.arrive; link.arrive = () => { seen.push("there"); };
+  await voice.handle("turn the volume down"); expect(seen).toEqual([]);
+  await voice.handle("open youtube and search for lofi beats"); expect(seen).toEqual(["out", "Searching YouTube: lofi beats", "there"]); await settle(2000); expect(seen.splice(0)).toContain("home");
+  await voice.handle("open notes"); expect(seen).toEqual(["out", "Opening Notes", "there"]); await settle(2000); seen.length = 0; link.arrive = arrive; link.reply.push("look", 'press {"n":2}', "There you go."); await voice.handle("open the message box for me please"); expect(seen).toEqual(["out", "Pressing Message", "home"]);
   seen.length = 0; stage.settings.voiceCursor = false; link.reply.push("look", "Nothing."); await voice.handle("what is this window about"); expect(seen).not.toContain("out");
 });
 test("a closer look goes to the screen with its part", async () => {
