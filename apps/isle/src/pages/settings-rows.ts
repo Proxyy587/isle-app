@@ -33,6 +33,7 @@ const ALL: Group[] = [
     { title: "Conversation", when: talks, rows: [
       { k: "voiceStay", label: "After an answer", kind: "choice", opts: [["once", "Close"], ["follow", "Listen on"], ["always", "Stay on"]], hint: "Stay on: until you say “stop listening”. After a pause it waits for “Hey Isle”", find: "stay open keep listening" },
       { k: "voiceMode", label: "Mode", full: "Voice mode", kind: "choice", opts: [["fast", "Fast"], ["normal", "Normal"]], hint: "Fast: the quick model, with the stronger one when it is stuck" },
+      { k: "voiceEarly", label: "Act while I speak", kind: "switch", hint: "Opens and searches as soon as you have said it. Whatever sends, deletes or types waits until you have finished", find: "speed fast quick latency instant reflex" },
       { k: "voiceAhead", label: "Head start", kind: "ahead", hint: "Your model starts thinking at your first short pause. If you go on, that is thrown away, which costs a few more tokens", find: "speed fast quick latency" },
     ] },
     { title: "In your apps", when: talks, rows: [

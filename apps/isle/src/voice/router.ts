@@ -117,8 +117,8 @@ export function matchCommand(text: string, now = new Date()): Intent | null {
   if (m) return { t: "open", page: m[1]! };
 
   // Theme
-  m = s.match(/^(?:please\s+)?(?:(?:switch|change|set|use|go)\s+(?:the\s+)?(?:theme\s+)?(?:to\s+)?)?(midnight|graphite|dusk|moss|smoke|soft|terminal|pixel)(?:\s+theme)?$/);
-  if (m && (/\btheme\b/.test(s) || /^(?:switch|change|set|use|go)/.test(s))) return { t: "theme", id: m[1] as ThemeId };
+  m = s.match(/^(?:please\s+)?(?:(?:switch|change|set|use|go)\s+(?:the\s+)?(?:theme\s+)?(?:to\s+)?(?:the\s+)?)?(midnight|graphite|dusk|moss|smoke|soft|terminal|pixel|harbour|harbor)(?:\s+theme)?$/);
+  if (m && (/\btheme\b/.test(s) || /^(?:switch|change|set|use|go)/.test(s))) return { t: "theme", id: (m[1] === "harbor" ? "harbour" : m[1]) as ThemeId };
 
   // Questions the island can answer by itself
   if (/^(?:what'?s|what is|what song is|whats)(?:\s+(?:currently\s+)?(?:playing|this(?:\s+(?:song|track))?))$/.test(s) || /^what(?: song| track)? is (?:this|playing)$/.test(s)) return { t: "ask", what: "nowplaying" };

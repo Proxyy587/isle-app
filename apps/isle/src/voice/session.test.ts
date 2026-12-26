@@ -427,3 +427,46 @@ test("the history says what was asked, done and used, and nothing when it is off
   await voice.handle("open Notes"); link.reply.push("Forty two."); await voice.handle("what is six times seven"); await settle(30); expect(all().map((e) => [e.said, e.did.join(), e.how, e.took?.answers ?? 0])).toEqual([["open Notes", "Opened Notes", "ok", 0], ["what is six times seven", "", "ok", 1]]); expect(all()[1]!.took!.input).toBe(4200);
   const p = voice.handle("tell me a long story about a boat"); await settle(20); voice.cancel(); await p; expect(all()[2]!.how).toBe("stopped"); stage.settings.voiceDiary = false; await voice.handle("open Notes"); expect(all().length).toBe(3);
 });
+
+// ---- acting while they speak (reflex.ts)
+const sites = () => link.did.filter((x) => /^(?:url|open)/.test(x));
+const speak = async (hold = true) => { voice.key("down"); await settle(hold ? 380 : 20); if (!hold) voice.key("up"); link.hear({ t: "ready" }); };
+const finish = async (text: string) => { voice.key("up"); link.hear({ t: "final", text }); await until(() => voice.view.k === "done"); };
+/** What the model was asked, and nothing it would have to answer slowly. */
+const listenIn = () => { const all: string[] = [], ask = link.ask; link.ask = async (a) => { all.push(a.turns.at(-1)!.text); return ask(a); }; return all; };
+test("it opens the first thing while the second is still being said, once, and the model gets only the rest", async () => {
+  link.apps = async () => ["Notes", "Safari"]; const all = listenIn(); await voice.handle("mute"); await speak(); said("open notes"); await settle(20); expect(sites()).toEqual([]);
+  said("open notes and write"); await settle(30); expect(sites()).toEqual(["open Notes"]); expect(voice.view.k).toBe("listening"); expect(voice.view.acts.length).toBe(1);
+  link.reply.push("Here you go."); said("open notes and write me a poem about boats"); await settle(20); expect(voice.view.acts.length).toBe(1); await finish("Open Notes and write me a poem about boats.");
+  expect(sites()).toEqual(["open Notes"]); const last = all.at(-1)!; expect(last).toContain("done already, never do it again: app"); expect(last.split("</now>")[1]!.trimStart()).toStartWith("write me a poem about boats"); expect(voice.view.say).toBe("Here you go.");
+});
+test("a short silence is enough for something harmless, and letting go does not do it again", async () => {
+  link.apps = async () => ["Notes", "Safari"]; const all = listenIn(); await voice.handle("mute"); await speak(); said("open safari"); await settle(150); expect(sites()).toEqual([]); await settle(260); expect(sites()).toEqual(["open Safari"]);
+  await finish("Open Safari."); expect(sites()).toEqual(["open Safari"]); expect(all).toEqual([]); expect(voice.view.ok).toBe(true);
+});
+test("they go on with the name after all: the right thing is done as well, and only that", async () => {
+  link.apps = async () => ["Notes", "Notes Plus"]; await voice.handle("mute"); await speak(); said("open notes"); await settle(500); expect(sites()).toEqual([]); await settle(400); expect(sites()).toEqual(["open Notes"]); said("open notes plus"); await settle(20); await finish("open notes plus"); expect(sites()).toEqual(["open Notes", "open Notes Plus"]);
+});
+test("nothing early when it is typed, sent, taken back or switched off", async () => {
+  link.apps = async () => ["Notes", "Safari"]; await voice.handle("mute");
+  for (const t of ["type hello and open notes", "don't open notes and", "open notes no wait"]) { await speak(); said(t); await settle(420); expect(link.did.filter((x) => /^(?:type|open)/.test(x))).toEqual([]); voice.cancel(); await settle(20); }
+  stage.settings.voiceEarly = false; await speak(); said("open notes and write"); await settle(420); expect(sites()).toEqual([]); voice.cancel();
+});
+test("Escape in the middle ends it, and the next request knows nothing of it", async () => {
+  link.apps = async () => ["Notes", "Safari"]; await voice.handle("mute"); await speak(); said("open notes and scroll"); await settle(30); expect(sites()).toEqual(["open Notes"]); voice.key("escape"); expect(voice.view.k).toBe("idle");
+  await voice.handle("open notes"); expect(sites()).toEqual(["open Notes", "open Notes"]);
+});
+test("a site and a search on it become one page, whole and in one go", async () => {
+  await speak(); said("open youtube and"); await settle(100); said("open youtube and search for harbour lights"); await settle(100); expect(sites()).toEqual([]); await finish("Open YouTube and search for harbour lights."); expect(sites()).toEqual(["url https://www.youtube.com/results?search_query=harbour%20lights"]);
+});
+test("what fails early is left for the end", async () => {
+  link.apps = async () => ["Notes", "Safari"]; await voice.handle("mute"); let n = 0; const open = link.openApp; link.openApp = async (a) => { if (!n++) throw new Error("busy"); return open(a); };
+  await speak(); said("open notes and mute"); await settle(40); expect(sites()).toEqual([]); expect(voice.view.acts).toEqual([]); await finish("open notes and mute"); expect(sites()).toEqual(["open Notes"]); link.openApp = open;
+});
+test("in a conversation without the key it acts along as well, and finishes by itself", async () => {
+  link.apps = async () => ["Notes", "Safari"]; stage.settings.voiceStay = "once"; await voice.handle("mute"); await speak(false); said("open notes and open safari"); await settle(40); expect(sites()).toEqual(["open Notes"]); await settle(420); expect(sites()).toEqual(["open Notes", "open Safari"]); await settle(500); expect(voice.view.k).not.toBe("listening"); expect(sites().length).toBe(2);
+});
+test("a job begins with what is clear, and never looks at the page that was there before", async () => {
+  const all = listenIn(); link.reply.push("It is open."); await voice.handle("open youtube and tell me about this page"); expect(sites()).toEqual(["url https://www.youtube.com"]); expect(all[0]).not.toContain("<look>"); expect(all[0]!.trimEnd().endsWith("tell me about this page")).toBe(true);
+  all.length = 0; link.reply.push("Fine."); await voice.handle("how are you today my friend"); expect(all[0]).not.toContain("done already, never"); // and the next request starts afresh
+});

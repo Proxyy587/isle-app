@@ -735,6 +735,7 @@ pub fn scroll(lines: i32) -> Result<(), String> {
             if let (Some(f), Some(now)) = (frame, Cf::own(CGEventCreate(std::ptr::null()))) {
                 if !f.holds(CGEventGetLocation(now.0)) { CGEventSetLocation(e.0, Point { x: f.x + f.w / 2.0, y: f.y + f.h / 2.0 }); }
             }
+            CGEventSetFlags(e.0, 0); // the person may still be holding Isle's key, and with Control held a scroll would zoom
             CGEventPost(1, e.0);
         }
         if left != 0 { std::thread::sleep(Duration::from_millis(8)); }
