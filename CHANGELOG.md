@@ -6,6 +6,10 @@ Format: `- **Area:** what you can do now.` Use Added / Changed / Fixed. No inter
 
 ## Unreleased
 
+### Fixed
+- **Music on Linux:** Isle shows what is playing without needing `playerctl` installed, and a new song shows at once. With two players open it follows the one that is playing, not a paused browser tab.
+- **Music that can't be read:** the player says so, instead of “Nothing playing”.
+
 ## 2.0.3 - 2026-12-25
 
 ### Added
