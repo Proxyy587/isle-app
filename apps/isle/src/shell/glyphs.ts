@@ -28,6 +28,7 @@ const G = {
   tasks: ["checklist", "E9D5", '<path d="M4.5 7.5l1.6 1.6L9 6M4.5 15.5l1.6 1.6L9 14M12.5 8h7M12.5 16h7"/>'],
   notes: ["note.text", "E70B", '<path d="M6.5 4h8L19 8.5V18a2 2 0 0 1-2 2H6.5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2z"/><path d="M8.4 11.4h7M8.4 15h4.6"/>'],
   mic: ["mic", "E720", '<rect x="9" y="3.5" width="6" height="11" rx="3"/><path d="M5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v3"/>'],
+  micOff: ["mic.slash", "EC54", '<path d="M9 9.5v2a3 3 0 0 0 4.6 2.5M15 11V6.5a3 3 0 0 0-5.7-1.3"/><path d="M5.5 11.5A6.5 6.5 0 0 0 16 16.6M18.5 11.5c0 .9-.2 1.7-.5 2.5M12 18v3M4 4l16 16"/>'],
   camera: ["camera", "E722", '<path d="M4 8.2a2 2 0 0 1 2-2h1.6l1.2-1.6h6.4l1.2 1.6H18a2 2 0 0 1 2 2V17a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2z"/><circle cx="12" cy="12.4" r="3.4"/>'],
   alert: ["exclamationmark.bubble", "E7BA", '<path d="M5 5h14a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-6.5L8 20.5V17H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2z"/><path d="M12 8v3.6M12 14.2v.1"/>'],
   chart: ["chart.bar", "E9D2", '<path d="M5 19.5v-6M10 19.5v-11M15 19.5v-8M20 19.5V5"/>'],

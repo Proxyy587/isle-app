@@ -80,7 +80,7 @@ export const settingsPage: Page = {
       const custom = !SWATCHES.some((c) => c.toLowerCase() === String(v).toLowerCase());
       return `<div class="swatches dots" role="radiogroup" aria-label="Accent">${SWATCHES.map((c) => `<button class="swatch" data-accent="${c}" style="--c:${c}" role="radio" aria-checked="${String(v).toLowerCase() === c.toLowerCase()}" aria-label="${c}"></button>`).join("")}<label class="swatch pick${custom ? "" : " off"}" style="--c:${/^#[0-9a-f]{6}$/i.test(String(v)) ? v : "#0A84FF"}" aria-label="Custom accent" title="Custom colour"><input type="color" data-accentpick value="${/^#[0-9a-f]{6}$/i.test(String(v)) ? v : "#0A84FF"}"></label></div>`;
     };
-    const mac = /mac/i.test(navigator.platform), TICK = '<svg viewBox="0 0 12 12"><path d="M2.5 6.3 5 8.8 9.5 3.6"/></svg>';
+    const mac = /mac/i.test(navigator.platform), linux = /linux/i.test(navigator.platform), TICK = '<svg viewBox="0 0 12 12"><path d="M2.5 6.3 5 8.8 9.5 3.6"/></svg>';
     /** The switch, the two keys, and whatever is still missing, one button each. */
     const talkHtml = (r: Row) => {
       const keys = (k: string, what: string) => `<div>${(mac ? ["⌃", "⌥", k] : ["Ctrl", "Alt", k]).map((x) => `<kbd>${x}</kbd>`).join("")}<span>${what}</span></div>`;
@@ -89,7 +89,9 @@ export const settingsPage: Page = {
       const brain = brains && !brains.some((b) => b.id === st.voiceBrain && b.ready) && st.voiceBrain !== "none" ? need("AI model", brains.some((b) => b.ready) ? "Pick the one Isle may use" : "Sign in to Claude Code, or add another one", `<button class="chip sm pri" data-tomodel>Choose…</button>`) : "";
       const allow = !st.voiceScreen ? "" : access.reopen ? need("One more step", "macOS counts what you allowed once Isle has opened again", `<button class="chip sm pri" data-reopen>Reopen</button>`)
         : `${access.touch ? "" : need("Accessibility", "To click and type for you", `<button class="chip sm pri" data-access>Allow…</button>`)}${access.see ? "" : need("Screen Recording", "To see the app it works in", `<button class="chip sm pri" data-sight>Allow…</button>`)}`;
-      const left = brain + allow; return `${top}<div class="vkeys">${keys("V", "Hold and ask. Tap for a conversation")}${keys("D", "Hold or tap, and it types while you speak")}</div>${left ? `<div class="srow permit col"><div class="val">${left}</div></div>` : brains ? `<p class="vready"><i>${TICK}</i>Ready. Try “what is on my screen?”</p>` : ""}`;
+      const left = brain + allow; const how = linux ? `<p class="vready">Isle’s menu in the tray has “Tell Isle what to do” and the microphone. For keys of your own, make shortcuts in your system’s keyboard settings that run <code>isle --isle-voice talk</code>, <code>dictate</code> or <code>mute</code></p>`
+        : `<div class="vkeys">${keys("V", "Hold and ask. Tap for a conversation")}${keys("D", "Hold or tap, and it types while you speak")}${keys("M", "Microphone off, and on again")}</div>`;
+      return `${top}${how}${left ? `<div class="srow permit col"><div class="val">${left}</div></div>` : brains ? `<p class="vready"><i>${TICK}</i>Ready. Try “what is on my screen?”</p>` : ""}`;
     };
     const addRoutine = () => { const [n, w] = ["name", "words"].map((x) => panel.querySelector<HTMLInputElement>(`[data-routine="${x}"]`)); if (!n?.value.trim()) return n?.focus(); if (!w?.value.trim()) return w?.focus(); if (keepRoutine({ name: n.value, words: w.value })) { (document.activeElement as HTMLElement | null)?.blur(); n.value = w.value = ""; draw(); } };
     /** Connections (MCP): what is kept, whether one is being added, and the one whose removal was pressed once. */

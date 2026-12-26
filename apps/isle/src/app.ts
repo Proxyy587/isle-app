@@ -66,7 +66,7 @@ if (VOICE && !embed) {
   }, bridge.assist);
   bridge.onVoiceKey((k) => voice.key(k));
   voice.onView((v) => island.setVoice(v)); voice.onLevel((l) => island.setVoiceLevel(l)); island.onVoice = (a) => voice.press(a);
-  window.addEventListener("keydown", (e) => { if (e.key === "Escape" && voice.view.k !== "idle") { e.stopImmediatePropagation(); voice.cancel(); } }, true);
+  window.addEventListener("keydown", (e) => { if (e.key === "Escape" && !voice.quietly) { e.stopImmediatePropagation(); voice.cancel(); } }, true);
   // Claude Code, Codex and the like may borrow Isle's eyes and hands, if that is switched on and the person lets them in.
   const guests = new Guests(voice, () => island.ctx.settings.agentTools), t = bridge.tools;
   t?.onCall((v) => { void guests.call(v).then((r) => t.answer(v.id, r)); }); t?.onGone((id) => guests.gone(id));

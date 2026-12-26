@@ -183,6 +183,11 @@ pub fn keys(combo: &str, times: u32) -> Result<(), String> {
 }
 fn refs(v: &[String]) -> Vec<&str> { v.iter().map(String::as_str).collect() }
 
+/// Something private is only taken by voice where it can be heard on the computer itself, which Linux offers no way for yet.
+const NOT_HERE: &str = "Isle cannot hear something private on Linux yet. Use the saved sign-in of the browser or password manager, or let them type it";
+pub fn private_spot(_n: Option<u32>) -> Result<PrivateSpot, String> { Err(NOT_HERE.into()) }
+pub fn private_fill(_n: Option<u32>, _site: &str, _text: &str) -> Result<(), String> { Err(NOT_HERE.into()) }
+
 /// Types into the app in front without touching the clipboard.
 pub fn type_text(text: &str) -> Result<(), String> {
     let text: String = text.replace("\r\n", "\n").chars().filter(|c| !c.is_control() || matches!(c, '\n' | '\t')).collect();

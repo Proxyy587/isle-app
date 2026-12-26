@@ -1,5 +1,6 @@
 // The fast path: things said often enough to be understood without a model, in well under a millisecond. Pure. It answers
 // only when it is sure; anything else goes to the model, so a wrong guess here is worse than no guess.
+import { editing, numbers } from "./edit";
 import { PACKS } from "../shell/packs";
 import type { Screen } from "../shell/screens";
 import { computer } from "./computer";
@@ -9,7 +10,7 @@ import { matchCommand } from "./router";
 import { FILLERS, numberize, words } from "./spoken";
 import { named, type Routine } from "./routines";
 
-export interface Known { screens: Screen[]; current: string; apps: string[]; specs: Spec[]; /** Helpers have been at work in this conversation. */ crew?: boolean; /** Something is drawn on the screen. */ ink?: boolean; routines?: Routine[]; /** The last thing done that can simply be done once more. */ last?: Call | null; /** What was done just before this in the same request: a search then belongs to the site that was opened. */ prev?: Call | null }
+export interface Known { screens: Screen[]; current: string; apps: string[]; specs: Spec[]; /** Helpers have been at work in this conversation. */ crew?: boolean; /** Something is drawn on the screen. */ ink?: boolean; /** Everything that can be pressed has a number on it now. */ numbers?: boolean; routines?: Routine[]; /** The last thing done that can simply be done once more. */ last?: Call | null; /** What was done just before this in the same request: a search then belongs to the site that was opened. */ prev?: Call | null }
 
 const POLITE = /^(?:(?:hey|hi|ok|okay)\s+)?(?:isle|aisle|jarvis)?[\s,.!]*(?:(?:please|now|just|so|and|then|can you|could you|would you|will you|i want you to|i want to|i['’ ]?d like to|let['’ ]?s|go ahead and)\s+)*/i;
 /** Looking for something, which on a page just opened means on that page. */
@@ -44,6 +45,7 @@ function single(raw: string, k: Known, now: Date): Call[] | null {
 
   if (/^close (?:both|all|both of them|all of them|them|them all|the helpers?|(?:both |all )?(?:of )?(?:the |those |these |their )?(?:helper s? ?)?windows|the windows (?:of )?(?:the helpers|they|you) ?(?:opened)?)$/.test(s) && k.crew) return one("helper.close");
 
+  const at = numbers(s, !!k.numbers) ?? editing(s); if (at) return at;
   if (k.ink && /^(?:clear|wipe|erase|remove|delete|hide)(?: off| away)?(?: (?:it|that|this|them|all|everything|(?:the |that |this |your |all )*(?:drawings?|marks?|lines?|circles?|arrows?|ink|screen|notes?)))?(?: off| away)?$/.test(s)) return one("draw.clear");
 
   // Routines: kept, done, removed

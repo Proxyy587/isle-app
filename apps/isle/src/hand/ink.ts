@@ -1,6 +1,6 @@
 // What Isle draws on the screen: the shape of each stroke. Pure, so it is tested without a window. Drawn as by a steady
 // hand: lines are not perfectly straight and a ring closes past its start, but nothing wobbles.
-export type InkKind = "circle" | "box" | "underline" | "cross" | "arrow" | "line" | "point" | "note";
+export type InkKind = "circle" | "box" | "underline" | "cross" | "arrow" | "line" | "point" | "note" | "tag";
 /** `at`: x, y, width and height; for an arrow or a line its two ends; a place without a size has 0 by 0. */
 export interface InkMark { kind: InkKind; at: [number, number, number, number]; text?: string; colour?: string }
 export interface Box { x: number; y: number; w: number; h: number }
@@ -37,7 +37,7 @@ export function strokes(m: InkMark, w: number, h: number): string[] {
   if (m.kind === "line") return [stroke(x, y, a, b)];
   if (m.kind === "arrow") return arrow(x, y, a, b);
   if (m.kind === "point") return arrow(...from({ x, y, w: a, h: b }, w, h));
-  if (m.kind === "note") return [];
+  if (m.kind === "note" || m.kind === "tag") return [];
   // A place without a size gets one that can be seen.
   const s = a < 8 && b < 8 ? { x: x - 22, y: y - 22, w: 44, h: 44 } : { x, y, w: a, h: b };
   if (m.kind === "underline") return [stroke(s.x, s.y + s.h + 4, s.x + s.w, s.y + s.h + 4 + stray(s.x, s.y, 2, 1.5))];

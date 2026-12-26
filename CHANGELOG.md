@@ -7,6 +7,11 @@ Format: `- **Area:** what you can do now.` Use Added / Changed / Fixed. No inter
 ## Unreleased
 
 ### Added
+- **Microphone off and on:** the microphone sign beside the X is a button now. Click it, say “mute yourself”, use the menu bar, or press Control Option M (Control Alt M on Windows), and Isle hears nothing until you turn it back on. “Mute yourself for ten minutes” works too.
+- **Signs in and fills in forms:** ask Isle to sign you in, fill in a form or pay, and it does it. It uses a sign-in you have saved first. Otherwise you say your password or card number, letter by letter or in words. That is heard on your computer only, goes straight into the field, and no AI model, history or file ever gets it. Mac and Windows.
+- **Hands-free from the start:** switch on “Wait for Hey Isle” in Settings, Voice, and no key is needed at all. Only its name is listened for, on your computer. Mac and Windows.
+- **Show numbers:** say “show numbers” and everything you can press gets one. Then say “seven”, “right click 7” or “double click 7”. No AI needed. Mac and Windows.
+- **Edit by voice:** “delete the last three words”, “go to the end of the line”, “select the paragraph”, “next field”.
 - **Better hearing:** Isle can use a free, open speech model that runs entirely on your Mac. In our tests it got fewer words wrong than Apple's, most of all in noisy rooms. Get it once in Settings, Voice (about 600 MB, Apple chips, macOS 14 or later). Your voice never leaves the computer.
 - **The computer by voice, without AI:** dark mode, brightness, Wi-Fi, lock, sleep, screenshots, the desktop, any settings page, and windows (“put this on the left”, “full screen”, “close this window”). Also sums and measures: “what is 15 percent of 240”, “5 miles in kilometres”.
 - **Acts while you talk:** say “open Notes and write a shopping list” and Notes opens before you have finished the sentence. Only harmless things happen early, such as opening, searching and volume. Anything that types, sends or deletes waits until you are done. You can turn it off in Settings, Voice.

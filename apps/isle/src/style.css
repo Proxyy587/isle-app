@@ -949,6 +949,7 @@ html[data-theme=pixel] .ctile, html[data-theme=pixel] .iv-stage, html[data-theme
 .vm s:nth-of-type(1) { --f: .34; --d: 0ms; --h: .42; } .vm s:nth-of-type(2) { --f: .62; --d: 90ms; --h: .8; } .vm s:nth-of-type(3) { --f: .84; --d: 180ms; --h: 1; } .vm s:nth-of-type(4) { --f: .55; --d: 270ms; --h: .7; } .vm s:nth-of-type(5) { --f: .28; --d: 360ms; --h: .5; }
 .vm[data-m=talk] { color: var(--accent); } .vm[data-m=talk] s { animation: vtalk .84s ease-in-out var(--d) infinite alternate; }
 .vm[data-m=work] s { opacity: .36; animation: vwork 1.2s ease-in-out var(--d) infinite; }
+.vm[data-m=off] s { opacity: .4; transform: scaleY(.16); }
 .vm[data-m=ask] s { opacity: 0; } .vm[data-m=ask] s:nth-of-type(2), .vm[data-m=ask] s:nth-of-type(4) { opacity: 1; transform: scaleY(.62); }
 .vm[data-m=ok] s { opacity: 0; } .vm[data-m=ok] svg { stroke-dashoffset: 0; transition: stroke-dashoffset .28s var(--ease) .06s; }
 .vm[data-m=bad] { color: #FF9F0A; } .vm[data-m=bad] s:not(:nth-of-type(3)) { opacity: 0; } .vm[data-m=bad] s:nth-of-type(3) { height: 9px; transform: translateY(-2.5px); } .vm[data-m=bad]::after { content: ""; position: absolute; left: 50%; bottom: 1.5px; width: 2.5px; height: 2.5px; margin-left: -1.25px; border-radius: 50%; background: currentColor; }
@@ -967,7 +968,8 @@ html[data-theme=pixel] .ctile, html[data-theme=pixel] .iv-stage, html[data-theme
 .voicebar p { margin: 0; }
 .vend { display: flex; align-items: center; gap: 5px; height: 22px; margin-top: -2px; }
 .vend .ibtn { width: 22px; height: 22px; color: var(--ink2); } .vend .ibtn svg { width: 11px; height: 11px; }
-.vmic { display: grid; place-items: center; color: var(--ink3); } .vmic svg { width: 13px; height: 13px; }
+.vmic { display: grid; place-items: center; color: var(--ink3); cursor: pointer; } .vmic svg, .vend .vmic svg { width: 13px; height: 13px; }
+.vmic:hover { color: var(--ink); } .vmic.off, .voicebar[data-k=listening] .vmic.off { color: var(--warm); } .vmicw { display: grid; } span.vmic { position: relative; } span.vmic::after { content: ""; position: absolute; inset: -9px; }
 .voicebar[data-k=listening] .vmic { color: var(--ink); }
 .vheard { line-height: 1.42; font-weight: 500; color: var(--ink); max-height: 4.26em; overflow: hidden; overflow-wrap: anywhere; text-wrap: pretty; }
 .vheard.ph { color: var(--ink2); }
@@ -1208,7 +1210,7 @@ html[data-theme=pixel] .rtag { border-radius: 0; }
 .vbar { display: block; height: 4px; margin-top: 8px; border-radius: 2px; background: var(--t2, rgba(255,255,255,.12)); overflow: hidden; } .vbar i { display: block; height: 100%; border-radius: 2px; background: var(--accent); transition: width .2s linear; }
 .lnk { padding: 0; color: var(--ink2); font: inherit; text-decoration: underline; text-underline-offset: 2px; }
 .vmic svg { fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
-.vkeys { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; padding: 2px 0 10px; } .vkeys div { display: flex; flex-wrap: wrap; align-items: center; align-content: flex-start; gap: 4px; padding: 10px; border-radius: 10px; background: var(--t1); } .vkeys span { flex: 1 0 100%; margin-top: 4px; font-size: 11px; line-height: 1.4; color: var(--ink2); }
+.vkeys { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; padding: 2px 0 10px; } .vkeys div { display: flex; flex-wrap: wrap; align-items: center; align-content: flex-start; gap: 4px; padding: 10px; border-radius: 10px; background: var(--t1); } .vkeys span { flex: 1 0 100%; margin-top: 4px; font-size: 11px; line-height: 1.4; color: var(--ink2); }
 .vkeys kbd { display: inline-grid; place-items: center; min-width: 24px; height: 24px; padding: 0 6px; border-radius: 7px; background: var(--t2); box-shadow: inset 0 -1px 0 rgba(0,0,0,.35), 0 0 0 .5px rgba(255,255,255,.08); color: var(--ink); font: 600 12px/1 inherit; font-family: inherit; }
 .vready { display: flex; align-items: center; gap: 8px; margin: 0; padding: 0 0 11px; font-size: 11.5px; color: var(--ink2); } .vready i { display: grid; } .vready svg { width: 13px; height: 13px; fill: none; stroke: var(--live); stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
 .vcs { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; width: 100%; } .srow .val:has(> .vcs) { width: 100%; }

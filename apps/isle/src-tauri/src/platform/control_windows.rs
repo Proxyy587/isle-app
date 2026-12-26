@@ -539,7 +539,7 @@ pub fn act(n: u32, action: &str, text: &str) -> Result<String, String> {
             }
             "focus" => { if in_front(&w) { sent(el.SetFocus()) } else { Err(CHANGED.into()) } }
             "set" => {
-                if el.CurrentIsPassword().map(|b| b.as_bool()).unwrap_or(true) { return Err("Isle does not fill in passwords".into()); }
+                if el.CurrentIsPassword().map(|b| b.as_bool()).unwrap_or(true) { return Err("That is a password field. Use secret for it: the person says it, and you never see it".into()); }
                 if let Some(p) = pattern::<IUIAutomationValuePattern>(el, UIA_ValuePatternId) {
                     if !p.CurrentIsReadOnly().map(|b| b.as_bool()).unwrap_or(true) { return sent(p.SetValue(&windows::core::BSTR::from(text))); }
                 }
@@ -772,12 +772,11 @@ static OURS: AtomicU32 = AtomicU32::new(0);
 pub fn scrolled() -> f64 { 1e6 }
 /// A point of the last picture as a place on the desktop.
 pub fn desk(x: f64, y: f64) -> Option<(f64, f64)> { let p = lock(&VIEW).clone()?.point(x, y)?; Some((p.0 as f64, p.1 as f64)) }
-/// Where element `n` of the last look is on the desktop: x, y, width, height. Nothing for a password field.
+/// Where element `n` of the last look is on the desktop: x, y, width, height.
 pub fn outline_of(n: u32) -> Option<(f64, f64, f64, f64)> {
     let last = lock(&LAST);
     let s = last.as_ref()?.items.get((n as usize).checked_sub(1)?)?;
     unsafe {
-        if s.el.CurrentIsPassword().map(|b| b.as_bool()).unwrap_or(true) { return None; }
         let r = s.el.CurrentBoundingRectangle().ok()?;
         Some((r.left as f64, r.top as f64, (r.right - r.left) as f64, (r.bottom - r.top) as f64))
     }
@@ -796,6 +795,67 @@ fn spot(el: &IUIAutomationElement) -> Option<Spot> {
         let role = pure::role(kind).0;
         Some(Spot { role: if kind == UIA_DocumentControlTypeId.0 { "field" } else { role }, name: pure::tidy(&el.CurrentName().map(|n| n.to_string()).unwrap_or_default(), 120), secure: el.CurrentIsPassword().map(|b| b.as_bool()).unwrap_or(false), ..Default::default() })
     }
+}
+
+/// The field something private is for: element `n` of the last look, or where the cursor is.
+fn private_field(n: Option<u32>) -> Result<(IUIAutomationElement, IUIAutomation, Win, PrivateSpot), String> {
+    const CHANGED: &str = "The window changed, so Isle left it alone";
+    let w = front().ok_or("No app is in front")?;
+    mta();
+    let (auto, el) = match n {
+        Some(n) => {
+            let last = lock(&LAST);
+            let l = last.as_ref().filter(|l| l.h == w.h && l.at.elapsed() < Duration::from_secs(300)).ok_or(CHANGED)?;
+            let s = (n as usize).checked_sub(1).and_then(|i| l.items.get(i)).ok_or("There is no such thing on the screen")?;
+            let same = unsafe { s.el.CurrentControlType().is_ok_and(|k| k.0 == s.kind) && s.el.CurrentName().is_ok_and(|x| pure::tidy(&x.to_string(), 120) == s.name) };
+            if !same { return Err(CHANGED.into()); }
+            (l.auto.clone(), s.el.clone())
+        }
+        None => {
+            let auto: IUIAutomation = unsafe { CoCreateInstance(&CUIAutomation8, None, CLSCTX_INPROC_SERVER) }.map_err(|_| "Windows does not say where the cursor is")?;
+            patience(&auto, 500);
+            let el = unsafe { auto.GetFocusedElement() }.ok().filter(|e| unsafe { e.CurrentProcessId() }.is_ok_and(|p| p as u32 == w.pid)).ok_or("Put the cursor in the field first")?;
+            (auto, el)
+        }
+    };
+    let s = spot(&el).ok_or(CHANGED)?;
+    let kind = unsafe { el.CurrentControlType() }.map(|k| k.0).unwrap_or(0);
+    if !s.secure && !pure::can_type(kind) { return Err("Put the cursor in the field first".into()); }
+    // The innermost page the field is on: that is who gets what is typed there.
+    let mut site = String::new();
+    if let Ok(up) = unsafe { auto.ControlViewWalker() } {
+        let mut at = el.clone();
+        for _ in 0..60 {
+            if unsafe { at.CurrentControlType() }.is_ok_and(|k| k == UIA_DocumentControlTypeId) {
+                site = unsafe { pattern::<IUIAutomationValuePattern>(&at, UIA_ValuePatternId).and_then(|v| v.CurrentValue().ok()) }.map(|u| super::voice_types::site_of(&u.to_string())).unwrap_or_default();
+                if !site.is_empty() { break; }
+            }
+            match unsafe { up.GetParentElement(&at) } { Ok(p) => at = p, Err(_) => break }
+        }
+    }
+    let at = PrivateSpot { app: app_of(&w), title: pure::tidy(&w.title, 80), site, name: s.name, secure: s.secure };
+    Ok((el, auto, w, at))
+}
+pub fn private_spot(n: Option<u32>) -> Result<PrivateSpot, String> { private_field(n).map(|f| f.3) }
+/// Types what the person said into that field. Only there: before every few letters it is made sure that the cursor is still in it.
+pub fn private_fill(n: Option<u32>, site: &str, text: &str) -> Result<(), String> {
+    let (el, auto, w, at) = private_field(n)?;
+    if at.site != site { return Err("Another page is there now, so nothing was typed".into()); }
+    let here = || unsafe { GetForegroundWindow() } == w.hwnd() && unsafe { auto.GetFocusedElement().and_then(|f| auto.CompareElements(&f, &el)) }.is_ok_and(|b| b.as_bool());
+    if !in_front(&w) { return Err("That window did not come to the front".into()); }
+    if !here() { let _ = unsafe { el.SetFocus() }; }
+    for _ in 0..20 { if here() { break; } std::thread::sleep(Duration::from_millis(20)); }
+    if !here() { return Err("The cursor could not be put in that field".into()); }
+    keys("cmd+a", 1)?;
+    let letters: Vec<char> = text.chars().collect();
+    for part in letters.chunks(16) {
+        if !here() { return Err("The field changed meanwhile, so nothing more was typed".into()); }
+        let mut all = vec![];
+        for c in part { let mut b = [0u16; 2]; for u in c.encode_utf16(&mut b) { all.push(unicode(*u, false)); all.push(unicode(*u, true)); } }
+        send(&all)?;
+        std::thread::sleep(Duration::from_millis(6));
+    }
+    Ok(())
 }
 
 /// Where typing would go now.

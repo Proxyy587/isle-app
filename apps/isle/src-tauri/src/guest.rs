@@ -143,6 +143,17 @@ fn receive(conn: TcpStream) -> Value {
     }
 }
 
+/// What the page hears for a word on the command line.
+pub fn key_of(what: &str) -> Option<&'static str> { Some(match what { "talk" => "tap", "dictate" => "dictate-tap", "mute" => "mute", "stop" => "escape", _ => return None }) }
+/// `isle --isle-voice mute`: tells the running Isle and is gone. For systems where Isle cannot take a shortcut itself, so that
+/// one can be made in their keyboard settings.
+pub fn shortcut(what: &str) {
+    if what != "toggle" && key_of(what).is_none() { eprintln!("isle --isle-voice talk | dictate | mute | stop | toggle"); return; }
+    let Some((port, token)) = crate::approvals::address() else { return eprintln!("Isle is not running") };
+    let Ok(mut conn) = TcpStream::connect_timeout(&([127, 0, 0, 1], port).into(), Duration::from_millis(800)) else { return eprintln!("Isle is not running") };
+    let _ = conn.write_all(format!("{}\n", json!({ "token": token, "kind": "voice", "what": what })).as_bytes());
+}
+
 /// `isle --isle-mcp`: runs beside the agent, not inside the app. One message a line, until the agent closes the pipe.
 pub fn run() {
     let session = crate::approvals::token();

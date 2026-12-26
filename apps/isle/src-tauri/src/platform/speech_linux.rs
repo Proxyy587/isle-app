@@ -8,10 +8,10 @@ use tauri::AppHandle;
 const NONE_HERE: &str = "Linux has no speech recogniser of its own. Add a key or start a local speech server, and Isle uses that";
 
 pub fn support() -> SpeechSupport {
-    SpeechSupport { available: false, on_device: false, sharp: false, permission: "ask", hint: NONE_HERE.into() }
+    SpeechSupport { available: false, on_device: false, here: false, sharp: false, permission: "ask", hint: NONE_HERE.into() }
 }
 /// Open the microphone and stream `isle://speech` events. Returns at once.
-pub fn start(_app: &AppHandle, _lang: &str, _vocab: &[String], _over: bool) -> Result<(), String> { Err(NONE_HERE.into()) }
+pub fn start(_app: &AppHandle, _lang: &str, _vocab: &[String], _over: bool, _here: bool) -> Result<(), String> { Err(NONE_HERE.into()) }
 /// The person finished: one last `final` event follows.
 pub fn stop() {}
 /// Forget everything: no event follows.

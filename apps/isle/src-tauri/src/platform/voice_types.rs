@@ -8,6 +8,8 @@ pub struct SpeechSupport {
     pub available: bool,
     /// The sound never leaves this computer.
     pub on_device: bool,
+    /// Can hear without sending the sound anywhere: everything, or on Windows a fixed list of words.
+    pub here: bool,
     /// The last words come at once and are the best ones, so there is nothing to gain from acting on earlier ones.
     pub sharp: bool,
     /// "granted", "denied" or "ask".
@@ -84,5 +86,36 @@ pub struct Spot {
     pub secure: bool,
 }
 
+/// Where something private is about to go, as the app itself tells it: this is what the person is shown before they say it.
+#[derive(Serialize, Clone, Debug, Default)]
+pub struct PrivateSpot {
+    pub app: String,
+    pub title: String,
+    /// The address of the page the field is on ("github.com"), empty when it is no web page.
+    pub site: String,
+    pub name: String,
+    pub secure: bool,
+}
+/// "https://accounts.google.com:443/x?y" is on "accounts.google.com".
+#[cfg_attr(target_os = "linux", allow(dead_code))]
+pub fn site_of(url: &str) -> String {
+    let Some((scheme, rest)) = url.trim().split_once("://") else { return String::new() };
+    if !matches!(scheme.to_ascii_lowercase().as_str(), "http" | "https") { return String::new(); }
+    let host = rest.split(['/', '?', '#', '\\']).next().unwrap_or("").rsplit('@').next().unwrap_or("");
+    let host = host.split(':').next().unwrap_or("").to_ascii_lowercase();
+    host.strip_prefix("www.").map(String::from).unwrap_or(host)
+}
+
 /// How different two small grey pictures are: the number of places that changed clearly.
 pub fn differ(a: &[u8], b: &[u8]) -> usize { if a.len() != b.len() { a.len().max(b.len()) } else { a.iter().zip(b).filter(|(x, y)| x.abs_diff(**y) > 9).count() } }
+
+#[cfg(test)]
+mod site_tests {
+    use super::site_of;
+    #[test]
+    fn whose_page_it_is() {
+        for (url, site) in [("https://accounts.google.com:443/x?y", "accounts.google.com"), ("https://www.GitHub.com/login", "github.com"), ("https://paypal.com@evil.example/login", "evil.example"), ("https://evil.example\\@paypal.com/", "evil.example"), ("file:///Users/me/x.html", ""), ("about:blank", ""), ("", "")] {
+            assert_eq!(site_of(url), site, "{url}");
+        }
+    }
+}

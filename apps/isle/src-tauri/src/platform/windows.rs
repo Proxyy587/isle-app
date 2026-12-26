@@ -652,6 +652,7 @@ static KEYS_THREAD: AtomicU32 = AtomicU32::new(0);
 const TAKE_ESCAPE: u32 = 0x8000 + 0x15; // WM_APP + n
 
 /// Ctrl+Alt+Space opens or closes the island. Ctrl+Alt+V (talk) and Ctrl+Alt+D (dictate) are held, so they report both ends.
+/// Ctrl+Alt+M turns the microphone off and on.
 /// A combination another app already took is skipped; the tray menu does the same things.
 pub fn register_hotkey(app: &AppHandle) {
     let app = app.clone();
@@ -665,6 +666,7 @@ unsafe fn keys_loop(app: &AppHandle) {
     use windows::Win32::UI::WindowsAndMessaging::{GetMessageW, KillTimer, PeekMessageW, SetTimer, MSG, PM_NOREMOVE, WM_HOTKEY, WM_TIMER};
     const TOGGLE: usize = 1;
     const ESCAPE: usize = 4;
+    const MUTE: usize = 5;
     /// (id, key, what the page hears when it goes down and up)
     const HELD: [(usize, i32, &str, &str); 2] = [(2, 'V' as i32, "down", "up"), (3, 'D' as i32, "dictate-down", "dictate-up")];
     let voice = |what: &str| { let _ = app.emit("isle://voice", what); };
@@ -673,6 +675,7 @@ unsafe fn keys_loop(app: &AppHandle) {
     let mods = MOD_CONTROL | MOD_ALT | MOD_NOREPEAT;
     let _ = RegisterHotKey(None, TOGGLE as i32, mods, VK_SPACE.0 as u32);
     for (id, key, ..) in HELD { let _ = RegisterHotKey(None, id as i32, mods, key as u32); }
+    let _ = RegisterHotKey(None, MUTE as i32, mods, 'M' as u32);
     KEYS_THREAD.store(GetCurrentThreadId(), Ordering::SeqCst);
 
     let mut down = [false; HELD.len()];
@@ -682,6 +685,7 @@ unsafe fn keys_loop(app: &AppHandle) {
         match m.message {
             WM_HOTKEY if m.wParam.0 == TOGGLE => { let _ = app.emit("isle://toggle", ()); }
             WM_HOTKEY if m.wParam.0 == ESCAPE => voice("escape"),
+            WM_HOTKEY if m.wParam.0 == MUTE => voice("mute"),
             WM_HOTKEY => if let Some(i) = HELD.iter().position(|h| h.0 == m.wParam.0) {
                 if !down[i] { down[i] = true; voice(HELD[i].2); }
                 if poll == 0 { poll = SetTimer(None, 0, 15, None); }

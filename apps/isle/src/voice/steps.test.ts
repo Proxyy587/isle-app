@@ -52,3 +52,8 @@ test("a request brings along only the settings and commands it is about", async 
   expect(keys("make the glow slower")).toContain("glowSpeed"); expect(keys("make the glow slower")).not.toContain("clipboardMax"); expect(keys("turn off lyrics")).toEqual(["SETTINGS", "lyrics", "taskbarLyrics"]); expect(keys("make it blue")).toContain("accent"); expect(keys("don't show the timer when it's closed")).toContain("timerPill"); expect(keys("make the notch a bit bigger")).toContain("scale");
   expect(early("find my resume file", specs)).toContain("file.find {"); expect(early("ask claude to fix it", specs)).toContain("claude.start {"); expect(topic("settings", specs).split("\n").length).toBe(specs.length + 1);
 });
+test("signing in brings its own few lines along, and nothing says who it is for", async () => {
+  const { jobSystem, system, tips } = await import("./prompt");
+  for (const t of ["sign me in to github", "log in to my bank", "sign up for the newsletter", "fill in this form", "check out with my card"]) expect(tips(t)).toContain("SIGNING IN");
+  expect(tips("play chess")).not.toContain("SIGNING IN"); for (const t of [jobSystem(true), system("fast", []), tips("sign me in")]) { expect(t).not.toMatch(/disab(?:led|ility)|handicap|impair/i); } expect(jobSystem(true)).toContain("secret {");
+});

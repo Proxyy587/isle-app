@@ -83,6 +83,10 @@ fn mic_denied() -> bool {
     })
 }
 
+/// Languages in which Windows can pick words out of a list, without its online service.
+fn list_languages() -> Vec<String> {
+    SpeechRecognizer::SupportedGrammarLanguages().map(|l| l.into_iter().filter_map(|x| x.LanguageTag().ok()).map(|t| t.to_string()).collect()).unwrap_or_default()
+}
 fn topic_languages() -> Vec<String> {
     SpeechRecognizer::SupportedTopicLanguages().map(|l| l.into_iter().filter_map(|x| x.LanguageTag().ok()).map(|t| t.to_string()).collect()).unwrap_or_default()
 }
@@ -97,6 +101,7 @@ pub fn support() -> SpeechSupport {
     SpeechSupport {
         available: any && online != Some(false),
         on_device: false, // the dictation topic is Microsoft's online recogniser
+        here: !denied && !list_languages().is_empty(), // a list of words is heard on the PC itself
         sharp: false,
         permission: if denied { "denied" } else if online == Some(true) { "granted" } else { "ask" },
         hint: hint.into(),
@@ -104,25 +109,28 @@ pub fn support() -> SpeechSupport {
 }
 
 /// Open the microphone and stream `isle://speech` events. Returns at once.
-/// `_vocab` is not used: the dictation topic has no place for a word list.
-pub fn start(app: &AppHandle, lang: &str, _vocab: &[String], _over: bool) -> Result<(), String> {
+/// `here`: nothing may leave the PC. Then it hears only the words and phrases of `vocab`, which Windows does by itself.
+/// Otherwise `vocab` is not used: the dictation topic has no place for a word list.
+pub fn start(app: &AppHandle, lang: &str, vocab: &[String], _over: bool, here: bool) -> Result<(), String> {
     cancel();
-    if online_speech() == Some(false) { return Err(ONLINE_OFF.into()); }
+    let list = here.then(|| vocab.to_vec());
+    if here && vocab.is_empty() { return Err("Nothing to listen for".into()); }
+    if !here && online_speech() == Some(false) { return Err(ONLINE_OFF.into()); }
     if mic_denied() { return Err(MIC_OFF.into()); }
     let (tx, rx) = channel();
     *live() = Some(tx.clone());
     let (app, lang) = (app.clone(), lang.to_string());
-    std::thread::Builder::new().name("isle-speech".into()).spawn(move || session(&app, &lang, &tx, &rx)).map(|_| ()).map_err(|e| e.to_string())
+    std::thread::Builder::new().name("isle-speech".into()).spawn(move || session(&app, &lang, list.as_deref(), &tx, &rx)).map(|_| ()).map_err(|e| e.to_string())
 }
 /// The person finished: one last `final` event follows.
 pub fn stop() { if let Some(tx) = live().as_ref() { let _ = tx.send(Msg::Stop); } }
 /// Forget everything: no event follows.
 pub fn cancel() { if let Some(tx) = live().take() { let _ = tx.send(Msg::Cancel); } }
 
-fn session(app: &AppHandle, lang: &str, tx: &Sender<Msg>, rx: &Receiver<Msg>) {
+fn session(app: &AppHandle, lang: &str, list: Option<&[String]>, tx: &Sender<Msg>, rx: &Receiver<Msg>) {
     mta();
     let mut rec = None;
-    let mut end = listen(app, lang, tx, rx, &mut rec);
+    let mut end = listen(app, lang, list, tx, rx, &mut rec);
     // A cancel that raced with the end still wins.
     if rx.try_iter().any(|m| matches!(m, Msg::Cancel)) { end = End::Silent; }
     let last = match end {
@@ -138,8 +146,8 @@ fn session(app: &AppHandle, lang: &str, tx: &Sender<Msg>, rx: &Receiver<Msg>) {
     }
 }
 
-fn listen(app: &AppHandle, lang: &str, tx: &Sender<Msg>, rx: &Receiver<Msg>, keep: &mut Option<SpeechRecognizer>) -> End {
-    run_session(app, lang, tx, rx, keep).unwrap_or_else(|e| e)
+fn listen(app: &AppHandle, lang: &str, list: Option<&[String]>, tx: &Sender<Msg>, rx: &Receiver<Msg>, keep: &mut Option<SpeechRecognizer>) -> End {
+    run_session(app, lang, list, tx, rx, keep).unwrap_or_else(|e| e)
 }
 
 /// Wait for a WinRT call while still hearing "stop" and "cancel", and never for ever.
@@ -161,13 +169,25 @@ macro_rules! wait {
     }};
 }
 
-fn run_session(app: &AppHandle, lang: &str, tx: &Sender<Msg>, rx: &Receiver<Msg>, keep: &mut Option<SpeechRecognizer>) -> Result<End, End> {
-    let rec = if lang.trim().is_empty() { SpeechRecognizer::new()? } else {
+fn run_session(app: &AppHandle, lang: &str, list: Option<&[String]>, tx: &Sender<Msg>, rx: &Receiver<Msg>, keep: &mut Option<SpeechRecognizer>) -> Result<End, End> {
+    // The words of a list are English, whatever language the person dictates in.
+    let english = list.and_then(|_| pure::pick_language("en-US", &list_languages()));
+    let rec = if let Some(tag) = english { SpeechRecognizer::Create(&Language::CreateLanguage(&HSTRING::from(tag))?)? } else if lang.trim().is_empty() { SpeechRecognizer::new()? } else {
         let tag = pure::pick_language(lang, &topic_languages()).ok_or_else(|| End::Error(plain_status(Status::TopicLanguageNotSupported)))?;
         SpeechRecognizer::Create(&Language::CreateLanguage(&HSTRING::from(tag))?)?
     };
     let rec = &*keep.insert(rec);
-    rec.Constraints()?.Append(&SpeechRecognitionTopicConstraint::Create(SpeechRecognitionScenario::Dictation, &HSTRING::from("dictation"))?)?;
+    match list {
+        Some(words) => {
+            // Made with some list of texts that Windows has at hand, then given its own words: that way no further library is needed.
+            let list = windows::Media::SpeechRecognition::SpeechRecognitionListConstraint::Create(&windows::Globalization::Calendar::new()?.Languages()?)?;
+            let commands = list.Commands()?;
+            commands.Clear()?;
+            for w in words { commands.Append(&HSTRING::from(w.as_str()))?; }
+            rec.Constraints()?.Append(&list)?;
+        }
+        None => rec.Constraints()?.Append(&SpeechRecognitionTopicConstraint::Create(SpeechRecognitionScenario::Dictation, &HSTRING::from("dictation"))?)?,
+    }
     let compiled = wait!(rec.CompileConstraintsAsync()?, rx).Status()?;
     if compiled != Status::Success { return Err(End::Error(plain_status(compiled))); }
 

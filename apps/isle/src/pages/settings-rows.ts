@@ -20,6 +20,7 @@ export interface Group { id: string; name: string; tint: string; icon: GlyphName
 const pct = (v: number) => `${Math.round(v * 100)}%`, ms = (v: number) => (v === 0 ? "None" : `${v} ms`), times = (v: number) => `${v.toFixed(v % 1 && (v * 100) % 10 ? 2 : 1)}×`;
 const lit = (s: Settings) => s.glow !== "off" || (VOICE && s.glowVoice), glowing = (s: Settings) => s.glow !== "off", talks = (s: Settings) => s.voice, works = (s: Settings) => s.voice && s.voiceScreen;
 
+const on = (re: RegExp) => re.test(globalThis.navigator?.platform ?? ""), ON = { linux: on(/linux/i), win: on(/win/i) };
 /** What matters most comes first: talking to it, then how it looks and opens, then its parts, then what is set once. */
 const ALL: Group[] = [
   { id: "voice", name: "Voice", tint: "#FF453A", icon: "mic", about: "Say what you want done on this computer, and Isle does it", cards: [
@@ -32,6 +33,7 @@ const ALL: Group[] = [
     ] },
     { title: "Conversation", when: talks, rows: [
       { k: "voiceStay", label: "After an answer", kind: "choice", opts: [["once", "Close"], ["follow", "Listen on"], ["always", "Stay on"]], hint: "Stay on: until you say “stop listening”. After a pause it waits for “Hey Isle”", find: "stay open keep listening" },
+      { k: "voiceWake", label: "Wait for “Hey Isle”", kind: "switch", when: (s) => s.voice && !ON.linux, hint: `Hands-free: listens for its name from the moment it starts, so no key is needed. Heard on this computer. ${ON.win ? "Say “Hey Isle”, wait for the sign, then say what you want" : "Whatever does not begin with its name is dropped at once"}`, find: "wake word hands free always listen alexa siri start hotword" },
       { k: "voiceMode", label: "Mode", full: "Voice mode", kind: "choice", opts: [["fast", "Fast"], ["normal", "Normal"]], hint: "Fast: the quick model, with the stronger one when it is stuck" },
       { k: "voiceEarly", label: "Act while I speak", kind: "switch", hint: "Opens and searches as soon as you have said it. Whatever sends, deletes or types waits until you have finished", find: "speed fast quick latency instant reflex" },
       { k: "voiceAhead", label: "Head start", kind: "ahead", hint: "Your model starts thinking at your first short pause. If you go on, that is thrown away, which costs a few more tokens", find: "speed fast quick latency" },
