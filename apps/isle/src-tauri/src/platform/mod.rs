@@ -305,3 +305,6 @@ mod bmp_tests {
         assert_eq!(bmp_first_pixel_hex(b"nope"), None);
     }
 }
+
+/// Where a dragged file is, in the page's own measure. Only Windows reports it in the screen's dots.
+pub fn drag_point(x: f64, y: f64, scale: f64) -> [f64; 2] { let k = if cfg!(target_os = "windows") { scale.max(0.5) } else { 1.0 }; [x / k, y / k] }
