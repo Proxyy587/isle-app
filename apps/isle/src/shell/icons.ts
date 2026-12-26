@@ -38,6 +38,7 @@ export const icons = {
   phone: p('<rect x="7" y="2.8" width="10" height="18.4" rx="2.6"/><path d="M10.6 18.2h2.8"/>'),
   tools: glyph("tools"),
   mic: glyph("mic"),
+  micOff: glyph("micOff"),
   qr: p('<rect x="3.8" y="3.8" width="6.4" height="6.4" rx="1.4"/><rect x="13.8" y="3.8" width="6.4" height="6.4" rx="1.4"/><rect x="3.8" y="13.8" width="6.4" height="6.4" rx="1.4"/><path d="M14 14h2.4v2.4H14zM18 18h2.2M14 20.2h.01M18 14h2.2"/>'),
 };
 export type IconName = keyof typeof icons;

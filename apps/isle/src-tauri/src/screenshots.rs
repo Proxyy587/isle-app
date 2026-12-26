@@ -1,13 +1,12 @@
 //! macOS: put every new screenshot on the clipboard by itself, so it can be pasted straight away instead of opening the
 //! thumbnail and pressing Copy. macOS saves screenshots as files (Desktop, or the folder set in Screenshot options); this
-//! looks once a second whether that folder changed and copies a new screenshot as soon as the file is complete. Isle's clipboard history
+//! looks twice a second whether that folder changed and copies a new screenshot as soon as the file is complete. Isle's clipboard history
 //! then picks it up like any other copied image. Off when the person turns it off in settings. Nothing is read except
 //! files named like screenshots, and nothing leaves the computer.
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, SystemTime};
-use tauri::{AppHandle, Emitter};
 
 static ON: AtomicBool = AtomicBool::new(true);
 
@@ -53,7 +52,7 @@ fn copy_file(path: &Path) -> bool {
     crate::platform::run("osascript", &["-e", &script, p]).is_some()
 }
 
-pub fn spawn(app: AppHandle) {
+pub fn spawn() {
     std::thread::spawn(move || {
         let mut started = SystemTime::now();
         let mut seen: HashSet<PathBuf> = HashSet::new();
@@ -65,7 +64,8 @@ pub fn spawn(app: AppHandle) {
         // new screenshot is still being written.
         let mut changed = None::<SystemTime>;
         loop {
-            std::thread::sleep(Duration::from_millis(900));
+            // A quick second look at a file that just appeared, so the preview follows the screenshot closely.
+            std::thread::sleep(Duration::from_millis(if sizes.is_empty() { 500 } else { 200 }));
             if !ON.load(Ordering::Relaxed) {
                 sizes.clear();
                 changed = None;
@@ -92,19 +92,19 @@ pub fn spawn(app: AppHandle) {
                 }
                 let Ok(meta) = e.metadata() else { continue };
                 // Only screenshots taken since Isle started (or since the switch was turned on), never the old ones.
-                let fresh = meta.created().or_else(|_| meta.modified()).is_ok_and(|t| t >= started - Duration::from_secs(2));
-                if !fresh || meta.len() == 0 {
+                let made = meta.created().or_else(|_| meta.modified()).unwrap_or(SystemTime::UNIX_EPOCH);
+                let empty = meta.len() == 0;
+                if made < started - Duration::from_secs(2) || (empty && made.elapsed().is_ok_and(|t| t > Duration::from_secs(10))) {
+                    sizes.remove(&path);
                     seen.insert(path);
                     continue;
                 }
-                if sizes.insert(path.clone(), meta.len()) != Some(meta.len()) {
+                if sizes.insert(path.clone(), meta.len()) != Some(meta.len()) || empty {
                     continue; // still being written: look again next time
                 }
                 seen.insert(path.clone());
                 sizes.remove(&path);
-                if copy_file(&path) {
-                    let _ = app.emit("isle://screenshot", ());
-                }
+                copy_file(&path);
             }
         }
     });

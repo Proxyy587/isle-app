@@ -17,7 +17,7 @@ const OF_IT = /(?:\b(?:a|an|the|this|that|each|every|one|trial|time|oxford|missi
 /** Rules only: hesitations, stumbles, punctuation that was said, spaces and capitals. */
 export function tidy(text: string, capitals = true): string {
   let t = ` ${text.replace(/[ \t]+/g, " ").trim()} `;
-  t = t.replace(new RegExp(`,\\s+(?:${FILL})\\b\\s*[,.…]*(?=\\s)`, "gi"), "").replace(new RegExp(`(^|[\\s(“])(?:${FILL})\\b[,.…]*(?=\\s)`, "gi"), "$1");
+  t = t.replace(new RegExp(`,\\s+(?:${FILL})\\b\\s*([,.…]*)(?=\\s)`, "gi"), (_m, end: string) => (end ? "" : ",")).replace(new RegExp(`(^|[\\s(“])(?:${FILL})\\b[,.…]*(?=\\s)`, "gi"), "$1");
   t = t.replace(TWICE, "$1").replace(/\b((?:i|we|you|he|she|it|they|to|in|at|on|and|the|if|that|can|let)\s+[\p{L}']+(?:\s+[\p{L}']+)?)\s+\1\b/giu, "$1");
   for (const [re, to] of SPOKEN) t = t.replace(re, to);
   // "Comma" and "period" are also things people talk about, so only where they stand as punctuation.

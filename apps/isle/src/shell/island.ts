@@ -11,7 +11,7 @@ import { load, save } from "./store";
 import { Machine, type IslandState } from "./machine";
 import { FEEL, saveSettings, type Settings } from "./settings";
 import { Spring, type SpringSpec } from "./spring";
-import type { Page, PageCtx } from "../pages/types";
+import type { Glance, Page, PageCtx } from "../pages/types";
 import { introPage } from "../pages/intro";
 import { packPage } from "../pages/packs";
 import { dock, tabForKey, type Dock } from "./dock";
@@ -27,26 +27,28 @@ import { editorPage, editScreen } from "../pages/editor";
 import { newsDue, newsPage } from "../pages/news";
 import { entry } from "../widgets/catalog";
 import { beat } from "./beat";
+import { music } from "./music";
+import { Swipe } from "./swipe";
 import { moveSel, rank, type Entry } from "./palette";
 import { settingsIndex, showSettingsGroup } from "../pages/settings";
 import { allWidgets } from "../widgets/registry";
 import { riskHtml } from "../widgets/agents/risk";
-import type { View } from "../voice/session";
+import type { Press, View } from "../voice/session";
 import { glowColours, mask, ring, snapUnit } from "./glow";
 import { visibleRows, subscribeAgents, answerAsk } from "../widgets/agents/store";
 import { hue, mark } from "../widgets/agents/view";
 
 const HEAD_H = 34;
-const COMPACT = { w: 250, h: 34 };
+const COMPACT_H = 34;
 const SLIVER = { w: 96, h: 4 };
-const EAR = 22, WING = 54, SIDE = 150;
+const EAR = 22, WING = 56, WING_MAX = 84, SIDE = 150;
 /** Things people do not think of asking, one at a time. */
 const TRY = ["play chess until you win", "what is on my screen", "email Priya that I am late", "make a one page resume as a PDF", "set a timer for ten minutes", "add lyrics to this screen", "ask Claude to fix the login page", "find my last invoice"];
 /** The words of a voice request, by Settings > Voice > Panel size. */
 const VOICE_W = { small: 286, regular: 340, large: 410 };
 const ASK_W = 440; // the content of an agent's question when it comes down alone
 /** The floating dock hangs this far below the open island (its own height, then the gap). */
-type Kind = "voice" | "clip" | "music" | "timer" | "agents";
+type Kind = "glance" | "voice" | "clip" | "share" | "music" | "timer" | "agents";
 const DOCK = { h: DOCK_H, gap: DOCK_GAP };
 const clamp01 = (v: number) => Math.min(1, Math.max(0, v));
 
@@ -95,6 +97,21 @@ export class Island {
   private reduce = matchMedia("(prefers-reduced-motion: reduce)");
   private lastRect = "";
   private pointerInside = false;
+  /** An app fills this screen and the person wants the island gone then. What needs them still shows. */
+  private covered = false;
+  setCovered(on: boolean) { if (on === this.covered) return; this.covered = on; if (on) this.machine.pointer(this.pointerInside = false); if (this.machine.state !== "open") this.aim("rest", true); }
+  /** A thin line along the visible edge (Settings > Layout > Outline). */
+  private edgeEl = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+  private edge = document.createElementNS("http://www.w3.org/2000/svg", "path");
+  private installSkip() {
+    const swipe = new Swipe();
+    this.root.addEventListener("wheel", (e) => {
+      if (this.machine.state === "open" || !this.settings.swipeSkip || !music.get()) return;
+      e.preventDefault(); this.machine.defer(700);
+      const k = e.deltaMode === 1 ? 16 : 1, dir = swipe.move(e.deltaX * k, e.deltaY * k, performance.now());
+      if (dir) { music.command(dir > 0 ? "next" : "prev"); this.haptic("tick"); }
+    }, { passive: false });
+  }
   readonly ctx: PageCtx;
 
   constructor(private stage: HTMLElement, private settings: Settings, settingsPage: Page) {
@@ -102,7 +119,7 @@ export class Island {
     settings.pages = screens.ids(); screens.subscribe(() => this.onScreens());
     this.ctx = {
       settings, update: (patch) => this.update(patch),
-      toast: (t) => this.toast(t), alert: (t) => this.alert(t), hold: () => this.pageHold(), isOpen: () => this.machine.state === "open",
+      toast: (t) => this.toast(t), glance: (g) => this.glance(g), alert: (t) => this.alert(t), hold: () => this.pageHold(), isOpen: () => this.machine.state === "open",
       live: (src, on, text, art) => this.setLive(src, on, text, art),
       glowPreview: (on) => this.showGlow(on),
       haptic: () => {}, // a click never buzzes, the trackpad has its own; only opening by hover, alerts and swipes do
@@ -152,8 +169,12 @@ export class Island {
     this.root.append(this.compactEl, this.sheet);
     this.wrap.className = "float"; this.shadowEl.className = "ishadow"; this.glowEl.className = "aura"; this.glowEl.innerHTML = "<div><i></i></div>"; this.dockWrap.className = "dockwrap"; this.wrap.append(this.shadowEl, this.glowEl, this.root, this.dockWrap);
     this.stage.append(this.wrap);
-    this.root.addEventListener("click", () => this.machine.click());
-    this.installSwipe(); this.installPaletteKeys();
+    this.compactEl.addEventListener("click", (e) => { if ((e.target as HTMLElement).closest("[data-v=mic]")) { e.stopPropagation(); this.onVoice?.("mic"); } });
+    this.root.addEventListener("click", () => { const g = this.machine.state !== "open" ? this.glanced : null; if (g?.press) { this.endGlance(); g.press(); } else if (this.machine.state !== "open" && this.pill() === "clip") this.reveal("clipboard"); else if (this.machine.state !== "open" && this.pill() === "share") this.reveal("w:share"); else this.machine.click(); });
+    this.installSwipe(); this.installSkip();
+    this.edgeEl.classList.add("outl"); this.edgeEl.append(this.edge); this.edgeEl.setAttribute("aria-hidden", "true"); this.edgeEl.style.display = "none"; this.root.after(this.edgeEl);
+    bridge.onCovered((on) => this.setCovered(on));
+    this.installPaletteKeys();
     // Right-click always does the same thing, wherever it lands: open the editor on the screen you are on (the first one from Settings).
     this.root.addEventListener("contextmenu", (e) => {
       if ((e.target as HTMLElement).closest("input, textarea")) return; // keep the normal text menu in fields
@@ -228,22 +249,47 @@ export class Island {
     this.refreshPill();
   }
   private clipTimer = 0;
-  /** Something was copied: say so in the closed notch for a moment ("Copied", or how much for long text). */
-  copied(label: string) {
-    this.setLive("clip", true, label); clearTimeout(this.clipTimer);
-    this.clipTimer = setTimeout(() => this.setLive("clip", false), 2400) as unknown as number;
+  private glanced: Glance | null = null; private glanceT = 0;
+  /** Something changed and is worth a look, not a visit: the closed notch widens and says it, then goes back to what it showed. */
+  glance(g: Glance) {
+    if (this.machine.state === "open") { if (g.loud && g.text) this.toast(g.text, g.ms ?? 1600); return; }
+    const same = this.glanced?.id === g.id; this.glanced = g;
+    clearTimeout(this.glanceT); this.glanceT = setTimeout(() => this.endGlance(), g.ms ?? 1600) as unknown as number;
+    if (same && this.pill() === "glance") { this.drawCompact(); this.aim("rest", true); return; } // a key held down: only the number moves
+    this.refreshPill();
+  }
+  endGlance(id?: string) { if (!this.glanced || (id && this.glanced.id !== id)) return; clearTimeout(this.glanceT); this.glanced = null; this.refreshPill(); }
+  /** Room beside the camera, one side, as wide as what stands there. Both sides are the same, so the camera stays in the middle. */
+  private wing = WING;
+  /** The whole closed island where there is no camera to go around. */
+  private snug = 120;
+  /** Measures what was just drawn, so no word can end up behind the camera and no side is wider than it needs. */
+  private fitCompact() {
+    const [l, r] = [...this.compactEl.children].map((c) => (c.firstElementChild as HTMLElement | null)?.offsetWidth ?? 0), ear = this.earFor(false);
+    this.wing = Math.min(WING_MAX, Math.max(WING, Math.max(l ?? 0, r ?? 0) + ear + 16));
+    this.snug = Math.max(96, (l ?? 0) + (r ?? 0) + 2 * (ear + 13) + 26);
+    this.compactEl.style.setProperty("--wing", `${this.wing}px`); this.compactEl.style.setProperty("--ear", `${ear}px`);
+  }
+  /** A screenshot was copied: the closed notch widens for a moment, with the picture on the left and a check on the right. Copied text never says anything. */
+  screenshot(src: string) {
+    if (this.machine.state === "open") { this.toast("Screenshot copied"); return; }
+    this.setLive("clip", true, src); clearTimeout(this.clipTimer);
+    this.clipTimer = setTimeout(() => this.setLive("clip", false), 2600) as unknown as number;
   }
   private musicSince = 0; private briefTimer = 0;
   private agentsSince = 0; private agentsTimer = 0;
-  /** What the closed island shows, in priority order: music, a timer, a working agent. null shows nothing. */
+  /** What the closed island shows, in priority order: a new screenshot, voice, files on their way, music, a timer, a working agent. */
   private eligible(): Kind[] {
     const out: Kind[] = [], m = this.settings.musicActivity;
-    if (this.live.has("voice")) out.push("voice");
-    if (this.live.has("clip")) out.push("clip");
+    if (this.glanced && !this.talking) out.push("glance");
+    if (this.live.has("clip")) out.push("clip"); // only for a moment, so it goes before everything
+    if (this.live.has("voice") && !this.aside) out.push("voice");
+    if (this.live.has("share")) out.push("share"); // files on their way, or somebody waiting for a yes
     if (this.live.has("music") && m !== "off" && (m === "keep" || performance.now() - this.musicSince < 6000)) out.push("music");
     if (this.live.has("timer") && this.settings.timerPill) out.push("timer");
     const ag = this.live.get("agents");
     if (ag !== undefined && this.settings.agentsPill && (ag.includes("waiting") || performance.now() - this.agentsSince < 5000)) out.push("agents");
+    if (this.live.has("voice") && this.aside) out.push("voice"); // waiting for its name all day long: anything else is of more interest
     return out;
   }
   /** What the closed island shows: one pill, by priority (voice, music, timer, agents). */
@@ -254,8 +300,8 @@ export class Island {
     this.lastKind = kind;
     this.machine.setLive(kind !== null);
     this.drawCompact();
-    // Exaggeration + secondary action: a new badge pops in (overshoots, then settles) so the eye catches it.
-    if (appeared && this.machine.state !== "open" && this.motion() !== "none") this.compactEl.animate([{ scale: "0.84" }, { scale: "1.09", offset: 0.55 }, { scale: "1" }], { duration: 420, easing: "cubic-bezier(.3,1,.4,1)" });
+    // What is new comes out from behind the camera, a little to each side. Nothing swells or bounces.
+    if (appeared && this.machine.state !== "open" && this.motion() !== "none") [...this.compactEl.children].forEach((c, i) => c.animate([{ opacity: 0, transform: `translateX(${i ? -10 : 10}px)` }, { opacity: 1, transform: "none" }], { duration: 260, delay: 40, fill: "backwards", easing: "cubic-bezier(.2,.8,.2,1)" }));
     this.syncBeat();
     if (this.machine.state !== "open") this.aim("rest", true);
   }
@@ -279,23 +325,38 @@ export class Island {
     return out.length ? `<span class="pmks">${out.join("")}</span>` : `<i class="dot run"></i>`;
   }
 
+  private drawn = "";
   private drawCompact() {
     const kind = this.pill(), bars = this.settings.musicBars;
     const art = this.liveArt ? `<img class="cthumb" alt="" src="${this.liveArt}">` : `<span class="cthumb ph"></span>`;
     const eq = `<span class="bars${bars ? " on" : ""}"><s></s><s></s><s></s><s></s></span>`;
+    this.compactEl.classList.toggle("out", !kind);
+    if (!kind) return; // what was there fades where it stands while the sides close over it
     let left = "", right = "";
-    if (kind === "music") { left = art; right = bars ? eq : `<span class="cpause"></span>`; }
-    else if (kind === "voice") {
-      left = voiceMark(markOf(this.voice)); right = this.voice.open || this.voice.k === "listening" ? `<span class="vmic">${icons.mic}</span>` : "";
+    if (kind === "glance") {
+      const g = this.glanced!, tone = g.tone ? ` ${g.tone}` : "", word = (t?: string) => (t ? `<span class="cword">${esc(t)}</span>` : "");
+      // One thing on each side: a picture, else words, else a sign.
+      left = g.image ? `<img class="cthumb" alt="" src="${esc(g.image)}">` : word(g.label) || `<span class="cglyph gl${tone}">${glyph(g.icon)}</span>`;
+      right = g.value ? `<span class="cval tnum${g.tone === "warn" ? " warn" : ""}">${esc(g.value)}</span>` : word(g.sub);
     }
-    else if (kind === "clip") { left = `<span class="cglyph">${icons.check}</span>`; right = `<span class="tnum clabel">${(this.live.get("clip") ?? "").replace(/[&<>"]/g, "")}</span>`; }
-    else if (kind === "timer") { left = `<span class="cglyph">${icons.timer}</span>`; right = `<span class="tnum clabel">${(this.live.get("timer") ?? "").replace(/</g, "&lt;")}</span>`; }
+    else if (kind === "music") { left = art; right = bars ? eq : `<span class="cpause"></span>`; }
+    else if (kind === "voice") {
+      left = voiceMark(markOf(this.voice)); right = this.micSign("span");
+    }
+    else if (kind === "clip") { left = `<img class="cthumb cshot" alt="Screenshot" src="${this.live.get("clip")!}">`; right = `<span class="cglyph">${icons.check}</span>`; }
+    else if (kind === "share") {
+      const [way, n] = (this.live.get("share") ?? "").split(" "); left = `<span class="cglyph">${glyph(way === "out" ? "send" : "receive")}</span>`;
+      right = way === "ask" ? `<span class="cword">Accept?</span>` : `<span class="cval tnum">${Number(n)}%</span>`;
+    }
+    else if (kind === "timer") { left = `<span class="cglyph">${icons.timer}</span>`; right = `<span class="tnum cval">${(this.live.get("timer") ?? "").replace(/</g, "&lt;")}</span>`; }
     else if (kind === "agents") { 
       const rows0 = visibleRows(), act = rows0.filter((r) => r.state === "running" || r.state === "waiting"), rows = act, need = rows.some((r) => r.state === "waiting");
       left = this.agentMarks(); right = `<span class="tnum cnt${need ? " attn" : ""}" title="${(this.live.get("agents") ?? "").replace(/[<"]/g, "")}">${rows.length || ""}</span>`;
     }
     this.compactEl.classList.toggle("wings", this.shape() === "notch");
-    this.compactEl.innerHTML = left + right;
+    const html = `<span class="cside"><span>${left}</span></span><span class="cside"><span>${right}</span></span>`;
+    if (html !== this.drawn) { this.drawn = html; this.compactEl.innerHTML = html; }
+    this.fitCompact();
   }
 
   // ---- notch layout (docs/isle/architecture.md; mirrors Belay's NotchBand) ----
@@ -483,17 +544,28 @@ export class Island {
     if (this.askEl.hidden !== twice) { this.askEl.hidden = twice; this.measure(); }
   }
   // ---- voice: comes down alone from the closed notch, and joins the bottom of the island when that is open
-  private voice: View = { k: "idle", rest: false, dictate: false, handsFree: false, heard: "", say: "", acts: [], ask: null, ok: true, job: false, tell: false, opening: false, open: false, aloud: false, helpers: [], by: "" };
+  private voice: View = { k: "idle", rest: false, dictate: false, handsFree: false, heard: "", say: "", acts: [], ask: null, ok: true, job: false, tell: false, opening: false, open: false, muted: false, waits: false, secret: false, aloud: false, helpers: [], by: "" };
   private voiceEl = document.createElement("div");
   private voiceHold: (() => void) | null = null; private voiceT = 0;
-  onVoice: ((a: "yes" | "no" | "stop" | `stop:${number}`) => void) | null = null;
+  onVoice: ((a: Press) => void) | null = null;
+  /** The microphone's own button: open, or turned off by the person. Nothing while it is closed anyway. */
+  private micSign(tag: "span" | "button") {
+    const v = this.voice, on = v.open || (v.k === "listening" && !v.opening); if (!on && !v.muted) return "";
+    const what = v.muted ? "Turn the microphone on" : "Turn the microphone off", on_ = navigator.platform || navigator.userAgent, key = /Mac|iPhone|iPad/.test(on_) ? "⌃⌥M" : /Win/.test(on_) ? "Ctrl+Alt+M" : "";
+    return `<${tag} class="${tag === "button" ? "ibtn " : ""}vmic${v.muted ? " off" : ""}" data-v="mic"${tag === "button" ? ` aria-pressed="${v.muted}"` : ' role="button"'} aria-label="${what}" title="${what}${key ? ` (${key})` : ""}">${v.muted ? icons.micOff : icons.mic}</${tag}>`;
+  }
   /** Something to show below the notch. Resting between requests, voice is only an orb beside the camera. */
+  /** Turned off by a click, the sign stays in view: a second click on it goes on listening. */
+  private get aside() { return this.idling && !(this.voice.muted && !this.settings.voiceWake); }
+  private get idling() { const v = this.voice; return v.rest && (v.waits || v.muted); }
   private get talking() { return this.voice.k !== "idle" && !this.voice.rest; }
   setVoice(v: View) {
     const was = this.voice, shown = this.talking; this.voice = v;
     if ((was.k === "idle") !== (v.k === "idle")) this.setLive("voice", v.k !== "idle", v.k);
     if (!this.talking) {
-      if (!shown) { if (was.k !== v.k) this.kick(); return; }
+      if (this.mutedBar()) { this.voiceHold?.(); this.voiceHold = null; this.refreshPill(); this.kick(); return; }
+      if (was.muted !== v.muted || was.waits !== v.waits || (was.rest !== v.rest && !shown)) this.refreshPill();
+      if (!shown) { if (this.voiceEl.isConnected && !this.askOnly) { this.voiceEl.remove(); this.measure(); } if (was.k !== v.k) this.kick(); return; }
       const drop = () => { this.voiceHold?.(); this.voiceHold = null; };
       if (this.askOnly && !this.asks.length) { drop(); if (this.machine.held) this.endAskOnly(); else this.machine.escape(); this.kick(); return; } // straight back up, with the words still there while they fade
       this.voiceEl.remove(); this.measure(); this.kick(); clearTimeout(this.voiceT); this.voiceT = setTimeout(drop, this.askOnly ? 0 : 1800) as unknown as number; // what changed stays in view a moment
@@ -504,8 +576,12 @@ export class Island {
     this.drawVoice();
     if (!this.voiceHold) this.voiceHold = this.machine.hold();
     if (this.machine.state !== "open") { this.asking = true; this.machine.openNow(); this.asking = false; this.haptic("tick"); }
-    if (was.open !== v.open) this.drawCompact();
+    if (was.open !== v.open || was.muted !== v.muted) this.drawCompact();
     if (was.k !== v.k) { this.drawCompact(); if (v.k === "confirm") this.haptic("success"); this.kick(); }
+  }
+  /** In the island somebody opened by hand: one line with the button that turns the microphone on again. It never holds the island open. */
+  private mutedBar(): boolean {
+    const v = this.voice; if (!(v.muted && v.rest && v.k !== "idle" && this.machine.state === "open" && !this.askOnly)) return false; this.drawVoice(); return true;
   }
   /** Mic level 0..1 while listening: the light and the orb follow it. */
   setVoiceLevel(l: number) { this.wrap.style.setProperty("--lv", l.toFixed(2)); }
@@ -514,16 +590,16 @@ export class Island {
     const v = this.voice, e = this.voiceEl;
     if (!e.firstChild) { // built once: only the words change while someone is speaking
       e.className = "voicebar"; for (const t of ["mouseenter", "mouseleave"]) e.addEventListener(t, () => { if (e.classList.contains("mini")) requestAnimationFrame(() => this.measure()); }); e.setAttribute("role", "status"); e.setAttribute("aria-live", "polite");
-      e.innerHTML = `${voiceMark()}<span class="vdots" aria-hidden="true"></span><div class="vmain"><p class="vheard"></p><p class="vsay"></p><div class="vacts"></div><div class="vcrew"></div><div class="vask"><span></span><div><button class="chip sm" data-v="no"></button><button class="chip sm pri" data-v="yes"></button></div></div><button class="chip sm vfix" data-v="fix">Open settings</button><p class="vhint"></p></div><span class="vend"><span class="vmic" title="The microphone is open">${icons.mic}</span><button class="ibtn" data-v="stop" aria-label="Stop" title="Stop (Esc)">${icons.x}</button></span>`;
-      e.addEventListener("click", (ev) => { const b = (ev.target as HTMLElement).closest<HTMLElement>("[data-v]"); if (!b) return; ev.stopPropagation(); this.onVoice?.(b.dataset.v === "fix" ? "stop" : (b.dataset.v as "yes" | "no" | "stop" | `stop:${number}`)); if (b.dataset.v === "fix") { showSettingsGroup("voice"); this.reveal("settings"); } });
+      e.innerHTML = `${voiceMark()}<span class="vdots" aria-hidden="true"></span><div class="vmain"><p class="vheard"></p><p class="vsay"></p><div class="vacts"></div><div class="vcrew"></div><div class="vask"><span></span><div><button class="chip sm" data-v="no"></button><button class="chip sm pri" data-v="yes"></button></div></div><button class="chip sm vfix" data-v="fix">Open settings</button><p class="vhint"></p></div><span class="vend"><span class="vmicw"></span><button class="ibtn" data-v="stop" aria-label="Stop" title="Stop (Esc)">${icons.x}</button></span>`;
+      e.addEventListener("click", (ev) => { const b = (ev.target as HTMLElement).closest<HTMLElement>("[data-v]"); if (!b) return; ev.stopPropagation(); this.onVoice?.(b.dataset.v === "fix" ? "stop" : (b.dataset.v as Press)); if (b.dataset.v === "fix") { showSettingsGroup("voice"); this.reveal("settings"); } });
     }
     const q = (c: string) => e.querySelector<HTMLElement>(c)!, put = (el: HTMLElement, t: string) => { if (el.textContent !== t) el.textContent = t; el.hidden = !t; };
     e.dataset.k = v.k; e.dataset.size = this.settings.voiceSize; e.classList.toggle("bad", !v.ok); q(".vm").dataset.m = markOf(v);
-    q(".vmic").hidden = !(v.open || (v.k === "listening" && !v.opening));
+    const mic = this.micSign("button"), slot = q(".vmicw"); if (slot.dataset.h !== mic) { slot.dataset.h = mic; slot.innerHTML = mic; }
     // At work in another app it keeps to the notch itself, so it never covers what it is working on. Pointing at it shows more.
     e.classList.toggle("mini", v.job && !v.ask && !v.tell && v.ok && (v.k === "thinking" || v.k === "working"));
     // What was said. While it listens on after an answer, the answer stays until the next words arrive.
-    const empty = v.k === "listening" && !v.heard && !v.say && !v.acts.length && !v.ask, wait = empty ? (v.opening ? "Opening the microphone" : v.dictate ? "Say it, and Isle types it" : "Listening") : v.k === "thinking" && !v.heard ? "One moment" : "";
+    const empty = v.k === "listening" && !v.heard && !v.say && !v.acts.length && !v.ask, wait = v.muted && v.rest ? "The microphone is off" : empty ? (v.opening ? "Opening the microphone" : v.dictate ? "Say it, and Isle types it" : "Listening") : v.k === "thinking" && !v.heard ? "One moment" : "";
     const heard = q(".vheard"); put(heard, v.by ? (v.heard ? `${v.by}: ${v.heard}` : v.by) : v.heard || wait); heard.classList.toggle("ph", !v.heard && !v.by); heard.scrollTop = heard.scrollHeight;
     const settings = !v.ok && /[.]?\s*(?:See|in) Settings, Voice$/.test(v.say), say = q(".vsay"); put(say, settings ? v.say.replace(/[.]?\s*See Settings, Voice$/, "").replace(/,? (?:or )?(?:pick (?:another )?one|pick another one) in Settings, Voice$/i, "") : v.say); say.scrollTop = say.scrollHeight; q(".vfix").hidden = !settings;
     // Once there is an answer in words, a list of what went well only repeats it.
@@ -541,9 +617,9 @@ export class Island {
   }
   /** One quiet line for what is easy to miss: what to say, that speaking interrupts, that a yes is enough. */
   private voiceHint(v: View, empty: boolean) {
-    const el = this.voiceEl.querySelector<HTMLElement>(".vhint")!, cut = v.aloud && v.open && v.k === "done", kind = v.ask && v.k === "confirm" && v.open ? `ask:${v.ask.text}` : empty && !v.dictate && !v.opening ? "try" : cut ? "cut" : "";
+    const el = this.voiceEl.querySelector<HTMLElement>(".vhint")!, cut = v.aloud && v.open && v.k === "done", kind = v.secret ? "secret" : v.ask && v.k === "confirm" && v.open ? `ask:${v.ask.text}` : empty && !v.dictate && !v.opening ? "try" : cut ? "cut" : "";
     if (kind === this.hintFor) return; this.hintFor = kind; clearTimeout(this.hintT); const show = (t: string) => { el.textContent = t; el.hidden = !t; };
-    show(kind.startsWith("ask:") ? "Say yes or no, or what to change" : "");
+    show(kind.startsWith("ask:") ? "Say yes or no, or what to change" : kind === "secret" ? "Letter by letter or in words. “Capital” makes a letter big; “show it”, “start over” and “cancel” work too. Heard on this computer only, and no AI model gets it" : "");
     if (kind === "try") this.hintT = setTimeout(() => { const i = load("voice.tried", 0); save("voice.tried", (i + 1) % TRY.length); show(`Try “${TRY[i % TRY.length]}”`); this.measure(); this.kick(); }, 1600) as unknown as number;
     const told = kind === "cut" ? load("voice.told", 0) : 9; if (told < 5) { save("voice.told", told + 1); show("Just speak to interrupt"); }
   }
@@ -697,7 +773,7 @@ export class Island {
   private first() { return screens.ids()[0]!; }
   /** Go to a screen, or to wherever a widget is: its own screen, any screen that has it, or by itself if none does. */
   find(id: string) {
-    if (this.all.has(id)) { this.goto(id); return; }
+    if (this.all.has(id) || (id.startsWith("w:") && entry(id.slice(2)))) { this.goto(id); return; } // "w:": the widget by itself
     const s = findScreen(screens.all(), id);
     this.goto(s?.id ?? (screens.get(id) && !entry(id) ? id : entry(id) ? `w:${id}` : this.first()));
   }
@@ -813,9 +889,12 @@ export class Island {
     // Anticipation: the pointer is on its way in, so the closed island swells a touch before it opens.
     return this.lean && b.w > 0 && this.motion() !== "none" ? { w: b.w + 10, h: b.h + (this.shape() === "notch" ? 2 : 3) } : b;
   }
+  /** The camera housing as the closed island draws it, with the person's own correction. The open one keeps to the real size. */
+  private get closedNotch() { const n = this.notch, s = this.settings; return { width: Math.max(40, n.width + s.notchW), height: Math.max(10, n.height + s.notchH) }; }
   private restBase() {
-    if (this.shape() === "notch") { const n = this.notch; return { w: n.width + (this.pill() ? 2 * WING : 0), h: n.height }; }
-    if (this.pill()) return { w: COMPACT.w * this.settings.scale, h: COMPACT.h * this.settings.scale };
+    if (this.covered && this.pill() !== "voice") return { w: 0, h: 0 };
+    if (this.shape() === "notch") { const n = this.closedNotch; return { w: n.width + (this.pill() ? 2 * this.wing : 0), h: n.height }; }
+    if (this.pill()) return { w: this.snug * this.settings.scale, h: COMPACT_H * this.settings.scale };
     if (this.settings.idleState === "sliver") return this.peek ? { w: SLIVER.w * 1.35, h: SLIVER.h + 2 } : SLIVER;
     return { w: 0, h: 0 };
   }
@@ -835,6 +914,8 @@ export class Island {
     if (this.askOnly && next !== "open") { clearTimeout(this.askEndT); this.askEndT = setTimeout(() => this.endAskOnly(), 400) as unknown as number; }
     if (next === "open" && !this.asking) this.endAskOnly(); // opened by hand while the last question was still fading
     if (next === "open") {
+      if (!this.asking) this.mutedBar();
+      if (this.live.has("clip")) { clearTimeout(this.clipTimer); this.setLive("clip", false); }
       this.startClock(); this.root.setAttribute("data-open", ""); if (from !== "open" && this.machine.hovered) this.haptic("snap");
       if (from !== "open" && this.machine.hovered) { if (newsDue() && bridge.native && this.cur?.page.id !== "news") setTimeout(() => { if (this.machine.state === "open") this.news(true); }, 60); else this.tellEdit(); }
       if (from !== "open") { // Staggering, but frequency of use wins: after the 40th open the rise-in is skipped, the island is simply there.
@@ -909,6 +990,14 @@ export class Island {
     } else {
       this.root.style.clipPath = `inset(${top}px ${L}px ${B}px ${L}px round ${rt}px ${rt}px ${r}px ${r}px)`;
     }
+    const line = this.settings.outline, es = this.edgeEl.style, lined = line !== "off" && !hidden;
+    if ((es.display === "none") === lined) es.display = lined ? "block" : "none";
+    if (lined) {
+      const e = shape === "pill" ? 0 : Math.min(this.ea.value, w / 4, h / 2), R = L + w, b = Math.max(0, Math.min(r, (w - 2 * e) / 2, shape === "pill" ? h / 2 : h - e)), Bt = top + h;
+      this.edge.setAttribute("d", shape === "pill" ? `M${L + b} ${top} H${R - b} A${b} ${b} 0 0 1 ${R} ${top + b} V${Bt - b} A${b} ${b} 0 0 1 ${R - b} ${Bt} H${L + b} A${b} ${b} 0 0 1 ${L} ${Bt - b} V${top + b} A${b} ${b} 0 0 1 ${L + b} ${top} Z`
+        : `M${L} 0 Q${L + e} 0 ${L + e} ${e} V${Bt - b} Q${L + e} ${Bt} ${L + e + b} ${Bt} H${R - e - b} Q${R - e} ${Bt} ${R - e} ${Bt - b} V${e} Q${R - e} 0 ${R} 0`);
+      this.edgeEl.dataset.k = line; es.opacity = String(clamp01(this.o.value)); es.transform = this.dy.value ? `translateY(${this.dy.value}px)` : "";
+    }
     // Squash and stretch: while the island grows or shrinks it stretches along its motion and thins a hair across it (never at a real notch, which must stay aligned with the camera).
     const sq = shape === "notch" || this.motion() === "none" ? 0 : Math.max(-0.035, Math.min(0.035, this.h.velocity / 26000));
     this.wrap.style.transform = sq ? `scale(${(1 - sq * 0.6).toFixed(4)},${(1 + sq).toFixed(4)})` : ""; this.wrap.style.transformOrigin = "50% 0";
@@ -926,8 +1015,8 @@ export class Island {
     dk.transform = `translate(${STAGE.w / 2}px, ${dy}px) translateX(-50%) scale(${s})`;
     this.compactEl.style.opacity = String(comp);
     this.compactEl.style.transform = `translateX(-50%) translateY(${top}px) scale(${s})`; this.compactEl.style.transformOrigin = "50% 0";
-    this.compactEl.style.width = `${shape === "notch" ? this.notch.width + 2 * WING : COMPACT.w}px`;
-    this.compactEl.style.height = `${shape === "notch" ? this.notch.height : COMPACT.h}px`;
+    this.compactEl.style.width = `${shape === "notch" ? this.closedNotch.width + 2 * this.wing : this.snug}px`;
+    this.compactEl.style.height = `${shape === "notch" ? this.closedNotch.height : COMPACT_H}px`;
     this.nat = { hidden, L, top, w, h, hit: h + (dockOn ? DOCK.gap * s + DOCK.h * s : 0), r, inset: shape !== "pill" ? Math.min(this.ea.value, w / 4, h / 2) : 0, pill: shape === "pill" };
     this.flushNative(false);
   }
@@ -937,7 +1026,7 @@ export class Island {
   showGlow(on: boolean) { if (on !== this.glowShow) { this.glowShow = on; this.kick(); } }
   /** The light around the island: while you talk to it, and while something goes on (Settings > Glow). */
   private drawGlow(L: number, top: number, w: number, h: number) {
-    const st = this.settings, open = this.machine.state === "open", talk = this.voice.k !== "idle" && st.glowVoice, show = this.glowShow && open;
+    const st = this.settings, open = this.machine.state === "open", talk = this.voice.k !== "idle" && !this.idling && st.glowVoice, show = this.glowShow && open;
     const has = (k: string) => this.live.has(k), why = this.mic && st.glowMic ? "mic" : has("music") && st.glowMusic ? "music" : has("agents") && st.glowAgents ? "agents" : has("timer") && st.glowTimer ? "timer" : "";
     const on = w > 1.5 && (talk || (st.glow !== "off" && (show || ((!!why || st.glowAlways) && (st.glowOpen || (!open && this.p.value < 0.2))))));
     const motion = this.motion() === "none" ? "still" : st.glowMotion, k = Math.min(1, st.glowStrength * (st.glow === "full" ? 1.6 : 1)), beat = st.glowReact && !talk && why === "music" && this.pill() === "music" && st.musicBars;
@@ -975,6 +1064,7 @@ export class Island {
 
   // ---- input ----
   private onPointer(x: number, y: number, inside: boolean, down = false) {
+    if (this.covered && this.machine.state !== "open") inside = false;
     let hit = false;
     if (inside) {
       const s = this.shape() === "notch" ? 1 : this.settings.scale, open = this.machine.state === "open";
@@ -1022,6 +1112,7 @@ export class Island {
     else if ("lyrics" in patch && patch.taskbarLyrics === false) void bridge.taskbarLyrics(false);
     saveSettings(this.settings);
     this.machine.cfg = this.settings;
+    if ("display" in patch || "hideFull" in patch) this.place();
     if ("pinned" in patch) { this.pinRelease?.(); this.pinRelease = this.settings.pinned ? this.machine.hold() : null; }
     this.applyLook();
     if ("shape" in patch || "theme" in patch) { this.layoutHead(); this.drawCompact(); }
@@ -1031,6 +1122,8 @@ export class Island {
     if (this.machine.state !== "open") this.aim("rest", true);
     this.kick();
   }
+  /** Tells the window which screen it belongs on. */
+  place() { const s = this.settings; bridge.setPlacement(s.display, s.hideFull); if (!s.hideFull) this.setCovered(false); }
   private pinRelease: (() => void) | null = null;
   private applyLook() {
     const st = this.settings, root = document.documentElement, d = root.style;

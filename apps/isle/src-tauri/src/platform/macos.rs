@@ -13,6 +13,19 @@ mod covers;
 #[path = "watch_macos.rs"]
 mod watch;
 
+/// Volume, brightness, power and devices as they change.
+#[path = "glances_macos.rs"]
+mod glances;
+pub use glances::built_in as built_in_screen;
+
+#[path = "calendar_macos.rs"]
+mod calendar;
+pub use calendar::calendar;
+
+#[path = "place_macos.rs"]
+mod place;
+pub use place::{covered, screens};
+
 pub use watch::{mic_active, screen_off};
 pub use beat::others_listen as on_call;
 
@@ -24,6 +37,8 @@ pub fn beat_listen(app: &AppHandle, player: Option<&str>) -> bool {
 pub fn prepare_app(app: &AppHandle) {
     let _ = app.set_activation_policy(tauri::ActivationPolicy::Accessory);
     watch::start(app);
+    glances::start(app);
+    calendar::start(app);
 }
 
 pub fn configure_window(win: &WebviewWindow) {
@@ -134,13 +149,42 @@ fn fetch_art(app: &str) -> Result<Option<String>, ()> {
     Ok(if bytes.is_empty() { None } else { Some(super::image_data_url(&bytes)) })
 }
 
+/// The player shown last: a command goes to that one, not to another player that is open but silent.
+static SHOWN: std::sync::Mutex<&str> = std::sync::Mutex::new("");
+
+/// AppleScript that fills s (shuffle), r (repeat), v (loved) and u (address), each left empty where the player cannot say.
+/// Spotify can only turn repeat on or off, and has no way to like a song. A radio stream in Music cannot be a favourite.
+/// Music called it `loved` before macOS 14.
+fn extras(app: &str) -> &'static str {
+    if app == "Spotify" {
+        "try\nset s to (shuffling as string)\nend try\ntry\nset r to (repeating as string)\nend try\ntry\nset u to (spotify url of current track)\nend try"
+    } else {
+        "try\nset s to (shuffle enabled as string)\nend try\ntry\nset r to (song repeat as string)\nend try\ntry\nif class of current track is not URL track then\ntry\nset v to ((favorited of current track) as string)\non error\nset v to ((loved of current track) as string)\nend try\nend if\nend try"
+    }
+}
+
+/// "spotify:track:ID" -> the page for it. Files of your own and adverts have none.
+fn song_page(uri: &str) -> Option<String> {
+    let mut p = uri.split(':');
+    let (Some("spotify"), Some(kind @ ("track" | "episode")), Some(id), None) = (p.next(), p.next(), p.next(), p.next()) else { return None };
+    (!id.is_empty() && id.bytes().all(|b| b.is_ascii_alphanumeric())).then(|| format!("https://open.spotify.com/{kind}/{id}"))
+}
+
+fn yes_no(s: &str) -> Option<bool> {
+    match s { "true" => Some(true), "false" => Some(false), _ => None }
+}
+fn repeat_of(s: &str) -> Option<&'static str> {
+    match s { "off" | "false" => Some("off"), "all" | "true" => Some("all"), "one" => Some("one"), _ => None }
+}
+
 pub fn media(_want_art: bool) -> Option<Media> {
     for (app, bundle) in PLAYERS {
         if !running(bundle) {
             continue;
         }
+        let extras = extras(app);
         let script = format!(
-            "if application \"{app}\" is not running then return \"\"\ntell application \"{app}\"\nif player state is stopped then return \"\"\nset d to (duration of current track)\nif \"{app}\" is \"Spotify\" then set d to d / 1000\nreturn (name of current track) & \"\\n\" & (artist of current track) & \"\\n\" & (album of current track) & \"\\n\" & (player state as string) & \"\\n\" & (player position as string) & \"\\n\" & (d as string)\nend tell"
+            "if application \"{app}\" is not running then return \"\"\ntell application \"{app}\"\nif player state is stopped then return \"\"\nset d to (duration of current track)\nif \"{app}\" is \"Spotify\" then set d to d / 1000\nset s to \"\"\nset r to \"\"\nset v to \"\"\nset u to \"\"\n{extras}\nreturn (name of current track) & \"\\n\" & (artist of current track) & \"\\n\" & (album of current track) & \"\\n\" & (player state as string) & \"\\n\" & (player position as string) & \"\\n\" & (d as string) & \"\\n\" & s & \"\\n\" & r & \"\\n\" & v & \"\\n\" & u\nend tell"
         );
         let Some(out) = run("osascript", &["-e", &script]) else { continue };
         let l: Vec<&str> = out.lines().collect();
@@ -148,7 +192,9 @@ pub fn media(_want_art: bool) -> Option<Media> {
             continue;
         }
         let num = |s: &str| s.replace(',', ".").parse::<f64>().unwrap_or(0.0);
+        let more = |i: usize| l.get(i).copied().unwrap_or(""); // empty ones at the end are cut off
         let art = art_for(app, format!("{app}|{}|{}", l[0], l[1]));
+        if let Ok(mut s) = SHOWN.lock() { *s = app; }
         return Some(Media {
             title: l[0].into(),
             artist: l[1].into(),
@@ -158,25 +204,32 @@ pub fn media(_want_art: bool) -> Option<Media> {
             duration: num(l[5]),
             art,
             app: Some(app.into()),
+            shuffle: yes_no(more(6)),
+            repeat: repeat_of(more(7)),
+            loved: yes_no(more(8)),
+            url: song_page(more(9)),
         });
     }
     None
 }
 
 pub fn media_command(c: MediaCommand) {
-    for (app, bundle) in PLAYERS {
-        if !running(bundle) {
-            continue;
-        }
-        let cmd = match &c {
-            MediaCommand::Playpause => "playpause".to_string(),
-            MediaCommand::Next => "next track".into(),
-            MediaCommand::Prev => "previous track".into(),
-            MediaCommand::Seek(s) => format!("set player position to {s}"),
-        };
-        let _ = run("osascript", &["-e", &format!("tell application \"{app}\" to {cmd}")]);
-        return;
-    }
+    let shown = SHOWN.lock().map(|s| *s).unwrap_or("");
+    let Some((app, _)) = PLAYERS.into_iter().filter(|(_, bundle)| running(bundle)).max_by_key(|(app, _)| (*app == shown, *app == PLAYERS[0].0)) else { return };
+    let spotify = app == "Spotify";
+    let cmd = match c {
+        MediaCommand::Playpause => "playpause".to_string(),
+        MediaCommand::Next => "next track".into(),
+        MediaCommand::Prev => "previous track".into(),
+        MediaCommand::Seek(s) => format!("set player position to {s}"),
+        MediaCommand::Shuffle if spotify => "set shuffling to not shuffling".into(),
+        MediaCommand::Shuffle => "set shuffle enabled to not shuffle enabled".into(),
+        MediaCommand::Repeat if spotify => "set repeating to not repeating".into(),
+        MediaCommand::Repeat => "if song repeat is off then\nset song repeat to all\nelse if song repeat is all then\nset song repeat to one\nelse\nset song repeat to off\nend if".into(),
+        MediaCommand::Love if spotify => return,
+        MediaCommand::Love => "try\nset favorited of current track to not (favorited of current track)\non error\nset loved of current track to not (loved of current track)\nend try".into(),
+    };
+    let _ = run("osascript", &["-e", &format!("tell application \"{app}\"\n{cmd}\nend tell")]);
 }
 
 /// Is the primary mouse button held? Used to tell a drag (files being carried to the island) from a hover.
@@ -209,13 +262,29 @@ pub fn clipboard_is_private() -> bool {
     })
 }
 
-/// The PNG on the clipboard (a screenshot or a copied image), if there is one and it is under 12 MB.
+/// Is the copied picture a screenshot? macOS puts one there as a bare picture, and so does Isle's own copy of a screenshot
+/// file. Browsers, editors and Finder always add a link, a page, a file or a format of their own.
+pub fn clipboard_is_shot() -> bool {
+    use objc2_app_kit::NSPasteboard;
+    objc2::rc::autoreleasepool(|_| {
+        let types: Vec<String> = NSPasteboard::generalPasteboard().types().map(|t| t.iter().map(|t| t.to_string()).collect()).unwrap_or_default();
+        bare_picture(&types)
+    })
+}
+fn bare_picture(types: &[String]) -> bool {
+    let has = |n: &str| types.iter().any(|t| t == n);
+    (has("public.png") || has("public.jpeg"))
+        && types.iter().all(|t| matches!(t.as_str(), "public.png" | "public.jpeg" | "public.tiff" | "Apple PNG pasteboard type" | "NeXT TIFF v4.0 pasteboard type" | "CorePasteboardFlavorType 0x4A504547"))
+}
+
+/// The PNG (or JPEG) on the clipboard, a screenshot or a copied image, if there is one and it is under 32 MB: a full
+/// screenshot of a large display passes 12 MB easily.
 pub fn clipboard_png() -> Option<Vec<u8>> {
     use objc2_app_kit::{NSPasteboard, NSPasteboardTypePNG};
     let pb = NSPasteboard::generalPasteboard();
-    let data = unsafe { pb.dataForType(NSPasteboardTypePNG) }?;
+    let data = unsafe { pb.dataForType(NSPasteboardTypePNG) }.or_else(|| pb.types()?.iter().find(|t| t.to_string() == "public.jpeg").and_then(|t| pb.dataForType(&t)))?;
     let bytes = data.to_vec();
-    (!bytes.is_empty() && bytes.len() < 12 * 1024 * 1024).then_some(bytes)
+    (!bytes.is_empty() && bytes.len() < 32 * 1024 * 1024).then_some(bytes)
 }
 
 pub fn reveal(path: &str) {
@@ -501,6 +570,7 @@ extern "C" fn on_hotkey(_: *mut c_void, event: *mut c_void, _: *mut c_void) -> i
         1 => { if down { let _ = a.emit("isle://toggle", ()); } } // Control+Option+Space: open or close
         2 => { let _ = a.emit("isle://voice", if down { "down" } else { "up" }); } // Control+Option+V: hold to talk
         3 => { let _ = a.emit("isle://voice", if down { "dictate-down" } else { "dictate-up" }); } // Control+Option+D: hold to dictate
+        5 => { if down { let _ = a.emit("isle://voice", "mute"); } } // Control+Option+M: the microphone off, and on again
         4 => { if down { let _ = a.emit("isle://voice", "escape"); } } // Escape, only while voice asks for it
         _ => {}
     }
@@ -514,8 +584,8 @@ unsafe fn add_hotkey(code: u32, mods: u32, id: u32) -> *mut c_void {
     if err == 0 { out } else { std::ptr::null_mut() }
 }
 
-/// Control+Option+Space opens or closes the island from any app; Control+Option+V talks and Control+Option+D dictates
-/// (the page ignores both while Voice is off). Carbon's RegisterEventHotKey needs no permission prompt (unlike an event
+/// Control+Option+Space opens or closes the island from any app; Control+Option+V talks, Control+Option+D dictates
+/// and Control+Option+M turns the microphone off and on (the page ignores all three while Voice is off). Carbon's RegisterEventHotKey needs no permission prompt (unlike an event
 /// tap) and no extra crate; the handler runs on the main thread.
 pub fn register_hotkey(app: &AppHandle) {
     if HOTKEY_APP.set(app.clone()).is_err() { return; }
@@ -524,6 +594,7 @@ pub fn register_hotkey(app: &AppHandle) {
     const SPACE: u32 = 49;
     const KEY_V: u32 = 9;
     const KEY_D: u32 = 2;
+    const KEY_M: u32 = 46;
     unsafe {
         let specs = [EventTypeSpec { class: KEYBOARD, kind: HOTKEY_PRESSED }, EventTypeSpec { class: KEYBOARD, kind: HOTKEY_RELEASED }];
         if InstallEventHandler(GetApplicationEventTarget(), on_hotkey, 2, specs.as_ptr(), std::ptr::null_mut(), std::ptr::null_mut()) != 0 { return; }
@@ -531,6 +602,7 @@ pub fn register_hotkey(app: &AppHandle) {
         add_hotkey(SPACE, CONTROL_OPTION, 1);
         add_hotkey(KEY_V, CONTROL_OPTION, 2);
         add_hotkey(KEY_D, CONTROL_OPTION, 3);
+        add_hotkey(KEY_M, CONTROL_OPTION, 5);
     }
 }
 
@@ -649,6 +721,17 @@ unsafe fn symbol(name: &str) -> Option<Vec<u8>> {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn a_screenshot_is_a_bare_picture() {
+        let t = |l: &[&str]| super::bare_picture(&l.iter().map(|s| s.to_string()).collect::<Vec<_>>());
+        assert!(t(&["public.png", "Apple PNG pasteboard type", "public.tiff", "NeXT TIFF v4.0 pasteboard type"]));
+        assert!(t(&["public.jpeg", "CorePasteboardFlavorType 0x4A504547", "public.tiff", "NeXT TIFF v4.0 pasteboard type"]));
+        assert!(!t(&["public.png", "public.html", "org.chromium.source-url"])); // a picture copied in a browser
+        assert!(!t(&["public.file-url", "public.png"])); // a file copied in Finder
+        assert!(!t(&["public.tiff"]));
+        assert!(!t(&[]));
+    }
+
     use super::*;
 
     #[test]
@@ -671,4 +754,12 @@ mod tests {
         for _ in 0..1000 { running("com.apple.Music"); }
         println!("running {:?} each", t.elapsed() / 1000);
     }
+}
+
+/// The system's window for choosing files and folders. It runs in a helper of its own, so that the notch keeps moving.
+pub fn choose_files() -> Vec<String> {
+    const PANEL: &str = "ObjC.import('AppKit'); const app = $.NSApplication.sharedApplication; app.setActivationPolicy(1); const p = $.NSOpenPanel.openPanel; \
+        p.canChooseFiles = true; p.canChooseDirectories = true; p.allowsMultipleSelection = true; p.prompt = 'Send'; p.message = 'Choose files or folders to send'; p.level = 101; \
+        app.activateIgnoringOtherApps(true); const out = []; if (p.runModal == 1) for (let i = 0; i < p.URLs.count; i++) out.push(p.URLs.objectAtIndex(i).path.js); JSON.stringify(out)";
+    run("osascript", &["-l", "JavaScript", "-e", PANEL]).and_then(|s| serde_json::from_str(s.trim()).ok()).unwrap_or_default()
 }

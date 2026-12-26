@@ -1,0 +1,20 @@
+/* The player's smaller buttons. The row says how much room there is, so it stays calm in any width and theme. */
+.player:not(.psmall) .ctl { container: ctl / inline-size; }
+.ctl .lcell .src { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ctl .rcell { display: flex; align-items: center; justify-content: flex-end; gap: 2px; min-width: 0; }
+.ctl .rcell .rem { min-width: 38px; white-space: nowrap; }
+.ctl .ibtn.xb { width: 26px; height: 26px; color: var(--ink2); flex: none; }
+.ctl .ibtn.xb svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.ctl .ibtn.xb:hover, .ctl .ibtn.xb[aria-pressed=true] { color: var(--ink); background: var(--t2); }
+.ctl .ibtn.xb.love[aria-pressed=true] { color: var(--art, var(--ink)); }
+.ctl .ibtn.xb.love[aria-pressed=true] svg { fill: currentColor; }
+.ctl .ibtn[hidden] { display: none; }
+/* copying the link is the rare one: it shows with the pointer on the player */
+.ctl .xlink { opacity: 0; }
+.player:hover .xlink, .ctl .xlink:focus-visible, .ctl .xlink.did { opacity: 1; }
+.art[role=button] { cursor: pointer; }
+.psmall .xb, .psmall .rcell { display: none; }
+@container ctl (max-width: 410px) { .ctl .lcell .src { display: none; } }
+@container ctl (max-width: 385px) { .ctl .xlink { display: none; } }
+@container ctl (max-width: 330px) { .ctl .love { display: none; } }
+@container ctl (max-width: 275px) { .ctl .xb { display: none; } }

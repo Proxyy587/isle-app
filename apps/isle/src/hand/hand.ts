@@ -75,6 +75,7 @@ class Sheet {
   draw(marks: InkMark[], add: boolean) {
     if (!add) { this.svg.replaceChildren(); this.next = 0; } this.svg.classList.remove("off"); const w = innerWidth, h = innerHeight; let at = Math.max(0, this.next - performance.now());
     for (const m of marks) {
+      if (m.kind === "tag") { this.tag(m, w, h); continue; }
       const colour = ink(m.colour, INK), g = this.el("g", this.svg, { style: `--ink:${colour};--iedge:${bright(colour) ? "rgba(0,0,0,.6)" : "rgba(255,255,255,.75)"}` });
       for (const d of strokes(m, w, h)) {
         const pair = ["ie", "il"].map((c) => this.el("path", g, { d, class: c }) as SVGPathElement), len = pair[0]!.getTotalLength(), ms = calm.matches ? 0 : Math.min(520, 120 + len * 0.55);
@@ -87,6 +88,11 @@ class Sheet {
       t.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 200, delay: at, fill: "both" }); at += 120;
     }
     this.next = performance.now() + at;
+  }
+  /** A number at the corner of something that can be pressed. All of them at once: nobody wants to wait for a hundred. */
+  private tag(m: InkMark, w: number, h: number) {
+    const [x, y] = m.at, wide = 11 + (m.text ?? "").length * 7.5, g = this.el("g", this.svg, { class: "itag", transform: `translate(${Math.min(w - wide - 2, Math.max(2, x - 5)).toFixed(1)} ${Math.min(h - 20, Math.max(2, y - 7)).toFixed(1)})` });
+    this.el("rect", g, { width: String(wide), height: "18", rx: "6" }); this.el("text", g, { x: String(wide / 2), y: "13" }).textContent = m.text ?? "";
   }
   wipe() { this.svg.classList.add("off"); setTimeout(() => { if (this.svg.classList.contains("off")) this.svg.replaceChildren(); }, 260); this.next = 0; }
 }

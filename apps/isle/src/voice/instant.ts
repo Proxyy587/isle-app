@@ -1,23 +1,30 @@
 // The fast path: things said often enough to be understood without a model, in well under a millisecond. Pure. It answers
 // only when it is sure; anything else goes to the model, so a wrong guess here is worse than no guess.
+import { editing, numbers } from "./edit";
 import { PACKS } from "../shell/packs";
 import type { Screen } from "../shell/screens";
+import { computer } from "./computer";
 import type { Call } from "./lines";
 import { COLOURS, SITES, SIZE_WORDS, address, findApp, findScreenNamed, findSpec, findWidget, norm, type Spec } from "./names";
 import { matchCommand } from "./router";
-import { FILLERS } from "./spoken";
+import { FILLERS, numberize, words } from "./spoken";
 import { named, type Routine } from "./routines";
 
-export interface Known { screens: Screen[]; current: string; apps: string[]; specs: Spec[]; /** Helpers have been at work in this conversation. */ crew?: boolean; /** Something is drawn on the screen. */ ink?: boolean; routines?: Routine[]; /** The last thing done that can simply be done once more. */ last?: Call | null }
+export interface Known { screens: Screen[]; current: string; apps: string[]; specs: Spec[]; /** Helpers have been at work in this conversation. */ crew?: boolean; /** Something is drawn on the screen. */ ink?: boolean; /** Everything that can be pressed has a number on it now. */ numbers?: boolean; routines?: Routine[]; /** The last thing done that can simply be done once more. */ last?: Call | null; /** What was done just before this in the same request: a search then belongs to the site that was opened. */ prev?: Call | null }
 
-const POLITE = /^(?:(?:hey|hi|ok|okay)\s+)?(?:isle|aisle|jarvis)?[\s,.!]*(?:(?:please|now|just|so|and|then|can you|could you|would you|will you|i want you to|i want to|i d like to|id like to|let s|lets|go ahead and)\s+)*/i;
+const POLITE = /^(?:(?:hey|hi|ok|okay)\s+)?(?:isle|aisle|jarvis)?[\s,.!]*(?:(?:please|now|just|so|and|then|can you|could you|would you|will you|i want you to|i want to|i['’ ]?d like to|let['’ ]?s|go ahead and)\s+)*/i;
+/** Looking for something, which on a page just opened means on that page. */
+export const SEEK = /^(?:please\s+)?(?:search|find|look(?:\s+up|\s+for)|play|put on)\b/i;
+/** The site a call opens at its front page, when that site can be searched. */
+export const siteOf = (c: Call | null | undefined) => (c?.t === "url" ? Object.keys(SITES).find((x) => SITES[x]!.search && SITES[x]!.url === c.a.url) ?? null : null);
 const TAIL = /[\s,]*(?:please|for me|right now|thanks|thank you|okay|ok)?[\s.!?]*$/i;
 const one = (t: string, a: Record<string, unknown> = {}): Call[] => [{ t, a }];
 
 /** Key phrases for the app in front. */
 const KEYS: [RegExp, string][] = [
   [/^(?:open )?(?:a )?new tab$/, "cmd+t"], [/^close (?:this |the )?tab$/, "cmd+w"], [/^(?:reopen|bring back) (?:the |that |my )?(?:last |closed )*tab$/, "cmd+shift+t"], [/^next tab$/, "ctrl+tab"], [/^(?:previous|last) tab$/, "ctrl+shift+tab"],
-  [/^(?:open )?(?:a )?new window$/, "cmd+n"], [/^copy(?: that| this| it)?$/, "cmd+c"], [/^paste(?: that| this| it)?$/, "cmd+v"], [/^cut(?: that| this| it)?$/, "cmd+x"], [/^select (?:all|everything)$/, "cmd+a"], [/^save(?: that| this| it| the file)?$/, "cmd+s"],
+  [/^(?:open )?(?:a )?new window$/, "cmd+n"], [/^copy(?: that| this| it)?$/, "cmd+c"], [/^paste(?: that| this| it)?(?: (?:in )?here)?$/, "cmd+v"], [/^cut(?: that| this| it)?$/, "cmd+x"], [/^select (?:all|everything)$/, "cmd+a"], [/^save(?: that| this| it| the file)?$/, "cmd+s"],
+  [/^go back (?:a|one|to the (?:last|previous)) page$|^(?:previous page|back a page)$/, "cmd+["], [/^go forward(?: (?:a|one) page)?$/, "cmd+]"],
   [/^(?:refresh|reload)(?: (?:the |this )?page)?$/, "cmd+r"], [/^zoom in$/, "cmd+="], [/^zoom out$/, "cmd+-"], [/^(?:find|search) (?:on |in )?(?:this |the )?page$/, "cmd+f"], [/^(?:bold|make (?:it|that|this) bold)$/, "cmd+b"],
 ];
 const KEYWORD: Record<string, string> = { command: "cmd", cmd: "cmd", control: "ctrl", ctrl: "ctrl", option: "alt", alt: "alt", shift: "shift", windows: "win", return: "enter", enter: "enter", escape: "escape", esc: "escape", tab: "tab", space: "space", "spacebar": "space", backspace: "backspace", delete: "delete", up: "up", down: "down", left: "left", right: "right", home: "home", end: "end" };
@@ -38,6 +45,7 @@ function single(raw: string, k: Known, now: Date): Call[] | null {
 
   if (/^close (?:both|all|both of them|all of them|them|them all|the helpers?|(?:both |all )?(?:of )?(?:the |those |these |their )?(?:helper s? ?)?windows|the windows (?:of )?(?:the helpers|they|you) ?(?:opened)?)$/.test(s) && k.crew) return one("helper.close");
 
+  const at = numbers(s, !!k.numbers) ?? editing(s); if (at) return at;
   if (k.ink && /^(?:clear|wipe|erase|remove|delete|hide)(?: off| away)?(?: (?:it|that|this|them|all|everything|(?:the |that |this |your |all )*(?:drawings?|marks?|lines?|circles?|arrows?|ink|screen|notes?)))?(?: off| away)?$/.test(s)) return one("draw.clear");
 
   // Routines: kept, done, removed
@@ -80,28 +88,53 @@ function single(raw: string, k: Known, now: Date): Call[] | null {
     if (sp && (sp.kind === "switch" || sp.kind === "choice")) return one("set", { key: sp.k, value: on ? "on" : "off" });
   }
 
+  // The computer itself, sums and the like
+  const pc = computer(s, said, now); if (pc) return pc;
+
+  // The volume, however it is put
+  if ((m = s.match(/^(?:make it|turn it|(?:turn |put )?(?:the )?(?:volume|sound|music)|a (?:little|bit)|(?:lower|raise|increase|decrease|reduce) (?:the )?(?:volume|sound|music))? ?(?:a (?:little |tiny )?(?:bit )?|much |way |a lot )?(louder|quieter|softer|up|down)?(?: (a (?:little|bit|little bit|tiny bit)|a lot|all the way(?: up| down)?|to (?:the )?(?:max|maximum|full)))?$/)) && VOLUME.test(s)) {
+    const up = /\b(?:louder|up|raise|increase)\b/.test(s), down = /\b(?:quieter|softer|down|lower|decrease|reduce)\b/.test(s), all = /all the way|max|full/.test(s);
+    if (up !== down || all) return all ? one("volume.set", { level: down ? 0 : 100 }) : one("volume.step", { delta: (up ? 1 : -1) * (/\b(?:a lot|much|way)\b/.test(s) ? 30 : /\b(?:little|bit)\b/.test(s) ? 6 : 12) });
+  }
+  if ((m = numberize(words(said)).join(" ").match(/^(?:turn |set |put )?(?:the )?(?:volume|sound) (?:up |down )?(?:to |at )?(\d{1,3})(?: ?(?:%|percent))?$/))) return one("volume.set", { level: Math.min(100, Number(m[1])) });
+  if (/^(?:go )?back (?:a|one) (?:song|track)$/.test(s)) return one("music", { cmd: "prev" });
+  if (/^(?:skip|next) (?:this one|it|one)$/.test(s) || s === "skip this") return one("music", { cmd: "next" });
+
+  if (/^(?:go back|back)$/.test(s) && k.last?.t !== "music") return one("keys", { combo: "cmd+[", times: 1 });
   // Everything the island already understood: timers, alarms, music, volume, tasks, notes, themes, questions
   const basic = matchCommand(said, now);
   if (basic) { const { t, ...a } = basic; return t === "open" ? one("open", { page: a["page" as keyof typeof a] as unknown as string }) : [{ t, a }]; }
 
   // The app in front
+  if ((m = s.match(/^page (down|up)$/))) return one("scroll", { lines: m[1] === "up" ? -24 : 24 });
   for (const [re, c] of KEYS) if (re.test(s)) return one("keys", { combo: c, times: 1 });
+  const away = /^(?:app|url|search|play|window)$/.test(k.prev?.t ?? "");
+  // By its place: "the second tab", "the first video". Right after opening something, the page is not there yet.
+  if ((m = s.match(/^(?:press|click|tap|hit|open|choose|pick|select|play|go to)(?: on)? (?:the |my )?(first|second|third|fourth|fifth|sixth|last|1st|2nd|3rd|4th|5th|6th) (video|result|link|button|tab|row|item|field|checkbox)$/)) && (m[2] !== "tab" || !/^open/.test(s) || !k.screens.length)) return away ? null : one("tap", { name: "", kind: m[2], nth: m[1] === "last" ? -1 : NTH.indexOf(m[1]!) % 6 + 1 });
   if ((m = s.match(/^(?:press|hit)(?: the)? (.+?)(?: (\d+|twice|three|two|four|five) ?(?:times)?)?$/))) { const c = combo(m[1]!); if (c) return one("keys", { combo: c, times: ({ twice: 2, two: 2, three: 3, four: 4, five: 5 } as Record<string, number>)[m[2] ?? ""] ?? (Number(m[2]) || 1) }); }
-  if ((m = said.match(/^(?:press|click|tap|hit)(?: on)?(?: the)? (.{2,40}?)(?: button| link| tab)?$/i)) && !/\b(?:and|then|it|this|that|one|first|second|third|last|next|again|times|twice|here|there)\b/i.test(m[1]!)) return one("tap", { name: m[1]! });
+  if (k.last?.t === "tap" && k.last.a.kind && (m = s.match(/^(?:(?:press|click|tap|open|play|choose)(?: on)? )?(?:the )?(first|second|third|fourth|fifth|sixth|last|next) one$/))) return one("tap", { ...k.last.a, nth: m[1] === "last" ? -1 : m[1] === "next" ? Math.max(0, Number(k.last.a.nth)) + 1 : NTH.indexOf(m[1]!) + 1 });
+  if (!away && (m = said.match(/^(?:press|click|tap|hit|choose)(?: on)?(?: the| my)? (.{2,40}?)(?: button| link| tab)?$/i)) && !/\b(?:and|then|it|this|that|one|first|second|third|last|next|again|times|twice|here|there)\b/i.test(m[1]!)) return one("tap", { name: m[1]! });
   if ((m = s.match(/^scroll(?: (up|down))?(?: (a lot|a bit|a little|more))?$/))) return one("scroll", { lines: (m[1] === "up" ? -1 : 1) * (m[2] === "a lot" ? 40 : m[2] === "a bit" || m[2] === "a little" ? 5 : 14) });
   if ((m = s.match(/^(?:scroll|go) to the (top|bottom)$/))) return one("scroll", { lines: m[1] === "top" ? -200 : 200 });
 
-  // Searching and playing
+  // Searching and playing. Right after a site was opened, a search is meant for that site
+  const here = siteOf(k.prev); if (here && (m = said.match(/^(?:search|look|find)(?:\s+up)?(?:\s+(?:for|me))?\s+(.+)$/i)) && !MORE.test(m[1]!) && !/^(?:it|that|this|the (?:first|last|latest|newest))\b/i.test(m[1]!) && !/\s(?:on|in)\s+\S+(?:\s\S+)?$/i.test(m[1]!)) return one("search", { q: m[1]!.replace(/^(?:some|a|an|the)\s+/i, ""), on: here });
+  if (k.prev && (m = said.match(/^(?:play|put on)\s+(?:some\s+|the song\s+|me\s+)?(.{2,80})$/i)) && !MORE.test(m[1]!) && !/^(?:it|this|that|something|the|my)\b/i.test(m[1]!)) { const on = here === "youtube" ? "youtube" : k.prev.t === "app" && /^(?:spotify|music)$/i.test(String(k.prev.a.name)) ? String(k.prev.a.name).toLowerCase() : ""; if (on) return one("play", { q: m[1]!, on }); }
   const sites = Object.keys(SITES).filter((x) => SITES[x]!.search).join("|");
-  if ((m = said.match(new RegExp(`^(?:search|look)(?: up)?(?: for)?\\s+(.+?)\\s+(?:on|in)\\s+(${sites})$`, "i")) ?? said.match(new RegExp(`^(?:search\\s+)(${sites})\\s+for\\s+(.+)$`, "i")))) { const site = norm(m[2]!) in SITES ? 2 : 1; return one("search", { q: m[3 - site]!, on: norm(m[site]!) }); }
+  if ((m = said.match(new RegExp(`^(?:search|look|find)(?: up)?(?: for)?(?: me)?\\s+(.+?)\\s+(?:on|in)\\s+(${sites})$`, "i")) ?? said.match(new RegExp(`^(?:search\\s+)?(${sites})(?:\\s+search)?\\s+for\\s+(.+)$`, "i")))) { const site = norm(m[2]!) in SITES ? 2 : 1; return one("search", { q: m[3 - site]!, on: norm(m[site]!) }); }
   if ((m = said.match(/^(?:google|search (?:the web |online )?for|search the web for|look up)\s+(.+)$/i)) && !MORE.test(m[1]!)) return one("search", { q: m[1]!, on: "google" });
+  if ((m = said.match(/^search\s+(\S+(?:\s+\S+){0,4})$/i)) && !/^(?:for|my|the|this|that|it|in|on|through|here|again|all)\b/i.test(m[1]!) && !MORE.test(m[1]!)) return one("search", { q: m[1]!, on: "google" });
   if ((m = said.match(/^play\s+(.+?)\s+on\s+(spotify|youtube|apple music)$/i))) return one("play", { q: m[1]!, on: norm(m[2]!) === "apple music" ? "music" : norm(m[2]!) });
   if ((m = said.match(/^(?:play|put on)\s+(?:some\s+|the song\s+|me\s+)?(.{2,80})$/i)) && MUSIC.test(said) && !/^(?:it|this|that|something|the (?:first|next|last))\b/i.test(m[1]!)) return one("play", { q: m[1]! });
 
+  if ((m = s.match(/^(?:quit|exit) (?:the )?(.+)$/))) { const app = findApp(k.apps, m[1]!); if (app) return one("app.quit", { name: app }); }
+  if (k.prev?.t === "app") { const app = findApp(k.apps, s); if (app) return one("app", { name: app }); } // "open Notes and Calendar"
   // Opening: a screen by its name, an app by its exact name, a widget, a site
-  if ((m = said.match(/^(?:open|launch|start|show(?: me)?|go to|switch to|bring up|take me to|pull up)\s+(?:up\s+)?(.+)$/i))) {
+  if ((m = said.match(/^(?:open|launch|start|show(?: me)?|go(?: over)? to|switch(?: over)? to|bring up|(?:take|get) me to|pull up|fire up|head(?: over)? to|visit)\s+(?:up\s+)?(.+)$/i))) {
     const what = m[1]!, n = norm(what).replace(/^(?:the|my) /, ""), named = findScreenNamed(k.screens, n, "\u0000");
     if (/^(?:the |my )?(?:this|here|it|that|current)\b/.test(n)) return null;
+    // "Open my notifications" right after a site was opened means the ones there.
+    const there = k.prev?.t === "url" || k.prev?.t === "search"; if (there && (named || findWidget(n)) && !findApp(k.apps, n) && !SITES[n]) return null;
     if (named && (norm(named.name) === n.replace(/ (?:screen|page|tab)$/, "") || named.id === n.replace(/ (?:screen|page|tab)$/, ""))) return one("open", { page: named.id });
     if (/^(?:isle |notch )?settings$/.test(n)) return one("open", { page: "settings" });
     const app = findApp(k.apps, n); if (app) return one("app", { name: app });
@@ -111,6 +144,7 @@ function single(raw: string, k: Known, now: Date): Call[] | null {
   return null;
 }
 
+const VOLUME = /\b(?:volume|sound|louder|quieter|softer)\b|^(?:make|turn) it\b|^turn .*\bmusic\b.*\b(?:up|down)\b|^(?:lower|raise|reduce) .*music/, NTH = ["first", "second", "third", "fourth", "fifth", "sixth", "1st", "2nd", "3rd", "4th", "5th", "6th"];
 /** "Save this as a PDF" is about a file, not a routine. */
 const FILES = /\b(?:pdf|file|draft|document|doc|docx|image|png|jpe?g|csv|txt|copy|template|bookmark|note|photo|picture|svg|zip)\b/i;
 /** Things that make sense a second time, and those of which there can be more or less. */
@@ -131,7 +165,9 @@ export function once(s: string, last: Call): Call | null {
 /** "Play chess" is not a song: only what is clearly music goes straight to the player, the model decides about the rest. */
 const MUSIC = /\b(?:songs?|music|albums?|playlists?|artists?|tracks?|radio|soundtrack|beats|tunes?|podcasts?|by|lo-?fi|jazz|rock|pop|hip ?hop|classical|remix|acoustic|live version)\b/i;
 /** More than one thing was asked for, which a single search does not cover. */
-const MORE = /\b(?:and|then)\s+(?:then\s+)?(?:open|click|tell|find|send|write|book|buy|order|play|summari|compare|read|give|show|make|add|put|reply|email|pick|choose|download|sign|fill|type|post)/i;
+export const MORE = /\b(?:and|then)\s+(?:then\s+)?(?:open|click|tell|find|send|write|book|buy|order|play|summari|compare|read|give|show|make|add|put|reply|email|pick|choose|download|sign|fill|type|post)/i;
+/** A search on a page makes opening that page first unnecessary. */
+const joined = (l: Call[]) => l.filter((c, i) => { const s = siteOf(c), n = l[i + 1]; return !(n && ((s && n.t === "search" && SITES[String(n.a.on)]?.url === c.a.url) || (n.t === "play" && ((s === "youtube" && n.a.on === "youtube") || (c.t === "app" && norm(String(c.a.name)) === "spotify" && n.a.on === "spotify"))))); });
 /** What to do, or null when a model has to think about it. Several things in one breath work when every part is clear. */
 export function instant(text: string, k: Known, now = new Date()): Call[] | null {
   const t = text.split(/\s+/).filter((w) => !FILLERS.has(w.toLowerCase().replace(/[^a-z]/g, ""))).join(" ").trim().replace(TAIL, "");
@@ -139,8 +175,8 @@ export function instant(text: string, k: Known, now = new Date()): Call[] | null
   const parts = t.split(/\s*(?:[,.;]\s*(?:and\s+)?(?:then\s+)?|\s+(?:and then|then|and)\s+)\s*/i).filter((x) => /[a-z0-9]/i.test(x));
   // A list of commands wins over one command with "and" in it only when every part stands alone as an order.
   if (parts.length > 1 && parts.length <= 6 && !/^\s*(?:(?:type|dictate)\b|(?:make|create|add|save|new)\b.{0,16}\broutine\b)/i.test(t.replace(POLITE, ""))) {
-    const all = parts.map((p) => single(p, k, now));
-    if (all.every((x): x is Call[] => !!x)) return all.flat();
+    const all: (Call[] | null)[] = []; for (const p of parts) { const before = all[all.length - 1]; all.push(single(p, { ...k, prev: before === undefined ? k.prev : before?.[before.length - 1] ?? null }, now)); }
+    if (all.every((x): x is Call[] => !!x)) return joined(all.flat());
     if (all.filter((x) => x && !["play", "search", "task.add", "note.add"].includes(x[0]!.t)).length > 0) { const w = single(t, k, now); return w && ["task.add", "note.add", "search", "play"].includes(w[0]!.t) && !all.slice(1).some(Boolean) ? w : null; }
   }
   return single(t, k, now);

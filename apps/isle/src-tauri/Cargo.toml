@@ -19,7 +19,7 @@ serde_json = "1"
 sysinfo = "0.37"
 battery = "0.7"
 arboard = { version = "3", default-features = false }
-# Isle Drop (docs/isle/drop.md): QUIC transport, pinned-key TLS, discovery, hashing, QR.
+# Sharing files (src/share): QUIC transport, pinned-key TLS, discovery, hashing, QR.
 tokio = { version = "1", features = ["rt-multi-thread", "net", "fs", "io-util", "sync", "time", "macros"] }
 quinn = { version = "0.11", default-features = false, features = ["runtime-tokio", "rustls-ring"] }
 rustls = { version = "0.23", default-features = false, features = ["ring", "std"] }
@@ -65,3 +65,7 @@ objc2-app-kit = { version = "0.3", features = ["NSWindow", "NSResponder", "NSEve
 # Callbacks for the system's speech recogniser, and a guard for the few audio calls that can raise. Both already compiled as part of tauri/arboard.
 block2 = "0.6"
 objc2-exception-helper = "0.1"
+
+# Already compiled as part of tauri/wry; used directly only to ask the desktop's session bus what is playing.
+[target.'cfg(target_os = "linux")'.dependencies]
+gio = "0.22"

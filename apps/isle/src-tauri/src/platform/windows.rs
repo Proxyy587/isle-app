@@ -281,7 +281,8 @@ fn read_media(want_art: bool) -> windows::core::Result<Option<Media>> {
         }
         if c.sent { None } else { let a = c.art.clone(); if a.is_some() { c.sent = true; } a }
     };
-    Ok(Some(Media { title, artist, album, playing, position, duration, art, app }))
+    let (shuffle, repeat) = modes(&s);
+    Ok(Some(Media { title, artist, album, playing, position, duration, art, app, shuffle, repeat, ..Default::default() }))
 }
 
 /// "Spotify.exe" / "SpotifyAB.SpotifyMusic_zpdnekdrzrea0!Spotify" / "chrome.exe" -> a short name.
@@ -290,6 +291,16 @@ fn friendly_app(id: &str) -> String {
     let base = base.strip_suffix(".exe").unwrap_or(base);
     let mut c = base.chars();
     match c.next() { Some(f) => f.to_uppercase().collect::<String>() + c.as_str(), None => String::new() }
+}
+
+/// Shuffle and repeat, each only where the player both says how it is set and lets it be changed.
+fn modes(s: &Session) -> (Option<bool>, Option<&'static str>) {
+    use windows::Media::MediaPlaybackAutoRepeatMode as Mode;
+    let Ok(info) = s.GetPlaybackInfo() else { return (None, None) };
+    let Ok(can) = info.Controls() else { return (None, None) };
+    let shuffle = if can.IsShuffleEnabled().unwrap_or(false) { info.IsShuffleActive().and_then(|v| v.Value()).ok() } else { None };
+    let mode = if can.IsRepeatEnabled().unwrap_or(false) { info.AutoRepeatMode().and_then(|v| v.Value()).ok() } else { None };
+    (shuffle, mode.map(|m| if m == Mode::List { "all" } else if m == Mode::Track { "one" } else { "off" }))
 }
 
 pub fn media(want_art: bool) -> Option<Media> {
@@ -349,6 +360,13 @@ pub fn media_command(c: MediaCommand) {
             MediaCommand::Next => { wait!(s.TrySkipNextAsync()?)?; }
             MediaCommand::Prev => { wait!(s.TrySkipPreviousAsync()?)?; }
             MediaCommand::Seek(t) => { wait!(s.TryChangePlaybackPositionAsync((t.max(0.0) * 1e7) as i64)?)?; }
+            MediaCommand::Shuffle => { if let Some(on) = modes(&s).0 { wait!(s.TryChangeShuffleActiveAsync(!on)?)?; } }
+            MediaCommand::Repeat => {
+                use windows::Media::MediaPlaybackAutoRepeatMode as Mode;
+                let next = match modes(&s).1 { Some("off") => Mode::List, Some("all") => Mode::Track, Some(_) => Mode::None, None => return Ok(()) };
+                wait!(s.TryChangeAutoRepeatModeAsync(next)?)?;
+            }
+            MediaCommand::Love => {} // Windows does not offer it
         }
         Ok(())
     };
@@ -450,6 +468,19 @@ pub fn clipboard_png() -> Option<Vec<u8>> {
             std::thread::sleep(std::time::Duration::from_millis(30));
         }
         None
+    }
+}
+
+/// Is the copied picture a screenshot? The snipping tools put a bare picture there; browsers add a page, Explorer a file,
+/// and Paint and Office an object of their own.
+pub fn clipboard_is_shot() -> bool {
+    use windows::core::w;
+    use windows::Win32::System::DataExchange::{IsClipboardFormatAvailable, RegisterClipboardFormatW};
+    const CF_UNICODETEXT: u32 = 13;
+    const CF_HDROP: u32 = 15;
+    unsafe {
+        let own = [RegisterClipboardFormatW(w!("HTML Format")), RegisterClipboardFormatW(w!("Embed Source")), RegisterClipboardFormatW(w!("Rich Text Format")), CF_UNICODETEXT, CF_HDROP];
+        own.iter().all(|f| IsClipboardFormatAvailable(*f).is_err())
     }
 }
 
@@ -621,6 +652,7 @@ static KEYS_THREAD: AtomicU32 = AtomicU32::new(0);
 const TAKE_ESCAPE: u32 = 0x8000 + 0x15; // WM_APP + n
 
 /// Ctrl+Alt+Space opens or closes the island. Ctrl+Alt+V (talk) and Ctrl+Alt+D (dictate) are held, so they report both ends.
+/// Ctrl+Alt+M turns the microphone off and on.
 /// A combination another app already took is skipped; the tray menu does the same things.
 pub fn register_hotkey(app: &AppHandle) {
     let app = app.clone();
@@ -634,6 +666,7 @@ unsafe fn keys_loop(app: &AppHandle) {
     use windows::Win32::UI::WindowsAndMessaging::{GetMessageW, KillTimer, PeekMessageW, SetTimer, MSG, PM_NOREMOVE, WM_HOTKEY, WM_TIMER};
     const TOGGLE: usize = 1;
     const ESCAPE: usize = 4;
+    const MUTE: usize = 5;
     /// (id, key, what the page hears when it goes down and up)
     const HELD: [(usize, i32, &str, &str); 2] = [(2, 'V' as i32, "down", "up"), (3, 'D' as i32, "dictate-down", "dictate-up")];
     let voice = |what: &str| { let _ = app.emit("isle://voice", what); };
@@ -642,6 +675,7 @@ unsafe fn keys_loop(app: &AppHandle) {
     let mods = MOD_CONTROL | MOD_ALT | MOD_NOREPEAT;
     let _ = RegisterHotKey(None, TOGGLE as i32, mods, VK_SPACE.0 as u32);
     for (id, key, ..) in HELD { let _ = RegisterHotKey(None, id as i32, mods, key as u32); }
+    let _ = RegisterHotKey(None, MUTE as i32, mods, 'M' as u32);
     KEYS_THREAD.store(GetCurrentThreadId(), Ordering::SeqCst);
 
     let mut down = [false; HELD.len()];
@@ -651,6 +685,7 @@ unsafe fn keys_loop(app: &AppHandle) {
         match m.message {
             WM_HOTKEY if m.wParam.0 == TOGGLE => { let _ = app.emit("isle://toggle", ()); }
             WM_HOTKEY if m.wParam.0 == ESCAPE => voice("escape"),
+            WM_HOTKEY if m.wParam.0 == MUTE => voice("mute"),
             WM_HOTKEY => if let Some(i) = HELD.iter().position(|h| h.0 == m.wParam.0) {
                 if !down[i] { down[i] = true; voice(HELD[i].2); }
                 if poll == 0 { poll = SetTimer(None, 0, 15, None); }
@@ -722,4 +757,38 @@ pub fn pick_colour() -> Option<String> {
 /// Only macOS hands out its symbols as pictures.
 pub fn symbols(_names: &[String]) -> std::collections::HashMap<String, String> {
     Default::default()
+}
+
+/// The calendar is macOS only for now.
+pub fn calendar(_ask: bool) -> Option<Vec<super::CalEvent>> { None }
+
+/// Nothing beyond what the window library already says about the screens (lib.rs).
+pub fn screens() -> Vec<super::Screen> { vec![] }
+/// Hiding while an app fills the screen is macOS only for now.
+pub fn covered(_screen: [f64; 4]) -> bool { false }
+
+/// The system's window for choosing files, on a thread of its own.
+pub fn choose_files() -> Vec<String> {
+    std::thread::spawn(|| unsafe { choose().unwrap_or_default() }).join().unwrap_or_default()
+}
+unsafe fn choose() -> windows::core::Result<Vec<String>> {
+    use windows::Win32::System::Com::{CoCreateInstance, CoInitializeEx, CoTaskMemFree, CoUninitialize, CLSCTX_INPROC_SERVER, COINIT_APARTMENTTHREADED};
+    use windows::Win32::UI::Shell::{FileOpenDialog, IFileOpenDialog, FOS_ALLOWMULTISELECT, FOS_FILEMUSTEXIST, FOS_FORCEFILESYSTEM, SIGDN_FILESYSPATH};
+    CoInitializeEx(None, COINIT_APARTMENTTHREADED).ok()?;
+    let got = (|| {
+        let d: IFileOpenDialog = CoCreateInstance(&FileOpenDialog, None, CLSCTX_INPROC_SERVER)?;
+        d.SetOptions(FOS_ALLOWMULTISELECT | FOS_FILEMUSTEXIST | FOS_FORCEFILESYSTEM)?;
+        d.SetTitle(windows::core::w!("Choose files to send"))?;
+        d.Show(None)?;
+        let list = d.GetResults()?;
+        let mut out = vec![];
+        for i in 0..list.GetCount()? {
+            let name = list.GetItemAt(i)?.GetDisplayName(SIGDN_FILESYSPATH)?;
+            if let Ok(s) = name.to_string() { out.push(s); }
+            CoTaskMemFree(Some(name.0 as _));
+        }
+        Ok(out)
+    })();
+    CoUninitialize();
+    got
 }

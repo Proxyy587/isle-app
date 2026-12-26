@@ -183,6 +183,11 @@ pub fn keys(combo: &str, times: u32) -> Result<(), String> {
 }
 fn refs(v: &[String]) -> Vec<&str> { v.iter().map(String::as_str).collect() }
 
+/// Something private is only taken by voice where it can be heard on the computer itself, which Linux offers no way for yet.
+const NOT_HERE: &str = "Isle cannot hear something private on Linux yet. Use the saved sign-in of the browser or password manager, or let them type it";
+pub fn private_spot(_n: Option<u32>) -> Result<PrivateSpot, String> { Err(NOT_HERE.into()) }
+pub fn private_fill(_n: Option<u32>, _site: &str, _text: &str) -> Result<(), String> { Err(NOT_HERE.into()) }
+
 /// Types into the app in front without touching the clipboard.
 pub fn type_text(text: &str) -> Result<(), String> {
     let text: String = text.replace("\r\n", "\n").chars().filter(|c| !c.is_control() || matches!(c, '\n' | '\t')).collect();
@@ -656,5 +661,44 @@ mod pure {
         /// Every key a person can name has a code, so the ydotool path never fails on a known key.
         #[test]
         fn every_named_key_has_a_code() { for k in KEYS { assert!(evdev(k.1).is_some(), "{}", k.0); } }
+    }
+}
+
+/// Isle's own pointer goes to what was opened. Only on macOS so far.
+pub fn arrive() {}
+
+/// One of the words `src/voice/computer.ts` knows. Says in a few words what it did.
+pub fn computer(what: &str, to: f64, of: &str) -> Result<String, String> {
+    let run = |program: &str, args: &[&str], said: &str| super::run(program, args).map(|_| said.to_string()).ok_or_else(|| "That did not work on this desktop".to_string());
+    let press = |combo: &str, said: &str| keys(combo, 1).map(|_| said.to_string());
+    match what {
+        "dark" => run("gsettings", &["set", "org.gnome.desktop.interface", "color-scheme", "prefer-dark"], "Dark mode"),
+        "light" => run("gsettings", &["set", "org.gnome.desktop.interface", "color-scheme", "default"], "Light mode"),
+        "bright" | "brighter" => {
+            let n = to.clamp(-100.0, 100.0).round() as i32;
+            if !has("brightnessctl") { return Err("Changing the brightness needs brightnessctl".into()); }
+            let v = if what == "bright" { format!("{}%", n.max(2)) } else if n < 0 { format!("{}%-", -n) } else { format!("{n}%+") };
+            run("brightnessctl", &["-n2", "set", &v], if n < 0 { "Darker" } else { "Brightness changed" })
+        }
+        "wifi.on" => run("nmcli", &["radio", "wifi", "on"], "Wi-Fi on"),
+        "wifi.off" => run("nmcli", &["radio", "wifi", "off"], "Wi-Fi off"),
+        "lock" => run("loginctl", &["lock-session"], "Locked"),
+        "sleep" => run("systemctl", &["suspend"], "Going to sleep"),
+        "shot" => press("printscreen", "Screenshot taken"),
+        "desktop" => press("win+d", "Your desktop"),
+        "win.min" | "win.hide" => press("win+h", "Minimised"),
+        "win.close" => press("alt+f4", "Closed the window"),
+        "win.full" => press("f11", "Full screen"),
+        "win.max" => press("win+up", "As big as it goes"),
+        "win.left" => press("win+left", "On the left"),
+        "win.right" => press("win+right", "On the right"),
+        "private" => press("ctrl+shift+n", "Private window"),
+        "settings" => {
+            let pane = match of { "displays" => "display", "battery" => "power", "appearance" | "wallpaper" => "background", "trackpad" => "mouse", "date" => "datetime", "update" | "storage" | "login" | "focus" => "", p => p };
+            let mut argv = vec!["gnome-control-center".to_string()];
+            if !pane.is_empty() { argv.push(pane.into()); }
+            if has("gnome-control-center") && start(&argv, None) { Ok("Opened the settings".into()) } else { Err("Isle cannot open these settings on this desktop".into()) }
+        }
+        _ => Err("Isle cannot do that on Linux yet".into()),
     }
 }

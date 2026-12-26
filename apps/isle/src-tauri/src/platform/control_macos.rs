@@ -19,7 +19,7 @@ const NOT_ALLOWED: &str = "Isle is not allowed to do that yet. Turn Isle on in S
 const NO_FRONT: &str = "There is no app in front";
 const NO_WINDOW: &str = "Open an app or a web page first";
 fn none() -> String { if seat::now() == 0 { NO_FRONT } else { NO_WINDOW }.into() }
-const PASSWORD: &str = "That is a password field. Isle leaves those to you";
+const PASSWORD: &str = "That is a password field. Use secret for it: the person says it, and you never see it";
 const CHANGED: &str = "The screen has changed. Look at it again first";
 
 fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -48,6 +48,8 @@ extern "C" {
     fn CFEqual(a: Ref, b: Ref) -> u8;
     fn CFGetTypeID(o: Ref) -> usize;
     fn CFStringGetTypeID() -> usize;
+    fn CFURLGetTypeID() -> usize;
+    fn CFURLGetString(u: Ref) -> Ref;
     fn CFNumberGetTypeID() -> usize;
     fn CFBooleanGetTypeID() -> usize;
     fn CFArrayGetTypeID() -> usize;
@@ -323,6 +325,124 @@ pub fn open_app(name: &str) -> Result<String, String> {
 /// `url` is already checked by the caller.
 pub fn open_url(url: &str) -> Result<(), String> {
     if open(url.as_ref()) { Ok(()) } else { Err("Nothing on this Mac could open that address".into()) }
+}
+
+/// Something was just opened: Isle's pointer goes into its window, so it can be seen where that happened. Nothing is
+/// clicked, and it gives way as soon as the pointer is needed elsewhere.
+pub fn arrive() {
+    if !hand::on() { return; }
+    let (from, ways) = (Instant::now(), hand::ways());
+    let mut last: Option<Rect> = None;
+    while from.elapsed() < Duration::from_millis(1600) {
+        std::thread::sleep(Duration::from_millis(70));
+        if hand::ways() != ways || !hand::on() { return; }
+        let r = front().filter(|r| r.pid != me()).and_then(|r| window(r.pid)).and_then(|w| look(&w)).and_then(|i| i.rect).filter(|r| r.w > 120.0 && r.h > 90.0);
+        // It has to be there and to have stopped moving, and the app that was in front before gets a moment to give way.
+        if let (Some(a), Some(b)) = (&last, &r) {
+            if from.elapsed() > Duration::from_millis(260) && (a.x - b.x).abs() + (a.y - b.y).abs() + (a.w - b.w).abs() < 2.0 { hand::go(b.x + b.w * 0.5, b.y + (b.h * 0.36).min(320.0), "", None); return; }
+        }
+        last = r;
+    }
+}
+
+// ---- the computer itself: how it looks, its windows, its power ----
+
+extern "C" {
+    fn dlopen(path: *const c_char, mode: i32) -> *mut c_void;
+    fn dlsym(lib: *mut c_void, name: *const c_char) -> *mut c_void;
+}
+/// Apple has no public call for light and dark or for the brightness. When a later macOS loses one of these, Isle says so.
+fn hidden(lib: &CStr, name: &CStr) -> Option<*mut c_void> {
+    let p = unsafe { let l = dlopen(lib.as_ptr(), 1); if l.is_null() { return None; } dlsym(l, name.as_ptr()) };
+    (!p.is_null()).then_some(p)
+}
+fn dark(on: bool) -> Option<()> {
+    let set: unsafe extern "C" fn(bool) = unsafe { std::mem::transmute(hidden(c"/System/Library/PrivateFrameworks/SkyLight.framework/SkyLight", c"SLSSetAppearanceThemeLegacy")?) };
+    unsafe { set(on) };
+    Some(())
+}
+/// The new brightness of the built-in screen, 0 to 1. `to`: from what it is now to what it shall be.
+fn bright(to: impl Fn(f32) -> f32) -> Option<f32> {
+    const LIB: &CStr = c"/System/Library/PrivateFrameworks/DisplayServices.framework/DisplayServices";
+    let id = super::built_in_screen();
+    if id == 0 { return None; }
+    unsafe {
+        let get: unsafe extern "C" fn(u32, *mut f32) -> i32 = std::mem::transmute(hidden(LIB, c"DisplayServicesGetBrightness")?);
+        let set: unsafe extern "C" fn(u32, f32) -> i32 = std::mem::transmute(hidden(LIB, c"DisplayServicesSetBrightness")?);
+        let mut v = -1f32;
+        if get(id, &mut v) != 0 || v < 0.0 { return None; }
+        let n = to(v).clamp(0.02, 1.0); // never quite dark: the person has to find the way back
+        (set(id, n) == 0).then_some(n)
+    }
+}
+fn run(program: &str, args: &[&str]) -> Option<String> {
+    let o = std::process::Command::new(program).args(args).stdin(std::process::Stdio::null()).output().ok()?;
+    o.status.success().then(|| String::from_utf8_lossy(&o.stdout).into_owned())
+}
+/// "Hardware Port: Wi-Fi" is followed by "Device: en0".
+fn wifi_port(list: &str) -> Option<&str> { let mut l = list.lines(); l.find(|x| x.trim() == "Hardware Port: Wi-Fi")?; l.next()?.trim().strip_prefix("Device: ") }
+const PANES: [(&str, &str); 19] = [("wifi", "com.apple.wifi-settings-extension"), ("bluetooth", "com.apple.BluetoothSettings"), ("keyboard", "com.apple.Keyboard-Settings.extension"), ("displays", "com.apple.Displays-Settings.extension"), ("sound", "com.apple.Sound-Settings.extension"),
+    ("battery", "com.apple.Battery-Settings.extension"), ("focus", "com.apple.Focus-Settings.extension"), ("notifications", "com.apple.Notifications-Settings.extension"), ("privacy", "com.apple.settings.PrivacySecurity.extension"), ("appearance", "com.apple.Appearance-Settings.extension"),
+    ("wallpaper", "com.apple.Wallpaper-Settings.extension"), ("trackpad", "com.apple.Trackpad-Settings.extension"), ("mouse", "com.apple.Mouse-Settings.extension"), ("network", "com.apple.Network-Settings.extension"), ("update", "com.apple.Software-Update-Settings.extension"),
+    ("storage", "com.apple.settings.Storage"), ("login", "com.apple.LoginItems-Settings.extension"), ("printers", "com.apple.Print-Scan-Settings.extension"), ("date", "com.apple.Date-Time-Settings.extension")];
+
+/// One of the words `src/voice/computer.ts` knows. Says in a few words what it did.
+pub fn computer(what: &str, to: f64, of: &str) -> Result<String, String> {
+    let done = |s: &str| Ok::<String, String>(s.into());
+    match what {
+        "dark" | "light" => dark(what == "dark").map(|_| if what == "dark" { "Dark mode".into() } else { "Light mode".into() }).ok_or_else(|| "This macOS does not let Isle change that".into()),
+        "bright" | "brighter" => bright(|v| if what == "bright" { to as f32 / 100.0 } else { v + to as f32 / 100.0 }).map(|n| format!("Brightness {}%", (n * 100.0).round())).ok_or_else(|| "Isle can only change the built-in screen".into()),
+        "wifi.on" | "wifi.off" => {
+            let list = run("/usr/sbin/networksetup", &["-listallhardwareports"]).unwrap_or_default();
+            let dev = wifi_port(&list).ok_or("This Mac has no Wi-Fi")?;
+            let on = what == "wifi.on";
+            run("/usr/sbin/networksetup", &["-setairportpower", dev, if on { "on" } else { "off" }]).filter(|o| o.trim().is_empty()).map(|_| if on { "Wi-Fi on".into() } else { "Wi-Fi off".into() }).ok_or_else(|| "macOS did not let Isle change the Wi-Fi".into())
+        }
+        "lock" => keys("ctrl+cmd+q", 1).and_then(|_| done("Locked")),
+        "sleep" => run("/usr/bin/pmset", &["sleepnow"]).map(|_| "Going to sleep".into()).ok_or_else(|| "It would not go to sleep".into()),
+        "screen.off" => run("/usr/bin/pmset", &["displaysleepnow"]).map(|_| "Screen off".into()).ok_or_else(|| "The screen would not turn off".into()),
+        // The system's own keys, so pictures go where the person has chosen to keep them.
+        "shot" => keys("cmd+shift+3", 1).and_then(|_| done("Screenshot taken")),
+        "shot.area" => keys("cmd+shift+4", 1).and_then(|_| done("Drag over what you want")),
+        "shot.window" => { keys("cmd+shift+4", 1)?; std::thread::sleep(Duration::from_millis(250)); keys("space", 1)?; done("Click the window you want") }
+        "record" => keys("cmd+shift+5", 1).and_then(|_| done("Choose what to record")),
+        "desktop" | "windows" => {
+            let mut c = std::process::Command::new("/System/Applications/Mission Control.app/Contents/MacOS/Mission Control");
+            if what == "desktop" { c.arg("1"); }
+            if c.stdin(std::process::Stdio::null()).stdout(std::process::Stdio::null()).stderr(std::process::Stdio::null()).status().is_ok_and(|s| s.success()) { done(if what == "desktop" { "Your desktop" } else { "All windows" }) } else { Err("That did not work".into()) }
+        }
+        "settings" => {
+            let id = PANES.iter().find(|p| p.0 == of).ok_or("Which settings?")?.1;
+            if open(format!("x-apple.systempreferences:{id}").as_ref()) { done(&format!("Opened the {} settings", if of == "wifi" { "Wi-Fi" } else if of == "login" { "login items" } else { of })) } else { Err("The settings would not open".into()) }
+        }
+        "private" => {
+            let name = front().map(|a| a.name).unwrap_or_default();
+            let k = if name.contains("Firefox") || name == "Zen" { "cmd+shift+p" } else if ["Safari", "Chrome", "Brave", "Edge", "Arc", "Vivaldi", "Opera", "Chromium", "Orion", "Dia"].iter().any(|b| name.contains(b)) { "cmd+shift+n" } else { return Err("Bring your browser to the front first".into()) };
+            keys(k, 1).and_then(|_| done("Private window"))
+        }
+        "win.min" | "win.hide" => keys(if what == "win.min" { "cmd+m" } else { "cmd+h" }, 1).and_then(|_| done(if what == "win.min" { "Minimised" } else { "Hidden" })),
+        w if w.starts_with("win.") => {
+            let _floor = seat::floor();
+            let app = target()?;
+            let win = window(app.pid).ok_or("There is no window in front")?;
+            let press = |n: &str| get_el(&win, n).is_some_and(|b| unsafe { AXUIElementPerformAction(b.0, Cf::str("AXPress").0) } == 0);
+            let full = get(&win, "AXFullScreen").is_some_and(|v| unsafe { CFEqual(v.0, kCFBooleanTrue) != 0 });
+            match w {
+                "win.close" => if press("AXCloseButton") { done("Closed the window") } else { Err("That window cannot be closed".into()) },
+                "win.full" => if set(&win, "AXFullScreen", unsafe { if full { kCFBooleanFalse } else { kCFBooleanTrue } }) == 0 { done(if full { "Out of full screen" } else { "Full screen" }) } else { Err("That window has no full screen".into()) },
+                _ => {
+                    if full { set(&win, "AXFullScreen", unsafe { kCFBooleanFalse }); std::thread::sleep(Duration::from_millis(900)); }
+                    let r = look(&win).and_then(|i| i.rect).ok_or("That window cannot be moved")?;
+                    let area = hand::free_at(r.x + r.w / 2.0, r.y + r.h / 2.0).ok_or("Isle does not know this display")?;
+                    let p = seat::part(&w[4..], area).ok_or("Where to?")?;
+                    arrange(&win, Rect { x: p.0, y: p.1, w: p.2, h: p.3 });
+                    // Some windows keep a size of their own, but it has to have moved.
+                    if look(&win).and_then(|i| i.rect).is_some_and(|n| (n.x - p.0).abs() < 40.0 && (n.y - p.1).abs() < 60.0) { done(match w { "win.left" => "On the left", "win.right" => "On the right", "win.top" => "At the top", "win.bottom" => "At the bottom", "win.max" => "As big as it goes", _ => "In the middle" }) } else { Err("That window would not move".into()) }
+                }
+            }
+        }
+        _ => Err("Isle does not know how to do that".into()),
+    }
 }
 
 /// A running app.
@@ -735,6 +855,7 @@ pub fn scroll(lines: i32) -> Result<(), String> {
             if let (Some(f), Some(now)) = (frame, Cf::own(CGEventCreate(std::ptr::null()))) {
                 if !f.holds(CGEventGetLocation(now.0)) { CGEventSetLocation(e.0, Point { x: f.x + f.w / 2.0, y: f.y + f.h / 2.0 }); }
             }
+            CGEventSetFlags(e.0, 0); // the person may still be holding Isle's key, and with Control held a scroll would zoom
             CGEventPost(1, e.0);
         }
         if left != 0 { std::thread::sleep(Duration::from_millis(8)); }
@@ -897,7 +1018,8 @@ fn walk(win: &Cf, until: Instant) -> Vec<Found> {
             continue;
         }
         let secure = info.secure();
-        let value = if secure || !matches!(kind, "field" | "checkbox" | "tab" | "menu") { String::new() } else { value_of(&el, kind) };
+        // Of a password only whether there is one: a saved sign-in may have filled it in.
+        let value = if secure { if get(&el, "AXValue").and_then(|v| v.text()).is_some_and(|t| !t.is_empty()) { "filled in".into() } else { "empty".into() } } else if !matches!(kind, "field" | "checkbox" | "tab" | "menu") { String::new() } else { value_of(&el, kind) };
         let mut name = info.label.clone();
         if kind == "field" && name.is_empty() {
             name = get_el(&el, "AXTitleUIElement").map(|t| value_of(&t, "text")).filter(|t| !t.is_empty()).unwrap_or_else(|| if secure { "password" } else { "text field" }.into());
@@ -989,7 +1111,7 @@ pub fn act(n: u32, action: &str, text: &str) -> Result<String, String> {
     let mine = SEEN.mine();
     let seen = lock(&mine);
     let s = (n as usize).checked_sub(1).and_then(|i| seen.get(i)).ok_or(CHANGED)?;
-    if s.secure { return Err(PASSWORD.into()); }
+    if s.secure && action == "set" { return Err(PASSWORD.into()); } // the cursor may go there: that is how a saved sign-in is offered
     if !unchanged(s) { return Err(CHANGED.into()); }
     if let Some(r) = s.rect { hand::aim(r.x, r.y, r.w, r.h); if hand::go(r.x + r.w / 2.0, r.y + r.h / 2.0, if action == "press" { "press" } else { "" }, None) && action == "press" { hand::does("press", ""); } }
     // A press may open something heavy; the short time limit is only for reading.
@@ -1246,7 +1368,7 @@ fn quiet_click(v: &View, at: (f64, f64)) -> Result<bool, String> {
     let Some(mut el) = Cf::own(out).filter(|_| e == 0) else { return Ok(false) };
     for _ in 0..4 {
         let Some(i) = look(&el) else { return Ok(false) };
-        if i.secure() { return Err(PASSWORD.into()); }
+        if i.secure() { return Ok(false); }
         if matches!(role(&i.role, &i.subrole), Some("button" | "link" | "checkbox" | "tab")) {
             if let Some(r) = i.rect { hand::aim(r.x, r.y, r.w, r.h); }
             if hand::go(p.x, p.y, "press", None) { hand::does("press", ""); }
@@ -1389,13 +1511,72 @@ pub fn untouched() -> f64 { unsafe { CGEventSourceSecondsSinceLastEventType(1, u
 pub fn scrolled() -> f64 { unsafe { CGEventSourceSecondsSinceLastEventType(1, 22) } }
 /// A point of the last picture as a place on the desktop.
 pub fn desk(x: f64, y: f64) -> Option<(f64, f64)> { let p = view()?.point(x, y)?; Some((p.x, p.y)) }
-/// Where element `n` of the last look is on the desktop: x, y, width, height. Nothing for a password field.
+/// Where element `n` of the last look is on the desktop: x, y, width, height.
 pub fn outline_of(n: u32) -> Option<(f64, f64, f64, f64)> {
     let mine = SEEN.mine();
     let seen = lock(&mine);
-    let s = seen.get((n as usize).checked_sub(1)?).filter(|s| !s.secure)?;
+    let s = seen.get((n as usize).checked_sub(1)?)?;
     let r = look(&s.el).and_then(|i| i.rect).or(s.rect)?;
     Some((r.x, r.y, r.w, r.h))
+}
+
+/// The address of the page an element is on: of the innermost one, because that is who gets what is typed there.
+fn site(el: &Cf) -> String {
+    let mut at = Cf::keep(el.0);
+    for _ in 0..60 {
+        let Some(e) = at else { break };
+        if get(&e, "AXRole").and_then(|r| r.text()).as_deref() == Some("AXWebArea") {
+            let url = get(&e, "AXURL").and_then(|u| if u.is(unsafe { CFURLGetTypeID() }) { text(unsafe { CFURLGetString(u.0) }, 4000) } else { u.text() });
+            return super::voice_types::site_of(&url.unwrap_or_default());
+        }
+        at = get_el(&e, "AXParent");
+    }
+    String::new()
+}
+/// The field something private is for: element `n` of the last look, or where the cursor is.
+fn private_field(n: Option<u32>) -> Result<(Cf, i32, PrivateSpot), String> {
+    if !allowed(false) { return Err(NOT_ALLOWED.into()); }
+    let app = front().ok_or_else(none)?;
+    if theirs(app.pid) { return Err(THEIRS.into()); }
+    let el = match n {
+        Some(n) => {
+            let mine = SEEN.mine();
+            let seen = lock(&mine);
+            let s = (n as usize).checked_sub(1).and_then(|i| seen.get(i)).ok_or(CHANGED)?;
+            if s.pid != app.pid || !unchanged(s) { return Err(CHANGED.into()); }
+            if s.role != "field" { return Err("That is not a field to write in".into()); }
+            Cf::keep(s.el.0)
+        }
+        None => focused(app.pid),
+    }.ok_or("Put the cursor in the field first")?;
+    let i = look(&el).ok_or(CHANGED)?;
+    let secure = i.secure();
+    if !secure && role(&i.role, &i.subrole) != Some("field") { return Err("Put the cursor in the field first".into()); }
+    let name = spot(&el, String::new()).map(|s| s.name).unwrap_or_default();
+    let title = window(app.pid).and_then(|w| look(&w)).map(|i| tidy(&i.label, 80)).unwrap_or_default();
+    let at = PrivateSpot { site: site(&el), app: app.name, title, name, secure };
+    Ok((el, app.pid, at))
+}
+pub fn private_spot(n: Option<u32>) -> Result<PrivateSpot, String> { private_field(n).map(|f| f.2) }
+/// Types what the person said into that field. Only there: before every few letters it is made sure that the cursor is still in it.
+pub fn private_fill(n: Option<u32>, site: &str, text: &str) -> Result<(), String> {
+    const MOVED: &str = "The field changed meanwhile, so nothing more was typed";
+    let _floor = seat::floor();
+    let (el, pid, at) = private_field(n)?;
+    if at.site != site { return Err("Another page is there now, so nothing was typed".into()); }
+    if target()?.pid != pid { return Err(MOVED.into()); }
+    let here = || front().is_some_and(|f| f.pid == pid) && focused(pid).is_some_and(|f| unsafe { CFEqual(f.0, el.0) } != 0);
+    if !here() { set(&el, "AXFocused", unsafe { kCFBooleanTrue }); }
+    for _ in 0..30 { if here() { break; } std::thread::sleep(Duration::from_millis(10)); }
+    if !here() { return Err("The cursor could not be put in that field".into()); }
+    keys("cmd+a", 1)?;
+    let source = source()?;
+    for p in pieces(text) {
+        if !here() { return Err(MOVED.into()); }
+        if let Piece::Text(t) = p { press(&source, 0, 0, Some(&t))?; }
+        std::thread::sleep(Duration::from_millis(4));
+    }
+    Ok(())
 }
 
 fn spot(el: &Cf, app: String) -> Option<Spot> {
@@ -1707,5 +1888,20 @@ mod tests {
             let t = Instant::now();
             println!("{:?} in {:?}", read_screen().map(|s| (s.app, s.elements.len(), ["button", "field", "link", "checkbox", "tab", "menu", "text", "row"].map(|r| (r, s.elements.iter().filter(|e| e.role == r).count())))), t.elapsed());
         }
+    }
+}
+
+#[cfg(test)]
+mod computer_tests {
+    use super::*;
+    #[test]
+    fn the_wifi_port_is_found_by_its_name() {
+        assert_eq!(wifi_port("\nHardware Port: Ethernet\nDevice: en4\nEthernet Address: x\n\nHardware Port: Wi-Fi\nDevice: en0\n"), Some("en0"));
+        assert_eq!(wifi_port("Hardware Port: Ethernet\nDevice: en4\n"), None);
+    }
+    #[test]
+    fn the_calls_apple_does_not_document_are_there() {
+        assert!(hidden(c"/System/Library/PrivateFrameworks/SkyLight.framework/SkyLight", c"SLSSetAppearanceThemeLegacy").is_some());
+        assert!(hidden(c"/System/Library/PrivateFrameworks/DisplayServices.framework/DisplayServices", c"DisplayServicesSetBrightness").is_some());
     }
 }

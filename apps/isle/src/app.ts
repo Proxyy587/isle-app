@@ -6,10 +6,15 @@ import { loadSettings, presetPatch, type ThemeId } from "./shell/settings";
 import { STAGE, bridge } from "./platform/bridge";
 import { startAlarm, startTimerLive } from "./pages/timer";
 import { startClipboard } from "./pages/clipboard";
-import { startShelf, setShelfDrag } from "./pages/shelf";
+import { startShelf, setShelfDrag, toShelf } from "./pages/shelf";
+import { share, startShare } from "./widgets/share/store";
+import { shareDrag, shareDrop, shareInView, shareShelf } from "./widgets/share/widget";
 import "./widgets/core";
 import { startAgents } from "./widgets/agents/widget";
 import { startMusic } from "./shell/music";
+import { startSystem } from "./shell/system";
+import { startSongPeek } from "./shell/songpeek";
+import { startSoon } from "./shell/soon";
 import { findScreen } from "./shell/screens";
 import { screens } from "./shell/screenstore";
 import { setScanning, onAgentAsk, onAgentAskDone } from "./widgets/agents/store";
@@ -36,22 +41,24 @@ screens.start(settings.pages, !embed); // the demo on the website always starts 
 const island = new Island(stage, settings, settingsPage);
 (window as unknown as { isle: Island }).isle = island;
 
-startClipboard({ max: settings.clipboardMax, keepMs: settings.clipboardKeepHours * 3600_000 }, (t) => island.toast(t), (l) => island.copied(l));
+startClipboard({ max: settings.clipboardMax, keepMs: settings.clipboardKeepHours * 3600_000 }, (t) => island.toast(t), (src) => island.screenshot(src));
 bridge.onToggle(() => island.toggle());
+if (!embed) island.place();
 bridge.setAutoUpdate(settings.autoUpdate);
 bridge.setScreenshotCopy(settings.screenshotCopy);
 startPing(() => island.ctx.settings.shareUsage === true);
-bridge.onScreenshot(() => island.toast("Screenshot copied"));
 if (settings.taskbarLyrics && settings.lyrics === "on") void bridge.taskbarLyrics(true); // bring the taskbar strip back after a restart
 bridge.onUpdate((u) => island.showUpdate(u));
 /** Files can be dropped only while a Shelf is on one of the screens. */
 const hasShelf = () => !!findScreen(screens.all(), "shelf");
-startShelf((n) => island.toast(n === 1 ? "Added to shelf" : `${n} files added`), hasShelf);
+startShelf((n) => island.toast(n === 1 ? "Added to shelf" : `${n} files added`));
+shareShelf(hasShelf); startShare(island.ctx, shareInView);
 startAgents((waiting, running) => { const n = running + waiting; island.ctx.live("agents", n > 0, waiting ? `${waiting} waiting` : `${running} working`); }, () => island.ctx.isOpen());
 setScanning(settings.agentScan);
 onAgentAsk((a) => island.showAsk(a));
 onAgentAskDone((id) => island.askDone(id));
 startMusic(() => island.ctx.isOpen(), (on, text, art) => island.ctx.live("music", on, text, art));
+startSystem(island.ctx); startSongPeek(island.ctx); startSoon(island.ctx);
 startAlarm((t) => island.ctx.alert(t));
 startTimerLive((on, text) => island.ctx.live("timer", on, text));
 if (VOICE && !embed) {
@@ -62,7 +69,7 @@ if (VOICE && !embed) {
   }, bridge.assist);
   bridge.onVoiceKey((k) => voice.key(k));
   voice.onView((v) => island.setVoice(v)); voice.onLevel((l) => island.setVoiceLevel(l)); island.onVoice = (a) => voice.press(a);
-  window.addEventListener("keydown", (e) => { if (e.key === "Escape" && voice.view.k !== "idle") { e.stopImmediatePropagation(); voice.cancel(); } }, true);
+  window.addEventListener("keydown", (e) => { if (e.key === "Escape" && !voice.quietly) { e.stopImmediatePropagation(); voice.cancel(); } }, true);
   // Claude Code, Codex and the like may borrow Isle's eyes and hands, if that is switched on and the person lets them in.
   const guests = new Guests(voice, () => island.ctx.settings.agentTools), t = bridge.tools;
   t?.onCall((v) => { void guests.call(v).then((r) => t.answer(v.id, r)); }); t?.onGone((id) => guests.gone(id));
@@ -85,4 +92,9 @@ if (embed) {
   // First run: once the intro has played, offer a pack (never again; Settings keeps it).
   if (!localStorage.getItem(`isle.${PACK_ASKED_KEY}`) && (bridge.native || query.has("packs"))) setTimeout(() => island.reveal("pack"), 2600);
 }
-bridge.onDrag((over) => { if (over && hasShelf()) island.reveal("shelf"); setShelfDrag(over); });
+// Files held over the notch: with a device connected, Share shows where they can go. Otherwise they are for the Shelf.
+bridge.onDrag((at) => {
+  if (at && !shareInView()) { if (share.online().length) island.reveal("w:share"); else if (hasShelf()) island.reveal("shelf"); }
+  setShelfDrag(!!at && !shareDrag(at)); if (!at) shareDrag(null);
+});
+bridge.onDrop((paths, at) => { if (!shareDrop(paths, at) && hasShelf()) toShelf(paths); });

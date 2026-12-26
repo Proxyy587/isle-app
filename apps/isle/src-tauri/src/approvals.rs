@@ -143,6 +143,16 @@ fn serve(conn: TcpStream, app: AppHandle, asks: Arc<Asks>, guests: Arc<crate::gu
     if v["token"].as_str() != Some(tok.as_str()) {
         return;
     }
+    // A shortcut of the system that starts `isle --isle-voice mute` (`guest::shortcut`).
+    if v["kind"] == "voice" {
+        use tauri::Emitter;
+        match v["what"].as_str() {
+            Some("toggle") => { let _ = app.emit("isle://toggle", ()); }
+            Some(w) => if let Some(e) = crate::guest::key_of(w) { let _ = app.emit("isle://voice", e); },
+            None => {}
+        }
+        return;
+    }
     if v["kind"] == "tool" { return crate::guest::serve(conn, app, guests, &v, n); }
     let s = |k: &str| v[k].as_str().unwrap_or("").chars().take(300).collect::<String>();
     if s("session") != TEST {
