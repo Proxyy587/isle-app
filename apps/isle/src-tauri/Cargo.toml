@@ -19,7 +19,7 @@ serde_json = "1"
 sysinfo = "0.37"
 battery = "0.7"
 arboard = { version = "3", default-features = false }
-# Isle Drop (docs/isle/drop.md): QUIC transport, pinned-key TLS, discovery, hashing, QR.
+# Sharing files (src/share): QUIC transport, pinned-key TLS, discovery, hashing, QR.
 tokio = { version = "1", features = ["rt-multi-thread", "net", "fs", "io-util", "sync", "time", "macros"] }
 quinn = { version = "0.11", default-features = false, features = ["runtime-tokio", "rustls-ring"] }
 rustls = { version = "0.23", default-features = false, features = ["ring", "std"] }

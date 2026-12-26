@@ -766,3 +766,29 @@ pub fn calendar(_ask: bool) -> Option<Vec<super::CalEvent>> { None }
 pub fn screens() -> Vec<super::Screen> { vec![] }
 /// Hiding while an app fills the screen is macOS only for now.
 pub fn covered(_screen: [f64; 4]) -> bool { false }
+
+/// The system's window for choosing files, on a thread of its own.
+pub fn choose_files() -> Vec<String> {
+    std::thread::spawn(|| unsafe { choose().unwrap_or_default() }).join().unwrap_or_default()
+}
+unsafe fn choose() -> windows::core::Result<Vec<String>> {
+    use windows::Win32::System::Com::{CoCreateInstance, CoInitializeEx, CoTaskMemFree, CoUninitialize, CLSCTX_INPROC_SERVER, COINIT_APARTMENTTHREADED};
+    use windows::Win32::UI::Shell::{FileOpenDialog, IFileOpenDialog, FOS_ALLOWMULTISELECT, FOS_FILEMUSTEXIST, FOS_FORCEFILESYSTEM, SIGDN_FILESYSPATH};
+    CoInitializeEx(None, COINIT_APARTMENTTHREADED).ok()?;
+    let got = (|| {
+        let d: IFileOpenDialog = CoCreateInstance(&FileOpenDialog, None, CLSCTX_INPROC_SERVER)?;
+        d.SetOptions(FOS_ALLOWMULTISELECT | FOS_FILEMUSTEXIST | FOS_FORCEFILESYSTEM)?;
+        d.SetTitle(windows::core::w!("Choose files to send"))?;
+        d.Show(None)?;
+        let list = d.GetResults()?;
+        let mut out = vec![];
+        for i in 0..list.GetCount()? {
+            let name = list.GetItemAt(i)?.GetDisplayName(SIGDN_FILESYSPATH)?;
+            if let Ok(s) = name.to_string() { out.push(s); }
+            CoTaskMemFree(Some(name.0 as _));
+        }
+        Ok(out)
+    })();
+    CoUninitialize();
+    got
+}

@@ -231,3 +231,10 @@ pub fn calendar(_ask: bool) -> Option<Vec<super::CalEvent>> { None }
 pub fn screens() -> Vec<super::Screen> { vec![] }
 /// Hiding while an app fills the screen is macOS only for now.
 pub fn covered(_screen: [f64; 4]) -> bool { false }
+
+/// The desktop's window for choosing files: GNOME's, else KDE's.
+pub fn choose_files() -> Vec<String> {
+    let list = run("zenity", &["--file-selection", "--multiple", "--separator=\n", "--title=Choose files to send"])
+        .or_else(|| run("kdialog", &["--getopenfilename", ".", "--multiple", "--separate-output", "--title", "Choose files to send"]));
+    list.unwrap_or_default().lines().filter(|l| l.starts_with('/')).map(String::from).collect()
+}

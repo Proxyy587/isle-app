@@ -23,10 +23,10 @@
   <key>NSAppleEventsUsageDescription</key>
   <string>Isle asks Spotify and Music what is playing so it can show the track and its controls.</string>
 	<key>NSLocalNetworkUsageDescription</key>
-	<string>Isle Drop finds your paired phone and computers on this network to send files between them.</string>
+	<string>Isle sends files straight between this Mac and your phone or other computers on the same network.</string>
 	<key>NSBonjourServices</key>
 	<array>
-		<string>_isledrop._udp</string>
+		<string>_isle-share._tcp</string>
 	</array>
 </dict>
 </plist>

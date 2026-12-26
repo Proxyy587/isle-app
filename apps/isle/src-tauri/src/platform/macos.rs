@@ -755,3 +755,11 @@ mod tests {
         println!("running {:?} each", t.elapsed() / 1000);
     }
 }
+
+/// The system's window for choosing files and folders. It runs in a helper of its own, so that the notch keeps moving.
+pub fn choose_files() -> Vec<String> {
+    const PANEL: &str = "ObjC.import('AppKit'); const app = $.NSApplication.sharedApplication; app.setActivationPolicy(1); const p = $.NSOpenPanel.openPanel; \
+        p.canChooseFiles = true; p.canChooseDirectories = true; p.allowsMultipleSelection = true; p.prompt = 'Send'; p.message = 'Choose files or folders to send'; p.level = 101; \
+        app.activateIgnoringOtherApps(true); JSON.stringify(p.runModal == 1 ? ObjC.unwrap(p.URLs).map(u => ObjC.unwrap(u.path)) : [])";
+    run("osascript", &["-l", "JavaScript", "-e", PANEL]).and_then(|s| serde_json::from_str(s.trim()).ok()).unwrap_or_default()
+}

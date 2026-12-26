@@ -9,7 +9,7 @@ mod brain;
 mod files;
 mod guest;
 mod hand;
-mod drop;
+mod share;
 mod memos;
 mod ear;
 mod natural;
@@ -463,40 +463,60 @@ fn glass(app: AppHandle, rect: Option<Rect>, radius: f64, round_top: bool) {
     });
 }
 
-// ---- Isle Drop (src/drop) ----
-static DROP: tokio::sync::OnceCell<Arc<drop::Drop>> = tokio::sync::OnceCell::const_new();
+// ---- sharing files (src/share) ----
+static SHARE: tokio::sync::OnceCell<Arc<share::Share>> = tokio::sync::OnceCell::const_new();
 
-async fn drop_get(app: &AppHandle) -> Result<Arc<drop::Drop>, String> {
-    DROP.get_or_try_init(|| async {
-        let data = app.path().app_data_dir().map_err(|e| e.to_string())?.join("drop");
-        let recv = app.path().download_dir().map_err(|e| e.to_string())?.join("Isle");
+fn share_dir(app: &AppHandle) -> Result<std::path::PathBuf, String> { Ok(app.path().app_data_dir().map_err(|e| e.to_string())?.join("share")) }
+/// Nothing listens or looks around until sharing is used for the first time, or a computer connected earlier may come by.
+async fn share_get(app: &AppHandle) -> Result<Arc<share::Share>, String> {
+    SHARE.get_or_try_init(|| async {
+        let folder = app.path().download_dir().map_err(|e| e.to_string())?.join("Isle");
         let (a, b) = (app.clone(), app.clone());
-        let emit: drop::Emit = Arc::new(move |p| { let _ = a.emit("isle://xfer", p); });
-        let changed: Arc<dyn Fn() + Send + Sync> = Arc::new(move || { let _ = b.emit("isle://peers", ()); });
-        drop::Drop::start(data, recv, emit, changed).await
+        let emit: share::Emit = Arc::new(move |v| { let _ = a.emit("isle://share", v); });
+        let hold = Arc::new(move |on: bool| { let h = &b.state::<Holding>().0; if on { h.start(None); } else { h.stop(); } });
+        share::Share::start(share_dir(app)?, folder, emit, hold).await
     }).await.cloned()
 }
+/// Keeps the computer awake during a transfer, apart from the Keep awake tool so that neither ends the other.
+#[derive(Default)]
+struct Holding(platform::keepawake::Awake);
 
 #[tauri::command]
-async fn drop_state(app: AppHandle) -> Result<drop::Snapshot, String> { Ok(drop_get(&app).await?.snapshot()) }
-
-#[derive(Serialize)]
-struct PairQr { url: String, svg: String }
+async fn share_view(app: AppHandle) -> Result<share::View, String> { Ok(share_get(&app).await?.view()) }
 #[tauri::command]
-async fn drop_pair_qr(app: AppHandle) -> Result<PairQr, String> { let (url, svg) = drop_get(&app).await?.pair_link()?; Ok(PairQr { url, svg }) }
-
+async fn share_invite(app: AppHandle, own: bool) -> Result<share::Ticket, String> {
+    let s = share_get(&app).await?;
+    let own = own || !tauri::async_runtime::spawn_blocking(phone_page_is_up).await.unwrap_or(false);
+    s.invite(own)
+}
+/// Whether isleapp.site has the page a phone opens. Without it (no internet, or the site is down) the phone gets the same
+/// page from this computer. Asked at most every ten minutes, and sooner after a no.
+fn phone_page_is_up() -> bool {
+    static LAST: Mutex<Option<(Instant, bool)>> = Mutex::new(None);
+    if let Some((at, up)) = *LAST.lock().unwrap() { if at.elapsed() < Duration::from_secs(if up { 600 } else { 45 }) { return up; } }
+    let up = platform::run("curl", &["-s", "-f", "-L", "--max-time", "3", "-H", "User-Agent: Isle (notch app)", share::PAGE]).is_some_and(|b| b.contains(share::PAGE_MARK));
+    *LAST.lock().unwrap() = Some((Instant::now(), up));
+    up
+}
+/// The system's own window for choosing files. Empty: nothing was chosen.
 #[tauri::command]
-async fn drop_pair(app: AppHandle, url: String) -> Result<drop::DeviceView, String> { drop_get(&app).await?.pair_with(&url).await }
-
+async fn choose_files() -> Vec<String> { tauri::async_runtime::spawn_blocking(platform::choose_files).await.unwrap_or_default() }
 #[tauri::command]
-async fn drop_answer(app: AppHandle, key: String, accept: bool) -> Result<bool, String> { Ok(drop_get(&app).await?.answer(&key, accept)) }
+async fn share_close(app: AppHandle) { if SHARE.initialized() { if let Ok(s) = share_get(&app).await { s.close(); } } }
 #[tauri::command]
-async fn drop_set_policy(app: AppHandle, ask: bool, auto_mb: u64, max_mb: u64) -> Result<(), String> { drop_get(&app).await?.set_policy(drop::Policy { ask, auto_mb, max_mb }); Ok(()) }
+async fn share_enter(app: AppHandle, text: String, which: Option<String>) -> Result<share::Entered, String> { share_get(&app).await?.enter(&text, which).await }
 #[tauri::command]
-async fn drop_forget(app: AppHandle, fp: String) -> Result<(), String> { drop_get(&app).await?.forget(&fp); Ok(()) }
-
+async fn share_send(app: AppHandle, peer: String, paths: Vec<String>) -> Result<(), String> { share_get(&app).await?.send(&peer, paths).await }
 #[tauri::command]
-async fn drop_send(app: AppHandle, fp: String, paths: Vec<String>) -> Result<usize, String> { drop_get(&app).await?.send(&fp, paths).await }
+async fn share_answer(app: AppHandle, id: String, yes: bool) -> Result<(), String> { share_get(&app).await?.answer(&id, yes); Ok(()) }
+#[tauri::command]
+async fn share_stop(app: AppHandle, id: String) -> Result<(), String> { share_get(&app).await?.stop(&id); Ok(()) }
+#[tauri::command]
+async fn share_clear(app: AppHandle) -> Result<(), String> { share_get(&app).await?.clear(); Ok(()) }
+#[tauri::command]
+async fn share_forget(app: AppHandle, id: String) -> Result<(), String> { share_get(&app).await?.forget(&id); Ok(()) }
+#[tauri::command]
+async fn share_ask(app: AppHandle, on: bool) -> Result<(), String> { share_get(&app).await?.set_ask(on); Ok(()) }
 
 /// What came of a call from another agent (guest.rs).
 #[tauri::command]
@@ -693,6 +713,7 @@ pub fn run() {
         })
         .manage(Shared::default())
         .manage(platform::keepawake::Awake::default())
+        .manage(Holding::default())
         .manage(Mutex::new(agents::Scanner::default()))
         .manage(ClipLast::default())
         .manage(Arc::new(belayd::Link::default()))
@@ -705,7 +726,7 @@ pub fn run() {
             rx: 0,
             tx: 0,
         }))
-        .invoke_handler(tauri::generate_handler![assist::control_private_spot, assist::control_private_fill, calendar, displays, set_placement, tool_answer, capabilities, symbols, hook_test, set_hit_rect, watch_outside, media, media_command, taskbar_lyrics, lyrics, weather, places, usage_ping, stats, battery, notch, belayd_send, belayd_connected, ask_answer, hook_info, agent_scan, haptic, beat_listen, mic_active, set_screenshot_copy, in_use, notifications, volume, set_volume, glass, drop_state, drop_pair_qr, drop_pair, drop_forget, drop_answer, drop_set_policy, drop_send, quit, copy_text, reveal, open_path, updater::set_auto_update, updater::update_now, updater::check_update, updater::restart, updater::app_version, assist::speech_support, assist::speech_start, assist::speech_stop, assist::speech_cancel, assist::say, assist::control_apps, assist::control_front, assist::control_open_app, assist::control_quit_app, assist::control_open_url, assist::control_keys, assist::control_type, assist::control_erase, assist::control_scroll, assist::control_read, assist::control_act, assist::control_allowed, assist::control_see, assist::control_point, assist::control_under, assist::control_focus, assist::control_watch, assist::control_rest, assist::control_seats, assist::control_locked, assist::control_tidy, assist::control_menu, assist::control_sit, assist::control_leave, assist::control_sight, assist::control_untouched, assist::control_window, assist::control_access, assist::control_arrive, assist::control_computer, assist::control_wake, assist::saying, ear::ear_state, ear::ear_get, ear::ear_get_stop, ear::ear_remove, natural::natural_state, natural::natural_get, natural::natural_get_stop, natural::natural_remove, natural::natural_say, natural::natural_stop, assist::hand_show, assist::hand_say, assist::hand_brisk, assist::hand_draw, assist::hand_wipe, assist::on_call, assist::control_board, hand::hand_ready, files::file_write, files::file_pdf, files::file_find, files::file_list, files::file_read, files::file_move, files::file_trash, files::folder_make, files::file_open, assist::projects, assist::agent_start, assist::voice_escape, brain::brain_providers, brain::brain_set_key, brain::brain_warm, brain::brain_ask, brain::brain_cancel, brain::brain_usage, brain::brain_usage_clear, brain::brain_transcribe, brain::links::links_all, brain::links::link_add, brain::links::link_set, brain::links::link_remove, brain::links::link_check, brain::links::link_call, thismac::disk, keep_awake, keep_awake_status, memos::memo_save, memos::memo_list, memos::memo_read, memos::memo_delete, disk_free, pick_colour])
+        .invoke_handler(tauri::generate_handler![assist::control_private_spot, assist::control_private_fill, calendar, displays, set_placement, tool_answer, capabilities, symbols, hook_test, set_hit_rect, watch_outside, media, media_command, taskbar_lyrics, lyrics, weather, places, usage_ping, stats, battery, notch, belayd_send, belayd_connected, ask_answer, hook_info, agent_scan, haptic, beat_listen, mic_active, set_screenshot_copy, in_use, notifications, volume, set_volume, glass, share_view, share_invite, share_close, share_enter, share_send, share_answer, share_stop, share_clear, share_forget, share_ask, choose_files, quit, copy_text, reveal, open_path, updater::set_auto_update, updater::update_now, updater::check_update, updater::restart, updater::app_version, assist::speech_support, assist::speech_start, assist::speech_stop, assist::speech_cancel, assist::say, assist::control_apps, assist::control_front, assist::control_open_app, assist::control_quit_app, assist::control_open_url, assist::control_keys, assist::control_type, assist::control_erase, assist::control_scroll, assist::control_read, assist::control_act, assist::control_allowed, assist::control_see, assist::control_point, assist::control_under, assist::control_focus, assist::control_watch, assist::control_rest, assist::control_seats, assist::control_locked, assist::control_tidy, assist::control_menu, assist::control_sit, assist::control_leave, assist::control_sight, assist::control_untouched, assist::control_window, assist::control_access, assist::control_arrive, assist::control_computer, assist::control_wake, assist::saying, ear::ear_state, ear::ear_get, ear::ear_get_stop, ear::ear_remove, natural::natural_state, natural::natural_get, natural::natural_get_stop, natural::natural_remove, natural::natural_say, natural::natural_stop, assist::hand_show, assist::hand_say, assist::hand_brisk, assist::hand_draw, assist::hand_wipe, assist::on_call, assist::control_board, hand::hand_ready, files::file_write, files::file_pdf, files::file_find, files::file_list, files::file_read, files::file_move, files::file_trash, files::folder_make, files::file_open, assist::projects, assist::agent_start, assist::voice_escape, brain::brain_providers, brain::brain_set_key, brain::brain_warm, brain::brain_ask, brain::brain_cancel, brain::brain_usage, brain::brain_usage_clear, brain::brain_transcribe, brain::links::links_all, brain::links::link_add, brain::links::link_set, brain::links::link_remove, brain::links::link_check, brain::links::link_call, thismac::disk, keep_awake, keep_awake_status, memos::memo_save, memos::memo_list, memos::memo_read, memos::memo_delete, disk_free, pick_colour])
         .setup(|app| {
             platform::prepare_app(app.handle());
             if let Some(win) = app.get_webview_window("main") {
@@ -749,17 +770,19 @@ pub fn run() {
                 win.on_window_event(move |ev| {
                     use tauri::{DragDropEvent, WindowEvent};
                     if let WindowEvent::DragDrop(d) = ev {
+                        // Where the pointer is, in the page's own measure.
+                        let at = |p: &tauri::PhysicalPosition<f64>| { let k = handle.get_webview_window("main").and_then(|w| w.scale_factor().ok()).unwrap_or(1.0); platform::drag_point(p.x, p.y, k) };
                         match d {
-                            DragDropEvent::Enter { .. } | DragDropEvent::Over { .. } => {
-                                let _ = handle.emit("isle://drag", true);
+                            DragDropEvent::Enter { position, .. } | DragDropEvent::Over { position } => {
+                                let _ = handle.emit("isle://drag", Some(at(position)));
                             }
                             DragDropEvent::Leave => {
-                                let _ = handle.emit("isle://drag", false);
+                                let _ = handle.emit("isle://drag", None::<[f64; 2]>);
                             }
-                            DragDropEvent::Drop { paths, .. } => {
+                            DragDropEvent::Drop { paths, position } => {
                                 let list: Vec<String> = paths.iter().map(|p| p.to_string_lossy().to_string()).collect();
-                                let _ = handle.emit("isle://drop", list);
-                                let _ = handle.emit("isle://drag", false);
+                                let _ = handle.emit("isle://drop", serde_json::json!({ "paths": list, "at": at(position) }));
+                                let _ = handle.emit("isle://drag", None::<[f64; 2]>);
                             }
                             _ => {}
                         }
@@ -769,6 +792,11 @@ pub fn run() {
             belayd::spawn(app.handle().clone(), app.state::<Arc<belayd::Link>>().inner().clone());
             approvals::spawn(app.handle().clone(), app.state::<Arc<approvals::Asks>>().inner().clone(), app.state::<Arc<guest::Guests>>().inner().clone());
             spawn_clipboard(app.handle().clone());
+            // A computer that was connected before may come by; without one nothing starts until Share is opened.
+            if share_dir(app.handle()).is_ok_and(|d| share::wanted(&d)) {
+                let a = app.handle().clone();
+                tauri::async_runtime::spawn(async move { if let Err(why) = share_get(&a).await { eprintln!("share: {why}"); } });
+            }
             #[cfg(target_os = "macos")]
             screenshots::spawn();
             spawn_tracker(app.handle().clone());
@@ -781,6 +809,7 @@ pub fn run() {
             // Release the keep-awake hold however Isle ends (a child process would otherwise outlive it).
             if matches!(ev, tauri::RunEvent::Exit) {
                 app.state::<platform::keepawake::Awake>().stop();
+                app.state::<Holding>().0.stop();
                 brain::links::stop_all();
             }
         });
