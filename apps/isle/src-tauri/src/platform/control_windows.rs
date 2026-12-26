@@ -1084,3 +1084,6 @@ mod pure {
         }
     }
 }
+
+/// Isle's own pointer goes to what was opened. Only on macOS so far.
+pub fn arrive() {}

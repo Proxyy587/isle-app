@@ -186,11 +186,15 @@ fn leave(app: AppHandle, after: Duration) {
 
 /// What Isle is doing, in a few words beside the cursor. `stay`: it shows the person something, so the words and the line around it wait for them.
 pub fn say(text: &str, stay: bool) { if let Some(h) = hands().all.get(&seat::now()) { tell(&h.app, json!({ "t": "say", "text": text, "stay": stay })); } }
+/// Goes up with every way the cursor goes. Something slow looks at it to see whether it is still the last to have asked.
+static WAYS: AtomicU64 = AtomicU64::new(0);
+pub fn ways() -> u64 { WAYS.load(SeqCst) }
 pub fn on() -> bool { hands().all.contains_key(&seat::now()) }
 
 /// Glide to a place on the desktop and wait until it has arrived. False when there is no cursor to show.
 /// `ms`: a fixed time, for when the real pointer moves alongside; then it does not wait.
 pub fn go(x: f64, y: f64, how: &str, ms: Option<u64>) -> bool {
+    WAYS.fetch_add(1, SeqCst);
     let mut moved = false;
     let (app, msg, wait, ring) = {
         let mut g = hands();

@@ -352,7 +352,7 @@ export class VoiceSession implements Lender {
   cancel() { const sw = this.swarm; this.swarm = null; this.stay = false; sw?.end(); this.quit(); }
   /** What Isle itself was doing ends. Helpers go on. */
   private quit() {
-    if (this.job) { this.job = null; this.link.rest(); } this.cutOff = "";
+    if (this.job) { this.job = null; this.rest(); } this.cutOff = "";
     this.diary.close("stopped"); this.here = null; this.run++; this.chat = false; this.halt(); this.answer?.(false); this.stopOnUp = false; this.shush();
     if (this.brainId) { this.link.cancel(this.brainId); this.brainId = ""; } this.brain?.({ t: "error", id: "", text: "" }); this.brain = null;
     clearTimeout(this.hideT); if (this.view.k !== "idle") this.idle();
@@ -577,7 +577,7 @@ export class VoiceSession implements Lender {
   private known(): Known { return { prev: this.led.done[this.led.done.length - 1]?.call ?? null, screens: this.stage.screens(), current: this.stage.current(), apps: this.apps, specs: this.stage.specs(), crew: this.crew, ink: this.inked, routines: routines(), last: this.visiting ? null : this.lastCall }; }
   /** The words are known: decide and act. Also the way in for tests and the browser. */
   async handle(text: string, other = "", led = ledger()) {
-    if (this.job) { this.job = null; this.link.rest(); }
+    if (this.job) { this.job = null; this.rest(); }
     const run = ++this.run, whole = stripWake(text).rest.trim() || text.trim(), before = led.done, known = (): Known => ({ ...this.known(), prev: wanted[wanted.length - 1]?.call ?? null }), gone = before.length ? left(whole, before, { ...this.known(), prev: null }) : { rest: whole, kept: 0 }, wanted = before.slice(0, gone.kept);
     let said = gone.rest; this.asked = said; this.full = before.length ? whole : ""; this.part = this.partly(whole, wanted, before.slice(gone.kept)); this.moved = OPENS.test(before[before.length - 1]?.call.t ?? ""); this.forget();
     this.view = { ...this.view, dictate: false, ask: null, say: "", acts: before.length ? this.view.acts : [], ok: true, helpers: [] };
@@ -639,14 +639,15 @@ export class VoiceSession implements Lender {
       if (once) job?.granted.add(once);
     }
     if (run !== this.run) return { ok: false, text: "Stopped" };
-    this.put({ ...(along ? {} : { k: "working" as const }), acts: [...this.view.acts, act].slice(-5) }); if (job) this.link.handSay(beside(this.link, c));
+    this.put({ ...(along ? {} : { k: "working" as const }), acts: [...this.view.acts, act].slice(-5) }); const out = OUT.has(c.t) && !by && this.point(); if (job || out) this.link.handSay(beside(this.link, c));
     // Isle's own Escape would come straight back to it as "stop".
     const esc = c.t === "keys" && /(?:^|\+)\s*esc(?:ape)?\s*$/i.test(String(c.a.combo ?? "")); if (esc) { this.link.escape(false); await new Promise((r) => setTimeout(r, 50)); }
     let d: Done; try { d = await tool.run(c.a, env); } catch (e) { d = { ok: false, text: say(e, "That did not work") }; }
     if (d.ok && c.t.startsWith("draw")) this.inked = c.t === "draw"; else if (tool.acts && this.inked) { this.inked = false; this.link.wipe(); } // it is about what was there before
     if (esc) setTimeout(() => { if (run === this.run && this.view.k !== "idle") this.link.escape(true); }, 90);
     this.diary.step(d.ok && c.t === "type" ? `Typed ${[...String(c.a.text ?? "")].length} letters` : c.t === "remember" ? "Noted what it found" : d.text, d.ok); if (d.ok && this.here && run === this.run && !by) { this.here.calls.push(c); if (job) this.here.job = true; this.lastCall = c; }
-    if (job && run === this.run) this.link.handSay(""); if (run === this.run) this.put({ acts: this.view.acts.map((x) => (x === act ? { text: d.text, state: d.ok ? "ok" : "bad" } : x)) });
+    if (out && d.ok && (OPENS.test(c.t) || c.t === "file.open")) this.link.arrive(); if (out) this.home();
+    if (job && run === this.run && !(out && OPENS.test(c.t))) this.link.handSay(""); if (run === this.run) this.put({ acts: this.view.acts.map((x) => (x === act ? { text: d.text, state: d.ok ? "ok" : "bad" } : x)) });
     return d;
   }
   /** What was just opened needs a moment before anything in it can be used. */
@@ -689,7 +690,7 @@ export class VoiceSession implements Lender {
         this.diary.close("ok"); this.job = null; this.lent = { by: owner, run }; this.link.handSay(""); if (this.view.k !== "done") { if (chat) this.view = { ...IDLE, k: "done" }; else this.idle(); }
         if (chat) { this.chat = true; void this.resume().then(() => this.settle()); }
         // Its cursor stays out for a moment, because agents come back; then it goes home and the pictures are forgotten.
-        this.homeT = setTimeout(() => { if (!this.job && !this.swarm) this.link.rest(); }, 20_000) as unknown as number;
+        this.homeT = setTimeout(() => { if (!this.job && !this.swarm) this.rest(); }, 20_000) as unknown as number;
       }
       if (this.guest?.run === run && run !== this.run) this.guest = null;
     }
@@ -922,12 +923,20 @@ export class VoiceSession implements Lender {
   }
 
   // ---- a job: look, act, look again
-  private finish() { if (this.job) { this.job = null; this.link.rest(); this.view = { ...this.view, job: false, tell: false }; } }
+  private finish() { if (this.job) { this.job = null; this.rest(); this.view = { ...this.view, job: false, tell: false }; } }
   /** Its hands come out: from now on it can be seen that it is working in an app. For a question about the screen they never do. */
   private reach() {
-    if (!this.job || this.job.shown) return; this.job.shown = true; if (!this.view.job) this.put({ job: true }); const s = this.stage.settings; if (!s.voiceCursor) return;
-    this.link.hand({ pointer: s.voicePointer, fill: pointerFill(s.voicePointerColour, s.accent), say: s.voicePointerSay, mac: /mac/i.test(globalThis.navigator?.platform ?? ""), text: "" });
+    if (!this.job || this.job.shown) return; this.job.shown = true; if (!this.view.job) this.put({ job: true }); this.point();
   }
+  /** One rule for Isle's pointer: it is out whenever Isle does something outside the notch, with a model or without. */
+  private pointing = false; private homeAt = 0;
+  private point(): boolean {
+    const s = this.stage.settings; if (!s.voiceCursor || this.swarm) return false; clearTimeout(this.homeAt); if (this.pointing) return true; this.pointing = true;
+    this.link.hand({ pointer: s.voicePointer, fill: pointerFill(s.voicePointerColour, s.accent), say: s.voicePointerSay, mac: /mac/i.test(globalThis.navigator?.platform ?? ""), text: "" }); return true;
+  }
+  /** It goes home when nothing more has come for a moment. A job keeps it until it is over. */
+  private home() { clearTimeout(this.homeAt); this.homeAt = setTimeout(() => { if (this.pointing && !this.job && !this.swarm) this.rest(); }, 1900) as unknown as number; }
+  private rest() { clearTimeout(this.homeAt); this.pointing = false; this.link.rest(); }
   /** Is what the model said would be there really there? Apps need a moment, so it is looked for a few times. */
   private async there(expect: string, run: number): Promise<boolean> {
     const before = this.job?.looks.lines ?? []; for (let i = 0; i < 7; i++) { const now = await this.link.read().catch(() => null); if (run !== this.run) return false; if (now && shows(before, now, expect)) return true; await pause(220); } return false;
@@ -1052,6 +1061,8 @@ const NEEDS = "Isle needs Accessibility for that. Ask again to turn it on";
 /** Its name, as the system tends to write it. A bare "I'll" starts too many sentences to count. */
 const NAMED = /^(?:(?:hey|ok|okay)[\s,]+)?(?:isle|aisle|iles?|eyel)\b|^(?:hey|ok|okay)[\s,]+(?:i'll|ill)\b/i;
 /** What the "May act in other apps" switch covers. */
+/** What can be seen to happen outside the notch. */
+const OUT = new Set(["app", "url", "search", "play", "window", "file.open", "email", "post", "event", "tap", "type", "keys", "scroll", "press", "focus", "fill", "click", "drag", "hover", "menu"]);
 const ELSEWHERE = new Set(["type", "keys", "scroll", "press", "focus", "fill", "click", "drag", "hover", "window", "swarm", "menu", "show", "tap", "draw"]);
 /** A question, and one that also wants something done. */
 const ASKS = /^(?:(?:and|so|ok|okay|hey|please|wait)[\s,]+)*(?:where|what|why|which|who|whose)\b/i, DOES = /\b(?:and|then|if so)\b.*\b(?:open|click|press|send|write|reply|fill|change|do|pick|choose|select|close|delete|add|type|answer|fix|save|go)\b/i;

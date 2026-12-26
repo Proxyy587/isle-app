@@ -325,6 +325,24 @@ pub fn open_url(url: &str) -> Result<(), String> {
     if open(url.as_ref()) { Ok(()) } else { Err("Nothing on this Mac could open that address".into()) }
 }
 
+/// Something was just opened: Isle's pointer goes into its window, so it can be seen where that happened. Nothing is
+/// clicked, and it gives way as soon as the pointer is needed elsewhere.
+pub fn arrive() {
+    if !hand::on() { return; }
+    let (from, ways) = (Instant::now(), hand::ways());
+    let mut last: Option<Rect> = None;
+    while from.elapsed() < Duration::from_millis(1600) {
+        std::thread::sleep(Duration::from_millis(70));
+        if hand::ways() != ways || !hand::on() { return; }
+        let r = front().filter(|r| r.pid != me()).and_then(|r| window(r.pid)).and_then(|w| look(&w)).and_then(|i| i.rect).filter(|r| r.w > 120.0 && r.h > 90.0);
+        // It has to be there and to have stopped moving, and the app that was in front before gets a moment to give way.
+        if let (Some(a), Some(b)) = (&last, &r) {
+            if from.elapsed() > Duration::from_millis(260) && (a.x - b.x).abs() + (a.y - b.y).abs() + (a.w - b.w).abs() < 2.0 { hand::go(b.x + b.w * 0.5, b.y + (b.h * 0.36).min(320.0), "", None); return; }
+        }
+        last = r;
+    }
+}
+
 /// A running app.
 struct Running { app: Retained<AnyObject>, name: String, pid: i32 }
 

@@ -658,3 +658,6 @@ mod pure {
         fn every_named_key_has_a_code() { for k in KEYS { assert!(evdev(k.1).is_some(), "{}", k.0); } }
     }
 }
+
+/// Isle's own pointer goes to what was opened. Only on macOS so far.
+pub fn arrive() {}
