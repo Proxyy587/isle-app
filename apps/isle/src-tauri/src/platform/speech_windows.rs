@@ -319,3 +319,8 @@ mod pure {
         }
     }
 }
+
+// The better ear runs on Apple's chips only so far (src/ear.rs).
+pub fn ear_can() -> bool { false }
+pub fn ear_warm() -> bool { false }
+pub fn ear_leave() {}

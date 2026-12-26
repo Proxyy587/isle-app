@@ -21,6 +21,7 @@ import { bridge } from "../platform/bridge";
 import { pointerFill } from "../hand/pointers";
 import { load, save } from "../shell/store";
 import { POLISH, plainEnough, question, same, tidy } from "./polish";
+import { named, write as nicely } from "./write";
 import { dictation, stripWake } from "./router";
 import { meant, over, tokens, verdict } from "./turns";
 import { forgetGames } from "./games";
@@ -112,6 +113,9 @@ const LEAN_MS = 240;
 const HUSH_MS = 330;
 /** A pause this long ends dictation that was started by a tap. */
 const PAUSE_MS = 3000;
+/** With an engine whose words are typed at every pause nobody waits for the end, so there is time to think. */
+const THINK_MS = 8000;
+const CHAT = /^(?:whatsapp|messages|telegram|signal|discord|slack|messenger|wechat)\b/i;
 /** "Type what I say": from here on the words go where the cursor is. */
 const DICTATE = /^(?:(?:start|begin|take|turn on|switch to)\s+)?(?:dictat(?:e|ing|ion))(?: mode| for me| here| now)?[\s.!]*$|^(?:start |begin )?(?:typ(?:e|ing)|writ(?:e|ing))(?: down)? (?:what|everything|whatever) i(?:'m| am)? (?:say|saying|speak|speaking|tell you|dictate)(?: now| here)?[\s.!]*$/i;
 
@@ -396,6 +400,11 @@ export class VoiceSession implements Lender {
   /** Names the engine should expect: the person's own first, then what is on the notch, then the apps they have. */
   private vocab() { return [...new Set(["Isle", ...this.stage.settings.voiceVocab.split(",").map((x) => x.trim()).filter(Boolean), "Claude", "Codex", "GitHub", "Wordle", "Spotify", "YouTube", "notch", "widget", "glow", "shelf", ...this.stage.screens().map((x) => x.name), ...this.apps.filter((a) => a.length < 24)])].slice(0, 96); }
 
+  /** Names that may have been misheard: the person's own, their apps, and a few everybody knows. */
+  private names() { return [...this.stage.settings.voiceVocab.split(","), ...this.apps, "VS Code", "GitHub", "Spotify", "YouTube", "Codex", "Claude"].map((x) => x.trim()).filter(Boolean); }
+  /** Dictation the way it is to be written, by rules on this computer. */
+  private pen() { return this.stage.settings.voiceWrite === "exact" ? tidy : nicely; }
+
   private speech(e: SpeechEvent) {
     if (e.t === "level" && this.ear) { if (this.job && performance.now() - this.ear.heardAt > DEAF_MS) { this.earFails = 9; this.deaf(); } return; }
     if (e.t !== "level" && this.ear) {
@@ -474,7 +483,7 @@ export class VoiceSession implements Lender {
   private quiet(on = false) {
     clearTimeout(this.quietT); const v = this.view; if (v.k !== "listening" || !v.handsFree) return; const fast = this.mode !== "normal", from = performance.now();
     // Short when the words are a clear command or a whole sentence, long when they break off in the middle of one.
-    const ms = !v.heard ? 9000 : v.dictate ? PAUSE_MS : this.sure(v.heard) ? (fast ? 400 : 550) : closed(v.heard) ? (fast ? 600 : 850) : hangs(v.heard) ? (fast ? 1250 : 1600) : fast ? 700 : 1000;
+    const ms = !v.heard ? 9000 : v.dictate ? (this.support?.sharp ? THINK_MS : PAUSE_MS) : this.sure(v.heard) ? (fast ? 400 : 550) : closed(v.heard) ? (fast ? 600 : 850) : hangs(v.heard) ? (fast ? 1250 : 1600) : fast ? 700 : 1000;
     const end = () => {
       // The words can lag behind the voice: while somebody is still talking it is not over, unless the noise goes on without words.
       const still = performance.now() - this.voiceAt; if (this.view.heard && still < Math.min(ms, 800) && performance.now() - from < 4500) { this.quietT = setTimeout(end, Math.min(ms, 800) - still + 20) as unknown as number; return; }
@@ -507,7 +516,7 @@ export class VoiceSession implements Lender {
   }
   /** `other`: the same words as a second engine heard them. */
   private async heard(text: string, other = "") {
-    const t = text.trim(); this.lead = 0; const cutOff = this.cutOff; this.cutOff = "";
+    const t = this.view.dictate ? text.trim() : named(text.trim(), other, this.names()); this.lead = 0; const cutOff = this.cutOff; this.cutOff = "";
     if (this.job && !this.answer) { // spoken into a job: it stops, or it takes this along
       if (HALT.test(stripWake(t).rest) || BYE.test(t)) return this.cancel(); return this.carryOn(t);
     }
@@ -982,12 +991,12 @@ export class VoiceSession implements Lender {
     // An engine without punctuation leaves that to the model, which needs all of it. And while the key is held, only a Mac keeps it apart from what is typed.
     if (!this.support?.sharp && (s.voicePolish || !v.handsFree)) return;
     if (s.voicePolish && messy(firm)) return; // they changed their mind: what is there stays until the end, then it is put right
-    (this.typist ??= this.hand()).along(ready(firm, !this.plainApp));
+    (this.typist ??= this.hand()).along(ready(firm, !this.plainApp, this.pen()));
   }
   /** The typing hand is taken away. What it has written stays, and can still be taken back. */
   private unhand() { const t = this.typist; if (!t) return; this.typist = null; t.stop(); if (t.text) this.typed = { len: [...t.text].length, at: performance.now(), text: t.text }; }
   private async dictate(text: string, other = "") {
-    const run = this.run, hand = (this.typist ??= this.hand()); const front = (await this.link.front().catch(() => "")) ?? "", d = dictation(tidy(text, !TERMINAL.test(front))); let out = d.text; this.asked = "";
+    const run = this.run, hand = (this.typist ??= this.hand()); const front = (await this.link.front().catch(() => "")) ?? "", caps = !TERMINAL.test(front); text = named(text, other, this.names()); const d = dictation(tidy(text, caps)); let out = d.scratch ? "" : this.pen()(d.text, caps); this.asked = "";
     if (!(await this.access(run))) { if (run !== this.run) return; this.typist = null; if (!out) return this.fail(NEEDS); bridge.copy(out); return this.fail("Copied instead, so you can paste it. Isle needs Accessibility to type for you"); }
     try {
       if (d.scratch) {
@@ -997,7 +1006,12 @@ export class VoiceSession implements Lender {
       const near = this.typed && performance.now() - this.typed.at < 60_000 ? this.typed : null, names = this.stage.settings.voiceVocab.split(",").map((x) => x.trim().toLowerCase()).filter(Boolean);
       // Good words with good marks need no model, so they are there at once. It helps where only sense tells what was meant.
       const help = !this.support?.sharp || messy(out) || names.some((n) => other.toLowerCase().includes(n) && !out.toLowerCase().includes(n));
-      if (out && help && !plainEnough(out)) { this.put({ k: "thinking", heard: out }); out = await this.tidied(out, text, other, near?.text ?? "", run); if (run !== this.run) return; }
+      if (out && help && this.stage.settings.voicePolish && !plainEnough(out)) { this.put({ k: "thinking", heard: out }); out = await this.tidied(out, text, other, near?.text ?? "", run); if (run !== this.run) return; }
+      if (out && caps && this.stage.settings.voiceWrite !== "exact") {
+        // It goes on where the last one stopped in the middle of a sentence. And a short line in a chat ends without a full stop.
+        if (near && /[\p{L}\p{N},]\s*$/u.test(near.text) && /[.!?]/.test(out) && !/^(?:I\b|\p{Lu}\S*\p{Lu})/u.test(out) && !this.names().some((n) => out.toLowerCase().startsWith(n.toLowerCase()))) out = out[0]!.toLowerCase() + out.slice(1);
+        if (CHAT.test(front) && /^[^.!?\n]{1,80}\.$/.test(out)) out = out.slice(0, -1);
+      }
       if (out) { const free = await this.swarm?.floor.take(); try { await hand.finish(out); } finally { free?.(); } }
       if (run !== this.run) return; this.unhand(); for (const k of d.keys) await this.link.keys(k, 1);
       if (run === this.run) this.end({ heard: out, acts: [{ text: "Typed", state: "ok" }] });

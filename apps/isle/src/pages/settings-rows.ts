@@ -13,7 +13,7 @@ export type Row = Base & (
   | { kind: "choice"; opts: [string, string][] }
   | { kind: "range"; also?: (keyof Settings)[]; min: number; max: number; step: number; fmt?: (v: number) => string }
   | { kind: "text"; ph: string }
-  | { kind: "switch" | "swatch" | "color" | "palette" | "mix" | "theme" | "brain" | "access" | "packs" | "voice" | "pointer" | "talk" | "ahead" | "memory" | "routines" | "links" });
+  | { kind: "switch" | "swatch" | "color" | "palette" | "mix" | "theme" | "brain" | "access" | "packs" | "voice" | "pointer" | "talk" | "ahead" | "memory" | "routines" | "links" | "ear" });
 export interface Card { title?: string; rows: Row[]; when?: (s: Settings) => boolean }
 export interface Group { id: string; name: string; tint: string; icon: GlyphName; about: string; cards: Card[]; /** A gap above it in the sidebar. */ gap?: boolean }
 
@@ -47,7 +47,9 @@ const ALL: Group[] = [
       { k: "voicePointerSay", label: "Words beside it", full: "Words beside Isle's pointer", kind: "switch", when: (s) => works(s) && s.voiceCursor, find: "label cursor" },
     ] },
     { title: "Dictation", when: talks, rows: [
-      { k: "voicePolish", label: "Tidy what I dictate", kind: "switch", hint: "When you correct yourself or list things, your model puts it right. That text is sent to it", find: "punctuation clean typing whisper flow" },
+      { k: "voice", label: "Better hearing", kind: "ear", find: "speech recognition model parakeet transcribe accuracy accent whisper flow offline" },
+      { k: "voiceWrite", label: "Write it", full: "How dictation is written", kind: "choice", opts: [["nice", "Nicely"], ["exact", "Word for word"]], hint: "Nicely: without filler words, false starts and slang, with your corrections and lists in place. Done on this computer, no tokens", find: "punctuation clean typing whisper flow tidy" },
+      { k: "voicePolish", label: "Let my model go over it", full: "Dictation: let my model go over it", kind: "switch", hint: "Only where you correct yourself or list things. Sends that text to your model and uses its tokens", find: "tidy clean polish" },
       { k: "voiceVocab", label: "Names and words", kind: "text", ph: "Priya, Kubernetes, Figma", hint: "So they are spelled right", find: "spelling vocabulary dictionary" },
     ] },
     { title: "Memory", when: talks, rows: [{ k: "voiceRemember", label: "Remember what I ask it to", kind: "memory", hint: "Say “remember that…”. Kept on this computer, and sent to your model with each request", find: "notes facts preferences about me forget" }] },

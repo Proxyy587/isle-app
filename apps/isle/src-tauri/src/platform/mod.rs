@@ -96,6 +96,8 @@ pub struct Screen { pub id: String, pub name: String, pub main: bool, pub builti
 
 pub mod keepawake;
 pub mod voice_types;
+#[cfg(target_os = "macos")]
+mod ear_macos;
 #[cfg_attr(target_os = "macos", path = "speech_macos.rs")]
 #[cfg_attr(target_os = "windows", path = "speech_windows.rs")]
 #[cfg_attr(all(unix, not(target_os = "macos")), path = "speech_linux.rs")]

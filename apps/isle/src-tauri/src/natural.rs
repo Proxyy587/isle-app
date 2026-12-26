@@ -12,7 +12,7 @@ use tauri::ipc::{Channel, InvokeResponseBody};
 
 /// One exact version, so what is downloaded is what was checked. Weights by Kyutai, CC BY 4.0.
 const FROM: &str = "https://huggingface.co/kyutai/pocket-tts-without-voice-cloning/resolve/0fc18535ef60b43603130f82832a2b6dbbe6b04b/languages/english_18m_2026-10";
-struct Piece { name: &'static str, path: &'static str, part: Option<(u64, u64)>, size: u64, sha: &'static str }
+pub struct Piece { pub name: &'static str, pub path: &'static str, pub part: Option<(u64, u64)>, pub size: u64, pub sha: &'static str }
 /// The rest of the model file is for copying somebody's voice, which Isle does not do: it is never fetched.
 const TAIL: u64 = 111_695_760;
 const BASE: [Piece; 3] = [
@@ -36,7 +36,7 @@ const VOICES: [Piece; 10] = [
 ];
 
 fn folder() -> PathBuf { crate::platform::app_data_dir().join("voice") }
-fn here(dir: &Path, p: &Piece) -> bool { std::fs::metadata(dir.join(p.name)).is_ok_and(|m| m.len() == p.size) }
+pub fn here(dir: &Path, p: &Piece) -> bool { std::fs::metadata(dir.join(p.name)).is_ok_and(|m| m.len() == p.size) }
 fn known(voice: &str) -> Result<&'static Piece, String> { VOICES.iter().find(|p| p.name.strip_suffix(".voice") == Some(voice)).ok_or_else(|| "Isle does not know that voice".into()) }
 fn hex(b: &[u8]) -> String { b.iter().map(|x| format!("{x:02x}")).collect() }
 
@@ -72,11 +72,11 @@ fn get(dir: &Path, from: &str, voice: &Piece, on: &mut dyn FnMut(f64)) -> Result
     let need: Vec<&Piece> = BASE.iter().chain([voice]).filter(|p| !here(dir, p)).collect();
     let all = need.iter().map(|p| p.size).sum::<u64>().max(1);
     let mut done = 0;
-    for p in need { fetch(dir, from, p, &mut |n| on((done + n) as f64 / all as f64))?; done += p.size; }
+    for p in need { fetch(dir, from, p, &STOP, &mut |n| on((done + n) as f64 / all as f64))?; done += p.size; }
     Ok(())
 }
 /// Into a file with another name first: only what is complete and the very file that was expected gets its real name.
-fn fetch(dir: &Path, from: &str, p: &Piece, on: &mut dyn FnMut(u64)) -> Result<(), String> {
+pub fn fetch(dir: &Path, from: &str, p: &Piece, stop: &AtomicBool, on: &mut dyn FnMut(u64)) -> Result<(), String> {
     let part = dir.join(format!("{}.part", p.name));
     let _ = std::fs::remove_file(&part);
     let mut c = tools::command(Path::new("curl"), dir);
@@ -87,19 +87,25 @@ fn fetch(dir: &Path, from: &str, p: &Piece, on: &mut dyn FnMut(u64)) -> Result<(
     drop(stdin);
     while me.0.alive() {
         std::thread::sleep(Duration::from_millis(150));
-        if STOP.load(SeqCst) { me.0.kill(); let _ = std::fs::remove_file(&part); return Err("Stopped".into()); }
+        if stop.load(SeqCst) { me.0.kill(); let _ = std::fs::remove_file(&part); return Err("Stopped".into()); }
         on(std::fs::metadata(&part).map_or(0, |m| m.len().min(p.size)));
     }
     let bad = |s: &str| { let _ = std::fs::remove_file(&part); Err(s.to_string()) };
     match me.0.code() {
         Some(0) => {}
-        Some(23) => return bad("There is not enough space on this computer for the voice"),
+        Some(23) => return bad("There is not enough space on this computer for it"),
         Some(5..=7) => return bad("Could not reach the download. Are you online?"),
         _ => return bad("The download broke off. Try again"),
     }
-    let whole = std::fs::read(&part).map_err(|_| "The download could not be read")?;
-    if whole.len() as u64 != p.size || hex(ring::digest::digest(&ring::digest::SHA256, &whole).as_ref()) != p.sha { return bad("What arrived is not the voice Isle expected, so it was thrown away"); }
-    std::fs::rename(&part, dir.join(p.name)).map_err(|_| "The voice could not be saved".into())
+    let (size, sha) = print_of(&part).map_err(|_| "The download could not be read")?;
+    if size != p.size || sha != p.sha { return bad("What arrived is not what Isle expected, so it was thrown away"); }
+    std::fs::rename(&part, dir.join(p.name)).map_err(|_| "It could not be saved".into())
+}
+
+/// Size and SHA-256 of a file, read bit by bit: some are bigger than what should be in memory at once.
+fn print_of(f: &Path) -> std::io::Result<(u64, String)> {
+    let (mut f, mut d, mut b, mut n) = (std::fs::File::open(f)?, ring::digest::Context::new(&ring::digest::SHA256), vec![0; 1 << 20], 0);
+    loop { let k = std::io::Read::read(&mut f, &mut b)?; if k == 0 { return Ok((n, hex(d.finish().as_ref()))); } d.update(&b[..k]); n += k as u64; }
 }
 
 /// Takes only Isle's own files away, so nothing else in there can be lost.
@@ -180,9 +186,9 @@ mod tests {
         let d = std::env::temp_dir().join(format!("isle-voice-{}", std::process::id()));
         std::fs::create_dir_all(&d).unwrap();
         let mut last = 0;
-        for p in &BASE[..2] { fetch(&d, FROM, p, &mut |n| last = n).unwrap(); assert!(here(&d, p)); }
+        for p in &BASE[..2] { fetch(&d, FROM, p, &STOP, &mut |n| last = n).unwrap(); assert!(here(&d, p)); }
         let wrong = Piece { sha: "00", ..BASE[1] };
-        assert!(fetch(&d, FROM, &wrong, &mut |_| {}).unwrap_err().contains("not the voice"));
+        assert!(fetch(&d, FROM, &wrong, &STOP, &mut |_| {}).unwrap_err().contains("not what Isle expected"));
         assert!(!d.join("model.tail.part").exists());
         std::fs::remove_dir_all(&d).unwrap();
     }
