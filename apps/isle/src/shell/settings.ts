@@ -194,6 +194,8 @@ export interface Settings {
   /** Names and jargon, comma separated, so they are spelled right. */
   voiceVocab: string;
   voiceStay: VoiceStay;
+  /** Listens for "Hey Isle" from the moment it starts, so no key is ever needed. */
+  voiceWake: boolean;
   voiceLinger: number; // 2..20 s an answer stays in view
   voiceSize: "small" | "regular" | "large";
   /** The coloured light around the notch while it listens and works. */
@@ -298,6 +300,7 @@ export const DEFAULTS: Settings = {
   voiceLang: "",
   voiceVocab: "",
   voiceStay: "follow",
+  voiceWake: false,
   voiceLinger: 5,
   voiceSize: "small",
   glowVoice: true,

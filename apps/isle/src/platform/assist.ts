@@ -7,12 +7,13 @@ import type { InkKind } from "../hand/ink";
 import { speaker, type Natural } from "./natural";
 import { demoLinks, nativeLinks, type Links } from "./links";
 
-export interface SpeechSupport { available: boolean; onDevice: boolean; sharp?: boolean; permission: "granted" | "denied" | "ask"; hint: string }
+export interface SpeechSupport { available: boolean; onDevice: boolean; /** Can hear without sending the sound anywhere: all of it, or on Windows a fixed list of words. */ here?: boolean; sharp?: boolean; permission: "granted" | "denied" | "ask"; hint: string }
 export type SpeechEvent = { t: "ready"; clean?: boolean } | { t: "partial"; text: string; /** The beginning of it that will hardly change any more. */ firm?: string } | { t: "final"; text: string; other?: string } | { t: "level"; level: number } | { t: "error"; text: string };
 export interface ScreenItem { n: number; role: string; name: string; value?: string; at?: [number, number] }
 export interface ScreenRead { app: string; title: string; selection: string; elements: ScreenItem[] }
 /** One look at the app in front: its numbered list, and the name of a picture when Isle may take one. */
 export interface Sight extends ScreenRead { image: string; width: number; height: number; changed: boolean }
+export interface PrivateSpot { app: string; title: string; /** "github.com", empty when it is no web page. */ site: string; name: string; secure: boolean }
 export interface Spot { app: string; title: string; role: string; name: string; secure: boolean }
 export interface Provider { id: string; name: string; kind: "cli" | "local" | "key"; ready: boolean; models: string[]; hint: string; sees?: boolean }
 export interface Turn { role: "user" | "assistant"; text: string; image?: string }
@@ -43,7 +44,12 @@ export interface Drawn { kind: InkKind; n?: number; at: number[]; text: string; 
 export interface AssistLink {
   speechSupport(): Promise<SpeechSupport>;
   /** `over`: Isle goes on speaking meanwhile, so what this computer plays is taken out where the system can. */
-  speechStart(lang: string, vocab: string[], over: boolean): Promise<void>;
+  /** `here`: only on this computer, or not at all. Where the system cannot do that freely it hears nothing but the words of `vocab`. */
+  speechStart(lang: string, vocab: string[], over: boolean, here?: boolean): Promise<void>;
+  /** Where something private would go: element `n` of the last look, or where the cursor is. Told by the app itself, never by a model. */
+  privateSpot(n: number | null): Promise<PrivateSpot>;
+  /** Puts it there, if it is still the same field of the same site. */
+  privateFill(n: number | null, site: string, text: string): Promise<void>;
   speechStop(): Promise<void>;
   speechCancel(): Promise<void>;
   onSpeech(cb: (e: SpeechEvent) => void): void;
@@ -155,7 +161,8 @@ export function nativeAssist(call: Call): AssistLink {
 const SEATED = /^(?:control_(?:keys|type|scroll|read|act|see|point|under|menu|focus|watch|wake|window|front|board)|hand_(?:show|say))$/;
 const nativeLink = (call: Call): AssistLink => ({
   speechSupport: () => call("speech_support"),
-  speechStart: (lang, vocab, over) => call("speech_start", { lang, vocab, over }),
+  speechStart: (lang, vocab, over, here) => call("speech_start", { lang, vocab, over, here: !!here }),
+  privateSpot: (n) => call("control_private_spot", { n }), privateFill: (n, site, text) => call("control_private_fill", { n, site, text }),
   speechStop: () => call("speech_stop"),
   speechCancel: () => call("speech_cancel"),
   onSpeech: (cb) => listenTo<SpeechEvent>("isle://speech", cb),
@@ -240,8 +247,9 @@ export function demoAssist(): AssistLink & { did: string[]; reply: string[]; hea
   const book = demoUsage(); const note = async (s: string) => { did.push(s); };
   const link = {
     did, reply: [] as string[], hear: (e: SpeechEvent) => speech.forEach((f) => f(e)),
-    speechSupport: async (): Promise<SpeechSupport> => ({ available: true, onDevice: true, permission: "granted", hint: "" }),
-    speechStart: async (_lang: string, _vocab: string[], over: boolean) => { setTimeout(() => link.hear({ t: "ready", clean: over }), 20); }, speechStop: async () => {}, speechCancel: async () => {},
+    speechSupport: async (): Promise<SpeechSupport> => ({ available: true, onDevice: true, here: true, permission: "granted", hint: "" }),
+    privateSpot: async (_n: number | null): Promise<PrivateSpot> => ({ app: "Safari", title: "Sign in", site: "github.com", name: "Password", secure: true }), privateFill: async (n: number | null, site: string, t: string) => { did.push(`private ${n} ${site} ${t}`); },
+    speechStart: async (_lang: string, _vocab: string[], over: boolean, _here?: boolean) => { setTimeout(() => link.hear({ t: "ready", clean: over }), 20); }, speechStop: async () => {}, speechCancel: async () => {},
     onSpeech: (f: (e: SpeechEvent) => void) => { speech.push(f); },
     say: (t: string) => { if (t) void note(`say ${t}`); }, sayMore: (t: string) => { void note(`more ${t}`); }, saying: async () => false, natural: demoNatural(), ear: demoEar(),
     apps: async () => ["Safari", "Notes", "Spotify", "Visual Studio Code", "Calendar", "Mail", "Terminal"], front: async () => "Safari",

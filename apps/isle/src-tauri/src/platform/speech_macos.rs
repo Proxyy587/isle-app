@@ -866,7 +866,7 @@ pub fn support() -> SpeechSupport {
         let (speech, available, on_device) = if sharp { (3, true, true) } else { (speech, available, on_device) };
         let permission = if denied(speech) || denied(mic) { "denied" } else if speech == 3 && mic == 3 { "granted" } else { "ask" };
         let hint = if denied(speech) { SPEECH_DENIED } else if denied(mic) { MIC_DENIED } else if !available { DICTATION_OFF } else { "" };
-        SpeechSupport { available, on_device, sharp: best, permission, hint: hint.into() }
+        SpeechSupport { available, on_device, here: available && on_device, sharp: best, permission, hint: hint.into() }
     })
 }
 
@@ -883,7 +883,8 @@ fn begin(emit: Emit, vocab: &[String], over: bool) -> u64 {
 }
 
 /// Open the microphone and stream `isle://speech` events. Returns at once. `over`: listen while Isle speaks.
-pub fn start(app: &AppHandle, lang: &str, vocab: &[String], over: bool) -> Result<(), String> {
+/// `here`: only when the sound stays on this Mac.
+pub fn start(app: &AppHandle, lang: &str, vocab: &[String], over: bool, here: bool) -> Result<(), String> {
     if !over { say_stop(); } // or Isle would hear itself
     let denied = |s| s == 1 || s == 2;
     let better = sharp(lang);
@@ -893,6 +894,7 @@ pub fn start(app: &AppHandle, lang: &str, vocab: &[String], over: bool) -> Resul
     if denied(mic_status()) {
         return Err(MIC_DENIED.into());
     }
+    if here && better.is_none() && !unsafe { recogniser(lang) }?.1 { return Err("This Mac cannot hear that language without sending the sound to Apple".into()); }
     let ears = ear::can() && ear::speaks(&locales(lang, &system_locale())[0]) && crate::ear::whole();
     let app = app.clone();
     let id = begin(Arc::new(move |e| { let _ = app.emit("isle://speech", e); }), vocab, over);

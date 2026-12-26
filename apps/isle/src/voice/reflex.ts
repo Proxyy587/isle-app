@@ -69,7 +69,7 @@ function wait(text: string, c: Call, k: Known): number {
 /** The next thing that can be done while the person goes on, or null. `wait`: how long it has to have been quiet. `held`: a
  *  key is being held down, which would mix with the keys Isle presses. */
 export function soon(rest: string, k: Known, held: boolean): { text: string; call: Call; wait: number } | null {
-  if (!rest || GUARD.test(rest)) return null; const [a, b] = cut(rest); if (!a) return null;
+  if (!rest || GUARD.test(rest) || /^\W*mute\W*$/i.test(rest)) return null; const [a, b] = cut(rest); if (!a) return null; // "mute" may still become "mute yourself"
   const all = instant(a.text, k), c = all?.length === 1 ? all[0]! : null; if (!c) return null;
   const calm = CALM.has(c.t) || (c.t === "music" && c.a.cmd === "pause"), once = ONCE.has(c.t) || (c.t === "keys" && !held && KEYS.has(String(c.a.combo)));
   if (!calm && !once) return null;

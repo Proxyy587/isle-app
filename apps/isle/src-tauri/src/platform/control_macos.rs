@@ -19,7 +19,7 @@ const NOT_ALLOWED: &str = "Isle is not allowed to do that yet. Turn Isle on in S
 const NO_FRONT: &str = "There is no app in front";
 const NO_WINDOW: &str = "Open an app or a web page first";
 fn none() -> String { if seat::now() == 0 { NO_FRONT } else { NO_WINDOW }.into() }
-const PASSWORD: &str = "That is a password field. Isle leaves those to you";
+const PASSWORD: &str = "That is a password field. Use secret for it: the person says it, and you never see it";
 const CHANGED: &str = "The screen has changed. Look at it again first";
 
 fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -48,6 +48,8 @@ extern "C" {
     fn CFEqual(a: Ref, b: Ref) -> u8;
     fn CFGetTypeID(o: Ref) -> usize;
     fn CFStringGetTypeID() -> usize;
+    fn CFURLGetTypeID() -> usize;
+    fn CFURLGetString(u: Ref) -> Ref;
     fn CFNumberGetTypeID() -> usize;
     fn CFBooleanGetTypeID() -> usize;
     fn CFArrayGetTypeID() -> usize;
@@ -1016,7 +1018,8 @@ fn walk(win: &Cf, until: Instant) -> Vec<Found> {
             continue;
         }
         let secure = info.secure();
-        let value = if secure || !matches!(kind, "field" | "checkbox" | "tab" | "menu") { String::new() } else { value_of(&el, kind) };
+        // Of a password only whether there is one: a saved sign-in may have filled it in.
+        let value = if secure { if get(&el, "AXValue").and_then(|v| v.text()).is_some_and(|t| !t.is_empty()) { "filled in".into() } else { "empty".into() } } else if !matches!(kind, "field" | "checkbox" | "tab" | "menu") { String::new() } else { value_of(&el, kind) };
         let mut name = info.label.clone();
         if kind == "field" && name.is_empty() {
             name = get_el(&el, "AXTitleUIElement").map(|t| value_of(&t, "text")).filter(|t| !t.is_empty()).unwrap_or_else(|| if secure { "password" } else { "text field" }.into());
@@ -1108,7 +1111,7 @@ pub fn act(n: u32, action: &str, text: &str) -> Result<String, String> {
     let mine = SEEN.mine();
     let seen = lock(&mine);
     let s = (n as usize).checked_sub(1).and_then(|i| seen.get(i)).ok_or(CHANGED)?;
-    if s.secure { return Err(PASSWORD.into()); }
+    if s.secure && action == "set" { return Err(PASSWORD.into()); } // the cursor may go there: that is how a saved sign-in is offered
     if !unchanged(s) { return Err(CHANGED.into()); }
     if let Some(r) = s.rect { hand::aim(r.x, r.y, r.w, r.h); if hand::go(r.x + r.w / 2.0, r.y + r.h / 2.0, if action == "press" { "press" } else { "" }, None) && action == "press" { hand::does("press", ""); } }
     // A press may open something heavy; the short time limit is only for reading.
@@ -1365,7 +1368,7 @@ fn quiet_click(v: &View, at: (f64, f64)) -> Result<bool, String> {
     let Some(mut el) = Cf::own(out).filter(|_| e == 0) else { return Ok(false) };
     for _ in 0..4 {
         let Some(i) = look(&el) else { return Ok(false) };
-        if i.secure() { return Err(PASSWORD.into()); }
+        if i.secure() { return Ok(false); }
         if matches!(role(&i.role, &i.subrole), Some("button" | "link" | "checkbox" | "tab")) {
             if let Some(r) = i.rect { hand::aim(r.x, r.y, r.w, r.h); }
             if hand::go(p.x, p.y, "press", None) { hand::does("press", ""); }
@@ -1508,13 +1511,72 @@ pub fn untouched() -> f64 { unsafe { CGEventSourceSecondsSinceLastEventType(1, u
 pub fn scrolled() -> f64 { unsafe { CGEventSourceSecondsSinceLastEventType(1, 22) } }
 /// A point of the last picture as a place on the desktop.
 pub fn desk(x: f64, y: f64) -> Option<(f64, f64)> { let p = view()?.point(x, y)?; Some((p.x, p.y)) }
-/// Where element `n` of the last look is on the desktop: x, y, width, height. Nothing for a password field.
+/// Where element `n` of the last look is on the desktop: x, y, width, height.
 pub fn outline_of(n: u32) -> Option<(f64, f64, f64, f64)> {
     let mine = SEEN.mine();
     let seen = lock(&mine);
-    let s = seen.get((n as usize).checked_sub(1)?).filter(|s| !s.secure)?;
+    let s = seen.get((n as usize).checked_sub(1)?)?;
     let r = look(&s.el).and_then(|i| i.rect).or(s.rect)?;
     Some((r.x, r.y, r.w, r.h))
+}
+
+/// The address of the page an element is on: of the innermost one, because that is who gets what is typed there.
+fn site(el: &Cf) -> String {
+    let mut at = Cf::keep(el.0);
+    for _ in 0..60 {
+        let Some(e) = at else { break };
+        if get(&e, "AXRole").and_then(|r| r.text()).as_deref() == Some("AXWebArea") {
+            let url = get(&e, "AXURL").and_then(|u| if u.is(unsafe { CFURLGetTypeID() }) { text(unsafe { CFURLGetString(u.0) }, 4000) } else { u.text() });
+            return super::voice_types::site_of(&url.unwrap_or_default());
+        }
+        at = get_el(&e, "AXParent");
+    }
+    String::new()
+}
+/// The field something private is for: element `n` of the last look, or where the cursor is.
+fn private_field(n: Option<u32>) -> Result<(Cf, i32, PrivateSpot), String> {
+    if !allowed(false) { return Err(NOT_ALLOWED.into()); }
+    let app = front().ok_or_else(none)?;
+    if theirs(app.pid) { return Err(THEIRS.into()); }
+    let el = match n {
+        Some(n) => {
+            let mine = SEEN.mine();
+            let seen = lock(&mine);
+            let s = (n as usize).checked_sub(1).and_then(|i| seen.get(i)).ok_or(CHANGED)?;
+            if s.pid != app.pid || !unchanged(s) { return Err(CHANGED.into()); }
+            if s.role != "field" { return Err("That is not a field to write in".into()); }
+            Cf::keep(s.el.0)
+        }
+        None => focused(app.pid),
+    }.ok_or("Put the cursor in the field first")?;
+    let i = look(&el).ok_or(CHANGED)?;
+    let secure = i.secure();
+    if !secure && role(&i.role, &i.subrole) != Some("field") { return Err("Put the cursor in the field first".into()); }
+    let name = spot(&el, String::new()).map(|s| s.name).unwrap_or_default();
+    let title = window(app.pid).and_then(|w| look(&w)).map(|i| tidy(&i.label, 80)).unwrap_or_default();
+    let at = PrivateSpot { site: site(&el), app: app.name, title, name, secure };
+    Ok((el, app.pid, at))
+}
+pub fn private_spot(n: Option<u32>) -> Result<PrivateSpot, String> { private_field(n).map(|f| f.2) }
+/// Types what the person said into that field. Only there: before every few letters it is made sure that the cursor is still in it.
+pub fn private_fill(n: Option<u32>, site: &str, text: &str) -> Result<(), String> {
+    const MOVED: &str = "The field changed meanwhile, so nothing more was typed";
+    let _floor = seat::floor();
+    let (el, pid, at) = private_field(n)?;
+    if at.site != site { return Err("Another page is there now, so nothing was typed".into()); }
+    if target()?.pid != pid { return Err(MOVED.into()); }
+    let here = || front().is_some_and(|f| f.pid == pid) && focused(pid).is_some_and(|f| unsafe { CFEqual(f.0, el.0) } != 0);
+    if !here() { set(&el, "AXFocused", unsafe { kCFBooleanTrue }); }
+    for _ in 0..30 { if here() { break; } std::thread::sleep(Duration::from_millis(10)); }
+    if !here() { return Err("The cursor could not be put in that field".into()); }
+    keys("cmd+a", 1)?;
+    let source = source()?;
+    for p in pieces(text) {
+        if !here() { return Err(MOVED.into()); }
+        if let Piece::Text(t) = p { press(&source, 0, 0, Some(&t))?; }
+        std::thread::sleep(Duration::from_millis(4));
+    }
+    Ok(())
 }
 
 fn spot(el: &Cf, app: String) -> Option<Spot> {

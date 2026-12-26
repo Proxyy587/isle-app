@@ -85,8 +85,13 @@ const fail = (e: unknown, or: string) => no(short(String(e instanceof Error ? e.
 /** Buttons that send, pay, delete or agree. Pressing one always asks. */
 const FINAL = /\b(?:send|reply all|delete|remove|erase|trash|discard|pay|buy|purchase|order|check ?out|subscribe|unsubscribe|donate|transfer|submit|post|publish|tweet|share|confirm|accept|agree|allow|approve|authori[sz]e|grant|install|sign (?:out|up)|log ?out|deactivate|reset|format|block|report|book|apply|merge|deploy|call)\b/i;
 /** What was last seen and typed, for every one who works: Isle itself and each helper look at different windows. */
-const minds = new WeakMap<AssistLink, { read: Map<number, string>; at: Map<number, [number, number]>; typed: string; view: [number, number] }>();
-const mind = (l: AssistLink) => { let m = minds.get(l); if (!m) minds.set(l, (m = { read: new Map(), at: new Map(), typed: "", view: [0, 0] })); return m; };
+const minds = new WeakMap<AssistLink, { read: Map<number, string>; at: Map<number, [number, number]>; typed: string; view: [number, number]; /** When the person last put a password in. */ signed: number; /** The numbers that are on the screen now: which element each one is, and where. */ marks: Map<number, { n: number; name: string; at?: [number, number] }>; marked: number }>();
+const mind = (l: AssistLink) => { let m = minds.get(l); if (!m) minds.set(l, (m = { read: new Map(), at: new Map(), typed: "", view: [0, 0], signed: 0, marks: new Map(), marked: 0 })); return m; };
+/** They asked for it, so Enter in a password field is no surprise. */
+const SIGNS_IN = /\b(?:sign|log)(?:ging|ing)? ?(?:me )?(?:back )?in\b|\blog ?in\b|\bunlock\b/i;
+export const signed = (l: AssistLink) => { mind(l).signed = Date.now(); };
+/** Numbers are on the screen, and still fresh enough to go by. */
+export const numbered = (l: AssistLink): boolean => { const m = mind(l); return m.marks.size > 0 && Date.now() - m.marked < 90_000; };
 /** The list from the last look, so that `press` knows the name behind a number. */
 export const looked = (link: AssistLink, l: { n: number; name: string; at?: [number, number] }[], see?: { width: number; height: number } | null) => { const m = mind(link); m.view = [see?.width ?? 0, see?.height ?? 0]; m.read = new Map(l.map((e) => [e.n, e.name])); m.at = new Map(l.flatMap((e) => (e.at ? [[e.n, e.at] as [number, [number, number]]] : []))); };
 /** A place in the last picture, given as pixels or as the number of a thing in the list. */
@@ -105,11 +110,11 @@ const MESSAGE = /messag|\brepl(?:y|ies)\b|compos|\bcomment|\bpost\b|\bchat\b|wha
 /** Asking before the click that counts, with the button's own word on ours. */
 const ready = (name: string): Risk => { const n = short(name.trim(), 50); return { q: `Should I press “${n}”?`, yes: n.length < 15 ? n : "Go ahead", no: "Not yet" }; };
 /** What Enter would do where the cursor is: run something, send something, or nothing that matters. */
-export function enterRisk(f: Spot | null, typed = ""): Risk {
+export function enterRisk(f: Spot | null, typed = "", trusted = false): Risk {
   if (!f) return null;
   if (TERMINAL.test(f.app) && HARSH.test(typed)) return `Run “${short(typed.replace(/\s+/g, " "), 60)}”?`;
   if (TERMINAL.test(f.app)) return { q: `Let Isle press Enter in ${f.app} for this? It runs what is written there`, once: `enter:${f.app}` };
-  if (f.secure) return "Press Enter to sign in?";
+  if (f.secure) return trusted ? null : "Press Enter to sign in?";
   if (LOOKUP.test(f.name)) return null;
   const typing = f.role === "field"; if (HELPERS.test(f.app) || (typing && HELPERS.test(f.title) && !CHATS.test(f.app))) return { q: `Let Isle send prompts in ${short(HELPERS.test(f.app) ? f.app : f.title, 30)} for this?`, once: `enter:${f.app}` };
   return (typing && MESSAGE.test(f.name)) || (CHATS.test(f.app) && f.role !== "button") || (typing && CHATS.test(f.title)) ? `Send it${f.name && f.name.length < 40 ? ` (“${short(f.name, 34)}”)` : ""}?` : null;
@@ -332,10 +337,10 @@ export const TOOLS: Record<string, Tool> = {
     mind(link).typed = t.replace(/\s*\r?\n\s*/g, " ");
     try { t = await write(link, t); return ok(`Typed “${short(t.replace(/\s+/g, " "), 30)}”`); } catch (e) { return fail(e, "Could not type"); }
   } },
-  keys: { args: '{"combo":"cmd+t","times":1}', about: 'press keys in the app in front (cmd is Ctrl on Windows and Linux). Several after each other: {"list":["down","down","enter"]}', acts: true, async risk(a, { link }) {
-    if (Array.isArray(a.list)) { for (const x of combos(a)) { const r = await TOOLS.keys!.risk!({ combo: x }, { link } as Env, false); if (r) return r; } return null; }
+  keys: { args: '{"combo":"cmd+t","times":1}', about: 'press keys in the app in front (cmd is Ctrl on Windows and Linux). Several after each other: {"list":["down","down","enter"]}', acts: true, async risk(a, { link, said }) {
+    if (Array.isArray(a.list)) { for (const x of combos(a)) { const r = await TOOLS.keys!.risk!({ combo: x }, { link, said } as Env, false); if (r) return r; } return null; }
     const c = norm(str(a.combo)).replace(/ /g, "").toLowerCase();
-    if (/(?:^|\+)(?:enter|return)$/.test(c)) return enterRisk(await link.focus().catch(() => null), mind(link).typed);
+    if (/(?:^|\+)(?:enter|return)$/.test(c)) return enterRisk(await link.focus().catch(() => null), mind(link).typed, SIGNS_IN.test(said ?? "") || Date.now() - mind(link).signed < 120_000);
     return /^(?:cmd|ctrl|command|control)\+(?:shift\+)?(?:q|w|d|delete|backspace)$/.test(c) ? `Press ${str(a.combo, 30)}?` : null;
   }, async run(a, { link, job }) { if (Array.isArray(a.list)) {
     const l = combos(a); if (!l.length) return no("Which keys?"); let n = 0; // they may want their computer back in between
@@ -389,7 +394,18 @@ export const TOOLS: Record<string, Tool> = {
       return /^(?:circle|box|underline|cross|arrow|line|note)$/.test(kind) && (n !== null || at.length === 2 || at.length === 4) ? [{ kind, ...(n !== null ? { n } : {}), at: n !== null ? [] : at, text: str(m.text, 120), colour: norm(str(m.colour ?? m.color, 12)) }] : []; });
     if (!l.length) return no("Draw what, and where?"); try { await link.draw(l, a.add === true); return ok(l.length === 1 ? "Drew it" : `Drew ${l.length} marks`); } catch (e) { return fail(e, "Could not draw that"); }
   } },
-  "draw.clear": { args: "", about: "", own: true, run(_a, { link }) { link.wipe(); return ok("Cleared"); } },
+  "draw.clear": { args: "", about: "", own: true, run(_a, { link }) { mind(link).marks.clear(); link.wipe(); return ok("Cleared"); } },
+  "draw.numbers": { args: "", about: "", own: true, async run(_a, { link }) {
+    const m = mind(link), eyes = await link.sight(false).catch(() => false); m.marks.clear(); let l: Awaited<ReturnType<AssistLink["read"]>>["elements"]; try { l = (await (eyes ? link.see(true, false) : link.read())).elements; } catch (e) { return fail(e, "The screen could not be read"); }
+    const can = l.filter((e) => e.role !== "text").slice(0, 120); if (!can.length) return no("There is nothing here that can be pressed by number");
+    can.forEach((e, i) => m.marks.set(i + 1, { n: e.n, name: e.name, ...(e.at ? { at: e.at } : {}) })); m.marked = Date.now();
+    try { await link.draw(can.map((e, i) => ({ kind: "tag" as InkKind, n: e.n, at: [], text: String(i + 1), colour: "" })), false); } catch (e) { m.marks.clear(); return fail(e, "Could not show numbers here"); }
+    return ok("Say a number to press it");
+  } },
+  number: { args: "", about: "", own: true, acts: true, risk: (a, { link }) => { const n = mind(link).marks.get(num(a.n) ?? -1)?.name ?? ""; return FINAL.test(n) ? ready(n) : null; }, async run(a, { link }) {
+    const m = mind(link).marks.get(num(a.n) ?? -1), kind = str(a.kind); if (!m) return no(`There is no number ${num(a.n) ?? ""} here`);
+    if (kind && !m.at) return no("For that Isle needs Screen Recording, so it knows where things are"); try { if (kind) await link.point(kind, ...m.at!, ...m.at!); else await link.act(m.n, "press", ""); return ok(m.name ? `Pressed ${short(m.name, 28)}` : `Pressed ${num(a.n)}`); } catch (e) { return fail(e, "That could not be pressed"); }
+  } },
   done: { args: '{"say":"Saved as Trip","expect":"Trip"}', about: "the last line of a job, when the commands just before it surely finish it. Isle looks for expect on the screen by itself; when it is there, the job is over and you need no other look", deep: true, run: () => ok("Checking") },
   "memory.add": { args: '{"text":"Signs emails with Best, Sam","app":""}', about: "only when they ask you to remember something from now on, about themselves or how they like things. app: when it counts in one app only", risk: (a, e, tainted) => (tainted && !norm(e.said ?? "").includes(norm(str(a.text, 240)).slice(0, 24)) ? `Remember “${short(str(a.text, 240), 90)}” from now on?` : null), run(a) {
     const t = str(a.text, 240); if (!t) return no("Remember what?"); if (/\b(?:password|passcode|pin (?:code|number|is)|card number|cvv|secret key|api key)\b/i.test(t)) return no("I do not keep passwords or codes");
@@ -409,6 +425,7 @@ export const TOOLS: Record<string, Tool> = {
   } },
   focus: { args: '{"n":3}', about: "", deep: true, acts: true, run: (a, e) => act(e, a, "focus") },
   fill: { args: '{"n":3,"text":""}', about: "replace the text of a field", deep: true, acts: true, run: (a, e) => act(e, a, "set") },
+  secret: { args: '{"n":4,"what":"password|pin|code|card number"}', about: "private, for field #n: the person says it, unseen by you", deep: true, acts: true, run: () => no("That only works in a request of the person's own") }, // session.ts asks for it
   remember: { args: '{"text":"Hotel Roma 120 a night, free on the 4th"}', about: "write down what you found and will need later. Earlier looks are taken away from you as you go on; this stays", deep: true, run: (a) => (str(a.text) ? ok(`Noted: ${str(a.text, 1500)}`, { data: "kept" }) : no("Remember what?")) },
   wait: { args: '{"seconds":1}', about: "let a page or app load (5 at most)", deep: true, acts: true, async run(a) { await new Promise((r) => setTimeout(r, Math.min(5, Math.max(0.2, num(a.seconds) ?? 1)) * 1000)); return ok("Waited"); } },
 };

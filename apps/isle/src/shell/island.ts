@@ -33,7 +33,7 @@ import { moveSel, rank, type Entry } from "./palette";
 import { settingsIndex, showSettingsGroup } from "../pages/settings";
 import { allWidgets } from "../widgets/registry";
 import { riskHtml } from "../widgets/agents/risk";
-import type { View } from "../voice/session";
+import type { Press, View } from "../voice/session";
 import { glowColours, mask, ring, snapUnit } from "./glow";
 import { visibleRows, subscribeAgents, answerAsk } from "../widgets/agents/store";
 import { hue, mark } from "../widgets/agents/view";
@@ -169,6 +169,7 @@ export class Island {
     this.root.append(this.compactEl, this.sheet);
     this.wrap.className = "float"; this.shadowEl.className = "ishadow"; this.glowEl.className = "aura"; this.glowEl.innerHTML = "<div><i></i></div>"; this.dockWrap.className = "dockwrap"; this.wrap.append(this.shadowEl, this.glowEl, this.root, this.dockWrap);
     this.stage.append(this.wrap);
+    this.compactEl.addEventListener("click", (e) => { if ((e.target as HTMLElement).closest("[data-v=mic]")) { e.stopPropagation(); this.onVoice?.("mic"); } });
     this.root.addEventListener("click", () => { const g = this.machine.state !== "open" ? this.glanced : null; if (g?.press) { this.endGlance(); g.press(); } else if (this.machine.state !== "open" && this.pill() === "clip") this.reveal("clipboard"); else this.machine.click(); });
     this.installSwipe(); this.installSkip();
     this.edgeEl.classList.add("outl"); this.edgeEl.append(this.edge); this.edgeEl.setAttribute("aria-hidden", "true"); this.edgeEl.style.display = "none"; this.root.after(this.edgeEl);
@@ -282,11 +283,12 @@ export class Island {
     const out: Kind[] = [], m = this.settings.musicActivity;
     if (this.glanced && !this.talking) out.push("glance");
     if (this.live.has("clip")) out.push("clip"); // only for a moment, so it goes before everything
-    if (this.live.has("voice")) out.push("voice");
+    if (this.live.has("voice") && !this.aside) out.push("voice");
     if (this.live.has("music") && m !== "off" && (m === "keep" || performance.now() - this.musicSince < 6000)) out.push("music");
     if (this.live.has("timer") && this.settings.timerPill) out.push("timer");
     const ag = this.live.get("agents");
     if (ag !== undefined && this.settings.agentsPill && (ag.includes("waiting") || performance.now() - this.agentsSince < 5000)) out.push("agents");
+    if (this.live.has("voice") && this.aside) out.push("voice"); // waiting for its name all day long: anything else is of more interest
     return out;
   }
   /** What the closed island shows: one pill, by priority (voice, music, timer, agents). */
@@ -338,7 +340,7 @@ export class Island {
     }
     else if (kind === "music") { left = art; right = bars ? eq : `<span class="cpause"></span>`; }
     else if (kind === "voice") {
-      left = voiceMark(markOf(this.voice)); right = this.voice.open || this.voice.k === "listening" ? `<span class="vmic">${icons.mic}</span>` : "";
+      left = voiceMark(markOf(this.voice)); right = this.micSign("span");
     }
     else if (kind === "clip") { left = `<img class="cthumb cshot" alt="Screenshot" src="${this.live.get("clip")!}">`; right = `<span class="cglyph">${icons.check}</span>`; }
     else if (kind === "timer") { left = `<span class="cglyph">${icons.timer}</span>`; right = `<span class="tnum cval">${(this.live.get("timer") ?? "").replace(/</g, "&lt;")}</span>`; }
@@ -537,17 +539,28 @@ export class Island {
     if (this.askEl.hidden !== twice) { this.askEl.hidden = twice; this.measure(); }
   }
   // ---- voice: comes down alone from the closed notch, and joins the bottom of the island when that is open
-  private voice: View = { k: "idle", rest: false, dictate: false, handsFree: false, heard: "", say: "", acts: [], ask: null, ok: true, job: false, tell: false, opening: false, open: false, aloud: false, helpers: [], by: "" };
+  private voice: View = { k: "idle", rest: false, dictate: false, handsFree: false, heard: "", say: "", acts: [], ask: null, ok: true, job: false, tell: false, opening: false, open: false, muted: false, waits: false, secret: false, aloud: false, helpers: [], by: "" };
   private voiceEl = document.createElement("div");
   private voiceHold: (() => void) | null = null; private voiceT = 0;
-  onVoice: ((a: "yes" | "no" | "stop" | `stop:${number}`) => void) | null = null;
+  onVoice: ((a: Press) => void) | null = null;
+  /** The microphone's own button: open, or turned off by the person. Nothing while it is closed anyway. */
+  private micSign(tag: "span" | "button") {
+    const v = this.voice, on = v.open || (v.k === "listening" && !v.opening); if (!on && !v.muted) return "";
+    const what = v.muted ? "Turn the microphone on" : "Turn the microphone off", on_ = navigator.platform || navigator.userAgent, key = /Mac|iPhone|iPad/.test(on_) ? "⌃⌥M" : /Win/.test(on_) ? "Ctrl+Alt+M" : "";
+    return `<${tag} class="${tag === "button" ? "ibtn " : ""}vmic${v.muted ? " off" : ""}" data-v="mic"${tag === "button" ? ` aria-pressed="${v.muted}"` : ' role="button"'} aria-label="${what}" title="${what}${key ? ` (${key})` : ""}">${v.muted ? icons.micOff : icons.mic}</${tag}>`;
+  }
   /** Something to show below the notch. Resting between requests, voice is only an orb beside the camera. */
+  /** Turned off by a click, the sign stays in view: a second click on it goes on listening. */
+  private get aside() { return this.idling && !(this.voice.muted && !this.settings.voiceWake); }
+  private get idling() { const v = this.voice; return v.rest && (v.waits || v.muted); }
   private get talking() { return this.voice.k !== "idle" && !this.voice.rest; }
   setVoice(v: View) {
     const was = this.voice, shown = this.talking; this.voice = v;
     if ((was.k === "idle") !== (v.k === "idle")) this.setLive("voice", v.k !== "idle", v.k);
     if (!this.talking) {
-      if (!shown) { if (was.k !== v.k) this.kick(); return; }
+      if (this.mutedBar()) { this.voiceHold?.(); this.voiceHold = null; this.refreshPill(); this.kick(); return; }
+      if (was.muted !== v.muted || was.waits !== v.waits || (was.rest !== v.rest && !shown)) this.refreshPill();
+      if (!shown) { if (this.voiceEl.isConnected && !this.askOnly) { this.voiceEl.remove(); this.measure(); } if (was.k !== v.k) this.kick(); return; }
       const drop = () => { this.voiceHold?.(); this.voiceHold = null; };
       if (this.askOnly && !this.asks.length) { drop(); if (this.machine.held) this.endAskOnly(); else this.machine.escape(); this.kick(); return; } // straight back up, with the words still there while they fade
       this.voiceEl.remove(); this.measure(); this.kick(); clearTimeout(this.voiceT); this.voiceT = setTimeout(drop, this.askOnly ? 0 : 1800) as unknown as number; // what changed stays in view a moment
@@ -558,8 +571,12 @@ export class Island {
     this.drawVoice();
     if (!this.voiceHold) this.voiceHold = this.machine.hold();
     if (this.machine.state !== "open") { this.asking = true; this.machine.openNow(); this.asking = false; this.haptic("tick"); }
-    if (was.open !== v.open) this.drawCompact();
+    if (was.open !== v.open || was.muted !== v.muted) this.drawCompact();
     if (was.k !== v.k) { this.drawCompact(); if (v.k === "confirm") this.haptic("success"); this.kick(); }
+  }
+  /** In the island somebody opened by hand: one line with the button that turns the microphone on again. It never holds the island open. */
+  private mutedBar(): boolean {
+    const v = this.voice; if (!(v.muted && v.rest && v.k !== "idle" && this.machine.state === "open" && !this.askOnly)) return false; this.drawVoice(); return true;
   }
   /** Mic level 0..1 while listening: the light and the orb follow it. */
   setVoiceLevel(l: number) { this.wrap.style.setProperty("--lv", l.toFixed(2)); }
@@ -568,16 +585,16 @@ export class Island {
     const v = this.voice, e = this.voiceEl;
     if (!e.firstChild) { // built once: only the words change while someone is speaking
       e.className = "voicebar"; for (const t of ["mouseenter", "mouseleave"]) e.addEventListener(t, () => { if (e.classList.contains("mini")) requestAnimationFrame(() => this.measure()); }); e.setAttribute("role", "status"); e.setAttribute("aria-live", "polite");
-      e.innerHTML = `${voiceMark()}<span class="vdots" aria-hidden="true"></span><div class="vmain"><p class="vheard"></p><p class="vsay"></p><div class="vacts"></div><div class="vcrew"></div><div class="vask"><span></span><div><button class="chip sm" data-v="no"></button><button class="chip sm pri" data-v="yes"></button></div></div><button class="chip sm vfix" data-v="fix">Open settings</button><p class="vhint"></p></div><span class="vend"><span class="vmic" title="The microphone is open">${icons.mic}</span><button class="ibtn" data-v="stop" aria-label="Stop" title="Stop (Esc)">${icons.x}</button></span>`;
-      e.addEventListener("click", (ev) => { const b = (ev.target as HTMLElement).closest<HTMLElement>("[data-v]"); if (!b) return; ev.stopPropagation(); this.onVoice?.(b.dataset.v === "fix" ? "stop" : (b.dataset.v as "yes" | "no" | "stop" | `stop:${number}`)); if (b.dataset.v === "fix") { showSettingsGroup("voice"); this.reveal("settings"); } });
+      e.innerHTML = `${voiceMark()}<span class="vdots" aria-hidden="true"></span><div class="vmain"><p class="vheard"></p><p class="vsay"></p><div class="vacts"></div><div class="vcrew"></div><div class="vask"><span></span><div><button class="chip sm" data-v="no"></button><button class="chip sm pri" data-v="yes"></button></div></div><button class="chip sm vfix" data-v="fix">Open settings</button><p class="vhint"></p></div><span class="vend"><span class="vmicw"></span><button class="ibtn" data-v="stop" aria-label="Stop" title="Stop (Esc)">${icons.x}</button></span>`;
+      e.addEventListener("click", (ev) => { const b = (ev.target as HTMLElement).closest<HTMLElement>("[data-v]"); if (!b) return; ev.stopPropagation(); this.onVoice?.(b.dataset.v === "fix" ? "stop" : (b.dataset.v as Press)); if (b.dataset.v === "fix") { showSettingsGroup("voice"); this.reveal("settings"); } });
     }
     const q = (c: string) => e.querySelector<HTMLElement>(c)!, put = (el: HTMLElement, t: string) => { if (el.textContent !== t) el.textContent = t; el.hidden = !t; };
     e.dataset.k = v.k; e.dataset.size = this.settings.voiceSize; e.classList.toggle("bad", !v.ok); q(".vm").dataset.m = markOf(v);
-    q(".vmic").hidden = !(v.open || (v.k === "listening" && !v.opening));
+    const mic = this.micSign("button"), slot = q(".vmicw"); if (slot.dataset.h !== mic) { slot.dataset.h = mic; slot.innerHTML = mic; }
     // At work in another app it keeps to the notch itself, so it never covers what it is working on. Pointing at it shows more.
     e.classList.toggle("mini", v.job && !v.ask && !v.tell && v.ok && (v.k === "thinking" || v.k === "working"));
     // What was said. While it listens on after an answer, the answer stays until the next words arrive.
-    const empty = v.k === "listening" && !v.heard && !v.say && !v.acts.length && !v.ask, wait = empty ? (v.opening ? "Opening the microphone" : v.dictate ? "Say it, and Isle types it" : "Listening") : v.k === "thinking" && !v.heard ? "One moment" : "";
+    const empty = v.k === "listening" && !v.heard && !v.say && !v.acts.length && !v.ask, wait = v.muted && v.rest ? "The microphone is off" : empty ? (v.opening ? "Opening the microphone" : v.dictate ? "Say it, and Isle types it" : "Listening") : v.k === "thinking" && !v.heard ? "One moment" : "";
     const heard = q(".vheard"); put(heard, v.by ? (v.heard ? `${v.by}: ${v.heard}` : v.by) : v.heard || wait); heard.classList.toggle("ph", !v.heard && !v.by); heard.scrollTop = heard.scrollHeight;
     const settings = !v.ok && /[.]?\s*(?:See|in) Settings, Voice$/.test(v.say), say = q(".vsay"); put(say, settings ? v.say.replace(/[.]?\s*See Settings, Voice$/, "").replace(/,? (?:or )?(?:pick (?:another )?one|pick another one) in Settings, Voice$/i, "") : v.say); say.scrollTop = say.scrollHeight; q(".vfix").hidden = !settings;
     // Once there is an answer in words, a list of what went well only repeats it.
@@ -595,9 +612,9 @@ export class Island {
   }
   /** One quiet line for what is easy to miss: what to say, that speaking interrupts, that a yes is enough. */
   private voiceHint(v: View, empty: boolean) {
-    const el = this.voiceEl.querySelector<HTMLElement>(".vhint")!, cut = v.aloud && v.open && v.k === "done", kind = v.ask && v.k === "confirm" && v.open ? `ask:${v.ask.text}` : empty && !v.dictate && !v.opening ? "try" : cut ? "cut" : "";
+    const el = this.voiceEl.querySelector<HTMLElement>(".vhint")!, cut = v.aloud && v.open && v.k === "done", kind = v.secret ? "secret" : v.ask && v.k === "confirm" && v.open ? `ask:${v.ask.text}` : empty && !v.dictate && !v.opening ? "try" : cut ? "cut" : "";
     if (kind === this.hintFor) return; this.hintFor = kind; clearTimeout(this.hintT); const show = (t: string) => { el.textContent = t; el.hidden = !t; };
-    show(kind.startsWith("ask:") ? "Say yes or no, or what to change" : "");
+    show(kind.startsWith("ask:") ? "Say yes or no, or what to change" : kind === "secret" ? "Letter by letter or in words. “Capital” makes a letter big; “show it”, “start over” and “cancel” work too. Heard on this computer only, and no AI model gets it" : "");
     if (kind === "try") this.hintT = setTimeout(() => { const i = load("voice.tried", 0); save("voice.tried", (i + 1) % TRY.length); show(`Try “${TRY[i % TRY.length]}”`); this.measure(); this.kick(); }, 1600) as unknown as number;
     const told = kind === "cut" ? load("voice.told", 0) : 9; if (told < 5) { save("voice.told", told + 1); show("Just speak to interrupt"); }
   }
@@ -892,6 +909,7 @@ export class Island {
     if (this.askOnly && next !== "open") { clearTimeout(this.askEndT); this.askEndT = setTimeout(() => this.endAskOnly(), 400) as unknown as number; }
     if (next === "open" && !this.asking) this.endAskOnly(); // opened by hand while the last question was still fading
     if (next === "open") {
+      if (!this.asking) this.mutedBar();
       if (this.live.has("clip")) { clearTimeout(this.clipTimer); this.setLive("clip", false); }
       this.startClock(); this.root.setAttribute("data-open", ""); if (from !== "open" && this.machine.hovered) this.haptic("snap");
       if (from !== "open" && this.machine.hovered) { if (newsDue() && bridge.native && this.cur?.page.id !== "news") setTimeout(() => { if (this.machine.state === "open") this.news(true); }, 60); else this.tellEdit(); }
@@ -1003,7 +1021,7 @@ export class Island {
   showGlow(on: boolean) { if (on !== this.glowShow) { this.glowShow = on; this.kick(); } }
   /** The light around the island: while you talk to it, and while something goes on (Settings > Glow). */
   private drawGlow(L: number, top: number, w: number, h: number) {
-    const st = this.settings, open = this.machine.state === "open", talk = this.voice.k !== "idle" && st.glowVoice, show = this.glowShow && open;
+    const st = this.settings, open = this.machine.state === "open", talk = this.voice.k !== "idle" && !this.idling && st.glowVoice, show = this.glowShow && open;
     const has = (k: string) => this.live.has(k), why = this.mic && st.glowMic ? "mic" : has("music") && st.glowMusic ? "music" : has("agents") && st.glowAgents ? "agents" : has("timer") && st.glowTimer ? "timer" : "";
     const on = w > 1.5 && (talk || (st.glow !== "off" && (show || ((!!why || st.glowAlways) && (st.glowOpen || (!open && this.p.value < 0.2))))));
     const motion = this.motion() === "none" ? "still" : st.glowMotion, k = Math.min(1, st.glowStrength * (st.glow === "full" ? 1.6 : 1)), beat = st.glowReact && !talk && why === "music" && this.pill() === "music" && st.musicBars;

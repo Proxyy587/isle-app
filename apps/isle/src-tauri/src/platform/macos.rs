@@ -570,6 +570,7 @@ extern "C" fn on_hotkey(_: *mut c_void, event: *mut c_void, _: *mut c_void) -> i
         1 => { if down { let _ = a.emit("isle://toggle", ()); } } // Control+Option+Space: open or close
         2 => { let _ = a.emit("isle://voice", if down { "down" } else { "up" }); } // Control+Option+V: hold to talk
         3 => { let _ = a.emit("isle://voice", if down { "dictate-down" } else { "dictate-up" }); } // Control+Option+D: hold to dictate
+        5 => { if down { let _ = a.emit("isle://voice", "mute"); } } // Control+Option+M: the microphone off, and on again
         4 => { if down { let _ = a.emit("isle://voice", "escape"); } } // Escape, only while voice asks for it
         _ => {}
     }
@@ -583,8 +584,8 @@ unsafe fn add_hotkey(code: u32, mods: u32, id: u32) -> *mut c_void {
     if err == 0 { out } else { std::ptr::null_mut() }
 }
 
-/// Control+Option+Space opens or closes the island from any app; Control+Option+V talks and Control+Option+D dictates
-/// (the page ignores both while Voice is off). Carbon's RegisterEventHotKey needs no permission prompt (unlike an event
+/// Control+Option+Space opens or closes the island from any app; Control+Option+V talks, Control+Option+D dictates
+/// and Control+Option+M turns the microphone off and on (the page ignores all three while Voice is off). Carbon's RegisterEventHotKey needs no permission prompt (unlike an event
 /// tap) and no extra crate; the handler runs on the main thread.
 pub fn register_hotkey(app: &AppHandle) {
     if HOTKEY_APP.set(app.clone()).is_err() { return; }
@@ -593,6 +594,7 @@ pub fn register_hotkey(app: &AppHandle) {
     const SPACE: u32 = 49;
     const KEY_V: u32 = 9;
     const KEY_D: u32 = 2;
+    const KEY_M: u32 = 46;
     unsafe {
         let specs = [EventTypeSpec { class: KEYBOARD, kind: HOTKEY_PRESSED }, EventTypeSpec { class: KEYBOARD, kind: HOTKEY_RELEASED }];
         if InstallEventHandler(GetApplicationEventTarget(), on_hotkey, 2, specs.as_ptr(), std::ptr::null_mut(), std::ptr::null_mut()) != 0 { return; }
@@ -600,6 +602,7 @@ pub fn register_hotkey(app: &AppHandle) {
         add_hotkey(SPACE, CONTROL_OPTION, 1);
         add_hotkey(KEY_V, CONTROL_OPTION, 2);
         add_hotkey(KEY_D, CONTROL_OPTION, 3);
+        add_hotkey(KEY_M, CONTROL_OPTION, 5);
     }
 }
 

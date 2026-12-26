@@ -27,3 +27,5 @@
 .hink path { fill: none; stroke-linecap: round; stroke-linejoin: round; } .hink .ie { stroke: var(--iedge); stroke-width: 5.6; } .hink .il { stroke: var(--ink); stroke-width: 3.4; }
 .hink .it { fill: var(--ink); stroke: var(--iedge); stroke-width: 3.2; paint-order: stroke; stroke-linejoin: round; font: 600 21px/1.18 "Bradley Hand", "Segoe Print", "Ink Free", "Comic Neue", cursive; }
 @media (prefers-reduced-motion: reduce) { .hbody, .haim { transition: opacity .2s; transform: none; } }
+/* Numbers on what can be pressed: dark on yellow, so they are read at a glance on any page. */
+.itag rect { fill: #FFD60A; stroke: rgba(0, 0, 0, .55); stroke-width: 1; } .itag text { fill: #111113; font: 700 12px/1 system-ui, sans-serif; text-anchor: middle; }

@@ -58,7 +58,7 @@ export interface AskLink {
 export interface UpdateInfo { stage: "available" | "downloading" | "ready"; version: string; current: string; kind: "major" | "minor"; notes: string; percent?: number | null }
 
 /** "tap": Talk was chosen in the tray menu, which has no key-up. "escape" comes only while Isle is listening or working. */
-export type VoiceKey = "down" | "up" | "tap" | "dictate-down" | "dictate-up" | "dictate-tap" | "escape";
+export type VoiceKey = "down" | "up" | "tap" | "dictate-down" | "dictate-up" | "dictate-tap" | "mute" | "escape";
 export interface Bridge {
   /** The voice keys. */
   onVoiceKey(cb: (k: VoiceKey) => void): void;
@@ -201,7 +201,7 @@ function browserBridge(): Bridge {
   if (demo) setTimeout(() => askCbs.forEach((f) => f({ id: "h:demo:1", session: "demo", cwd: "~/Developer/isle", tool: "Bash", summary: "bun test src && git push origin main" })), 9000);
   return {
     assist: demoAssist(),
-    onVoiceKey(cb) { addEventListener("keydown", (e: KeyboardEvent) => { if (e.ctrlKey && e.altKey && e.code === "KeyV" && !e.repeat) cb("tap"); }); },
+    onVoiceKey(cb) { addEventListener("keydown", (e: KeyboardEvent) => { if (e.ctrlKey && e.altKey && !e.repeat) { if (e.code === "KeyV") cb("tap"); else if (e.code === "KeyM") cb("mute"); } }); },
     asks: {
       onAsk: (f) => askCbs.push(f), onDone: (f) => doneCbs.push(f),
       answer: (id, allow) => { doneCbs.forEach((f) => f(id)); answers.get(id)?.(allow ? "allow" : "deny"); answers.delete(id); },
