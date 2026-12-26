@@ -7,6 +7,11 @@ Format: `- **Area:** what you can do now.` Use Added / Changed / Fixed. No inter
 ## Unreleased
 
 ### Added
+- **Share files with your phone:** a new Share widget shows a code. Scan it with your phone's camera and a page opens, no app needed. Send photos and files to the computer, or from the computer to the phone, as many as you like and both ways at once. What you receive is in Downloads, in the Isle folder.
+- **Share with another computer:** type the six-digit code it shows, once. From then on the two find each other. Mac, Windows and Linux.
+- **As fast as your network and disk allow:** files go straight from one device to the other, encrypted, over every connection the two have in common. Nothing passes through a server. If the connection drops, it goes on where it stopped.
+- **Drop to send:** drag files to the notch and let go on the device they are for, or send them from the Shelf. The closed notch shows how far it is.
+- **Ask before receiving:** in Settings, Share, if you want to say yes to each delivery first.
 - **Microphone off and on:** the microphone sign beside the X is a button now. Click it, say “mute yourself”, use the menu bar, or press Control Option M (Control Alt M on Windows), and Isle hears nothing until you turn it back on. “Mute yourself for ten minutes” works too.
 - **Signs in and fills in forms:** ask Isle to sign you in, fill in a form or pay, and it does it. It uses a sign-in you have saved first. Otherwise you say your password or card number, letter by letter or in words. That is heard on your computer only, goes straight into the field, and no AI model, history or file ever gets it. Mac and Windows.
 - **Hands-free from the start:** switch on “Wait for Hey Isle” in Settings, Voice, and no key is needed at all. Only its name is listened for, on your computer. Mac and Windows.

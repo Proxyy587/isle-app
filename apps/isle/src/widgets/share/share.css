@@ -1,0 +1,44 @@
+/* The Share widget. The code stands on a light plate in every theme, as a camera needs it to, tinted with the accent. */
+.shr { container-type: inline-size; } .scell.shr:not(.bslot) { display: grid; gap: 12px; align-content: start; }
+.shr-top { display: grid; grid-template-columns: 196px minmax(0, 1fr); gap: 20px; align-items: center; }
+.shr-qr { aspect-ratio: 1; width: 100%; padding: 0; border-radius: 24px; background: color-mix(in srgb, var(--accent) 9%, #fff); overflow: hidden; display: grid; place-items: center; transition: transform .2s var(--ease); }
+.shr-qr path { fill: color-mix(in srgb, var(--accent) 34%, #06080c); } .shr-qr.sq { border-radius: 0; }
+.shr-qr > svg:not(.g) { width: 100%; height: 100%; display: block; }
+.shr-qr.none { background: var(--t1); } .shr-qr.none svg { width: 38px; height: 38px; fill: none; stroke: var(--ink3); stroke-width: 1.4; stroke-linecap: round; stroke-linejoin: round; color: var(--ink3); }
+.shr-qr.wait { animation: shr-wait 1.4s ease-in-out infinite alternate; } @keyframes shr-wait { to { background: var(--t2); } }
+.shr-side { display: grid; gap: 12px; min-width: 0; justify-items: stretch; }
+.shr-say b { display: block; color: var(--ink); font-size: 16px; font-weight: 600; letter-spacing: -.015em; } .shr-say span { display: block; margin-top: 3px; color: var(--ink2); font-size: 12px; line-height: 1.42; text-wrap: pretty; }
+.shr-code { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; color: var(--ink2); font-size: 12px; } .shr-code b { color: var(--ink); font-size: 19px; font-weight: 600; letter-spacing: .04em; white-space: nowrap; user-select: text; }
+.shr-enter { display: flex; gap: 6px; } .shr-enter input { flex: 1; min-width: 0; font-size: 12px; } .shr-enter .chip { height: 30px; }
+.shr-pick { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; color: var(--ink2); font-size: 12px; } .shr-pick .bad { color: var(--danger); }
+.shr-own { justify-self: start; margin-left: -6px; }
+.shr-ready { display: flex; align-items: center; gap: 8px; padding: 8px 8px 8px 14px; border-radius: 14px; background: color-mix(in srgb, var(--accent) 20%, transparent); color: var(--ink); font-size: 12px; } .shr-ready span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.shr-ready .ibtn { width: 22px; height: 22px; } .shr-ready .ibtn svg, .shr-peer .ibtn svg, .shr-do .ibtn svg { width: 12px; height: 12px; }
+.shr-peers, .shr-moves { display: grid; gap: 6px; } :is(.shr-peers, .shr-moves):empty { display: none; }
+.shr-peer, .shr-move { display: grid; grid-template-columns: 30px minmax(0, 1fr) auto auto; align-items: center; gap: 0 10px; padding: 8px 8px 8px 10px; border-radius: 14px; background: var(--t1); }
+.shr-ic { width: 30px; height: 30px; border-radius: 9px; display: grid; place-items: center; background: var(--t2); color: var(--ink); } .shr-ic svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+.shr-t { min-width: 0; display: grid; } .shr-t b { color: var(--ink); font-size: 12.5px; font-weight: 600; } .shr-t small { color: var(--ink2); font-size: 11px; } .shr-t :is(b, small) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.shr-peer.off { opacity: .55; } .shr-peer:not(.off) .shr-ic { color: var(--live, var(--ink)); }
+.shr-peer .ibtn, .shr-do .ibtn { width: 24px; height: 24px; } .shr-do { display: flex; gap: 6px; }
+.shr-move .meter { grid-column: 1 / -1; margin-top: 8px; } .shr-move .meter i { background: var(--accent); transition: width .22s linear; }
+.shr-move[data-s=done] .shr-ic { color: var(--live, var(--ink)); } .shr-move[data-s=failed] .shr-ic { color: var(--danger); } .shr-move[data-s=stopped] { opacity: .6; }
+.shr-foot { display: flex; align-items: center; gap: 8px; } .shr-foot > span { flex: 1; }
+.shr-f.met .shr-top { grid-template-columns: 124px minmax(0, 1fr); } .shr-f.met .shr-qr { border-radius: 17px; } .shr-f.met .shr-qr.sq { border-radius: 0; } .shr-f.met :is(.shr-say span, .shr-own) { display: none; } .shr-f.met .shr-side { gap: 10px; }
+/* files held over it */
+.shr-veil { display: none; position: absolute; inset: -2px; z-index: 4; gap: 10px; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); padding: 2px; background: var(--bg); }
+.shr.drag .shr-veil { display: grid; }
+.shr-tile { display: grid; align-content: center; justify-items: center; gap: 6px; padding: 12px; border-radius: 20px; background: var(--t1); color: var(--ink2); font-size: 12px; text-align: center; min-width: 0; transition: background .12s, box-shadow .12s; } .shr-tile b { color: var(--ink); font-size: 13px; font-weight: 600; max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
+.shr-tile svg { width: 30px; height: 30px; fill: none; stroke: currentColor; stroke-width: 1.4; stroke-linecap: round; stroke-linejoin: round; } .shr-tile.on { background: color-mix(in srgb, var(--accent) 24%, transparent); box-shadow: inset 0 0 0 2px var(--accent); color: var(--ink); }
+/* small: only the code, or what is moving. medium: the code and the words beside it */
+.shr-s { padding: 13px; } .shr-s .shr-top { display: grid; grid-template-columns: auto; justify-content: center; height: 100%; } .shr-s .shr-qr, .shr-m .shr-qr { width: 122px; border-radius: 16px; } .shr:is(.shr-s, .shr-m) .shr-qr.sq { border-radius: 0; } .shr:is(.shr-s, .shr-m, .shr-l) .shr-qr:hover { transform: scale(1.02); }
+.shr-s :is(.shr-side, .shr-ready, .shr-peers, .shr-foot), .shr-m :is(.shr-enter, .shr-pick, .shr-own, .shr-ready, .shr-foot, .shr-peers) { display: none; }
+.shr:is(.shr-s, .shr-m) .shr-moves { display: none; }
+.shr-m .shr-top { grid-template-columns: 122px minmax(0, 1fr); gap: 16px; height: 100%; } .shr-m .shr-code { display: grid; gap: 2px; font-size: 11px; } .shr-m .shr-side { gap: 10px; } .shr-m .shr-say b { font-size: 14px; }
+.shr-m.moving .shr-code { display: none; } .shr-m.moving .shr-moves { display: grid; position: absolute; left: 152px; right: 14px; bottom: 14px; } .shr-m.moving .shr-side { align-self: start; padding-top: 4px; }
+.shr-s.moving .shr-top { display: none; } .shr-s.moving .shr-moves { display: grid; margin: auto 0; }
+.shr:is(.shr-s, .shr-m).moving .shr-move:not(:first-child) { display: none; } .shr-s.moving .shr-move { background: none; padding: 0; }
+.shr-l .shr-top { grid-template-columns: 132px minmax(0, 1fr); gap: 14px; } .shr-l .shr-qr { border-radius: 17px; } .shr-l :is(.shr-own, .shr-pick:empty) { display: none; } .shr-l .shr-side { gap: 8px; } .shr-l .shr-code { font-size: 11px; } .shr-l .shr-code b { font-size: 17px; }
+.shr-l .shr-say b { font-size: 14px; } .shr-l :is(.shr-peers, .shr-moves) { overflow: auto; scrollbar-width: none; min-height: 0; } .shr-l .shr-moves { flex: 1; align-content: start; } .shr-l .shr-peers { flex: none; max-height: 96px; } .shr-l .shr-foot { margin-top: auto; }
+@media (prefers-reduced-motion: reduce) { .shr-qr, .shr-qr.wait { animation: none; transition: none; } }
+/* two of the looks have no round corners anywhere */
+html:is([data-theme=harbour], [data-theme=pixel]) .shr :is(.shr-ic, .shr-peer, .shr-move, .shr-ready, .shr-tile, .shr-veil) { border-radius: 0; }

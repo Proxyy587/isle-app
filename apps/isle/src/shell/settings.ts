@@ -90,6 +90,8 @@ export interface Settings {
   /** Other agents may use Isle as a tool (voice/guest.ts). Each session still asks. */
   agentTools: boolean;
   agentsPill: boolean;
+  /** Files from a connected phone or computer wait for a yes. */
+  shareAsk: boolean;
   /** Download new versions in the background and say so in the notch. Off: Isle only tells you one exists. */
   autoUpdate: boolean;
   /** Opt-in, off by default: once a day send a random install id, the version, the system and the chip (shell/ping.ts). Nothing else. */
@@ -244,6 +246,7 @@ export const DEFAULTS: Settings = {
   agentScan: true,
   agentTools: false,
   agentsPill: true,
+  shareAsk: false,
   autoUpdate: true,
   shareUsage: false,
   theme: "midnight",

@@ -198,6 +198,11 @@ const ALL: Group[] = [
       { k: "screenshotCopy", label: "Copy screenshots automatically", kind: "switch", hint: "A new screenshot goes straight to the clipboard, and is kept here" },
     ] },
   ] },
+  { id: "share", name: "Share", tint: "#34C759", icon: "share", about: "Files to and from your phone and other computers", cards: [
+    { rows: [
+      { k: "shareAsk", label: "Ask before receiving", kind: "switch", hint: "Files from a connected device wait until you accept them. Off: they go straight to Downloads, in the Isle folder" },
+    ] },
+  ] },
   { id: "packs", name: "Packs", tint: "#FF9F0A", icon: "layout", about: "A ready-made set of screens, widgets and colour", gap: true, cards: [{ rows: [{ k: "pack", label: "Pack", kind: "packs", hint: "Sets your screens, widgets and colour in one go" }] }] },
   { id: "about", name: "General", tint: "#98989D", icon: "gear", about: "Notifications, updates and privacy", cards: [
     { title: "Notifications", rows: [

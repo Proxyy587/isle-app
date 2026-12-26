@@ -11,7 +11,7 @@ const ALSO: Record<string, string> = {
   "music player": "player", music: "player", player: "player", song: "player", "now playing": "player", volume: "audio", sound: "audio", "to do": "tasks", "to do list": "tasks", "todo list": "tasks", todo: "tasks", todos: "tasks", "task list": "tasks", task: "tasks",
   "note pad": "notes", note: "notes", "voice memos": "memo", recorder: "memo", "voice recorder": "memo", "stop watch": "stopwatch", countdown: "timer", pomodoro: "timer", mirror: "camera", webcam: "camera", color: "colour", "color picker": "colour", "colour picker": "colour",
   battery: "thismac", disk: "thismac", "this computer": "thismac", "this mac": "thismac", cpu: "system", memory: "system", "system stats": "system", stats: "system", "keep awake": "awake", caffeine: "awake", teleprompter: "prompter", script: "prompter", "clipboard history": "clipboard",
-  "agent list": "agents", "coding agents": "agents", date: "time", "analog clock": "clock", lyric: "lyrics", "password generator": "generate", passwords: "generate", "needs you": "now", "alarm clock": "alarm", files: "shelf", notification: "notifications", alerts: "notifications",
+  "agent list": "agents", "coding agents": "agents", date: "time", "analog clock": "clock", lyric: "lyrics", "password generator": "generate", passwords: "generate", "needs you": "now", "alarm clock": "alarm", files: "shelf", "file sharing": "share", "share files": "share", "send files": "share", "qr code": "share", airdrop: "share", "phone link": "share", notification: "notifications", alerts: "notifications",
 };
 
 export function findWidget(name: string): CatalogEntry | null {
