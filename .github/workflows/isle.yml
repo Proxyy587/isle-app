@@ -37,7 +37,12 @@ jobs:
           sudo apt-get install -y --no-install-recommends vlc-bin vlc-plugin-base
           dbus-run-session -- cargo test --lib media_linux -- --include-ignored --test-threads 1
           python3 -c "import wave; w=wave.open('/tmp/harbour.wav','wb'); w.setparams((1,2,8000,0,'NONE','')); w.writeframes(bytes(2*8000*60))"
-          ISLE_REAL_PLAYER=harbour dbus-run-session -- sh -c 'cvlc --control dbus --aout dummy /tmp/harbour.wav & cargo test --lib talks_to_a_real_player -- --include-ignored; r=$?; kill %1 2>/dev/null; exit $r'
-      - run: bunx tauri build
+          ISLE_REAL_PLAYER=harbour dbus-run-session -- sh -c 'cvlc --control dbus --aout dummy /tmp/harbour.wav & cargo test --lib talks_to_a_real_player -- --include-ignored --nocapture; r=$?; kill %1 2>/dev/null; exit $r'
+      - name: Build (the number is between the newest release and the next, so whoever tries it still gets the next one)
+        shell: bash
+        run: |
+          V=""
+          if [ "$RUNNER_OS" = Linux ]; then V="$(curl -fsSL https://github.com/Proxyy587/isle-app/releases/latest/download/latest.json | jq -r .version | sed 's/^v//' | awk -F. 'NF==3{print $1"."$2"."$3+1"-1"}')"; fi
+          if [ -n "$V" ]; then bunx tauri build --config "{\"version\":\"$V\"}"; else bunx tauri build; fi
       - uses: actions/upload-artifact@v4
         with: { name: "isle-${{ matrix.os }}", path: "apps/isle/src-tauri/target/release/bundle/**" }

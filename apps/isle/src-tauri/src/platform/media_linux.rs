@@ -239,7 +239,7 @@ mod tests {
     #[ignore = "needs a real player on the session bus"]
     fn talks_to_a_real_player() {
         let Ok(file) = std::env::var("ISLE_REAL_PLAYER") else { return };
-        let until = |what: &str, ok: &dyn Fn(&Media) -> bool| { for _ in 0..100 { if media().is_some_and(|m| ok(&m)) { return; } std::thread::sleep(Duration::from_millis(100)); } panic!("{what}: {:?}", media()); };
+        let until = |what: &str, ok: &dyn Fn(&Media) -> bool| { for _ in 0..100 { if let Some(m) = media().filter(|m| ok(m)) { println!("{what}: {} in {:?}, playing {}, at {:.1} of {:.1} s", m.title, m.app, m.playing, m.position, m.duration); return; } std::thread::sleep(Duration::from_millis(100)); } panic!("{what}: {:?}", media()); };
         until("the song shows", &|m| m.title.contains(&file) && m.playing && m.duration > 50.0 && m.app.as_deref() == Some("vlc"));
         command(MediaCommand::Seek(30.0));
         until("it jumps", &|m| (29.0..40.0).contains(&m.position));
