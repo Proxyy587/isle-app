@@ -53,6 +53,8 @@ export interface AssistLink {
   sayMore(text: string, voice: string): void;
   /** Is it still speaking? */
   saying(): Promise<boolean>;
+  /** The better ear that Isle can fetch (src-tauri/src/ear.rs). */
+  ear: Ear;
   /** The natural voice that Isle can fetch. */
   natural: Natural;
   apps(): Promise<string[]>;
@@ -154,6 +156,10 @@ const nativeLink = (call: Call): AssistLink => ({
   speechCancel: () => call("speech_cancel"),
   onSpeech: (cb) => listenTo<SpeechEvent>("isle://speech", cb),
   ...speaker(call),
+  ear: {
+    state: () => call<EarState>("ear_state"), stop: () => { void call("ear_get_stop").catch(() => {}); }, remove: () => call("ear_remove"),
+    get: async (on) => { const { Channel } = await import("@tauri-apps/api/core"), c = new Channel<number>(); c.onmessage = on; await call("ear_get", { on: c }); },
+  },
   apps: () => call("control_apps"),
   front: () => call("control_front"),
   openApp: (name) => call("control_open_app", { name }),
@@ -208,6 +214,10 @@ const nativeLink = (call: Call): AssistLink => ({
 });
 
 /** The browser stand-in keeps a list of what it was asked to do (`did`), which is what the hand tests look at. */
+/** An open speech model on this computer. `can`: it runs here. */
+export interface EarState { can: boolean; ready: boolean; bytes: number }
+export interface Ear { state(): Promise<EarState>; /** `on` hears how far it is, 0 to 1. At 1 it is still being made ready. */ get(on: (part: number) => void): Promise<void>; stop(): void; remove(): Promise<void> }
+const demoEar = (): Ear => { let ready = false; return { state: async () => ({ can: true, ready, bytes: 632e6 }), get: async (on) => { for (let i = 1; i <= 20; i++) { await new Promise((r) => setTimeout(r, 60)); on(i / 20); } ready = true; }, stop: () => {}, remove: async () => { ready = false; } }; };
 const demoNatural = (): Natural => { let have: string[] = []; return { state: async () => ({ ready: have.length > 0, have, bytes: have.length ? 78e6 : 0 }), get: async (v, on) => { for (let i = 1; i <= 20; i++) { await new Promise((r) => setTimeout(r, 60)); on(i / 20); } have = [...have, v]; }, stop: () => {}, remove: async () => { have = []; } }; };
 const byHour = (n: number, end: number) => { const w = Array.from({ length: end }, (_, h) => (h < Math.min(9, end - 1) ? 0 : Math.abs(Math.sin(h * 1.7 + n)))), sum = w.reduce((a, b) => a + b, 0) || 1; return Object.fromEntries(w.flatMap((x, h) => (x ? [[h, Math.round((n * x) / sum)]] : []))); };
 function demoUsage(): UsedBook {
@@ -227,7 +237,7 @@ export function demoAssist(): AssistLink & { did: string[]; reply: string[]; hea
     speechSupport: async (): Promise<SpeechSupport> => ({ available: true, onDevice: true, permission: "granted", hint: "" }),
     speechStart: async (_lang: string, _vocab: string[], over: boolean) => { setTimeout(() => link.hear({ t: "ready", clean: over }), 20); }, speechStop: async () => {}, speechCancel: async () => {},
     onSpeech: (f: (e: SpeechEvent) => void) => { speech.push(f); },
-    say: (t: string) => { if (t) void note(`say ${t}`); }, sayMore: (t: string) => { void note(`more ${t}`); }, saying: async () => false, natural: demoNatural(),
+    say: (t: string) => { if (t) void note(`say ${t}`); }, sayMore: (t: string) => { void note(`more ${t}`); }, saying: async () => false, natural: demoNatural(), ear: demoEar(),
     apps: async () => ["Safari", "Notes", "Spotify", "Visual Studio Code", "Calendar", "Mail", "Terminal"], front: async () => "Safari",
     openApp: async (n: string) => { await note(`open ${n}`); return n; }, quitApp: async (n: string) => { await note(`quit ${n}`); return n; },
     openUrl: (u: string) => note(`url ${u}`), keys: (c: string, n: number) => note(`keys ${c} ${n}`), type: (t: string) => note(`type ${t}`), erase: async (t: string) => { await note(`erase ${t}`); return true; }, scroll: (n: number) => note(`scroll ${n}`),

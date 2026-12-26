@@ -185,7 +185,9 @@ export interface Settings {
   voiceHands: "app" | "quick";
   /** It asks before every step in another app, not only before what cannot be taken back. */
   voiceAsk: boolean;
-  /** What is dictated is tidied by the chosen model before it is typed. */
+  /** "nice": what is dictated is written as one would write it (voice/write.ts). "exact": every word, only without um and uh. */
+  voiceWrite: "nice" | "exact";
+  /** The chosen model may go over it too, which costs tokens. */
   voicePolish: boolean;
   /** "" follows the system, else a language tag such as en-GB. */
   voiceLang: string;
@@ -290,7 +292,8 @@ export const DEFAULTS: Settings = {
   voicePointerSay: false,
   voiceHands: "app",
   voiceAsk: false,
-  voicePolish: true,
+  voiceWrite: "nice",
+  voicePolish: false,
   voiceScreen: true,
   voiceLang: "",
   voiceVocab: "",
@@ -362,12 +365,15 @@ export function normalize(raw: unknown): Settings {
   if (!["fast", "normal"].includes(n.voiceMode)) n.voiceMode = "fast";
   // v15: voice arrived, and the glow became one you can see. The old stored values were defaults nobody had chosen on a page.
   if (!(o.pagesSeen as string[] | undefined)?.includes?.("v15")) { n.voice = true; if (n.glowStrength === 0.3) n.glowStrength = DEFAULTS.glowStrength; }
+  // v16: rules on this computer write dictation now. The model costs tokens, so it is only used by those who ask for it.
+  if (!(o.pagesSeen as string[] | undefined)?.includes?.("v16")) n.voicePolish = false;
+  if (!["nice", "exact"].includes(n.voiceWrite)) n.voiceWrite = "nice";
   if (!/^[a-z]{0,20}$/.test(n.voiceBrain)) n.voiceBrain = "";
   for (const k of ["voiceFastModel", "voiceNormalModel"] as const) if (!/^[\w./:@+-]{0,120}$/.test(n[k])) n[k] = "";
   if (!/^[A-Za-z-]{0,12}$/.test(n.voiceLang)) n.voiceLang = "";
   n.pack = n.pack.slice(0, 24);
   n.voiceVocab = n.voiceVocab.slice(0, 400);
-  n.pagesSeen = ["v10", "v13", "v14", "v15"];
+  n.pagesSeen = ["v10", "v13", "v14", "v15", "v16"];
   return n;
 }
 

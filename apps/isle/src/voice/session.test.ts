@@ -233,15 +233,27 @@ test("a game whose board can be read off the screen needs the model only to find
 
 // ---- dictation, permissions, the cursor
 const dictated = async (text: string, other?: string) => { voice.key("dictate-down"); await settle(400); link.hear({ t: "ready" }); voice.key("dictate-up"); link.hear({ t: "final", text, other }); await until(() => voice.view.k === "done"); };
-test("dictation is tidied by the chosen model, which hears both versions", async () => {
+test("dictation is tidied by the chosen model when that is wanted, which hears both versions", async () => {
+  stage.settings.voicePolish = true;
   const ask = link.ask; let sent = ""; link.ask = (a) => { sent = a.turns[0]!.text; return ask(a); }; link.reply.push("Can you send me the report by six?");
   await dictated("um can you send me the report by five no by six", "can you send me the report by 5 no by 6"); expect(link.did).toEqual(["type Can you send me the report by six?"]); expect(sent).toContain("<second>"); link.ask = ask;
 });
 test("a model that answers instead of tidying is not listened to, and a lost one costs no words", async () => {
+  stage.settings.voicePolish = true;
   link.reply.push("I am sorry, but as an assistant I have no access to your calendar or to anybody else's plans for the coming week."); await dictated("what are we doing on friday evening then"); expect(link.did).toEqual(["type What are we doing on friday evening then"]);
   link.did.length = 0; const ask = link.ask; link.ask = async () => { throw new Error("offline"); }; await dictated("so we should talk about the budget"); expect(link.did).toEqual(["type  So we should talk about the budget"]); link.ask = ask;
 });
 test("no model chosen: dictation goes nowhere", async () => { stage.settings.voiceBrain = ""; let asked = 0; link.ask = async () => { asked++; }; await dictated("please write this down for me now"); expect(asked).toBe(0); expect(link.did).toEqual(["type Please write this down for me now"]); });
+test("dictation is written nicely without any model", async () => {
+  stage.settings.voiceBrain = "claude"; let asked = 0; const ask = link.ask; link.ask = async () => { asked++; };
+  await dictated("So basically, um, the meeting is on Thursday, no wait, Friday at three thirty, you know."); expect(link.did).toEqual(["type The meeting is on Friday at 3:30."]);
+  link.did.length = 0; await dictated("Open versus code first.", "open VS Code first"); expect(link.did).toEqual(["type  Open VS Code first."]);
+  link.did.length = 0; stage.settings.voiceWrite = "exact"; await dictated("I'm gonna um go now, you know."); expect(link.did).toEqual(["type  I'm gonna go now, you know."]); expect(asked).toBe(0); link.ask = ask;
+});
+test("a short line in a chat has no full stop, and a sentence that was cut goes on small", async () => {
+  link.front = async () => "WhatsApp"; await dictated("On my way."); expect(link.did).toEqual(["type On my way"]);
+  link.did.length = 0; await dictated("But I will be late. Sorry about that."); expect(link.did).toEqual(["type  but I will be late. Sorry about that."]);
+});
 test("line breaks never send a message or run a command", async () => {
   stage.settings.voicePolish = false; link.focus = async () => ({ app: "WhatsApp", title: "", role: "field", name: "Message", secure: false }); await dictated("hello new line how are you"); expect(link.did).toEqual(["type Hello", "keys shift+enter 1", "type How are you"]);
   link.did.length = 0; link.front = async () => "Terminal"; link.focus = async () => ({ app: "Terminal", title: "", role: "field", name: "", secure: false }); await dictated("ls new line pwd"); expect(link.did).toEqual(["type  ls pwd"]);
