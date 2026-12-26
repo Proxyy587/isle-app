@@ -12,7 +12,7 @@ const fmt = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).p
 const NOTE = glyph("music");
 /** The words of the song: lines with a note beside them. */
 const LYR = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h10M4 17h7"/><circle cx="18" cy="16" r="2.4"/><path d="M20.4 16V9"/></svg>';
-const SRC_NAME: Record<string, string> = { Spotify: "Spotify", Music: "Apple Music" };
+const SRC_NAME: Record<string, string> = { Spotify: "Spotify", Music: "Apple Music", spotify: "Spotify", firefox: "Firefox", chrome: "Chrome", chromium: "Chromium", brave: "Brave", vlc: "VLC", rhythmbox: "Rhythmbox", mpv: "mpv" };
 
 // A bright version of the cover's average colour, used flat on the progress bar and the wave. Cheap: an 8x8 canvas.
 function tint(img: HTMLImageElement): string | null {
@@ -66,8 +66,8 @@ register({
     };
     const render = () => {
       const m = music.get();
-      $("[data-title]").textContent = m?.title ?? "Nothing playing";
-      $("[data-artist]").textContent = m ? m.artist : "Play something in any media app";
+      $("[data-title]").textContent = m?.title ?? (music.can() ? "Nothing playing" : "Music is not available");
+      $("[data-artist]").textContent = m ? m.artist : music.can() ? "Play something in any media app" : "This desktop does not share what is playing";
       const a = $("[data-art]"), src = music.art();
       if (src) {
         if (artSrc !== src) {
