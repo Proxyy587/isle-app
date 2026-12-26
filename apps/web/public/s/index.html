@@ -1,0 +1,210 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; worker-src blob:; connect-src 'self' https:; img-src data: blob:; base-uri 'none'; form-action 'none'">
+<meta name="isle-share" content="1"><meta name="robots" content="noindex"><meta name="referrer" content="no-referrer">
+<meta name="theme-color" content="#f6f4ef" media="(prefers-color-scheme: light)"><meta name="theme-color" content="#0e0e10" media="(prefers-color-scheme: dark)">
+<title>Isle</title>
+<!-- The page a phone opens after scanning the code in Isle's notch. This one file is served by isleapp.site/s and by every
+computer running Isle. It holds no data, loads nothing else, and sends files only to the computer in the code. -->
+<style>
+:root{--bg:#f6f4ef;--card:#fff;--ink:#17171a;--soft:#6c6b70;--line:rgba(23,23,26,.09);--tint:#17171a;--on:#fff;--good:#1f8a50;--bad:#c0392b;--track:rgba(23,23,26,.08)}
+@media(prefers-color-scheme:dark){:root{--bg:#0e0e10;--card:#19191c;--ink:#f4f3f1;--soft:#9b9aa0;--line:rgba(255,255,255,.08);--tint:#f4f3f1;--on:#131315;--good:#58d190;--bad:#ff7b6e;--track:rgba(255,255,255,.1)}}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html{height:100%}body{margin:0;min-height:100dvh;background:var(--bg);color:var(--ink);font:16px/1.4 -apple-system,BlinkMacSystemFont,"SF Pro Text",Roboto,system-ui,sans-serif;-webkit-font-smoothing:antialiased;display:flex;flex-direction:column;max-width:520px;margin:0 auto;padding:max(14px,env(safe-area-inset-top)) 18px max(18px,env(safe-area-inset-bottom))}
+header{display:flex;justify-content:center;padding:2px 0 22px}
+.isle{display:flex;align-items:center;gap:9px;height:38px;padding:0 17px;border-radius:99px;background:#000;color:#fff;font-size:14px;font-weight:560;letter-spacing:-.01em;max-width:100%;transition:padding .35s cubic-bezier(.3,1.3,.5,1)}
+.isle span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.isle i{width:8px;height:8px;border-radius:50%;background:#8b8a90;flex:none;transition:background .3s}.on .isle i{background:#58d190}.off .isle i{background:#ffb454}
+main{flex:1;display:flex;flex-direction:column;gap:12px}
+h1{font-size:26px;line-height:1.18;letter-spacing:-.025em;font-weight:660;margin:0;text-wrap:balance}p{margin:8px 0 0;color:var(--soft);text-wrap:pretty}
+.say{margin:auto 0;text-align:center;padding:12px 6px 60px}
+button,.btn{font:inherit;font-weight:600;color:var(--on);background:var(--tint);border:0;border-radius:99px;padding:14px 22px;min-height:50px;cursor:pointer;text-decoration:none;display:inline-flex;align-items:center;justify-content:center;gap:8px;transition:transform .12s,opacity .2s}button:active,.btn:active{transform:scale(.97)}
+.say .btn,.say button{margin-top:22px}
+button:focus-visible,.btn:focus-visible{outline:3px solid #3b82f6;outline-offset:2px}
+#pick{width:100%;border-radius:26px;padding:34px 20px;flex-direction:column;gap:5px;font-size:19px;letter-spacing:-.015em}
+#pick svg{width:30px;height:30px;margin-bottom:5px}#pick small{font-weight:450;font-size:14px;opacity:.68}
+#rows{display:grid;gap:9px}
+.row{background:var(--card);border-radius:19px;padding:13px 15px;box-shadow:0 0 0 1px var(--line);display:grid;grid-template-columns:1fr auto;gap:1px 12px;align-items:center;animation:in .35s cubic-bezier(.2,.9,.3,1)}
+@keyframes in{from{opacity:0;transform:translateY(8px)}}
+.row b{font-weight:580;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.row small{color:var(--soft);font-size:13.5px;font-variant-numeric:tabular-nums;grid-column:1}
+.row .end{grid-row:1/3;grid-column:2;display:flex;align-items:center;gap:8px}
+.row button,.row .btn{min-height:38px;padding:7px 16px;font-size:14.5px}.row .x{background:var(--track);color:var(--ink);padding:0;width:38px}
+.bar{grid-column:1/3;height:5px;border-radius:9px;background:var(--track);margin-top:10px;overflow:hidden}.bar i{display:block;height:100%;border-radius:9px;background:var(--tint);width:100%;transform-origin:left;transform:scaleX(0);transition:transform .2s linear}
+.good small{color:var(--good)}.bad small{color:var(--bad)}.good .bar,.bad .bar{display:none}
+.files{grid-column:1/3;display:grid;gap:7px;margin-top:9px;padding-top:10px;border-top:1px solid var(--line)}.files div{display:flex;gap:10px;align-items:center}.files span{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:14.5px}
+footer{padding-top:20px;text-align:center;font-size:13px;color:var(--soft)}
+[hidden]{display:none!important}
+@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style></head><body>
+<header><div class="isle" role="status" aria-live="polite"><i></i><span id="st">Isle</span></div></header>
+<main id="app"></main>
+<footer id="foot" hidden>Encrypted, and straight to your computer. Keep this page open.</footer>
+<input id="file" type="file" multiple hidden>
+<script>
+"use strict";
+const PIECE=2097152,$=(s,r=document)=>r.querySelector(s),app=$("#app"),enc=new TextEncoder,dec=new TextDecoder;
+const el=(t,c,x)=>{const e=document.createElement(t);if(c)e.className=c;if(x!=null)e.textContent=x;return e};
+const wait=(ms)=>new Promise(r=>setTimeout(r,ms)),hex=(b)=>[...b].map(x=>x.toString(16).padStart(2,"0")).join(""),unhex=(s)=>Uint8Array.from(s.match(/../g)||[],x=>parseInt(x,16));
+const size=(n)=>n>=1e9?(n/1e9).toFixed(n>=1e10?0:1)+" GB":n>=1e6?(n/1e6).toFixed(n>=1e7?0:1)+" MB":n>=1e3?Math.round(n/1e3)+" KB":n+" bytes";
+const left=(s)=>s<60?Math.max(1,Math.round(s))+" s left":s<3600?Math.round(s/60)+" min left":(s/3600).toFixed(1)+" h left";
+const files=(n)=>n===1?"1 file":n+" files";
+const ua=navigator.userAgent,apple=/iPhone|iPad|iPod/.test(ua)||(/Mac/.test(ua)&&navigator.maxTouchPoints>1),android=/Android/.test(ua);
+const NAME=/iPhone/.test(ua)?"iPhone":apple?"iPad":android?(/;\s*([^;)]+?)\s+Build\//.exec(ua)||[])[1]||"Android phone":/Mac/.test(ua)?"Mac browser":/Windows/.test(ua)?"Windows browser":"Browser";
+
+/* What the code says: where the computer is, how to recognise it, and the secret that shows we saw its screen. Browsers never
+   send the part after # anywhere. It is taken out of the address and kept only while this tab is open. */
+const keep={get(k){try{return sessionStorage.getItem("isle."+k)}catch{return null}},set(k,v){try{v==null?sessionStorage.removeItem("isle."+k):sessionStorage.setItem("isle."+k,v)}catch{}}};
+const own=/^\d+\.\d+\.\d+\.\d+$/.test(location.hostname);
+if(location.hash.length>40){if(keep.get("code")!==location.hash.slice(1)){keep.set("code",location.hash.slice(1));keep.set("token",null)}history.replaceState(null,"",location.pathname+location.search)}
+const code=(()=>{try{const b=Uint8Array.from(atob((keep.get("code")||"").replace(/-/g,"+").replace(/_/g,"/")),c=>c.charCodeAt(0));if(b[0]!==1||b.length<55)return null;const a=[];for(let i=51;i+4<=b.length;i+=4)a.push(b.slice(i,i+4).join("."));return{raw:keep.get("code"),port:b[1]<<8|b[2],secret:hex(b.slice(3,19)),hash:b.slice(19,51),addrs:a}}catch{return null}})();
+let token=keep.get("token"),pc="your computer";
+
+// ---- two roads to the computer; both give {say(msg), piece(id,n,blob,seen), close} ----
+const WT=(()=>{
+  async function open(hear,took){
+    const o={serverCertificateHashes:[{algorithm:"sha-256",value:code.hash}],congestionControl:"throughput"},all=code.addrs.map(a=>new WebTransport(`https://${a}:${code.port}/isle`,o));
+    all.forEach(t=>t.closed.catch(()=>{}));
+    let t;try{t=await Promise.race([Promise.any(all.map(t=>t.ready.then(()=>t))),wait(!own&&android?40000:15000).then(()=>{throw 0})])}catch{all.forEach(t=>{try{t.close()}catch{}});throw new Error("unreachable")}
+    all.forEach(x=>{if(x!==t)try{x.close()}catch{}});
+    const c=await t.createBidirectionalStream(),w=c.writable.getWriter(),r=c.readable.getReader();
+    const say=(m)=>{const j=enc.encode(JSON.stringify(m)),b=new Uint8Array(4+j.length);new DataView(b.buffer).setUint32(0,j.length,true);b.set(j,4);return w.write(b)};
+    await say({t:"hello",name:NAME,key:token||code.secret});
+    let gone;const over=new Promise(r=>gone=r);t.closed.then(gone,gone);
+    let hi;const first=new Promise((a,b)=>hi=[a,b]);
+    (async()=>{let buf=new Uint8Array(0);try{for(;;){const{value,done}=await r.read();if(done)break;const n=new Uint8Array(buf.length+value.length);n.set(buf);n.set(value,buf.length);buf=n;
+      while(buf.length>=4){const l=new DataView(buf.buffer,buf.byteOffset).getUint32(0,true);if(buf.length<4+l)break;const m=JSON.parse(dec.decode(buf.subarray(4,4+l)));buf=buf.slice(4+l);if(hi){const h=hi;hi=null;m.t==="welcome"?h[0](m):h[1](new Error("old"));continue}hear(m)}}}catch{}if(hi)hi[1](new Error("unreachable"));gone()})();
+    const m=await Promise.race([first,wait(10000).then(()=>{throw new Error("unreachable")})]);
+    (async()=>{try{const inc=t.incomingUnidirectionalStreams.getReader();for(;;){const{value,done}=await inc.read();if(done)break;take(value).catch(()=>{})}}catch{}})();
+    async function take(s){const r=s.getReader();let b=null,h=new Uint8Array(16),n=0,at=0,id,p;
+      for(;;){const{value:v,done}=await r.read();if(done)break;let i=0;if(n<16){i=Math.min(16-n,v.length);h.set(v.subarray(0,i),n);n+=i;if(n<16)continue;const d=new DataView(h.buffer);id=hex(h.subarray(0,8));p=d.getUint32(8,true);b=new Uint8Array(d.getUint32(12,true))}
+        if(i<v.length){b.set(v.subarray(i),at);at+=v.length-i;took(id,null,null,v.length-i)}}
+      if(b&&at===b.length)took(id,p,b,0)}
+    return{welcome:m,over,say,close:()=>t.close(),async piece(id,p,blob,seen){const s=await t.createUnidirectionalStream(),w=s.getWriter(),d=new Uint8Array(await blob.arrayBuffer()),h=new Uint8Array(16),v=new DataView(h.buffer);h.set(unhex(id));v.setUint32(8,p,true);v.setUint32(12,d.length,true);await w.write(h);
+      for(let i=0;i<d.length;i+=131072){await w.ready;const c=d.subarray(i,i+131072);await w.write(c);seen(c.length)}await w.close()}};
+  }
+  return{open};
+})();
+const WEB=(()=>{
+  async function open(hear){
+    const post=(p,m)=>fetch("/api/"+p,{method:"POST",headers:{"x-isle":token||""},body:JSON.stringify(m)});
+    let r;try{r=await post("hello",{t:"hello",name:NAME,key:token||code.secret})}catch{throw new Error("unreachable")}
+    if(!r.ok)throw new Error("old");
+    const m=await r.json();token=m.token;
+    const es=new EventSource("/api/events?k="+token);let gone;const over=new Promise(r=>gone=r);
+    es.onmessage=(e)=>hear(JSON.parse(e.data));es.onerror=()=>{es.close();gone()};
+    await Promise.race([new Promise(r=>es.onopen=r),over.then(()=>{throw new Error("unreachable")}),wait(10000).then(()=>{throw new Error("unreachable")})]);
+    return{welcome:m,over,say:(m)=>post("say",m),close:()=>{es.close();gone()},piece:(id,p,blob,seen)=>new Promise((ok,no)=>{const x=new XMLHttpRequest;let had=0;x.open("PUT",`/api/piece/${id}/${p}`);x.setRequestHeader("x-isle",token);x.upload.onprogress=(e)=>{seen(e.loaded-had);had=e.loaded};x.onload=()=>x.status===200?ok():no(new Error("lost"));x.onerror=()=>no(new Error("lost"));x.send(blob)})};
+  }
+  return{open};
+})();
+
+// ---- receiving over the direct road: pieces go to the phone's storage as they come, never all in memory ----
+const store=(()=>{
+  const src=`let hs={},dir,q=Promise.resolve();onmessage=(e)=>{q=q.then(()=>go(e.data))};const go=async(m)=>{try{dir=dir||await(await navigator.storage.getDirectory()).getDirectoryHandle("isle",{create:true});
+if(m.t==="tidy"){for await(const k of dir.keys())if(!Object.keys(hs).includes(k))await dir.removeEntry(k).catch(()=>{})}
+if(m.t==="open"){const f=await dir.getFileHandle(m.k,{create:true});const h=await f.createSyncAccessHandle();h.truncate(m.s);hs[m.k]=h}
+if(m.t==="put"){hs[m.k].write(m.b,{at:m.at});m.b=null}
+if(m.t==="shut"){if(hs[m.k]){hs[m.k].flush();hs[m.k].close();delete hs[m.k]}}
+if(m.t==="drop"){if(hs[m.k]){hs[m.k].close();delete hs[m.k]}await dir.removeEntry(m.k).catch(()=>{})}
+postMessage({n:m.n})}catch(e){postMessage({n:m.n,e:String(e&&e.name||e)})}}`;
+  let w,n=0;const wants={};
+  const ask=(m,tr)=>{if(!w){w=new Worker(URL.createObjectURL(new Blob([src],{type:"text/javascript"})));w.onmessage=({data:d})=>{const x=wants[d.n];delete wants[d.n];d.e?x[1](new Error(d.e)):x[0]()};w.onerror=()=>{for(const k in wants){wants[k][1](new Error("worker"));delete wants[k]}}}return new Promise((a,b)=>{m.n=++n;wants[m.n]=[a,b];w.postMessage(m,tr||[])})};
+  let ok=null;
+  return{ready:()=>ok??=(async()=>{try{await ask({t:"tidy"});await ask({t:"open",k:"try",s:1});await ask({t:"drop",k:"try"});return true}catch{return false}})(),ask,
+    file:async(k)=>(await(await(await navigator.storage.getDirectory()).getDirectoryHandle("isle")).getFileHandle(k)).getFile()};
+})();
+
+// ---- what is on its way ----
+const jobs=new Map();let road=null;
+class Job{
+  constructor(id,up,list){this.id=id;this.up=up;this.files=list;this.first=[];let n=0,t=0;for(const f of list){this.first.push(n);n+=Math.max(1,Math.ceil(f.s/PIECE));t+=f.s}this.count=n;this.total=t;this.done=0;this.state="wait";this.bps=0;this.last=[0,performance.now()];
+    const r=this.row=el("div","row");r.append(el("b",0,list.length===1?base(list[0].n):files(list.length)),el("small"),el("div","end"),el("div","bar"));$(".bar",r).append(el("i"));$("#rows").prepend(r);
+    const x=el("button","x");x.setAttribute("aria-label","Stop");x.innerHTML='<svg width="13" height="13" viewBox="0 0 13 13" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M1.5 1.5l10 10M11.5 1.5l-10 10"/></svg>';x.onclick=()=>{road&&road.say({t:"stop",id});this.end("stopped")};$(".end",r).append(x);this.draw()}
+  at(p){let lo=0,hi=this.first.length-1;while(lo<hi){const m=lo+hi+1>>1;this.first[m]<=p?lo=m:hi=m-1}const o=(p-this.first[lo])*PIECE;return[lo,o,Math.min(PIECE,this.files[lo].s-o)]}
+  over(){return["done","failed","stopped"].includes(this.state)}
+  end(state,why){if(this.over())return;this.state=state;this.why=why;this.row.classList.add(state==="done"?"good":"bad");$(".end",this.row).textContent="";if(state!=="done"&&!this.up)this.scrap();this.draw();busy()}
+  draw(){const s=$("small",this.row),t=performance.now(),dt=(t-this.last[1])/1e3;if(dt>.4){const v=Math.max(0,this.done-this.last[0])/dt;this.bps=this.bps?this.bps*.7+v*.3:v;this.last=[this.done,t]}
+    $(".bar i",this.row).style.transform=`scaleX(${this.total?Math.min(1,this.done/this.total):0})`;
+    s.textContent=this.state==="done"?`${size(this.total)} · ${this.up?"on "+pc:this.note||"received"}`:this.state==="failed"?this.why||"It did not go through.":this.state==="stopped"?"Stopped":!road?"Waiting for the connection":this.state==="wait"?(this.up?"Waiting for "+pc:"Getting ready"):this.bps?`${size(Math.min(this.done,this.total))} of ${size(this.total)} · ${size(this.bps)}/s · ${left((this.total-this.done)/this.bps)}`:size(this.total)}
+  // up
+  async carry(have){const has=(i)=>have[i>>3]>>(i%8)&1,mine=road,todo=[];this.done=0;for(let i=0;i<this.count;i++){if(has(i))this.done+=this.at(i)[2];else todo.push(i)}this.state="active";this.last=[this.done,performance.now()];todo.reverse();
+    await Promise.all(Array.from({length:4},async()=>{while(todo.length&&road===mine&&!this.over()){const p=todo.pop(),[f,o,l]=this.at(p);let seen=0;try{await mine.piece(this.id,p,this.blobs[f].slice(o,o+l),n=>{seen+=n;this.done+=n})}catch(e){this.done-=seen;if(e&&(e.name==="NotReadableError"||e.name==="NotFoundError")){mine.say({t:"stop",id:this.id,why:"The phone could not read a file."});this.end("failed","This file can no longer be read. Choose it again.")}else if(road===mine&&!this.over()){todo.push(p);await wait(300)}}}}))}
+  // down
+  async open(){if(own){this.state="active";this.links();return}
+    this.disk=await store.ready();if(!this.disk&&this.total>3e8){road.say({t:"no",id:this.id,why:"This browser window cannot keep large files. A private window may be open."});return this.end("failed","A private window cannot keep files this large. Scan again in a normal one.")}
+    try{const q=await navigator.storage.estimate();if(this.disk&&q.quota-q.usage<this.total){road.say({t:"no",id:this.id,why:"Not enough space on the phone."});return this.end("failed","Not enough space on this phone.")}}catch{}
+    this.have=new Uint8Array(Math.ceil(this.count/8));this.left=this.files.map((f,i)=>(this.first[i+1]??this.count)-this.first[i]);this.mem=this.files.map(()=>[]);this.opened=new Set;this.lost=0;
+    this.state="active";this.last=[0,performance.now()];road.say({t:"take",id:this.id,have:hex(this.have)})}
+  resume(){this.done=0;for(let i=0;i<this.count;i++)if(this.have[i>>3]>>(i%8)&1)this.done+=this.at(i)[2];road.say({t:"take",id:this.id,have:hex(this.have)})}
+  key(i){return this.id+"-"+i}
+  async put(p,b){const[f,o]=this.at(p);if(this.over()||this.have[p>>3]>>(p%8)&1)return;
+    try{if(this.disk){if(!this.opened.has(f)){this.opened.add(f);store.ask({t:"open",k:this.key(f),s:this.files[f].s}).catch(()=>{})}await store.ask({t:"put",k:this.key(f),at:o,b},[b.buffer])}else this.mem[f][(p-this.first[f])]=b}
+    catch(e){road&&road.say({t:"no",id:this.id,why:"The phone could not save it."});return this.end("failed",/Quota/.test(e.message)?"Not enough space on this phone.":"This phone could not save it.")}
+    this.have[p>>3]|=1<<(p%8);if(--this.left[f]===0&&this.disk)await store.ask({t:"shut",k:this.key(f)}).catch(()=>{});
+    if(this.left.every(n=>n===0)&&!this.over()){road&&road.say({t:"done",id:this.id});await this.ready()}}
+  scrap(){if(this.disk)for(const f of this.opened||[])store.ask({t:"drop",k:this.key(f)}).catch(()=>{});this.mem=null}
+  async ready(){
+    this.got=[];for(let i=0;i<this.files.length;i++){const n=base(this.files[i].n),type=kind(n);this.got.push(this.disk?new File([await store.file(this.key(i))],n,{type}):new File(this.mem[i],n,{type}))}
+    if(this.over())return;const share=apple&&navigator.canShare&&this.total<2e9&&navigator.canShare({files:this.got});
+    this.note=apple?"ready to save":"saved to your downloads";this.end("done");
+    if(share){const b=el("button",0,this.got.length>1?"Save all":"Save");b.onclick=async()=>{try{await navigator.share({files:this.got});this.note="saved";this.draw()}catch(e){if(e.name!=="AbortError"){b.remove();this.list()}}};$(".end",this.row).append(b)}
+    else if(apple)this.list();else for(const f of this.got){save(f);await wait(350)}}
+  list(){const l=el("div","files");for(const f of this.got){const d=el("div");d.append(el("span",0,f.name));const b=el("button",0,"Save");b.onclick=()=>save(f);d.append(b);l.append(d)}this.row.append(l)}
+  // The page from the computer itself: the browser downloads on its own, straight to its downloads.
+  links(){const l=el("div","files");this.files.forEach((f,i)=>{const d=el("div");d.append(el("span",0,base(f.n)));const a=el("a","btn","Save");a.href=`/api/file/${this.id}/${i}?k=${token}`;a.download=base(f.n);d.append(a);l.append(d);if(!apple&&this.files.length<=10)setTimeout(()=>a.click(),200+i*600)});this.row.append(l);$(".bar",this.row).hidden=true;$("small",this.row).textContent=size(this.total);this.draw=()=>{$("small",this.row).textContent=this.state==="active"?`${size(this.total)} from ${pc}`:this.state==="done"?`${size(this.total)} · received`:this.why||"Stopped"}}
+}
+const base=(n)=>n.split("/").pop();
+const kind=(n)=>({jpg:"image/jpeg",jpeg:"image/jpeg",png:"image/png",heic:"image/heic",gif:"image/gif",webp:"image/webp",mp4:"video/mp4",mov:"video/quicktime",m4v:"video/x-m4v",mp3:"audio/mpeg",m4a:"audio/mp4",wav:"audio/wav",pdf:"application/pdf",txt:"text/plain",zip:"application/zip"})[n.split(".").pop().toLowerCase()]||"application/octet-stream";
+function save(f){const a=el("a"),u=URL.createObjectURL(f);a.href=u;a.download=f.name;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),600000)}
+
+let lock=null;
+async function busy(){const on=[...jobs.values()].some(j=>j.state==="active"||j.state==="wait");try{if(on&&!lock&&document.visibilityState==="visible"){lock=await navigator.wakeLock.request("screen");lock.onrelease=()=>lock=null}else if(!on&&lock)lock.release()}catch{}}
+setInterval(()=>{for(const j of jobs.values())if(!j.over())j.draw()},300);
+addEventListener("beforeunload",(e)=>{if([...jobs.values()].some(j=>!j.over()))e.preventDefault()});
+
+function hear(m){const j=jobs.get(m.id);
+  if(m.t==="offer"){if(j){if(j.state==="done"&&!own)road.say({t:"done",id:m.id});else if(j.state==="active"&&!own)j.resume();return}const n=new Job(m.id,false,m.files);jobs.set(m.id,n);n.open();busy();navigator.vibrate&&navigator.vibrate(12)}
+  else if(!j)return;
+  else if(m.t==="take"&&j.up)j.carry(unhex(m.have));
+  else if(m.t==="done"){j.done=j.total;j.end("done");navigator.vibrate&&navigator.vibrate(12)}
+  else if(m.t==="no")j.end("failed",m.why);
+  else if(m.t==="stop")j.end(m.why?"failed":"stopped",m.why)}
+const took=(id,p,b,n)=>{const j=jobs.get(id);if(!j)return;j.done+=n;if(b)j.put(p,b)};
+function send(list){const f=[...list];if(!f.length)return;const id=hex(crypto.getRandomValues(new Uint8Array(8))),used=new Set;
+  const j=new Job(id,true,f.map(x=>{let n=(x.name||"file").replace(/\//g,"_"),i=2;while(used.has(n))n=x.name.replace(/(\.[^.]*)?$/,` (${i++})$1`);used.add(n);return{n,s:x.size,m:Math.round((x.lastModified||0)/1e3)}}));
+  j.blobs=f;jobs.set(id,j);busy();if(road)road.say({t:"offer",id,files:j.files})}
+
+// ---- screens ----
+const st=(t,c)=>{$("#st").textContent=t;document.body.className=c||""};
+function tell(h,p,btn,go){const d=el("div","say");d.append(el("h1",0,h),el("p",0,p));if(btn){const b=typeof go==="string"?el("a","btn",btn):el("button",0,btn);typeof go==="string"?b.href=go:b.onclick=go;d.append(b)}app.replaceChildren(d);$("#foot").hidden=true}
+function home(){if($("#pick"))return;app.innerHTML='<button id="pick"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 16V4.2M7 9l5-5 5 5M4.5 15.5v2.7a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2v-2.7"/></svg><span>Send photos and files</span><small></small></button><div id="rows" aria-live="polite"></div>';$("#pick small").textContent="to "+pc;$("#pick").onclick=()=>$("#file").click();$("#foot").hidden=false}
+$("#file").onchange=(e)=>{send(e.target.files);e.target.value=""};
+const direct=()=>`https://${code.addrs[0]}:${code.port}/#${code.raw}`;
+const unreachable=()=>{st("Not connected","off");tell("Your phone cannot reach the computer",`Put both on the same Wi-Fi. No Wi-Fi? Turn on this phone's hotspot and connect the computer to it. Then scan again.${android?" If Chrome asks to find devices on your network, choose Allow.":""}`,"Try again",()=>location.reload());
+  if(!own){const a=el("a",0,"Open it another way");a.href=direct();a.style.cssText="display:block;margin-top:20px;color:var(--soft);font-size:14px";$(".say").append(a)}};
+async function run(){
+  if(!code){st("Isle");return tell("Scan the code in Isle","Open Share in the notch on your computer and point this phone's camera at the code.")}
+  if(!own&&!("WebTransport"in self)){st("Isle");return tell("One more tap","This browser needs the page straight from your computer. It will say it cannot confirm who that is: that is expected, choose to continue.","Continue",direct())}
+  let tries=0,known=false;
+  for(;;){
+    st(known?"Reconnecting":"Connecting",known?"off":"");
+    if(document.visibilityState==="hidden"&&known)await Promise.race([new Promise(r=>document.addEventListener("visibilitychange",r,{once:true})),wait(1500)]);
+    // Chrome asks, once and in its own window, whether this page may reach something on the same network.
+    const ask=!known&&!own&&android?setTimeout(()=>tell("Choose Allow","Chrome asks once whether this page may reach devices on your network. That is your computer."),1200):0;
+    let r;try{r=await(own?WEB:WT).open(hear,took);clearTimeout(ask)}catch(e){clearTimeout(ask);
+      if(e.message==="old"){if(token&&!known){token=null;keep.set("token",null);continue}st("Not connected","off");for(const j of jobs.values())j.end("failed","The connection ended.");return tell("This code is no longer valid","Open Share in Isle on your computer and scan the new one.")}
+      if(!known||++tries>40)return unreachable();await wait(Math.min(4000,400*tries));continue}
+    tries=0;known=true;road=r;token=r.welcome.token;pc=r.welcome.name;keep.set("token",token);home();st(pc,"on");busy();
+    let bye=false;const h=r.say;
+    for(const j of jobs.values())if(j.up&&!j.over())h({t:"offer",id:j.id,files:j.files});
+    ended=()=>{bye=true;r.close()};for(const m of early.splice(0))hear(m);await r.over;road=null;early.length=0;
+    if(bye){st("Disconnected");return tell("Disconnected",pc+" ended the connection. Scan the code again to reconnect.")}
+  }
+}
+let ended=()=>{},early=[];
+// The computer may speak before we are done connecting: that waits its turn. And no message can take the connection down.
+const heard=hear;hear=(m)=>{if(!road)return void early.push(m);if(m.t==="bye")return ended();try{heard(m)}catch(e){console.error(e)}};
+document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="visible")busy()});
+run();
+</script></body></html>
