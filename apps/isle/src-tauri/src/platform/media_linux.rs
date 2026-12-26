@@ -230,7 +230,7 @@ mod tests {
         assert_eq!((m.title.as_str(), m.playing), ("The song", false), "the player just paused stays, and the tab does not take over");
         command(MediaCommand::Next); command(MediaCommand::Prev); command(MediaCommand::Seek(60.0));
         let got: Vec<String> = (0..3).map(|_| song.recv_timeout(Duration::from_secs(2)).unwrap()).collect();
-        assert_eq!(got, ["Next", "Previous", "SetPosition(/song/1, 60000000)"].map(String::from));
+        assert_eq!(got, ["Next", "Previous", "SetPosition('/song/1', 60000000)"].map(String::from));
         assert!(tab.try_recv().is_err(), "the other player is left alone");
     }
 
