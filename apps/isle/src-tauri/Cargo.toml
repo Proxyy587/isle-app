@@ -65,3 +65,7 @@ objc2-app-kit = { version = "0.3", features = ["NSWindow", "NSResponder", "NSEve
 # Callbacks for the system's speech recogniser, and a guard for the few audio calls that can raise. Both already compiled as part of tauri/arboard.
 block2 = "0.6"
 objc2-exception-helper = "0.1"
+
+# Already compiled as part of tauri/wry; used directly only to ask the desktop's session bus what is playing.
+[target.'cfg(target_os = "linux")'.dependencies]
+gio = "0.22"

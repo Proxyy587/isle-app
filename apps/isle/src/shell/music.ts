@@ -6,7 +6,7 @@ import { beat } from "./beat";
 import { after, songKey } from "./music-model";
 
 /** `artKey`: the song the cover belongs to. `firstKey`: what was there at the first look. */
-let cur: Media | null = null, art = "", key = "", artKey = "", firstKey: string | null = null, base = 0, baseAt = 0, started = false, getOpen = () => true;
+let cur: Media | null = null, art = "", key = "", artKey = "", firstKey: string | null = null, base = 0, baseAt = 0, started = false, getOpen = () => true, can = true;
 const subs = new Set<() => void>();
 let onLive: (on: boolean, text: string, art: string) => void = () => {};
 
@@ -48,7 +48,7 @@ export function startMusic(isOpen: () => boolean, live: typeof onLive) {
   // Where the system says when the music changes, the loop is only a safety net. A look right after a change can catch the
   // player half way, so there is a second one a moment later.
   bridge.onMediaChange(() => { void poll(); clearTimeout(settle); settle = setTimeout(poll, 1200) as unknown as number; });
-  bridge.capabilities().then((c) => { push = c.push; }).catch(() => {});
+  bridge.capabilities().then((c) => { push = c.push; if (!c.media && bridge.native) { can = false; subs.forEach((f) => f()); } }).catch(() => {});
   const wait = () => (push ? (getOpen() ? 10_000 : cur?.playing ? 20_000 : 60_000) : getOpen() ? 1500 : cur?.playing ? 3000 : 6000);
   const loop = async () => { await poll(); setTimeout(loop, wait()); };
   void loop();
@@ -56,6 +56,8 @@ export function startMusic(isOpen: () => boolean, live: typeof onLive) {
 /** Somebody is drawing the position while the island is open: keep it honest (the person may have dragged it in the player). */
 function freshen() { if (push && !busy && getOpen() && performance.now() - polledAt > (cur?.playing ? 2000 : 5000)) void poll(); }
 export const music = {
+  /** False where this computer does not let Isle see what is playing. */
+  can: () => can,
   get: () => cur,
   art: () => art,
   /** The cover is this song's own, not still the one before it. */
