@@ -16,6 +16,7 @@ mod watch;
 /// Volume, brightness, power and devices as they change.
 #[path = "glances_macos.rs"]
 mod glances;
+pub use glances::built_in as built_in_screen;
 
 #[path = "calendar_macos.rs"]
 mod calendar;

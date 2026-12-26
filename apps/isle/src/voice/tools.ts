@@ -322,6 +322,11 @@ export const TOOLS: Record<string, Tool> = {
   "helper.tell": { args: '{"name":"Flights","text":""}', about: "pass on something to a helper that is at work", run: (a, { swarm }) => swarm?.tell(str(a.name, 60), str(a.text, 2000)) ?? no("No helper is at work") },
   "helper.stop": { args: '{"name":"Flights"}', about: "", run: (a, { swarm }) => swarm?.stop(str(a.name, 60)) ?? no("No helper is at work") },
   "helper.close": { args: "", about: "close the windows the helpers opened", async run(_a, { link }) { const n = await link.tidy().catch(() => 0); return n ? ok(n === 1 ? "Closed the window" : `Closed ${n} windows`) : no("No windows of helpers are left"); } },
+  computer: { args: '{"do":"dark|light|bright|wifi.on|wifi.off|lock|sleep|shot|desktop|windows|win.left|win.right|win.max|win.min|win.full|win.close|settings","to":50,"of":"bluetooth"}', about: "the computer itself. to: the brightness. of: which settings to open", risk: (a, _e, tainted) => (tainted ? `Do “${str(a.do, 20)}” on this computer?` : null), async run(a, { link }) {
+    const what = str(a.do, 20); if (what === "battery") { const b = await bridge.battery().catch(() => null); if (!b) return no("This computer has no battery"); const t = `${Math.round(b.percent)}%${b.charging ? ", charging" : ""}`; return ok(t, { say: t, data: t }); }
+    try { return ok(await link.computer(what, num(a.to) ?? 0, str(a.of, 20))); } catch (e) { return fail(e, "Could not do that"); }
+  } },
+  answer: { args: "", about: "", own: true, run(a) { const t = str(a.text, 200); return ok(t, { say: t, data: t }); } },
   type: { args: '{"text":""}', about: "write text where the cursor is, in the app in front", acts: true, async run(a, { link }) {
     let t = typeof a.text === "string" ? a.text.slice(0, 20_000) : ""; if (!t.trim()) return no("Type what?");
     mind(link).typed = t.replace(/\s*\r?\n\s*/g, " ");

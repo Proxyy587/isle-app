@@ -269,6 +269,12 @@ test("the cursor comes out for everything outside the notch, with a model or wit
   await voice.handle("open notes"); expect(seen).toEqual(["out", "Opening Notes", "there"]); await settle(2000); seen.length = 0; link.arrive = arrive; link.reply.push("look", 'press {"n":2}', "There you go."); await voice.handle("open the message box for me please"); expect(seen).toEqual(["out", "Pressing Message", "home"]);
   seen.length = 0; stage.settings.voiceCursor = false; link.reply.push("look", "Nothing."); await voice.handle("what is this window about"); expect(seen).not.toContain("out");
 });
+test("things of the computer itself are done without a model, and the pointer stays out of a screenshot", async () => {
+  const seen: string[] = []; link.hand = () => { seen.push("out"); }; link.did.length = 0; link.reply.push("The model was asked.");
+  await voice.handle("turn on dark mode"); await voice.handle("take a screenshot"); expect(seen).toEqual([]);
+  await voice.handle("put this window on the left"); expect(seen).toEqual(["out"]);
+  expect(link.did.filter((x) => x.startsWith("computer"))).toEqual(["computer dark", "computer shot", "computer win.left"]); expect(link.reply.length).toBe(1); link.reply.length = 0;
+});
 test("a closer look goes to the screen with its part", async () => {
   const parts: unknown[] = [], see = link.see; link.see = (a, b, c) => { parts.push(c); return see(a, b, c); }; link.reply.push("look", 'look {"at":[10,20,300,200]}', "It says 42."); await voice.handle("what does the small print say"); expect(parts).toEqual([undefined, [10, 20, 300, 200]]); link.see = see;
 });
@@ -438,7 +444,7 @@ test("what needed looking is kept in words, and still asks before it sends", asy
 });
 test("the history says what was asked, done and used, and nothing when it is off", async () => {
   type E = { said: string; did: string[]; how: string; took?: { input: number; answers: number } }; const all = () => load<E[]>("voice.diary", []); clearDiary();
-  await voice.handle("open Notes"); link.reply.push("Forty two."); await voice.handle("what is six times seven"); await settle(30); expect(all().map((e) => [e.said, e.did.join(), e.how, e.took?.answers ?? 0])).toEqual([["open Notes", "Opened Notes", "ok", 0], ["what is six times seven", "", "ok", 1]]); expect(all()[1]!.took!.input).toBe(4200);
+  await voice.handle("open Notes"); link.reply.push("Forty two."); await voice.handle("what is the meaning of life"); await settle(30); expect(all().map((e) => [e.said, e.did.join(), e.how, e.took?.answers ?? 0])).toEqual([["open Notes", "Opened Notes", "ok", 0], ["what is the meaning of life", "", "ok", 1]]); expect(all()[1]!.took!.input).toBe(4200);
   const p = voice.handle("tell me a long story about a boat"); await settle(20); voice.cancel(); await p; expect(all()[2]!.how).toBe("stopped"); stage.settings.voiceDiary = false; await voice.handle("open Notes"); expect(all().length).toBe(3);
 });
 

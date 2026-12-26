@@ -41,6 +41,9 @@ pub async fn control_open_app(name: String) -> Result<String, String> { off(move
 pub async fn control_quit_app(name: String) -> Result<String, String> { off(move || control::quit_app(&name)).await }
 #[tauri::command]
 pub async fn control_open_url(url: String) -> Result<(), String> { off(move || if safe_url(&url) { control::open_url(url.trim()) } else { Err("That address cannot be opened".into()) }).await }
+/// Something about the computer itself: light or dark, its windows, the brightness, its settings.
+#[tauri::command]
+pub async fn control_computer(what: String, to: f64, of: String) -> Result<String, String> { off(move || control::computer(&what, if to.is_finite() { to } else { 0.0 }, &of)).await }
 #[tauri::command]
 pub async fn control_arrive() { let _ = off(|| { control::arrive(); Ok(()) }).await; }
 #[tauri::command]

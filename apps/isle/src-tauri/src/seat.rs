@@ -55,8 +55,28 @@ pub fn tile(slot: usize, of: usize, (x, y, w, h): (f64, f64, f64, f64)) -> (f64,
     ((x + GAP + c as f64 * (cw + GAP)).round(), (y + GAP + r as f64 * (ch + GAP)).round(), (cw * wide + GAP * (wide - 1.0)).round(), ch.round())
 }
 
+/// Half of the free part of a display, all of it, or the middle.
+#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+pub fn part(which: &str, (x, y, w, h): (f64, f64, f64, f64)) -> Option<(f64, f64, f64, f64)> {
+    let (a, b) = ((w / 2.0).round(), (h / 2.0).round());
+    Some(match which {
+        "left" => (x, y, a, h), "right" => (x + a, y, w - a, h), "top" => (x, y, w, b), "bottom" => (x, y + b, w, h - b), "max" => (x, y, w, h),
+        "center" => { let (cw, ch) = ((w * 0.68).round(), (h * 0.82).round()); (x + ((w - cw) / 2.0).round(), y + ((h - ch) / 2.0).round(), cw, ch) }
+        _ => return None,
+    })
+}
+
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn halves_fill_the_display_together() {
+        let f = (10.0, 30.0, 1501.0, 901.0);
+        let (l, r) = (part("left", f).unwrap(), part("right", f).unwrap());
+        assert_eq!((l.0, r.0 + r.2, l.0 + l.2), (10.0, 1511.0, r.0));
+        assert_eq!(part("max", f), Some(f));
+        let c = part("center", f).unwrap();
+        assert!(c.0 > 10.0 && c.0 + c.2 < 1511.0 && part("sideways", f).is_none());
+    }
     use super::*;
     #[test]
     fn every_seat_has_its_own_and_the_thread_comes_back() {

@@ -77,6 +77,8 @@ export interface AssistLink {
   hand(look: HandLook): void;
   /** A few words beside that cursor; empty shows that it is thinking. */
   handSay(text: string, stay?: boolean): void;
+  /** Something about the computer itself (src/voice/computer.ts). Says what it did. */
+  computer(what: string, to: number, of: string): Promise<string>;
   /** The pointer goes into the window that was just opened. Nobody has to wait for it. */
   arrive(): void;
   /** Draws on the screen, around things from the last look or at places in its picture. Only a picture: nothing is pressed. */
@@ -176,6 +178,7 @@ const nativeLink = (call: Call): AssistLink => ({
   access: () => call("control_access"),
   restart: () => { void call("restart").catch(() => {}); },
   hand: (look) => { void call("hand_show", { look }).catch(() => {}); },
+  computer: (what, to, of) => call<string>("control_computer", { what, to, of }),
   arrive: () => { void call("control_arrive").catch(() => {}); },
   handSay: (text, stay) => { void call("hand_say", { text, stay: !!stay }).catch(() => {}); },
   draw: (marks, add) => call("hand_draw", { marks, add }), wipe: () => { void call("hand_wipe").catch(() => {}); }, onCall: () => call("on_call"),
@@ -246,7 +249,7 @@ export function demoAssist(): AssistLink & { did: string[]; reply: string[]; hea
     openUrl: (u: string) => note(`url ${u}`), keys: (c: string, n: number) => note(`keys ${c} ${n}`), type: (t: string) => note(`type ${t}`), erase: async (t: string) => { await note(`erase ${t}`); return true; }, scroll: (n: number) => note(`scroll ${n}`),
     read: async (): Promise<ScreenRead> => ({ app: "Safari", title: "Example", selection: "", elements: [{ n: 1, role: "button", name: "Send" }, { n: 2, role: "field", name: "Message" }] }),
     act: async (n: number, a: string, t: string) => { await note(`act ${a} ${n} ${t}`.trim()); return "ok"; }, allowed: async (_ask: boolean) => true,
-    access: async (): Promise<Access> => ({ touch: true, see: true, reopen: false }), restart: () => { did.push("restart"); }, hand: () => {}, arrive: () => {}, handSay: (_t: string, _stay?: boolean) => {}, draw: async (m: Drawn[], add: boolean) => { await note(`draw${add ? " more" : ""} ${m.map((x) => `${x.kind} ${x.n ?? x.at.join(",")}${x.text ? ` ${x.text}` : ""}`).join("; ")}`); }, wipe: () => { did.push("wipe"); }, onCall: async () => false,
+    access: async (): Promise<Access> => ({ touch: true, see: true, reopen: false }), restart: () => { did.push("restart"); }, hand: () => {}, arrive: () => {}, computer: async (what: string, to: number, of: string) => { await note(["computer", what, to || "", of].filter(Boolean).join(" ")); return "Done"; }, handSay: (_t: string, _stay?: boolean) => {}, draw: async (m: Drawn[], add: boolean) => { await note(`draw${add ? " more" : ""} ${m.map((x) => `${x.kind} ${x.n ?? x.at.join(",")}${x.text ? ` ${x.text}` : ""}`).join("; ")}`); }, wipe: () => { did.push("wipe"); }, onCall: async () => false,
     menu: async (p: string[]) => { await note(`menu ${p.join(" > ")}`); return p.join(" > "); }, locked: async () => false, brisk: () => {}, board: async (): Promise<Uint8Array> => { throw new Error("no picture"); }, wake: () => {},
     files: {
       write: async (f: string, n: string, _t: string) => { await note(`write ${f}/${n}`); return `~/${f || "Downloads"}/${n}`; }, pdf: async (f: string, n: string, _h: string) => { await note(`pdf ${f}/${n}`); return `~/${f || "Downloads"}/${n}.pdf`; },

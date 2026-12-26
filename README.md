@@ -40,6 +40,8 @@ Releases are built by GitHub Actions; see the [code signing policy](CODE_SIGNING
 
 ## Credits
 
+The better hearing is [Parakeet Ultra](https://huggingface.co/FluidInference/parakeet-ultra-coreml): Parakeet TDT 0.6b by NVIDIA, tuned by Moondream, made ready for Apple chips by FluidInference (CC BY 4.0).
+
 The natural voice is [Pocket TTS](https://huggingface.co/kyutai/pocket-tts) by Kyutai (CC BY 4.0). Its voices come from the [VCTK corpus](https://datashare.ed.ac.uk/handle/10283/3443) (CC BY 4.0).
 
 Status: the macOS app is in daily testing; Windows and Linux compile in CI but have not been run by hand. Design notes and project docs are kept privately and are not part of this repository.
