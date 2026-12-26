@@ -6,6 +6,8 @@ Format: `- **Area:** what you can do now.` Use Added / Changed / Fixed. No inter
 
 ## Unreleased
 
+## 2.0.4 - 2026-12-27
+
 ### Added
 - **Share files with your phone:** a new Share widget shows a code. Scan it with your phone's camera and a page opens, no app needed. Send photos and files to the computer, or from the computer to the phone, as many as you like and both ways at once. What you receive is in Downloads, in the Isle folder.
 - **Share with another computer:** type the six-digit code it shows, once. From then on the two find each other. Mac, Windows and Linux.
@@ -44,6 +46,8 @@ Format: `- **Area:** what you can do now.` Use Added / Changed / Fixed. No inter
 - The last word is no longer cut off when you let go of the key while still speaking.
 - A longer pause for thought no longer ends dictation.
 - Very large screenshots and screenshots saved as JPEG now reach the clipboard history too.
+- **Music on Linux:** Isle shows what is playing without needing `playerctl` installed, and a new song shows at once. With two players open it follows the one that is playing, not a paused browser tab.
+- **Music that can't be read:** the player says so, instead of “Nothing playing”.
 
 ## 2.0.3 - 2026-12-25
 
