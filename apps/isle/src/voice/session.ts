@@ -5,7 +5,8 @@ import type { AssistLink, BrainEvent, Provider, Sight, SpeechEvent, SpeechSuppor
 import { isoDay } from "../platform/assist";
 import type { VoiceKey } from "../platform/bridge";
 import { aboutScreen, closed, hangs, nearly, ripe, sameWords, type Early } from "./ahead";
-import { instant as local } from "./instant";
+import { instant as local, type Known } from "./instant";
+import { left, lead, soon, type Early as Begun } from "./reflex";
 import { Typist, messy, ready } from "./live";
 import { LineReader, type Call, type Line } from "./lines";
 import { releaseOutcome } from "./hold";
@@ -95,6 +96,10 @@ const FOLLOW_MS = 6000;
 const ECHO_MS = 900;
 /** In a long job without a word from anybody the microphone closes; the key opens it again. */
 const DEAF_MS = 8 * 60_000;
+/** What was done while the person was still speaking (reflex.ts). `stuck`: something did not work, so the rest waits for the end. */
+interface Ledger { done: Begun[]; said: Done[]; busy: Promise<void> | null; stuck: boolean }
+const OPENS = /^(?:app|url|search|play|window)$/;
+const ledger = (): Ledger => ({ done: [], said: [], busy: null, stuck: false });
 /** An open microphone while Isle is busy with something else. */
 interface Ear { /** Words so far that are Isle's own, or were not meant for it. */ base: number; at: number; heardAt: number; /** The system takes the sound of this computer out of it. */ clean: boolean; count: number }
 type Ask = "act" | "system" | "stuck";
@@ -163,6 +168,10 @@ export class VoiceSession implements Lender {
 
   /** The head start: the model has been asked although the person may still go on (ahead.ts). */
   private early1: Early<Plan> | null = null; private leanT = 0; private tries = 0; private readied = false;
+  /** Acting along: what has been done of this request already, and what the model is told about it. */
+  private led = ledger(); private ledT = 0; private part = ""; private full = "";
+  /** This request has just opened something: what is on the screen now is not what it is about. */
+  private moved = false;
   /** Of the answer that is being written: what the voice has already been given. */
   private talked = "";
   /** Another app has the microphone, as in a call: Isle keeps quiet and only its name counts. */
@@ -285,7 +294,7 @@ export class VoiceSession implements Lender {
   private deaf() { if (!this.ear) return; this.ear = null; void this.link.speechCancel().catch(() => {}); if (this.view.open) this.put({ open: false }); }
   /** The open microphone becomes the one that listens for the next request. */
   private adopt(heard: string) {
-    const ear = this.ear; if (!ear) return; this.ear = null; this.lead = Math.max(this.lead, heard ? 0 : ear.count); this.released = false; this.again = true; this.began = performance.now(); clearTimeout(this.restT); this.partialAt = performance.now();
+    const ear = this.ear; if (!ear) return; this.ear = null; this.fresh(); this.lead = Math.max(this.lead, heard ? 0 : ear.count); this.released = false; this.again = true; this.began = performance.now(); clearTimeout(this.restT); this.partialAt = performance.now();
     this.put({ k: "listening", handsFree: true, dictate: false, opening: false, open: false, heard, rest: false, ...(heard && !this.answer ? { say: "", acts: [], ok: true } : {}) });
   }
   /** Words while Isle is busy: its own voice, somebody else's, or the person who wants something. */
@@ -344,7 +353,8 @@ export class VoiceSession implements Lender {
     if (this.brainId) { this.link.cancel(this.brainId); this.brainId = ""; } this.brain?.({ t: "error", id: "", text: "" }); this.brain = null;
     clearTimeout(this.hideT); if (this.view.k !== "idle") this.idle();
   }
-  private halt() { this.lead = 0; this.unhand(); this.unlean(); this.deaf(); clearTimeout(this.quietT); clearTimeout(this.endT); if (this.recording) { this.recording = false; this.rec.cancel(); } else if (this.view.k === "listening" || this.released) void this.link.speechCancel().catch(() => {}); this.released = false; }
+  private fresh() { clearTimeout(this.ledT); this.led = ledger(); this.part = ""; }
+  private halt() { clearTimeout(this.ledT); this.lead = 0; this.unhand(); this.unlean(); this.deaf(); clearTimeout(this.quietT); clearTimeout(this.endT); if (this.recording) { this.recording = false; this.rec.cancel(); } else if (this.view.k === "listening" || this.released) void this.link.speechCancel().catch(() => {}); this.released = false; }
 
   // ---- hearing
   private async begin(handsFree: boolean, dictate: boolean, dozing = false) {
@@ -352,7 +362,7 @@ export class VoiceSession implements Lender {
     const pending = this.answer ?? this.job; // speaking while a question is up answers it, and during a job it adds to the job
     if (this.job) this.job.held = true;
     if (!pending) { if (!again && (this.view.k !== "idle")) this.dropped(said); if (this.view.k !== "idle") this.cancelQuietly(); this.run++; }
-    this.tries = 0; this.readied = false; this.phone();
+    this.tries = 0; this.readied = false; this.phone(); this.fresh();
     const run = this.run, s = this.stage.settings; this.released = false; this.armed = false; this.partialAt = 0; this.began = performance.now();
     clearTimeout(this.restT); clearTimeout(this.resumeT);
     if (pending || again) { this.view = { ...this.view, heard: "", rest: dozing }; } else this.view = { ...IDLE };
@@ -410,11 +420,32 @@ export class VoiceSession implements Lender {
       if (this.view.dictate && e.firm) this.typeAlong(e.firm);
       // The same words, only written better: that is no new sign of life, so the silence goes on counting.
       if (e.text !== this.view.heard && this.view.heard && sameWords(e.text, this.view.heard)) { this.put({ heard: e.text }); if (!this.released) this.quiet(true); }
-      else if (e.text !== this.view.heard) { this.partialAt = performance.now(); clearTimeout(this.restT); clearTimeout(this.dozeT); this.put({ heard: e.text, rest: false, ...(this.answer ? {} : { say: "", acts: [], ok: true }) }); if (!this.released || !this.support?.sharp) this.lean(); if (this.released) this.early(); else this.quiet(); } }
+      else if (e.text !== this.view.heard) { this.partialAt = performance.now(); clearTimeout(this.restT); clearTimeout(this.dozeT); this.put({ heard: e.text, rest: false, ...(this.answer ? {} : { say: "", acts: this.led.done.length ? this.view.acts : [], ok: true }) }); this.reflex(); if (!this.released || !this.support?.sharp) this.lean(); if (this.released) this.early(); else this.quiet(); } }
     else if (e.t === "final") { clearTimeout(this.quietT); clearTimeout(this.endT); this.released = false; void this.heard(e.text || this.view.heard, e.other); }
   }
-  /** The words so far, without its name. */
-  private words() { return stripWake(this.view.heard).rest.trim() || this.view.heard.trim(); }
+  /** The words so far, without its name and without what has been done already. */
+  private words(heard = this.view.heard) { const t = stripWake(heard).rest.trim() || heard.trim(); return this.led.done.length ? left(t, this.led.done, this.known()).rest : t; }
+  /** Does what is clear and harmless while they go on speaking. */
+  private reflex() {
+    clearTimeout(this.ledT); const l = this.led, v = this.view, s = this.stage.settings;
+    if (!s.voiceEarly || s.voiceGuide || l.busy || l.stuck || l.done.length >= 6 || v.k !== "listening" || v.dictate || !v.heard || this.doze || this.answer || this.job || this.swarm || this.recording || this.call || this.visiting) return;
+    const n = soon(this.words(), this.known(), !v.handsFree); if (!n) return;
+    if (n.wait) { const now = performance.now(), more = Math.max(n.wait - (now - this.partialAt), HUSH_MS - (now - this.voiceAt)); if (more > 0) { this.ledT = setTimeout(() => this.reflex(), more + 5) as unknown as number; return; } }
+    const run = this.run; l.busy = this.act(n, l, run).catch(() => { l.stuck = true; }).finally(() => { l.busy = null; if (this.led === l && run === this.run) { this.lean(); this.reflex(); } });
+  }
+  private async act(n: Begun, l: Ledger, run: number) {
+    const c = n.call, s = this.stage.settings, env = this.env(); if (ELSEWHERE.has(c.t) && (!s.voiceScreen || !(await this.link.allowed(false).catch(() => false)))) { l.stuck = true; return; } // questions wait for the end
+    if (await TOOLS[c.t]!.risk?.(c.a, env, false)) { l.stuck = true; return; } if (run !== this.run || this.view.k !== "listening") return;
+    if (!l.done.length) { this.here = null; this.put({ acts: [] }); }
+    await this.loaded(l.done[l.done.length - 1]?.call, c); if (run !== this.run || this.view.k !== "listening") return;
+    const it: Begun = { text: n.text, call: c }; l.done.push(it); const d = await this.do(c, env, false, true, run, true);
+    if (d.ok) l.said.push(d); else { l.done.pop(); l.stuck = true; if (run === this.run) this.put({ acts: this.view.acts.slice(0, -1) }); }
+  }
+  /** What the model has to know when it only gets the rest of a request. */
+  private partly(whole: string, done: Begun[], wrong: Begun[] = []) {
+    const list = (l: Begun[]) => l.map((d) => `${d.call.t} ${JSON.stringify(d.call.a)}`).join(", ");
+    return `${done.length ? `They said: “${whole.slice(0, 600)}”. The first part is done already, never do it again: ${list(done)}. What follows is only the rest of it\n` : ""}${wrong.length ? `Done too early, they did not mean it: ${list(wrong)}\n` : ""}`;
+  }
   private may() { const s = this.stage.settings, v = this.view; return v.k === "listening" && !v.dictate && !!v.heard && !this.doze && !this.answer && !this.job && !this.swarm && !this.recording && !!s.voiceBrain && s.voiceBrain !== "none"; }
   /** New words: a head start that was made without them is worth nothing, and the next silence may bring another. */
   private lean() {
@@ -426,11 +457,11 @@ export class VoiceSession implements Lender {
   private unlean() { clearTimeout(this.leanT); const e = this.early1; if (!e) return; this.early1 = null; e.off = true; if (e.sent) this.link.cancel(e.id); }
   /** Ask the model now. What it answers waits until the request is over and turns out to be the same (`think`). */
   private guess(over = false) {
-    if (!this.may() || this.early1) return; const said = this.words(), loud = performance.now() - this.voiceAt;
+    if (!this.may() || this.early1) return; if (this.led.busy) { this.leanT = setTimeout(() => this.guess(over), 60) as unknown as number; return; } const all = this.words(), begun = this.stage.settings.voiceGuide ? { first: [], rest: all } : lead(all, this.known()), said = begun.rest, loud = performance.now() - this.voiceAt;
     if (!over && loud < HUSH_MS) { this.leanT = setTimeout(() => this.guess(), HUSH_MS + 20 - loud) as unknown as number; return; } // still speaking, the words are late
     // Every wrong guess has cost something: two are enough, and one when it means that a running model has to start again.
-    if (this.tries >= (this.turns.length && this.stage.settings.voiceBrain === "claude" ? 1 : 2) || !(over ? tokens(said).length >= 3 : ripe(said)) || HALT.test(said) || QUIET.test(said) || BYE.test(said) || DICTATE.test(said) || instant(said, this.known())) return;
-    this.tries++; this.forget(); const e: Early<Plan> = { id: `a${this.run}-${Math.random().toString(36).slice(2, 8)}`, said, events: [], sent: false, off: false, plan: Promise.resolve(null) }; this.early1 = e;
+    if (this.tries >= (this.turns.length && this.stage.settings.voiceBrain === "claude" ? 1 : 2) || !(over ? tokens(said).length >= 3 : ripe(said)) || HALT.test(said) || QUIET.test(said) || BYE.test(said) || DICTATE.test(said) || instant(all, this.known())) return;
+    this.part = this.partly(stripWake(this.view.heard).rest, [...this.led.done, ...begun.first]); this.moved = OPENS.test([...this.led.done, ...begun.first].pop()?.call.t ?? ""); this.tries++; this.forget(); const e: Early<Plan> = { id: `a${this.run}-${Math.random().toString(36).slice(2, 8)}`, said, events: [], sent: false, off: false, plan: Promise.resolve(null) }; this.early1 = e;
     e.plan = (async () => {
       try {
         const [p, front] = await Promise.all([this.pick(this.who(said)), this.link.front().catch(() => null)]); if (!p || e.off) return null;
@@ -451,7 +482,7 @@ export class VoiceSession implements Lender {
     };
     this.quietT = setTimeout(end, on && v.heard ? Math.max(0, ms - (from - this.partialAt)) : ms) as unknown as number;
   }
-  private sure(text: string) { if (this.answer) return false; const t = stripWake(text).rest; return QUIET.test(t) || BYE.test(t) || DICTATE.test(t) || !!instant(t, this.known()); }
+  private sure(text: string) { if (this.answer) return false; const t = this.led.done.length ? this.words(text) : stripWake(text).rest; return (!t && !!this.led.done.length) || QUIET.test(t) || BYE.test(t) || DICTATE.test(t) || !!instant(t, this.known()); }
   /** The key is up. In fast mode a clear command that has been steady for a moment runs now, without waiting for the last word on it. */
   private commit() {
     if (this.view.k !== "listening") return;
@@ -492,7 +523,8 @@ export class VoiceSession implements Lender {
       if (h) { this.swarm.stop(h.id); return this.idle(); } if (HALT.test(plain)) return this.cancel();
     }
     if (this.view.dictate) return this.dictate(t, other);
-    return this.handle(t, other);
+    clearTimeout(this.ledT); const l = this.led, run = this.run; if (l.busy) { await l.busy; if (run !== this.run) return; } this.led = ledger();
+    return this.handle(t, other, l);
   }
   /** The answer to a question. What is neither yes nor no is something new to go by, and never a yes. */
   private reply(t: string): void {
@@ -533,31 +565,43 @@ export class VoiceSession implements Lender {
     if (!(await this.confirm(`Isle is allowed now. It has to open once more for that to count${this.asked ? ", then it carries on" : ""}`, "Reopen", "Not now", run))) return false;
     if (this.asked) save(LEFT, { said: this.asked, at: Date.now() }); this.link.restart(); await new Promise((r) => setTimeout(r, 4000)); return false;
   }
-  private known() { return { screens: this.stage.screens(), current: this.stage.current(), apps: this.apps, specs: this.stage.specs(), crew: this.crew, ink: this.inked, routines: routines(), last: this.visiting ? null : this.lastCall }; }
+  private known(): Known { return { prev: this.led.done[this.led.done.length - 1]?.call ?? null, screens: this.stage.screens(), current: this.stage.current(), apps: this.apps, specs: this.stage.specs(), crew: this.crew, ink: this.inked, routines: routines(), last: this.visiting ? null : this.lastCall }; }
   /** The words are known: decide and act. Also the way in for tests and the browser. */
-  async handle(text: string, other = "") {
+  async handle(text: string, other = "", led = ledger()) {
     if (this.job) { this.job = null; this.link.rest(); }
-    const run = ++this.run, said = stripWake(text).rest.trim() || text.trim(); this.asked = said; this.forget();
-    this.view = { ...this.view, dictate: false, ask: null, say: "", acts: [], ok: true, helpers: [] };
+    const run = ++this.run, whole = stripWake(text).rest.trim() || text.trim(), before = led.done, known = (): Known => ({ ...this.known(), prev: wanted[wanted.length - 1]?.call ?? null }), gone = before.length ? left(whole, before, { ...this.known(), prev: null }) : { rest: whole, kept: 0 }, wanted = before.slice(0, gone.kept);
+    let said = gone.rest; this.asked = said; this.full = before.length ? whole : ""; this.part = this.partly(whole, wanted, before.slice(gone.kept)); this.moved = OPENS.test(before[before.length - 1]?.call.t ?? ""); this.forget();
+    this.view = { ...this.view, dictate: false, ask: null, say: "", acts: before.length ? this.view.acts : [], ok: true, helpers: [] };
     if (BYE.test(said) || QUIET.test(said)) this.unlean();
     // "Shut down", "that's all": out of the way, but in a conversation still there for the next thing you say.
     if (BYE.test(said)) return this.idle();
     if (QUIET.test(said)) return this.hush();
     if (DICTATE.test(said) && !this.visiting) { this.chat = false; this.again = false; return this.begin(true, true); }
-    this.here = { said, calls: [], job: false }; this.diary.open(said);
+    this.here = { said: whole, calls: before.map((d) => d.call), job: false }; this.diary.open(whole); for (const d of led.said) this.diary.step(d.text, d.ok); if (before.length) this.lastCall = before[before.length - 1]!.call;
+    const finished = (last: Done | null, calls: Call[]) => { this.forget(); this.turnsAt = performance.now(); this.since = [...this.since, `"${whole.slice(0, 160)}" (done: ${calls.map((c) => c.t).join(", ")})`].slice(-6); this.showChange(last); return this.end({ say: last?.say ?? (last && !last.ok ? last.text : ""), ok: !!last?.ok }); };
+    if (!said && before.length) { this.unlean(); return finished(led.said[led.said.length - 1] ?? null, before.map((d) => d.call)); } // all of it was done while they were speaking
     if (!this.apps.length) this.apps = await this.link.apps().catch(() => []);
     if (run !== this.run) return;
     // Two engines rarely make the same mistake: when the first version is no command, the second may be one.
-    const second = stripWake(other).rest.trim(), now = instant(said, this.known()) ?? (second ? instant(second, this.known()) : null);
+    const heard2 = stripWake(other).rest.trim(), l2 = before.length && heard2 ? left(heard2, before, { ...this.known(), prev: null }) : null, second = l2 ? (l2.kept === gone.kept ? l2.rest : "") : heard2, now = instant(said, known()) ?? (second ? instant(second, known()) : null);
     if (now) {
       this.unlean(); const kept = now.length === 1 && now[0]!.t === "routine.run" ? routine(routines(), String(now[0]!.a.name)) : null;
       if (kept?.words) return this.think(kept.words, run, "", said); // in their own words, so they are carried out as if said now
-      this.put({ k: "working", heard: said }); const env = this.env(); let last: Done | null = null, edited = false;
-      for (const c of now) { if (TOOLS[c.t]?.edits && !edited) { edited = true; snapshot(this.stage); } last = await this.do(c, env, false, true, run); if (run !== this.run) return; if (!last.ok) break; }
+      this.put({ k: "working", heard: whole }); const env = this.env(); let last: Done | null = null, edited = false;
+      let prev = known().prev; for (const c of now) { await this.loaded(prev, c); if (run !== this.run) return; prev = c; if (TOOLS[c.t]?.edits && !edited) { edited = true; snapshot(this.stage); } last = await this.do(c, env, false, true, run); if (run !== this.run) return; if (!last.ok) break; }
       // Nothing by exactly that name: someone has to look for it.
       if (last && !last.ok && last.data === "miss") { this.put({ acts: [] }); return this.think(said, run, ""); }
-      this.forget(); this.turnsAt = performance.now(); this.since = [...this.since, `"${said.slice(0, 160)}" (done: ${now.map((c) => c.t).join(", ")})`].slice(-6); this.showChange(last);
-      return this.end({ say: last?.say ?? (last && !last.ok ? last.text : ""), ok: !!last?.ok });
+      return finished(last, [...before.map((d) => d.call), ...now]);
+    }
+    // Not clear as a whole. What it begins with may be: that is done now, and the model only gets the rest.
+    if (!this.stage.settings.voiceGuide) {
+      const l = lead(said, known()), did: Begun[] = []; let edited = false; if (l.first.length) { this.full = whole; this.put({ k: "working", heard: whole }); }
+      let prev = known().prev; for (const f of l.first) {
+        await this.loaded(prev, f.call); if (run !== this.run) return; prev = f.call;
+        if (TOOLS[f.call.t]?.edits && !edited) { edited = true; snapshot(this.stage); } const d = await this.do(f.call, this.env(), false, true, run); if (run !== this.run) return;
+        if (!d.ok) { this.put({ acts: this.view.acts.slice(0, -1) }); if (d.text === "You said no") return this.end({ ok: false }); break; } did.push(f);
+      }
+      if (did.length) { const all = [...wanted, ...did]; said = did.length === l.first.length ? l.rest : left(said, did, known()).rest; this.asked = said; this.part = this.partly(whole, all, before.slice(gone.kept)); this.moved = OPENS.test(all[all.length - 1]!.call.t); return this.think(said, run, ""); }
     }
     await this.think(said, run, plainly(second) === plainly(said) ? "" : second);
   }
@@ -571,8 +615,8 @@ export class VoiceSession implements Lender {
   private forget() { if (performance.now() - this.turnsAt > FORGET_MS) { this.turns = []; this.since = []; this.tainted = false; this.trail = []; this.lastCall = null; } }
   private showChange(d: Done | null) { if (d?.ok && d.show) this.stage.reveal(d.show); }
 
-  /** Run one call, asking first when it cannot be taken back. `direct`: the person said exactly this, so their words are the yes. */
-  private async do(c: Call, env: Env, tainted: boolean, direct: boolean, run: number): Promise<Done> {
+  /** Run one call, asking first when it cannot be taken back. `along`: they are still speaking, so it goes on listening. `direct`: the person said exactly this, so their words are the yes. */
+  private async do(c: Call, env: Env, tainted: boolean, direct: boolean, run: number, along = false): Promise<Done> {
     const tool = TOOLS[c.t]!, job = this.job; const act: Act = { text: c.t === "mcp" ? `Asking ${linkNamed(String(c.a.to ?? ""))?.name ?? "a connection"}` : LABEL[c.t] ?? "Working", state: "run" }, by = this.visiting;
     if (by && !LEND.has(c.t)) return { ok: false, text: "not done: Isle does not do that for other agents" };
     if (c.t === "routine.run") return this.routine(String(c.a.name ?? ""), env, tainted, direct, run);
@@ -586,7 +630,7 @@ export class VoiceSession implements Lender {
       if (once) job?.granted.add(once);
     }
     if (run !== this.run) return { ok: false, text: "Stopped" };
-    this.put({ k: "working", acts: [...this.view.acts, act].slice(-5) }); if (job) this.link.handSay(beside(this.link, c));
+    this.put({ ...(along ? {} : { k: "working" as const }), acts: [...this.view.acts, act].slice(-5) }); if (job) this.link.handSay(beside(this.link, c));
     // Isle's own Escape would come straight back to it as "stop".
     const esc = c.t === "keys" && /(?:^|\+)\s*esc(?:ape)?\s*$/i.test(String(c.a.combo ?? "")); if (esc) { this.link.escape(false); await new Promise((r) => setTimeout(r, 50)); }
     let d: Done; try { d = await tool.run(c.a, env); } catch (e) { d = { ok: false, text: say(e, "That did not work") }; }
@@ -596,6 +640,8 @@ export class VoiceSession implements Lender {
     if (job && run === this.run) this.link.handSay(""); if (run === this.run) this.put({ acts: this.view.acts.map((x) => (x === act ? { text: d.text, state: d.ok ? "ok" : "bad" } : x)) });
     return d;
   }
+  /** What was just opened needs a moment before anything in it can be used. */
+  private async loaded(prev: Call | null | undefined, c: Call) { if (prev && OPENS.test(prev.t) && TOOLS[c.t]?.acts) await new Promise((r) => setTimeout(r, /^(?:app|window)$/.test(prev.t) ? 350 : 1400)); }
   /** What was kept under a name, step by step. One that does not work does not stop the rest. */
   private async routine(name: string, env: Env, tainted: boolean, direct: boolean, run: number): Promise<Done> {
     const r = routine(routines(), name); if (!r) return { ok: false, text: "No routine with that name" }; if (!r.steps) return { ok: true, text: r.name, data: `they saved this, do it now: ${r.words}` };
@@ -739,14 +785,14 @@ export class VoiceSession implements Lender {
 
   /** Puts together what the model is asked. When it is about the screen, and Isle may look, it sees it straight away: that saves asking for it. */
   private async plan(said: string, other: string, p: Model, front: string | null, own: boolean): Promise<Plan> {
-    const s = this.stage.settings, by = this.visiting, had = by ? [] : this.turns, mode = this.mode, before = this.since.length && !by ? `Before this:\n${this.since.join("\n")}\n` : "", mine = s.voiceRemember && !by ? recall(front) : "";
+    const s = this.stage.settings, by = this.visiting, had = by ? [] : this.turns, mode = this.mode, before = `${this.since.length && !by ? `Before this:\n${this.since.join("\n")}\n` : ""}${by ? "" : this.part}`, mine = s.voiceRemember && !by ? recall(front) : "";
     const ask = `<now>\n${state(this.stage, front)}\n${this.swarm ? `helpers at work: ${this.swarm.views().map((v) => `${v.name} (${v.state === "work" ? v.text || "working" : v.state})`).join(", ")}\n` : ""}${mine ? `${mine}\n` : ""}${s.voiceGuide ? "they want to be shown how, never have it done: point and explain with show and draw, one step at a time, and do not click or type yourself\n" : ""}${before}</now>\n${said}${other ? `\n(a second listener heard: ${other})` : ""}`;
     const plain = (): Plan => {
       // What the conversation has been told already need not be told again.
       const told = had.map((t) => t.text).join("\n"), more = (by ? "" : early(`${said} ${other}`, this.stage.specs())).split("\n\n").filter((x) => !x.split("\n").every((l) => told.includes(l))).join("\n\n"), full = more ? `${ask}\n\n${more}` : ask;
       return { p, mode, sys: this.system(mode), lift: new Lift(this.who(said) === "fast"), ask: full, turns: [...had, { role: "user", text: full }], looks: null, see: null };
     };
-    if (!own || !s.voiceScreen || this.swarm || !aboutScreen(said, !had.length) || about(said).length) return plain(); // a connection needs no picture of the screen
+    if (!own || this.moved || !s.voiceScreen || this.swarm || !aboutScreen(said, !had.length) || about(said).length) return plain(); // a connection needs no picture of the screen
     const eyes = p.sees && !this.blind; // never a question about a permission here: they may still be speaking
     if (!(await Promise.all([this.link.allowed(false), eyes ? this.link.sight(false) : true])).every(Boolean)) return plain();
     let see: Sight; try { see = await this.link.see(eyes, false); } catch { return plain(); }
@@ -759,7 +805,7 @@ export class VoiceSession implements Lender {
   private request(id: string, p: Model, sys: string, turns: Turn[], mode: Mode, job: boolean) { return this.link.ask({ id, provider: p.id, model: p.model, system: sys, turns: p.id === "claude" ? turns : slim(turns), max_tokens: TOKENS[mode], what: job ? "job" : "ask", day: isoDay(), hour: new Date().getHours() }); }
 
   private async think(said: string, run: number, other = "", shown = said) {
-    const s = this.stage.settings, from = this.partialAt && performance.now() - this.partialAt < 8000 ? this.partialAt : performance.now(); this.talked = ""; this.phone(); this.put({ k: "thinking", heard: shown }); void this.hark(); this.link.brisk(this.mode === "fast");
+    const s = this.stage.settings, from = this.partialAt && performance.now() - this.partialAt < 8000 ? this.partialAt : performance.now(); this.talked = ""; this.phone(); this.put({ k: "thinking", heard: (shown === said && this.full) || shown }); void this.hark(); this.link.brisk(this.mode === "fast");
     if (s.voiceBrain === "none") return this.fail("That needs an AI model. Pick one in Settings, Voice");
     let p: Awaited<ReturnType<VoiceSession["pick"]>>; let front: string | null;
     try { [p, front] = await Promise.all([this.pick(this.who(said)), this.link.front().catch(() => null)]); } catch (e) { return this.fail(say(e, "Could not reach a model")); }
@@ -775,7 +821,7 @@ export class VoiceSession implements Lender {
     // Asked already, with these very words? Then the answer is on its way, or here.
     let head = this.early1 && !this.early1.off && sameWords(this.early1.said, said) && nearly(said, other) ? this.early1 : null; if (!head) this.unlean();
     let plan = head ? await head.plan : null; if (run !== this.run) return; if (!plan || !head || head.off || head.events.some((e) => e.t === "error")) { this.unlean(); head = null; plan = await this.plan(said, other, p, front, shown === said); if (run !== this.run) return; }
-    const led = !!head; p = plan.p; let { mode, sys, lift, turns, ask } = plan;
+    this.part = this.full = ""; this.moved = false; const led = !!head; p = plan.p; let { mode, sys, lift, turns, ask } = plan;
     if (plan.looks) { this.job = { run, since: performance.now(), held: false, notes: [], granted: new Set(), looks: plan.looks, log: [] }; looked(this.link, plan.see!.elements, plan.see); this.tainted = true; env.job = this.solo(run, this.mode === "fast"); }
     const asks = !!plan.looks && ASKS.test(said) && !DOES.test(said); // "where is the send button" must never press it
     let first = 0; const began = () => { if (first) return; first = performance.now() - from; clock({ ms: Math.round(first), ahead: led, screen: !!plan!.looks, at: Date.now() }); };

@@ -7,6 +7,9 @@ Format: `- **Area:** what you can do now.` Use Added / Changed / Fixed. No inter
 ## Unreleased
 
 ### Added
+- **Acts while you talk:** say “open Notes and write a shopping list” and Notes opens before you have finished the sentence. Only harmless things happen early, such as opening, searching and volume. Anything that types, sends or deletes waits until you are done. You can turn it off in Settings, Voice.
+- **More without AI:** many more everyday phrases run at once and cost no tokens, and when part of a request does need your model, it only gets that part. “Open YouTube and search for cats” goes straight to the results.
+- **Click by place:** “click the second tab”, “open the first video”, “choose the first result”.
 - **Connections (MCP):** connect Notion, Linear, your files or any other MCP server in Settings, Connections, by pasting its address, command or JSON. Then ask for it by voice: “find the trip page in Notion”. Services that need it open your browser to sign in. Isle asks before it changes anything there, and a connection only costs tokens when you use it.
 - **Volume and brightness:** the notch shows the new level when you change them. macOS still shows its own as well.
 - **Battery and headphones:** the notch tells you when you plug in, unplug, run low or fill up, and when headphones or speakers connect.

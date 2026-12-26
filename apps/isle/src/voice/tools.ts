@@ -398,9 +398,9 @@ export const TOOLS: Record<string, Tool> = {
   "routine.drop": { args: '{"name":""}', about: "", own: true, run(a) { const r = dropRoutine(str(a.name, 60)); return r ? ok(`Removed ${r.name}`) : no("No routine with that name"); } },
   "memory.forget": { args: '{"text":"how I sign emails"}', about: "take something out of what they asked you to remember", run(a) { const g = forgetMemo(str(a.text, 200)); return g.length ? ok(g.length === 1 ? `Forgot: ${short(g[0]!, 60)}` : `Forgot ${g.length} things`) : no("I have nothing like that. Settings, Voice shows all of it"); } },
   tap: { args: "", about: "", own: true, acts: true, risk: (a) => (FINAL.test(str(a.name)) ? ready(str(a.name, 50)) : null), async run(a, { link }) {
-    const want = norm(str(a.name, 60)), s = await link.read().catch(() => null), can = (s?.elements ?? []).filter((e) => e.role !== "text" && e.name), is = can.filter((e) => norm(e.name) === want), one = is.length ? is : can.filter((e) => norm(e.name).startsWith(`${want} `));
-    // The question was asked about the words that were said. A longer name that sends, pays or deletes goes to the model, which asks about that name.
-    if (one.length !== 1 || (!is.length && FINAL.test(one[0]!.name))) return { ok: false, text: "Not found", data: "miss" }; try { await link.act(one[0]!.n, "press", ""); return ok(`Pressed ${short(one[0]!.name, 28)}`); } catch { return { ok: false, text: "Not found", data: "miss" }; }
+    const s = await link.read().catch(() => null), one = pickOut(s?.elements ?? [], str(a.name, 60), str(a.kind, 12), num(a.nth) ?? 1);
+    // The question was asked about the words that were said. A name nobody said that sends, pays or deletes goes to the model, which asks about that name.
+    if (!one || (!one.exact && FINAL.test(one.name))) return { ok: false, text: "Not found", data: "miss" }; try { await link.act(one.n, "press", ""); return ok(`Pressed ${short(one.name, 28)}`); } catch { return { ok: false, text: "Not found", data: "miss" }; }
   } },
   focus: { args: '{"n":3}', about: "", deep: true, acts: true, run: (a, e) => act(e, a, "focus") },
   fill: { args: '{"n":3,"text":""}', about: "replace the text of a field", deep: true, acts: true, run: (a, e) => act(e, a, "set") },
@@ -408,6 +408,19 @@ export const TOOLS: Record<string, Tool> = {
   wait: { args: '{"seconds":1}', about: "let a page or app load (5 at most)", deep: true, acts: true, async run(a) { await new Promise((r) => setTimeout(r, Math.min(5, Math.max(0.2, num(a.seconds) ?? 1)) * 1000)); return ok("Waited"); } },
 };
 
+/** The one thing on the screen that was meant, by its name or by its place, or null when that is not certain: then someone has to look. */
+export function pickOut(l: { n: number; role: string; name: string }[], name: string, kind = "", nth = 1): { n: number; name: string; exact: boolean } | null {
+  const can = l.filter((e) => e.role !== "text" && e.name.trim()); if (kind) {
+    // Pages mix the results with links of their own, so only what names itself as one counts: a video by its length, a result by its address.
+    if (kind === "result" && l.some((e) => /^(?:sponsored|ads?)\b/i.test(e.name.trim()))) return null;
+    const role = kind === "item" ? "row" : kind, is = kind === "video" ? can.filter((e) => e.role === "link" && /\b\d+ (?:second|minute|hour)s?\b/i.test(e.name) && /[a-z]{3}/i.test(e.name.replace(/\b\d+ (?:second|minute|hour)s?\b/gi, ""))) : kind === "result" ? can.filter((e) => e.role === "link" && /https?:\/\/| › /.test(e.name)) : can.filter((e) => e.role === role && !/^skip to\b/i.test(e.name));
+    const once = is.filter((e, i) => !is.slice(0, i).some((x) => x.name === e.name)), e = nth < 0 ? once[once.length - 1] : once[nth - 1]; return e ? { n: e.n, name: e.name, exact: false } : null;
+  }
+  const want = norm(name); if (!want) return null; const by = (f: (x: string) => boolean) => can.filter((e) => f(norm(e.name))), tight = want.replace(/ /g, "");
+  // From the surest to the loosest. The first way that finds something decides, and only when it finds one thing.
+  for (const [i, f] of [(x: string) => x === want, (x: string) => x.replace(/ /g, "") === tight, (x: string) => x.startsWith(`${want} `), (x: string) => want.length > 3 && ` ${x} `.includes(` ${want} `)].entries()) { const hit = by(f); if (hit.length) return hit.length === 1 ? { n: hit[0]!.n, name: hit[0]!.name, exact: i < 2 } : null; }
+  return null;
+}
 /** The connections used in this request, so that one yes is enough to go on reading there. */
 let asked: { words: string; to: Set<string> } = { words: "", to: new Set() };
 /** What a tool of a connection is given. Some models leave the inner brackets out. */

@@ -167,6 +167,8 @@ export interface Settings {
   voiceCalls: boolean;
   /** Ask the model at the first short silence instead of waiting for the end of the request. */
   voiceAhead: boolean;
+  /** Do what is clear and harmless while the person is still speaking. */
+  voiceEarly: boolean;
   /** Point and explain, never click or type. */
   voiceGuide: boolean;
   /** What it was asked to remember goes along with each request. */
@@ -277,6 +279,7 @@ export const DEFAULTS: Settings = {
   voiceVoice: "",
   voiceCalls: true,
   voiceAhead: true,
+  voiceEarly: true,
   voiceGuide: false,
   voiceRemember: true,
   voiceDiary: true,
