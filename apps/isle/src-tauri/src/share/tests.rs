@@ -8,7 +8,7 @@ impl std::ops::Deref for Box_ { type Target = Arc<Share>; fn deref(&self) -> &Ar
 impl Drop for Box_ { fn drop(&mut self) { let _ = std::fs::remove_dir_all(&self.dir); } }
 async fn pc(name: &str) -> Box_ {
     let dir = std::env::temp_dir().join(format!("isle-share-{name}-{}", hex(&code::random::<4>())));
-    let s = Share::start_as(Some(name.into()), false, dir.join("data"), dir.join("got"), Arc::new(|_| {}), Arc::new(|_| {})).await.unwrap();
+    let s = Share::start_as(Some(name.into()), std::env::var("SHARE_FIND").is_ok(), dir.join("data"), dir.join("got"), Arc::new(|_| {}), Arc::new(|_| {})).await.unwrap();
     Box_ { s, dir }
 }
 async fn until(what: &str, secs: u64, f: impl Fn() -> bool) { let t = Instant::now(); while !f() { assert!(t.elapsed() < Duration::from_secs(secs), "never happened: {what}"); tokio::time::sleep(Duration::from_millis(10)).await; } }
@@ -231,7 +231,7 @@ async fn serve() {
     let env = |k: &str| std::env::var(k).ok();
     let a = pc(&env("SHARE_NAME").unwrap_or("Test Mac".into())).await;
     let t = (a.invite(false).unwrap(), a.invite(true).unwrap());
-    std::fs::write(env("SHARE_OUT").unwrap(), format!("{}\n{}\n{}\n{}\n", t.0.url, t.1.url, a.port, a.dir.display())).unwrap();
+    std::fs::write(env("SHARE_OUT").unwrap(), format!("{}\n{}\n{}\n{}\n{}\n", t.0.url, t.1.url, a.port, a.dir.display(), t.0.code.unwrap_or_default())).unwrap();
     let end = Instant::now() + Duration::from_secs(env("SHARE_SECS").and_then(|s| s.parse().ok()).unwrap_or(30));
     let (mut sent, mut last) = (HashSet::new(), String::new());
     while Instant::now() < end {
