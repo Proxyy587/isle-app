@@ -48,7 +48,7 @@ const TRY = ["play chess until you win", "what is on my screen", "email Priya th
 const VOICE_W = { small: 286, regular: 340, large: 410 };
 const ASK_W = 440; // the content of an agent's question when it comes down alone
 /** The floating dock hangs this far below the open island (its own height, then the gap). */
-type Kind = "glance" | "voice" | "clip" | "music" | "timer" | "agents";
+type Kind = "glance" | "voice" | "clip" | "share" | "music" | "timer" | "agents";
 const DOCK = { h: DOCK_H, gap: DOCK_GAP };
 const clamp01 = (v: number) => Math.min(1, Math.max(0, v));
 
@@ -170,7 +170,7 @@ export class Island {
     this.wrap.className = "float"; this.shadowEl.className = "ishadow"; this.glowEl.className = "aura"; this.glowEl.innerHTML = "<div><i></i></div>"; this.dockWrap.className = "dockwrap"; this.wrap.append(this.shadowEl, this.glowEl, this.root, this.dockWrap);
     this.stage.append(this.wrap);
     this.compactEl.addEventListener("click", (e) => { if ((e.target as HTMLElement).closest("[data-v=mic]")) { e.stopPropagation(); this.onVoice?.("mic"); } });
-    this.root.addEventListener("click", () => { const g = this.machine.state !== "open" ? this.glanced : null; if (g?.press) { this.endGlance(); g.press(); } else if (this.machine.state !== "open" && this.pill() === "clip") this.reveal("clipboard"); else this.machine.click(); });
+    this.root.addEventListener("click", () => { const g = this.machine.state !== "open" ? this.glanced : null; if (g?.press) { this.endGlance(); g.press(); } else if (this.machine.state !== "open" && this.pill() === "clip") this.reveal("clipboard"); else if (this.machine.state !== "open" && this.pill() === "share") this.reveal("w:share"); else this.machine.click(); });
     this.installSwipe(); this.installSkip();
     this.edgeEl.classList.add("outl"); this.edgeEl.append(this.edge); this.edgeEl.setAttribute("aria-hidden", "true"); this.edgeEl.style.display = "none"; this.root.after(this.edgeEl);
     bridge.onCovered((on) => this.setCovered(on));
@@ -278,12 +278,13 @@ export class Island {
   }
   private musicSince = 0; private briefTimer = 0;
   private agentsSince = 0; private agentsTimer = 0;
-  /** What the closed island shows, in priority order: a new screenshot, voice, music, a timer, a working agent. */
+  /** What the closed island shows, in priority order: a new screenshot, voice, files on their way, music, a timer, a working agent. */
   private eligible(): Kind[] {
     const out: Kind[] = [], m = this.settings.musicActivity;
     if (this.glanced && !this.talking) out.push("glance");
     if (this.live.has("clip")) out.push("clip"); // only for a moment, so it goes before everything
     if (this.live.has("voice") && !this.aside) out.push("voice");
+    if (this.live.has("share")) out.push("share"); // files on their way, or somebody waiting for a yes
     if (this.live.has("music") && m !== "off" && (m === "keep" || performance.now() - this.musicSince < 6000)) out.push("music");
     if (this.live.has("timer") && this.settings.timerPill) out.push("timer");
     const ag = this.live.get("agents");
@@ -343,6 +344,10 @@ export class Island {
       left = voiceMark(markOf(this.voice)); right = this.micSign("span");
     }
     else if (kind === "clip") { left = `<img class="cthumb cshot" alt="Screenshot" src="${this.live.get("clip")!}">`; right = `<span class="cglyph">${icons.check}</span>`; }
+    else if (kind === "share") {
+      const [way, n] = (this.live.get("share") ?? "").split(" "); left = `<span class="cglyph">${glyph(way === "out" ? "send" : "receive")}</span>`;
+      right = way === "ask" ? `<span class="cword">Accept?</span>` : `<span class="cval tnum">${Number(n)}%</span>`;
+    }
     else if (kind === "timer") { left = `<span class="cglyph">${icons.timer}</span>`; right = `<span class="tnum cval">${(this.live.get("timer") ?? "").replace(/</g, "&lt;")}</span>`; }
     else if (kind === "agents") { 
       const rows0 = visibleRows(), act = rows0.filter((r) => r.state === "running" || r.state === "waiting"), rows = act, need = rows.some((r) => r.state === "waiting");
@@ -768,7 +773,7 @@ export class Island {
   private first() { return screens.ids()[0]!; }
   /** Go to a screen, or to wherever a widget is: its own screen, any screen that has it, or by itself if none does. */
   find(id: string) {
-    if (this.all.has(id)) { this.goto(id); return; }
+    if (this.all.has(id) || (id.startsWith("w:") && entry(id.slice(2)))) { this.goto(id); return; } // "w:": the widget by itself
     const s = findScreen(screens.all(), id);
     this.goto(s?.id ?? (screens.get(id) && !entry(id) ? id : entry(id) ? `w:${id}` : this.first()));
   }

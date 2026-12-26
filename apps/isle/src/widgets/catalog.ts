@@ -58,6 +58,7 @@ export const CATALOG: CatalogEntry[] = [
 
   e("clipboard", "Clipboard", "capture", "clipboard", "#0A84FF", "smlf", "m", "Everything you copied", { page: true, width: 500, words: ["copy", "paste", "history"] }),
   e("shelf", "Shelf", "capture", "shelf", "#30B0C7", "smlf", "m", "Files you set aside", { page: true, words: ["files", "drop"] }),
+  e("share", "Share", "capture", "share", "#34C759", "smlf", "m", "Scan, and files cross to or from your phone", { page: true, width: 560, words: ["qr", "send", "phone", "transfer", "files", "receive", "airdrop", "code", "pair", "upload"] }),
   e("tasks", "Tasks", "capture", "tasks", "#FF9500", "sml", "s", "A short list", { words: ["todo", "reminders"] }),
   e("notes", "Notepad", "capture", "notes", "#FFCC00", "sml", "s", "Plain text, always here", { words: ["notes", "text"] }),
   e("memo", "Voice memo", "capture", "mic", "#FF3B30", "slf", "s", "Record, replay, delete", { words: ["record", "audio"] }),

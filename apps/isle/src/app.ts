@@ -6,7 +6,9 @@ import { loadSettings, presetPatch, type ThemeId } from "./shell/settings";
 import { STAGE, bridge } from "./platform/bridge";
 import { startAlarm, startTimerLive } from "./pages/timer";
 import { startClipboard } from "./pages/clipboard";
-import { startShelf, setShelfDrag } from "./pages/shelf";
+import { startShelf, setShelfDrag, toShelf } from "./pages/shelf";
+import { share, startShare } from "./widgets/share/store";
+import { shareDrag, shareDrop, shareInView, shareShelf } from "./widgets/share/widget";
 import "./widgets/core";
 import { startAgents } from "./widgets/agents/widget";
 import { startMusic } from "./shell/music";
@@ -49,7 +51,8 @@ if (settings.taskbarLyrics && settings.lyrics === "on") void bridge.taskbarLyric
 bridge.onUpdate((u) => island.showUpdate(u));
 /** Files can be dropped only while a Shelf is on one of the screens. */
 const hasShelf = () => !!findScreen(screens.all(), "shelf");
-startShelf((n) => island.toast(n === 1 ? "Added to shelf" : `${n} files added`), hasShelf);
+startShelf((n) => island.toast(n === 1 ? "Added to shelf" : `${n} files added`));
+shareShelf(hasShelf); startShare(island.ctx, shareInView);
 startAgents((waiting, running) => { const n = running + waiting; island.ctx.live("agents", n > 0, waiting ? `${waiting} waiting` : `${running} working`); }, () => island.ctx.isOpen());
 setScanning(settings.agentScan);
 onAgentAsk((a) => island.showAsk(a));
@@ -89,4 +92,9 @@ if (embed) {
   // First run: once the intro has played, offer a pack (never again; Settings keeps it).
   if (!localStorage.getItem(`isle.${PACK_ASKED_KEY}`) && (bridge.native || query.has("packs"))) setTimeout(() => island.reveal("pack"), 2600);
 }
-bridge.onDrag((over) => { if (over && hasShelf()) island.reveal("shelf"); setShelfDrag(over); });
+// Files held over the notch: with a device connected, Share shows where they can go. Otherwise they are for the Shelf.
+bridge.onDrag((at) => {
+  if (at && !shareInView()) { if (share.online().length) island.reveal("w:share"); else if (hasShelf()) island.reveal("shelf"); }
+  setShelfDrag(!!at && !shareDrag(at)); if (!at) shareDrag(null);
+});
+bridge.onDrop((paths, at) => { if (!shareDrop(paths, at) && hasShelf()) toShelf(paths); });

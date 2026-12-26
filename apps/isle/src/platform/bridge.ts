@@ -2,6 +2,7 @@
 // Everything OS-specific is behind Rust commands; the UI asks for capabilities, never for the OS name.
 
 import { demoAssist, nativeAssist, type AssistLink } from "./assist";
+import { shareDemo } from "./share-demo";
 import type { Reply, Visit } from "../voice/guest";
 
 export interface Pointer { x: number; y: number; inside: boolean; down?: boolean }
@@ -36,10 +37,28 @@ export interface BeatPacket { l: number[]; p: number; state: "on" | "unavailable
 
 export interface Belayd { send(type: string, data?: object): void; onMessage(cb: (m: { type: string; [k: string]: unknown }) => void): void; onStatus(cb: (connected: boolean) => void): void }
 
-export interface DropDevice { fp: string; name: string; online: boolean; addr: string | null }
-export interface DropPolicy { ask: boolean; autoMb: number; maxMb: number }
-export interface DropState { name: string; fp: string; port: number; recvDir: string; devices: DropDevice[]; policy: DropPolicy }
-export interface Xfer { id: string; dir: "send" | "recv"; peer: string; name: string; done: number; total: number; bps: number; state: "ask" | "active" | "done" | "failed"; path: string | null; why: string | null }
+/** Sharing files with phones and other computers (src-tauri/src/share). `state`: "ask" waits for a yes, "wait" for the other side. */
+export interface SharePeer { id: string; name: string; phone: boolean; online: boolean }
+export interface Transfer { id: string; peer: string; from: string; phone: boolean; incoming: boolean; title: string; files: number; done: number; total: number; bps: number; state: "ask" | "wait" | "active" | "done" | "failed" | "stopped"; why: string; paths: string[]; at: number }
+export interface ShareView { name: string; folder: string; ask: boolean; peers: SharePeer[]; transfers: Transfer[]; /** Changes when the QR or the code did. */ invite: number }
+/** `qr`: rows of 0 and 1. `own`: the phone opens the page from this computer, not from the website. */
+export interface ShareTicket { url: string; qr: string[]; code: string | null; addr: string; own: boolean }
+export interface ShareLink {
+  /** Starts sharing if nothing has yet. */
+  view(): Promise<ShareView>;
+  onView(cb: (v: ShareView) => void): void;
+  /** Rejects with "offline" when the computer is on no network. */
+  invite(own: boolean): Promise<ShareTicket>;
+  close(): void;
+  /** A code from another computer, or the link behind its QR. Several computers showing one: `choose` has [id, name]. */
+  enter(text: string, which?: string): Promise<{ peer: string | null; choose: [string, string][] }>;
+  send(peer: string, paths: string[]): Promise<void>;
+  answer(id: string, yes: boolean): void;
+  stop(id: string): void;
+  clear(): void;
+  forget(peer: string): void;
+  ask(on: boolean): void;
+}
 
 /** A coding agent asking permission, relayed by the hook that Isle itself hosts (docs/isle/approvals.md). */
 export interface AgentAsk { id: string; session: string; cwd: string; tool: string; summary: string }
@@ -155,23 +174,16 @@ export interface Bridge {
   /** A picture was copied (Mac and Windows), as a data URL. `shot`: it is a screenshot. */
   onClipboardImage(cb: (dataUrl: string, shot: boolean) => void): void;
   copy(text: string): void;
-  /** Files are being dragged over the island / were dropped on it. */
-  onDrag(cb: (over: boolean) => void): void;
-  onDrop(cb: (paths: string[]) => void): void;
+  /** Files are being dragged over the island (where the pointer is, in the page), or no longer; or were dropped on it. */
+  onDrag(cb: (at: [number, number] | null) => void): void;
+  onDrop(cb: (paths: string[], at: [number, number]) => void): void;
+  /** The system's own window for choosing files. */
+  chooseFiles(): Promise<string[]>;
   reveal(path: string): void;
   open(path: string): void;
-  /** Isle Drop: pair once with a QR code, then send files between your devices. */
-  dropState(): Promise<DropState | null>;
-  dropPairQr(): Promise<{ url: string; svg: string } | null>;
-  dropPair(url: string): Promise<DropDevice>;
-  dropForget(fp: string): Promise<void>;
-  dropSend(fp: string, paths: string[]): Promise<number>;
-  dropAnswer(key: string, accept: boolean): Promise<boolean>;
-  dropSetPolicy(p: DropPolicy): Promise<void>;
+  share: ShareLink;
   /** The tray menu or the global shortcut asked to open or close the island. */
   onToggle(cb: () => void): void;
-  onXfer(cb: (x: Xfer) => void): void;
-  onPeers(cb: () => void): void;
 }
 
 /** Made-up events around now, for the browser demo. */
@@ -268,7 +280,8 @@ function browserBridge(): Bridge {
     async usagePing() { return false; }, // the demo never sends anything
     setScreenshotCopy() {},
     version: async () => "0.1.0",
-    ...dropDemo(demo),
+    share: shareDemo(demo),
+    chooseFiles: async () => (demo ? ["~/Movies/Goa trip.mov", "~/Pictures/Sunset.jpg"] : []),
     onToggle() { /* no tray in a browser */ },
     glass() {},
     onBeat() {},
@@ -295,8 +308,8 @@ function browserBridge(): Bridge {
       if (demo) setTimeout(() => { const c = document.createElement("canvas"); c.width = 480; c.height = 300; const g = c.getContext("2d")!; const gr = g.createLinearGradient(0, 0, 480, 300); gr.addColorStop(0, "#f2994a"); gr.addColorStop(1, "#5b2aa6"); g.fillStyle = gr; g.fillRect(0, 0, 480, 300); g.fillStyle = "rgba(255,255,255,.85)"; g.beginPath(); g.arc(340, 90, 38, 0, 7); g.fill(); g.fillStyle = "rgba(0,0,0,.35)"; g.beginPath(); g.moveTo(0, 300); g.lineTo(150, 150); g.lineTo(300, 300); g.fill(); cb(c.toDataURL("image/png"), false); }, 1200);
     },
     copy(text) { navigator.clipboard?.writeText(text).catch(() => {}); },
-    onDrag(cb) { addEventListener("dragover", (e: DragEvent) => { e.preventDefault(); cb(true); }); addEventListener("dragleave", () => cb(false)); },
-    onDrop(cb) { addEventListener("drop", (e: DragEvent) => { e.preventDefault(); cb([...(e.dataTransfer?.files ?? [])].map((f) => f.name)); }); },
+    onDrag(cb) { addEventListener("dragover", (e: DragEvent) => { e.preventDefault(); cb([e.clientX, e.clientY]); }); addEventListener("dragleave", (e: DragEvent) => { if (!e.relatedTarget) cb(null); }); addEventListener("drop", () => setTimeout(() => cb(null))); },
+    onDrop(cb) { addEventListener("drop", (e: DragEvent) => { e.preventDefault(); cb([...(e.dataTransfer?.files ?? [])].map((f) => f.name), [e.clientX, e.clientY]); }); },
     reveal() {}, open() {},
   };
 }
@@ -377,16 +390,15 @@ function tauriBridge(): Bridge {
     usagePing: (id) => call<boolean>("usage_ping", { id }).catch(() => false),
     setScreenshotCopy(on) { call("set_screenshot_copy", { on }).catch(() => {}); },
     version: () => call<string>("app_version").catch(() => ""),
-    dropState: () => call<DropState>("drop_state").catch(() => null),
-    dropPairQr: () => call<{ url: string; svg: string }>("drop_pair_qr").catch(() => null),
-    dropPair: (url) => call<DropDevice>("drop_pair", { url }),
-    dropForget: (fp) => call<void>("drop_forget", { fp }).catch(() => {}),
-    dropSend: (fp, paths) => call<number>("drop_send", { fp, paths }),
-    dropAnswer: (key, accept) => call<boolean>("drop_answer", { key, accept }).catch(() => false),
-    dropSetPolicy: (p) => call<void>("drop_set_policy", { ask: p.ask, autoMb: p.autoMb, maxMb: p.maxMb }).catch(() => {}),
+    share: {
+      view: () => call<ShareView>("share_view"), onView(cb) { import("@tauri-apps/api/event").then(({ listen }) => listen<ShareView>("isle://share", (e) => cb(e.payload))); },
+      invite: (own) => call<ShareTicket>("share_invite", { own }), close() { call("share_close").catch(() => {}); },
+      enter: (text, which) => call("share_enter", { text, which: which ?? null }), send: (peer, paths) => call<void>("share_send", { peer, paths }),
+      answer(id, yes) { call("share_answer", { id, yes }).catch(() => {}); }, stop(id) { call("share_stop", { id }).catch(() => {}); }, clear() { call("share_clear").catch(() => {}); },
+      forget(id) { call("share_forget", { id }).catch(() => {}); }, ask(on) { call("share_ask", { on }).catch(() => {}); },
+    },
+    chooseFiles: () => call<string[]>("choose_files").catch(() => []),
     onToggle(cb) { import("@tauri-apps/api/event").then(({ listen }) => listen("isle://toggle", () => cb())); },
-    onXfer(cb) { import("@tauri-apps/api/event").then(({ listen }) => listen<Xfer>("isle://xfer", (e) => cb(e.payload))); },
-    onPeers(cb) { import("@tauri-apps/api/event").then(({ listen }) => listen("isle://peers", () => cb())); },
     glass(rect, radius, roundTop) { call("glass", { rect, radius, roundTop }).catch(() => {}); },
     onBeat(cb) { import("@tauri-apps/api/event").then(({ listen }) => listen<BeatPacket>("isle://beat", (e) => cb(e.payload))); },
     beatListen: (player) => call<boolean>("beat_listen", { player }).catch(() => false),
@@ -411,42 +423,11 @@ function tauriBridge(): Bridge {
     onClipboardImage(cb) { import("@tauri-apps/api/event").then(({ listen }) => listen<{ png: string; shot: boolean }>("isle://clipimage", (e) => cb(`data:image/png;base64,${e.payload.png}`, e.payload.shot))); },
     onClipboard(cb) { import("@tauri-apps/api/event").then(({ listen }) => listen<{ text: string }>("isle://clipboard", (e) => cb(e.payload.text))); },
     copy(text) { call("copy_text", { text }).catch(() => {}); },
-    onDrag(cb) { import("@tauri-apps/api/event").then(({ listen }) => listen<boolean>("isle://drag", (e) => cb(e.payload))); },
-    onDrop(cb) { import("@tauri-apps/api/event").then(({ listen }) => listen<string[]>("isle://drop", (e) => cb(e.payload))); },
+    onDrag(cb) { import("@tauri-apps/api/event").then(({ listen }) => listen<[number, number] | null>("isle://drag", (e) => cb(e.payload))); },
+    onDrop(cb) { import("@tauri-apps/api/event").then(({ listen }) => listen<{ paths: string[]; at: [number, number] }>("isle://drop", (e) => cb(e.payload.paths, e.payload.at))); },
     reveal(path) { call("reveal", { path }).catch(() => {}); },
     open(path) { call("open_path", { path }).catch(() => {}); },
   };
 }
 
 export const bridge: Bridge = isTauri ? tauriBridge() : browserBridge();
-
-/** Browser/dev stand-in so the Drop page can be designed and tested without the native shell. */
-function dropDemo(demo: boolean): Pick<Bridge, "dropState" | "dropPairQr" | "dropPair" | "dropForget" | "dropSend" | "dropAnswer" | "dropSetPolicy" | "onXfer" | "onPeers"> {
-  let policy: DropPolicy = { ask: true, autoMb: 25, maxMb: 0 }, asked = false;
-  const emitRecv = (state: Xfer["state"], done: number, why: string | null = null) => subs.forEach((f) => f({ id: "demo-in", dir: "recv", peer: "Abhijit's iPhone", name: "IMG_4021.MOV", done, total: 480e6, bps: state === "active" ? 96e6 : 0, state, path: null, why }));
-  let devices: DropDevice[] = demo ? [{ fp: "a".repeat(64), name: "Abhijit's iPhone", online: true, addr: "192.168.1.24:47821" }, { fp: "b".repeat(64), name: "Studio PC", online: false, addr: null }] : [];
-  const subs: ((x: Xfer) => void)[] = [], peers: (() => void)[] = [];
-  const qr = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 25 25" shape-rendering="crispEdges"><rect width="25" height="25" fill="#fff"/>' + Array.from({ length: 625 }, (_, i) => { const x = i % 25, y = (i / 25) | 0, f = (x < 7 && y < 7) || (x > 17 && y < 7) || (x < 7 && y > 17); const edge = (a: number, b: number) => a === 0 || b === 0 || a === 6 || b === 6 || (a > 1 && a < 5 && b > 1 && b < 5); const on = f ? edge(x % 18 === x ? x : x - 18, y % 18 === y ? y : y - 18) : ((x * 7 + y * 13 + x * y) % 5 < 2); return on ? `<rect x="${x}" y="${y}" width="1" height="1"/>` : ""; }).join("") + "</svg>";
-  return {
-    dropState: async () => {
-      // Demo only: a few seconds after Drop opens, the paired phone offers a large video so the Accept prompt can be tried.
-      if (demo && !asked) { asked = true; setTimeout(() => emitRecv("ask", 0), 4000); }
-      return { name: "This Mac", fp: "c".repeat(64), port: 47821, recvDir: "~/Downloads/Isle", devices, policy };
-    },
-    dropAnswer: async (_key, accept) => {
-      if (!accept) { emitRecv("failed", 0, "declined"); return true; }
-      let done = 0; const t = setInterval(() => { done = Math.min(480e6, done + 48e6); emitRecv(done >= 480e6 ? "done" : "active", done); if (done >= 480e6) clearInterval(t); }, 150); return true;
-    },
-    dropSetPolicy: async (p) => { policy = p; },
-    dropPairQr: async () => ({ url: "isledrop://pair?demo", svg: qr }),
-    dropPair: async () => { const d = { fp: "d".repeat(64), name: "New device", online: true, addr: null }; devices = [...devices, d]; peers.forEach((f) => f()); return d; },
-    dropForget: async (fp) => { devices = devices.filter((d) => d.fp !== fp); peers.forEach((f) => f()); },
-    dropSend: async (fp, paths) => {
-      const peer = devices.find((d) => d.fp === fp)?.name ?? "";
-      paths.forEach((p, k) => { const total = 640e6 * (k + 1), id = `demo-${Date.now()}-${k}`; let done = 0; const t = setInterval(() => { done = Math.min(total, done + 58e6); const state = done >= total ? "done" : "active"; subs.forEach((f) => f({ id, dir: "send", peer, name: p.split(/[\\/]/).pop() ?? p, done, total, bps: 58e6 / 0.12, state, path: null, why: null })); if (state === "done") clearInterval(t); }, 120); });
-      return paths.length;
-    },
-    onXfer(cb) { subs.push(cb); },
-    onPeers(cb) { peers.push(cb); },
-  };
-}
