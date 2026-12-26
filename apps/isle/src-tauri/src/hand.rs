@@ -34,6 +34,17 @@ pub fn free() -> Option<(f64, f64, f64, f64)> {
     let (a, d) = (m.work_area(), if cfg!(target_os = "macos") { m.scale_factor() } else { 1.0 });
     Some((a.position.x as f64 / d, a.position.y as f64 / d, a.size.width as f64 / d, a.size.height as f64 / d))
 }
+/// The same for the display that holds this point, or the main one.
+#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+pub fn free_at(x: f64, y: f64) -> Option<(f64, f64, f64, f64)> {
+    let app = APP.get()?;
+    app.available_monitors().ok()?.iter().find_map(|m| {
+        let d = if cfg!(target_os = "macos") { m.scale_factor() } else { 1.0 };
+        let (p, s, a) = (m.position(), m.size(), m.work_area());
+        let f = Frame { x: p.x as f64 / d, y: p.y as f64 / d, w: s.width as f64 / d, h: s.height as f64 / d, k: 1.0 };
+        holds(&f, x, y).then(|| (a.position.x as f64 / d, a.position.y as f64 / d, a.size.width as f64 / d, a.size.height as f64 / d))
+    }).or_else(free)
+}
 /// Fast mode: shorter ways and shorter pauses. Also counts while no pointer is shown.
 static BRISK: AtomicBool = AtomicBool::new(false);
 pub fn set_brisk(on: bool) { BRISK.store(on, SeqCst); }

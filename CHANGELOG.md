@@ -7,6 +7,8 @@ Format: `- **Area:** what you can do now.` Use Added / Changed / Fixed. No inter
 ## Unreleased
 
 ### Added
+- **Better hearing:** Isle can use a free, open speech model that runs entirely on your Mac. In our tests it got fewer words wrong than Apple's, most of all in noisy rooms. Get it once in Settings, Voice (about 600 MB, Apple chips, macOS 14 or later). Your voice never leaves the computer.
+- **The computer by voice, without AI:** dark mode, brightness, Wi-Fi, lock, sleep, screenshots, the desktop, any settings page, and windows (“put this on the left”, “full screen”, “close this window”). Also sums and measures: “what is 15 percent of 240”, “5 miles in kilometres”.
 - **Acts while you talk:** say “open Notes and write a shopping list” and Notes opens before you have finished the sentence. Only harmless things happen early, such as opening, searching and volume. Anything that types, sends or deletes waits until you are done. You can turn it off in Settings, Voice.
 - **More without AI:** many more everyday phrases run at once and cost no tokens, and when part of a request does need your model, it only gets that part. “Open YouTube and search for cats” goes straight to the results.
 - **Click by place:** “click the second tab”, “open the first video”, “choose the first result”.
@@ -20,12 +22,17 @@ Format: `- **Area:** what you can do now.` Use Added / Changed / Fixed. No inter
 - **Live notices:** a new Settings page to turn each of these on or off.
 
 ### Changed
+- **Dictation writes itself nicely:** filler words go, corrections are put in place, and lists, times and amounts are written as you would type them. This happens on your computer and costs no tokens. Choose “Word for word” if you want every word. Your model only goes over it if you switch that on.
+- **One pointer, every time:** whenever Isle opens, searches or presses something outside the notch, its pointer comes out and shows where, with or without AI.
+- **“Go back”** now goes back a page. It means the previous song only right after a music command.
 - **Let agents use Isle** is now in Settings under Connections, next to what Isle can use itself.
 - **A cleaner closed notch:** both sides are the same width and only as wide as they need to be, with one small thing on the left and one on the right. Nothing hides behind the camera, and it opens and closes without the bounce.
 - **Screenshots:** take a screenshot and the notch widens for a moment, with a small picture of it on the left and a check mark on the right. Click it to open the clipboard. It also reaches the clipboard sooner.
 - **Copying text is silent:** the notch no longer says anything when you copy text or other pictures. They are still kept in the clipboard history.
 
 ### Fixed
+- The last word is no longer cut off when you let go of the key while still speaking.
+- A longer pause for thought no longer ends dictation.
 - Very large screenshots and screenshots saved as JPEG now reach the clipboard history too.
 
 ## 2.0.3 - 2026-12-25

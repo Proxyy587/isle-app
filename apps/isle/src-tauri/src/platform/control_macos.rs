@@ -343,6 +343,106 @@ pub fn arrive() {
     }
 }
 
+// ---- the computer itself: how it looks, its windows, its power ----
+
+extern "C" {
+    fn dlopen(path: *const c_char, mode: i32) -> *mut c_void;
+    fn dlsym(lib: *mut c_void, name: *const c_char) -> *mut c_void;
+}
+/// Apple has no public call for light and dark or for the brightness. When a later macOS loses one of these, Isle says so.
+fn hidden(lib: &CStr, name: &CStr) -> Option<*mut c_void> {
+    let p = unsafe { let l = dlopen(lib.as_ptr(), 1); if l.is_null() { return None; } dlsym(l, name.as_ptr()) };
+    (!p.is_null()).then_some(p)
+}
+fn dark(on: bool) -> Option<()> {
+    let set: unsafe extern "C" fn(bool) = unsafe { std::mem::transmute(hidden(c"/System/Library/PrivateFrameworks/SkyLight.framework/SkyLight", c"SLSSetAppearanceThemeLegacy")?) };
+    unsafe { set(on) };
+    Some(())
+}
+/// The new brightness of the built-in screen, 0 to 1. `to`: from what it is now to what it shall be.
+fn bright(to: impl Fn(f32) -> f32) -> Option<f32> {
+    const LIB: &CStr = c"/System/Library/PrivateFrameworks/DisplayServices.framework/DisplayServices";
+    let id = super::built_in_screen();
+    if id == 0 { return None; }
+    unsafe {
+        let get: unsafe extern "C" fn(u32, *mut f32) -> i32 = std::mem::transmute(hidden(LIB, c"DisplayServicesGetBrightness")?);
+        let set: unsafe extern "C" fn(u32, f32) -> i32 = std::mem::transmute(hidden(LIB, c"DisplayServicesSetBrightness")?);
+        let mut v = -1f32;
+        if get(id, &mut v) != 0 || v < 0.0 { return None; }
+        let n = to(v).clamp(0.02, 1.0); // never quite dark: the person has to find the way back
+        (set(id, n) == 0).then_some(n)
+    }
+}
+fn run(program: &str, args: &[&str]) -> Option<String> {
+    let o = std::process::Command::new(program).args(args).stdin(std::process::Stdio::null()).output().ok()?;
+    o.status.success().then(|| String::from_utf8_lossy(&o.stdout).into_owned())
+}
+/// "Hardware Port: Wi-Fi" is followed by "Device: en0".
+fn wifi_port(list: &str) -> Option<&str> { let mut l = list.lines(); l.find(|x| x.trim() == "Hardware Port: Wi-Fi")?; l.next()?.trim().strip_prefix("Device: ") }
+const PANES: [(&str, &str); 19] = [("wifi", "com.apple.wifi-settings-extension"), ("bluetooth", "com.apple.BluetoothSettings"), ("keyboard", "com.apple.Keyboard-Settings.extension"), ("displays", "com.apple.Displays-Settings.extension"), ("sound", "com.apple.Sound-Settings.extension"),
+    ("battery", "com.apple.Battery-Settings.extension"), ("focus", "com.apple.Focus-Settings.extension"), ("notifications", "com.apple.Notifications-Settings.extension"), ("privacy", "com.apple.settings.PrivacySecurity.extension"), ("appearance", "com.apple.Appearance-Settings.extension"),
+    ("wallpaper", "com.apple.Wallpaper-Settings.extension"), ("trackpad", "com.apple.Trackpad-Settings.extension"), ("mouse", "com.apple.Mouse-Settings.extension"), ("network", "com.apple.Network-Settings.extension"), ("update", "com.apple.Software-Update-Settings.extension"),
+    ("storage", "com.apple.settings.Storage"), ("login", "com.apple.LoginItems-Settings.extension"), ("printers", "com.apple.Print-Scan-Settings.extension"), ("date", "com.apple.Date-Time-Settings.extension")];
+
+/// One of the words `src/voice/computer.ts` knows. Says in a few words what it did.
+pub fn computer(what: &str, to: f64, of: &str) -> Result<String, String> {
+    let done = |s: &str| Ok::<String, String>(s.into());
+    match what {
+        "dark" | "light" => dark(what == "dark").map(|_| if what == "dark" { "Dark mode".into() } else { "Light mode".into() }).ok_or_else(|| "This macOS does not let Isle change that".into()),
+        "bright" | "brighter" => bright(|v| if what == "bright" { to as f32 / 100.0 } else { v + to as f32 / 100.0 }).map(|n| format!("Brightness {}%", (n * 100.0).round())).ok_or_else(|| "Isle can only change the built-in screen".into()),
+        "wifi.on" | "wifi.off" => {
+            let list = run("/usr/sbin/networksetup", &["-listallhardwareports"]).unwrap_or_default();
+            let dev = wifi_port(&list).ok_or("This Mac has no Wi-Fi")?;
+            let on = what == "wifi.on";
+            run("/usr/sbin/networksetup", &["-setairportpower", dev, if on { "on" } else { "off" }]).filter(|o| o.trim().is_empty()).map(|_| if on { "Wi-Fi on".into() } else { "Wi-Fi off".into() }).ok_or_else(|| "macOS did not let Isle change the Wi-Fi".into())
+        }
+        "lock" => keys("ctrl+cmd+q", 1).and_then(|_| done("Locked")),
+        "sleep" => run("/usr/bin/pmset", &["sleepnow"]).map(|_| "Going to sleep".into()).ok_or_else(|| "It would not go to sleep".into()),
+        "screen.off" => run("/usr/bin/pmset", &["displaysleepnow"]).map(|_| "Screen off".into()).ok_or_else(|| "The screen would not turn off".into()),
+        // The system's own keys, so pictures go where the person has chosen to keep them.
+        "shot" => keys("cmd+shift+3", 1).and_then(|_| done("Screenshot taken")),
+        "shot.area" => keys("cmd+shift+4", 1).and_then(|_| done("Drag over what you want")),
+        "shot.window" => { keys("cmd+shift+4", 1)?; std::thread::sleep(Duration::from_millis(250)); keys("space", 1)?; done("Click the window you want") }
+        "record" => keys("cmd+shift+5", 1).and_then(|_| done("Choose what to record")),
+        "desktop" | "windows" => {
+            let mut c = std::process::Command::new("/System/Applications/Mission Control.app/Contents/MacOS/Mission Control");
+            if what == "desktop" { c.arg("1"); }
+            if c.stdin(std::process::Stdio::null()).stdout(std::process::Stdio::null()).stderr(std::process::Stdio::null()).status().is_ok_and(|s| s.success()) { done(if what == "desktop" { "Your desktop" } else { "All windows" }) } else { Err("That did not work".into()) }
+        }
+        "settings" => {
+            let id = PANES.iter().find(|p| p.0 == of).ok_or("Which settings?")?.1;
+            if open(format!("x-apple.systempreferences:{id}").as_ref()) { done(&format!("Opened the {} settings", if of == "wifi" { "Wi-Fi" } else if of == "login" { "login items" } else { of })) } else { Err("The settings would not open".into()) }
+        }
+        "private" => {
+            let name = front().map(|a| a.name).unwrap_or_default();
+            let k = if name.contains("Firefox") || name == "Zen" { "cmd+shift+p" } else if ["Safari", "Chrome", "Brave", "Edge", "Arc", "Vivaldi", "Opera", "Chromium", "Orion", "Dia"].iter().any(|b| name.contains(b)) { "cmd+shift+n" } else { return Err("Bring your browser to the front first".into()) };
+            keys(k, 1).and_then(|_| done("Private window"))
+        }
+        "win.min" | "win.hide" => keys(if what == "win.min" { "cmd+m" } else { "cmd+h" }, 1).and_then(|_| done(if what == "win.min" { "Minimised" } else { "Hidden" })),
+        w if w.starts_with("win.") => {
+            let _floor = seat::floor();
+            let app = target()?;
+            let win = window(app.pid).ok_or("There is no window in front")?;
+            let press = |n: &str| get_el(&win, n).is_some_and(|b| unsafe { AXUIElementPerformAction(b.0, Cf::str("AXPress").0) } == 0);
+            let full = get(&win, "AXFullScreen").is_some_and(|v| unsafe { CFEqual(v.0, kCFBooleanTrue) != 0 });
+            match w {
+                "win.close" => if press("AXCloseButton") { done("Closed the window") } else { Err("That window cannot be closed".into()) },
+                "win.full" => if set(&win, "AXFullScreen", unsafe { if full { kCFBooleanFalse } else { kCFBooleanTrue } }) == 0 { done(if full { "Out of full screen" } else { "Full screen" }) } else { Err("That window has no full screen".into()) },
+                _ => {
+                    if full { set(&win, "AXFullScreen", unsafe { kCFBooleanFalse }); std::thread::sleep(Duration::from_millis(900)); }
+                    let r = look(&win).and_then(|i| i.rect).ok_or("That window cannot be moved")?;
+                    let area = hand::free_at(r.x + r.w / 2.0, r.y + r.h / 2.0).ok_or("Isle does not know this display")?;
+                    let p = seat::part(&w[4..], area).ok_or("Where to?")?;
+                    arrange(&win, Rect { x: p.0, y: p.1, w: p.2, h: p.3 });
+                    // Some windows keep a size of their own, but it has to have moved.
+                    if look(&win).and_then(|i| i.rect).is_some_and(|n| (n.x - p.0).abs() < 40.0 && (n.y - p.1).abs() < 60.0) { done(match w { "win.left" => "On the left", "win.right" => "On the right", "win.top" => "At the top", "win.bottom" => "At the bottom", "win.max" => "As big as it goes", _ => "In the middle" }) } else { Err("That window would not move".into()) }
+                }
+            }
+        }
+        _ => Err("Isle does not know how to do that".into()),
+    }
+}
+
 /// A running app.
 struct Running { app: Retained<AnyObject>, name: String, pid: i32 }
 
@@ -1726,5 +1826,20 @@ mod tests {
             let t = Instant::now();
             println!("{:?} in {:?}", read_screen().map(|s| (s.app, s.elements.len(), ["button", "field", "link", "checkbox", "tab", "menu", "text", "row"].map(|r| (r, s.elements.iter().filter(|e| e.role == r).count())))), t.elapsed());
         }
+    }
+}
+
+#[cfg(test)]
+mod computer_tests {
+    use super::*;
+    #[test]
+    fn the_wifi_port_is_found_by_its_name() {
+        assert_eq!(wifi_port("\nHardware Port: Ethernet\nDevice: en4\nEthernet Address: x\n\nHardware Port: Wi-Fi\nDevice: en0\n"), Some("en0"));
+        assert_eq!(wifi_port("Hardware Port: Ethernet\nDevice: en4\n"), None);
+    }
+    #[test]
+    fn the_calls_apple_does_not_document_are_there() {
+        assert!(hidden(c"/System/Library/PrivateFrameworks/SkyLight.framework/SkyLight", c"SLSSetAppearanceThemeLegacy").is_some());
+        assert!(hidden(c"/System/Library/PrivateFrameworks/DisplayServices.framework/DisplayServices", c"DisplayServicesSetBrightness").is_some());
     }
 }

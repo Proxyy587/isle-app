@@ -385,6 +385,8 @@ fn screen() -> Option<&'static Screen> {
     }).as_ref()
 }
 
+/// The built-in screen, 0 when there is none (or its lid is shut).
+pub fn built_in() -> u32 { SCREEN.load(Ordering::Relaxed) }
 fn brightness() -> Option<f32> {
     let id = SCREEN.load(Ordering::Relaxed);
     if id == 0 { return None; }

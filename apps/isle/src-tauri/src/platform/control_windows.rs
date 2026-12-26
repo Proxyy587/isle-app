@@ -1087,3 +1087,45 @@ mod pure {
 
 /// Isle's own pointer goes to what was opened. Only on macOS so far.
 pub fn arrive() {}
+
+/// One of the words `src/voice/computer.ts` knows. Says in a few words what it did.
+pub fn computer(what: &str, to: f64, of: &str) -> Result<String, String> {
+    use std::os::windows::process::CommandExt;
+    let run = |program: &str, args: &[&str]| std::process::Command::new(program).args(args).stdin(std::process::Stdio::null()).creation_flags(0x0800_0000).output().ok().filter(|o| o.status.success()).map(|o| String::from_utf8_lossy(&o.stdout).trim().to_string());
+    let press = |combo: &str, said: &str| keys(combo, 1).map(|_| said.to_string());
+    match what {
+        "dark" | "light" => {
+            let v = if what == "dark" { "0" } else { "1" };
+            let ok = ["AppsUseLightTheme", "SystemUsesLightTheme"].iter().all(|n| run("reg", &["add", r"HKCU\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize", "/v", n, "/t", "REG_DWORD", "/d", v, "/f"]).is_some());
+            if ok { Ok(if what == "dark" { "Dark mode".into() } else { "Light mode".into() }) } else { Err("Windows did not let Isle change that".into()) }
+        }
+        "bright" | "brighter" => {
+            // Only numbers go into this line.
+            let n = to.clamp(-100.0, 100.0).round() as i32;
+            let aim = if what == "bright" { format!("{}", n.max(2)) } else { format!("[Math]::Min(100,[Math]::Max(2,(Get-CimInstance -Namespace root/WMI -ClassName WmiMonitorBrightness).CurrentBrightness+({n})))") };
+            let line = format!("$ErrorActionPreference='Stop';$b={aim};Get-CimInstance -Namespace root/WMI -ClassName WmiMonitorBrightnessMethods|Invoke-CimMethod -MethodName WmiSetBrightness -Arguments @{{Timeout=[uint32]0;Brightness=[byte]$b}}|Out-Null;$b");
+            run("powershell", &["-NoProfile", "-NonInteractive", "-Command", &line]).filter(|s| !s.is_empty()).map(|s| format!("Brightness {s}%")).ok_or_else(|| "Isle can only change the built-in screen".into())
+        }
+        "lock" => run("rundll32", &["user32.dll,LockWorkStation"]).map(|_| "Locked".into()).ok_or_else(|| "It would not lock".into()),
+        "shot" => press("win+printscreen", "Screenshot taken").or_else(|_| press("win+shift+s", "Drag over what you want")),
+        "shot.area" | "shot.window" => press("win+shift+s", "Choose what you want"),
+        "record" => press("win+alt+r", "Recording this window"),
+        "desktop" => press("win+d", "Your desktop"),
+        "windows" => press("win+tab", "All windows"),
+        "win.min" | "win.hide" => press("win+down", "Minimised"),
+        "win.close" => press("alt+f4", "Closed the window"),
+        "win.full" => press("f11", "Full screen"),
+        "win.max" => press("win+up", "As big as it goes"),
+        "win.left" => press("win+left", "On the left"),
+        "win.right" => press("win+right", "On the right"),
+        "private" => press("ctrl+shift+n", "Private window"),
+        "wifi.on" | "wifi.off" => open_url("ms-settings:network-wifi").map(|_| "Opened the Wi-Fi settings".into()),
+        "settings" => {
+            const PANES: [(&str, &str); 19] = [("wifi", "network-wifi"), ("bluetooth", "bluetooth"), ("keyboard", "typing"), ("displays", "display"), ("sound", "sound"), ("battery", "powersleep"), ("focus", "quiethours"), ("notifications", "notifications"), ("privacy", "privacy"), ("appearance", "colors"),
+                ("wallpaper", "personalization-background"), ("trackpad", "devices-touchpad"), ("mouse", "mousetouchpad"), ("network", "network"), ("update", "windowsupdate"), ("storage", "storagesense"), ("login", "startupapps"), ("printers", "printers"), ("date", "dateandtime")];
+            let id = PANES.iter().find(|p| p.0 == of).ok_or("Which settings?")?.1;
+            open_url(&format!("ms-settings:{id}")).map(|_| format!("Opened the {of} settings"))
+        }
+        _ => Err("Isle cannot do that on Windows yet".into()),
+    }
+}

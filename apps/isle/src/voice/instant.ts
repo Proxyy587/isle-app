@@ -2,6 +2,7 @@
 // only when it is sure; anything else goes to the model, so a wrong guess here is worse than no guess.
 import { PACKS } from "../shell/packs";
 import type { Screen } from "../shell/screens";
+import { computer } from "./computer";
 import type { Call } from "./lines";
 import { COLOURS, SITES, SIZE_WORDS, address, findApp, findScreenNamed, findSpec, findWidget, norm, type Spec } from "./names";
 import { matchCommand } from "./router";
@@ -85,6 +86,9 @@ function single(raw: string, k: Known, now: Date): Call[] | null {
     if (sp && (sp.kind === "switch" || sp.kind === "choice")) return one("set", { key: sp.k, value: on ? "on" : "off" });
   }
 
+  // The computer itself, sums and the like
+  const pc = computer(s, said, now); if (pc) return pc;
+
   // The volume, however it is put
   if ((m = s.match(/^(?:make it|turn it|(?:turn |put )?(?:the )?(?:volume|sound|music)|a (?:little|bit)|(?:lower|raise|increase|decrease|reduce) (?:the )?(?:volume|sound|music))? ?(?:a (?:little |tiny )?(?:bit )?|much |way |a lot )?(louder|quieter|softer|up|down)?(?: (a (?:little|bit|little bit|tiny bit)|a lot|all the way(?: up| down)?|to (?:the )?(?:max|maximum|full)))?$/)) && VOLUME.test(s)) {
     const up = /\b(?:louder|up|raise|increase)\b/.test(s), down = /\b(?:quieter|softer|down|lower|decrease|reduce)\b/.test(s), all = /all the way|max|full/.test(s);
@@ -94,7 +98,7 @@ function single(raw: string, k: Known, now: Date): Call[] | null {
   if (/^(?:go )?back (?:a|one) (?:song|track)$/.test(s)) return one("music", { cmd: "prev" });
   if (/^(?:skip|next) (?:this one|it|one)$/.test(s) || s === "skip this") return one("music", { cmd: "next" });
 
-  if (s === "go back" && /^(?:url|search|tap)$/.test(k.last?.t ?? "")) return one("keys", { combo: "cmd+[", times: 1 });
+  if (/^(?:go back|back)$/.test(s) && k.last?.t !== "music") return one("keys", { combo: "cmd+[", times: 1 });
   // Everything the island already understood: timers, alarms, music, volume, tasks, notes, themes, questions
   const basic = matchCommand(said, now);
   if (basic) { const { t, ...a } = basic; return t === "open" ? one("open", { page: a["page" as keyof typeof a] as unknown as string }) : [{ t, a }]; }
