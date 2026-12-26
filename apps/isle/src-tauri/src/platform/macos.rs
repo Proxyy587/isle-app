@@ -760,6 +760,6 @@ mod tests {
 pub fn choose_files() -> Vec<String> {
     const PANEL: &str = "ObjC.import('AppKit'); const app = $.NSApplication.sharedApplication; app.setActivationPolicy(1); const p = $.NSOpenPanel.openPanel; \
         p.canChooseFiles = true; p.canChooseDirectories = true; p.allowsMultipleSelection = true; p.prompt = 'Send'; p.message = 'Choose files or folders to send'; p.level = 101; \
-        app.activateIgnoringOtherApps(true); JSON.stringify(p.runModal == 1 ? ObjC.unwrap(p.URLs).map(u => ObjC.unwrap(u.path)) : [])";
+        app.activateIgnoringOtherApps(true); const out = []; if (p.runModal == 1) for (let i = 0; i < p.URLs.count; i++) out.push(p.URLs.objectAtIndex(i).path.js); JSON.stringify(out)";
     run("osascript", &["-l", "JavaScript", "-e", PANEL]).and_then(|s| serde_json::from_str(s.trim()).ok()).unwrap_or_default()
 }

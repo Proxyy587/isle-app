@@ -59,7 +59,7 @@ export function mountShare(el: HTMLElement, ctx: PageCtx, size: string): () => v
     html(qr, rows ? qrSvg(rows, soft) : why ? glyph(off ? "wifi" : "alert") : ""); qr.classList.toggle("none", !rows); qr.classList.toggle("wait", !rows && !why); qr.classList.toggle("sq", !soft);
     text(q(".shr-say b"), off ? "Not on a network" : why ? "Sharing could not start" : size === "m" ? "Scan with phone" : "Scan with your phone");
     text(q(".shr-say span"), off ? "Turn on your phone's hotspot and connect this computer to it. Or join the same Wi-Fi." : why ? why : ticket?.own ? "Your phone warns once, as the page comes from this computer. Choose Details or Advanced, then continue." : page ? "The camera is enough: it opens a page, no app needed. Phone and computer share a Wi-Fi or a hotspot." : "No app needed");
-    const code = ctx.preview ? "482 913" : ticket?.code; q(".shr-code").hidden = !code; text(q(".shr-code b"), code ?? "");
+    const code = ctx.preview ? "482 913" : ticket?.code?.replace(/^(\d{3})(\d{3})$/, "$1 $2"); q(".shr-code").hidden = !code; text(q(".shr-code b"), code ?? "");
     const own = q(".shr-own"); own.hidden = !ticket || (ticket.own && !share.own); text(own, share.own ? "Use the website again" : "Page does not open on the phone?");
     q(".shr-enter").hidden = !!why; if (why) pick.hidden = true;
     const peers = v?.peers ?? [], moves = v?.transfers ?? [];
