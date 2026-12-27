@@ -24,12 +24,12 @@ export const screen = (id: string, name: string, icon: GlyphName, list: string, 
 
 /** What Isle ships with. */
 export const defaultScreens = (): Screen[] => [
-  screen("home", "Home", "home", "now:f player:m system:s tasks:m notes:s time:s agents:m"),
+  screen("home", "Home", "home", "now:f player:m time:s tasks:m system:s agents:m notes:s"),
   screen("clipboard", "Clipboard", "clipboard", "clipboard:f"),
   screen("shelf", "Shelf", "shelf", "shelf:f"),
   screen("timer", "Timer", "timer", "timer:f"),
   screen("agents", "Agents", "agents", "agents:f"),
-  screen("tools", "Tools", "tools", "thismac:m audio:s camera:s awake:s colour:s notifications:m agents:s"),
+  screen("tools", "Tools", "tools", "cleanup:m audio:s thismac:m awake:s notifications:m colour:s camera:s"),
 ];
 /** Everything removed: one empty Home. */
 export const blankScreens = (): Screen[] => [screen("home", "Home", "home", "")];
@@ -150,12 +150,12 @@ export function setOrder(l: Screen[], ids: string[]): Screen[] {
 
 /** The compact view: exactly one full row, two columns wide. A widget that is two rows high is shown one row high, and a
  *  single small one gets the next small one beside it, or grows when there is none. What only speaks up now and then
- *  ("Needs you") stays above it and takes no room while it is silent. */
+ *  ("Needs you") is for the wide view: a question of an agent has its own line at the foot of the island anyway. */
 export function firstRow(l: Item[]): Item[] {
-  const auto = l.filter((i) => entry(i.w)?.auto), rest = l.filter((i) => !entry(i.w)?.auto), a = rest[0]; if (!a) return auto; const has = (i: Item, s: Size) => !!entry(i.w)?.sizes.includes(s);
-  if (a.s !== "s") return [...auto, a.s === "l" && has(a, "m") ? { ...a, s: "m" } : a];
+  const rest = l.filter((i) => !entry(i.w)?.auto), a = rest[0]; if (!a) return l.filter((i) => entry(i.w)?.auto); const has = (i: Item, s: Size) => !!entry(i.w)?.sizes.includes(s);
+  if (a.s !== "s") return [a.s === "l" && has(a, "m") ? { ...a, s: "m" } : a];
   const b = rest.slice(1).find((i) => i.s === "s") ?? rest.slice(1).find((i) => has(i, "s"));
-  return [...auto, ...(b ? [a, { ...b, s: "s" as Size }] : [has(a, "m") ? { ...a, s: "m" as Size } : a])];
+  return b ? [a, { ...b, s: "s" }] : [has(a, "m") ? { ...a, s: "m" } : a];
 }
 
 /** Where a page id or a widget id lives: its own screen if the widget is still there, else any screen that has it. */

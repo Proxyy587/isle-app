@@ -241,7 +241,7 @@ export const TOOLS: Record<string, Tool> = {
     const s = findScreenNamed(list(), str(a.screen), stage.current()); if (!s) return no("No such screen"); const on = a.on !== false;
     const next = patchScreen(list(), s.id, { hidden: !on }); if (next === list()) return no("Keep at least one tab"); screens.set(next); return ok(`${s.name} ${on ? "shown" : "hidden"}`, { show: on ? s.id : screens.ids()[0] });
   } },
-  pack: { args: `{"id":"${PACKS.map((p) => p.id).join("|")}"}`, about: "a whole ready-made setup", edits: true, run(a, { stage }) {
+  pack: { args: `{"id":"${PACKS.map((p) => p.name.toLowerCase()).join("|")}"}`, about: "a whole ready-made setup", edits: true, run(a, { stage }) {
     const p = PACKS.find((x) => x.id === norm(str(a.id)) || norm(x.name) === norm(str(a.id))); if (!p) return no("No such pack");
     applyPack({ settings: stage.settings, update: (x: Partial<Settings>) => stage.update(x) } as Parameters<typeof applyPack>[0], p); return ok(`${p.name} pack`, { show: screens.ids()[0] });
   } },
