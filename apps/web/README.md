@@ -18,3 +18,6 @@ bun run start     # serves ./out on :5173
 - The live demos embed the Isle build from `public/app`. Refresh it with `bun run build` in `apps/isle`, then copy `apps/isle/dist` over `public/app`.
 - `public/downloads/Isle-mac.zip` is not committed; add it to make the Download button work.
 - Set `COFFEE_URL` in `src/lib/config.ts` to your own Buy Me a Coffee page.
+
+## Feedback from the app
+`api/feedback.ts` is a small Vercel function beside the static site. It passes what people write in Isle on to a Discord channel. Set `DISCORD_FEEDBACK_WEBHOOK` in the Vercel project (Settings, Environment Variables, mark it Sensitive) and redeploy. To be tagged on each one, also set `DISCORD_FEEDBACK_USER_ID` to your Discord user id. Never put the address in the code: this repository is public, and whoever has it can post to the channel or delete the webhook. Without it the function answers 503 and the app says the feedback could not be delivered.

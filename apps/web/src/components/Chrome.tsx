@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { COFFEE_URL, GH } from "@/lib/config";
 import { Badges } from "./Badges";
+import { FeedbackBand, FeedbackLink } from "./Feedback";
 import { icons } from "./Icons";
 
 const LINKS = [["Voice", "/#voice"], ["Features", "/#features"], ["Changelog", "/changelog"], ["Setup", "/setup"]] as const;
@@ -13,6 +14,7 @@ export function Nav({ current }: { current?: string }) {
       <nav className="nav" aria-label="Main"><div className="wrap"><Logo />
         <div className="links">
           {LINKS.map(([n, h]) => <Link key={n} href={h} aria-current={n === current ? "page" : undefined}>{n}</Link>)}
+          <FeedbackLink className="say-it" />
           <a className="ico" href={GH} aria-label="Isle on GitHub" target="_blank" rel="noopener noreferrer">{icons.github}</a>
           <Link className="go" href="/download">Download</Link>
         </div>
@@ -29,6 +31,7 @@ export function Footer({ coffee = false }: { coffee?: boolean }) {
         <div className="coffee"><div><h2>Made by one person, and free.</h2><p>If Isle earned a place on your screen, a coffee keeps it going. It never unlocks anything.</p></div>
           <a className="btn" href={COFFEE_URL} target="_blank" rel="noopener noreferrer"><span className="bi">{icons.coffee}</span>Buy me a coffee</a></div>
       )}
+      <FeedbackBand />
       <div className="foot-grid">
         <div className="foot-id"><Logo /><p>The notch, finally doing something.</p>
           <Badges /></div>
