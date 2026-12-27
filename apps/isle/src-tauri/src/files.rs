@@ -102,6 +102,63 @@ pub async fn file_pdf(folder: String, name: String, html: String) -> Result<Stri
     }).await
 }
 
+/// A real Excel file.
+#[tauri::command]
+pub async fn file_sheet(folder: String, name: String, sheets: Vec<crate::office::Sheet>) -> Result<String, String> {
+    off(move || {
+        let n = plain(name.trim().trim_end_matches(".xlsx"));
+        if n.is_empty() || sheets.is_empty() || sheets.len() > 20 { return Err("What should be in the sheet?".into()); }
+        let dir = into(&folder)?;
+        let p = place(&free(&dir, &format!("{n}.xlsx")).to_string_lossy())?;
+        std::fs::OpenOptions::new().write(true).create_new(true).open(&p).and_then(|mut f| std::io::Write::write_all(&mut f, &crate::office::xlsx(&sheets))).map_err(|e| plainly(&e))?;
+        Ok(short(&p))
+    }).await
+}
+
+/// A path for people, or nothing when it is no place for Isle.
+pub fn shown(p: &Path) -> Option<String> { place(&p.to_string_lossy()).ok().map(|p| short(&p)) }
+const IMAGES: [&str; 9] = ["jpg", "jpeg", "png", "heic", "webp", "tiff", "tif", "gif", "bmp"];
+fn is_image(p: &Path) -> bool { p.extension().is_some_and(|e| IMAGES.contains(&e.to_string_lossy().to_lowercase().as_str())) }
+/// "This image": what is selected in Finder or Explorer, else the newest one that was saved in the last quarter of an hour.
+fn this_image() -> Vec<PathBuf> {
+    let l: Vec<PathBuf> = platform::tidy::selected().into_iter().filter_map(|p| place(&p.to_string_lossy()).ok()).filter(|p| is_image(p)).take(50).collect();
+    if !l.is_empty() { return l; }
+    let Ok(h) = home() else { return vec![] };
+    ["Desktop", "Downloads", "Pictures", "Pictures/Screenshots"].iter().flat_map(|d| std::fs::read_dir(h.join(d)).into_iter().flatten().flatten()).map(|e| e.path()).filter(|p| is_image(p))
+        .filter_map(|p| Some((std::fs::metadata(&p).ok()?.modified().ok()?, p))).filter(|(t, _)| t.elapsed().is_ok_and(|d| d.as_secs() < 900)).max().map(|(_, p)| vec![p]).unwrap_or_default()
+}
+#[derive(serde::Deserialize)]
+pub struct How { to: String, width: u32, kb: u64 }
+#[derive(Serialize)]
+pub struct Image { path: String, was: u64, now: u64 }
+/// A smaller or different copy beside each image. With `kb` it goes down in steps until it fits.
+#[tauri::command]
+pub async fn file_image(path: String, how: How) -> Result<Vec<Image>, String> {
+    off(move || {
+        let all = if matches!(path.trim(), "" | "selected" | "selection" | "this") { this_image() } else { vec![place(&path)?] };
+        if all.is_empty() { return Err("Which image? Select it first, or say its name".into()); }
+        let mut out = vec![];
+        for a in &all {
+            let was = std::fs::metadata(a).map_err(|e| plainly(&e))?.len(); if !is_image(a) { return Err("That is no image".into()); }
+            let had = a.extension().map(|e| e.to_string_lossy().to_lowercase()).unwrap_or_default();
+            // A photo in a format that cannot be made smaller becomes a jpg, unless they said what it should be.
+            let ext = if !how.to.is_empty() { how.to.clone() } else if matches!(had.as_str(), "jpg" | "jpeg" | "heic") { had.replace("jpeg", "jpg") } else if how.width > 0 { "png".into() } else { "jpg".into() };
+            let squeeze = how.to.is_empty() || how.kb > 0; let stem = a.file_stem().ok_or(PRIVATE)?.to_string_lossy().into_owned(); let dir = a.parent().ok_or(PRIVATE)?;
+            let to = place(&free(dir, &format!("{stem}{}.{ext}", if squeeze || ext == had { " small" } else { "" })).to_string_lossy())?;
+            let goal = how.kb.saturating_mul(1000);
+            for (max, quality) in [(how.width, if squeeze { 62 } else { 88 }), (2400, 50), (1800, 42), (1280, 38), (960, 34), (640, 30)] {
+                let max = if how.width > 0 { how.width.min(max.max(1)) } else { max }; let _ = std::fs::remove_file(&to);
+                platform::tidy::image(a, &to, max, quality)?; if goal == 0 || std::fs::metadata(&to).is_ok_and(|m| m.len() <= goal) { break; }
+            }
+            let mut now = std::fs::metadata(&to).map_err(|e| plainly(&e))?.len();
+            if goal == 0 && squeeze && how.width == 0 && now >= was { let _ = std::fs::remove_file(&to); platform::tidy::image(a, &to, 1800, 45)?; now = std::fs::metadata(&to).map_err(|e| plainly(&e))?.len(); }
+            if squeeze && now >= was { let _ = std::fs::remove_file(&to); return Err("It is as small as it gets".into()); }
+            out.push(Image { path: short(&to), was, now });
+        }
+        Ok(out)
+    }).await
+}
+
 #[derive(Serialize)]
 pub struct Item { path: String, folder: bool, bytes: u64 }
 fn item(p: &Path) -> Option<Item> { let m = std::fs::metadata(p).ok()?; Some(Item { path: short(p), folder: m.is_dir(), bytes: if m.is_dir() { 0 } else { m.len() } }) }

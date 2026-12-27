@@ -39,8 +39,6 @@ start a 2 hour study session for physics
 what does the timer in the kitchen say
 research the best stopwatch and stop there
 find me an alarm for my bike under 50 dollars
-clean up my mac
-compress this image
 make me an excel sheet of my expenses
 turn this pdf into notes
 help me study

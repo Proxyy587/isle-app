@@ -71,7 +71,7 @@ pub fn capabilities() -> Capabilities {
 const PLAYERS: [(&str, &str); 2] = [("Spotify", "com.spotify.client"), ("Music", "com.apple.Music")];
 
 /// Asked of the system in-process: no program is started just to learn that no player is open.
-fn running(bundle: &str) -> bool {
+pub(super) fn running(bundle: &str) -> bool {
     objc2::rc::autoreleasepool(|_| unsafe {
         let Some(cls) = AnyClass::get(c"NSRunningApplication") else { return false };
         let list: *mut AnyObject = msg_send![cls, runningApplicationsWithBundleIdentifier: ns_str(bundle)];

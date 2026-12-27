@@ -495,7 +495,7 @@ pub fn reveal(path: &str) {
     let _ = std::process::Command::new("explorer").arg(format!("/select,{path}")).spawn();
 }
 
-pub fn pdf(_html: &str, _to: &std::path::Path) -> Result<(), String> { Err("Isle can make PDFs only on a Mac so far. Write it as a web page (.html) instead".into()) }
+pub fn pdf(html: &str, to: &std::path::Path) -> Result<(), String> { super::tidy::browser_pdf(html, to) }
 pub fn trash(p: &std::path::Path) -> Result<(), String> {
     use windows::core::{HSTRING, PCWSTR};
     use windows::Win32::UI::Shell::{SHFileOperationW, FOF_ALLOWUNDO, FOF_NOCONFIRMATION, FOF_NOERRORUI, FOF_SILENT, FO_DELETE, SHFILEOPSTRUCTW};

@@ -88,6 +88,13 @@ function single(raw: string, k: Known, now: Date): Call[] | null {
     if (sp && (sp.kind === "switch" || sp.kind === "choice")) return one("set", { key: sp.k, value: on ? "on" : "off" });
   }
 
+  // Room on the disk, and the images that are selected
+  if (/^(?:clean(?: up)?|tidy(?: up)?|clear(?: out| up)?|free up(?: some)? space on|speed up|optimi[sz]e|declutter) (?:all )?(?:the |my |this )?(?:mac(?:book)?|computer|pc|laptop|disk|drive|system|storage|junk|caches?|space)(?: up)?$/.test(s) || /^(?:clean up|free(?: up)?(?: some)? (?:disk )?space|make (?:some )?(?:room|space)|(?:clear|delete|remove)(?: all)?(?: the| my)? (?:junk|caches?|cache files|junk files))(?: on (?:my |the |this )?(?:mac|computer|pc|disk|drive|laptop))?$/.test(s)) return one("clean.run");
+  if (/^empty (?:the |my )?(?:trash|bin|recycle bin)$/.test(s)) return one("clean.trash");
+  if (/^(?:what s (?:taking(?: up)?|using|eating)(?: up)?(?: all)?(?: of)?(?: my| the)? (?:space|storage|disk(?: space)?|memory|ram)|how (?:much|full)(?: (?:free|disk))*(?: space| storage)? (?:is|do i have)(?: (?:my|the) (?:disk|drive|mac))?(?: left| free)?|show(?: me)? (?:my |the )?(?:storage|disk space|free space))$/.test(s)) return one("open", { page: "cleanup" });
+  if ((m = s.match(/^(?:compress|shrink|optimi[sz]e|make) (?:(?:this|that|these|those|the|my) )?(?:selected )?(?:image|photo|picture|screenshot|pic)s?(?: (smaller|lighter))?(?: (?:to |under |below )*(\d+) ?(kb|mb))?$/)) && (!s.startsWith("make") || m[1])) return one("file.image", { path: "selected", do: "compress", ...(m[2] ? { kb: Number(m[2]) * (m[3] === "mb" ? 1000 : 1) } : {}) });
+  if ((m = s.match(/^(?:convert|change|turn|save|make) (?:(?:this|that|these|those|the|my) )?(?:selected )?(?:image|photo|picture|screenshot|pic|heic|png|webp|file)s? (?:(?:in)?to|as|into) (?:an? )?(jpe?g|png|heic|webp)s?$/))) return one("file.image", { path: "selected", do: "convert", to: m[1] === "jpeg" ? "jpg" : m[1] });
+
   // The computer itself, sums and the like
   const pc = computer(s, said, now); if (pc) return pc;
 

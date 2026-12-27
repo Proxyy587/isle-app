@@ -116,7 +116,7 @@ pub fn reveal(path: &str) {
     let _ = run("xdg-open", &[&dir]);
 }
 
-pub fn pdf(_html: &str, _to: &std::path::Path) -> Result<(), String> { Err("Isle can make PDFs only on a Mac so far. Write it as a web page (.html) instead".into()) }
+pub fn pdf(html: &str, to: &std::path::Path) -> Result<(), String> { super::tidy::browser_pdf(html, to) }
 pub fn trash(p: &std::path::Path) -> Result<(), String> { run("gio", &["trash", "--", &p.to_string_lossy()]).map(|_| ()).ok_or_else(|| "It could not be put in the Trash".into()) }
 pub fn find_files(name: &str) -> Vec<std::path::PathBuf> { super::walk_for(name) }
 pub fn document_text(p: &std::path::Path) -> Option<String> { if p.extension().is_some_and(|e| e.eq_ignore_ascii_case("pdf")) { run("pdftotext", &["-layout", &p.to_string_lossy(), "-"]) } else { None }.filter(|s| !s.is_empty()) }
