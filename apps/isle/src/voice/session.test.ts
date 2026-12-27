@@ -67,6 +67,13 @@ test("always on: after a while only its name wakes it, and what it overhears goe
 test("a microphone that keeps failing does not start over and over", async () => {
   await talk("mute"); await until(() => voice.view.k === "listening"); link.hear({ t: "error", text: "gone" }); await settle(200); expect(voice.view.k).toBe("idle");
 });
+test("a blocked microphone: one press opens the right settings page, and it says so once it works", async () => {
+  let blocked = true; const opened: string[] = []; link.speechSettings = async (w) => { opened.push(w); blocked = false; };
+  link.speechStart = async () => { throw "Windows is blocking the microphone"; };
+  link.speechSupport = async () => ({ available: true, onDevice: false, here: true, permission: blocked ? "denied" : "granted", hint: blocked ? "Windows is blocking the microphone" : "" });
+  voice.key("down"); await until(() => voice.view.k === "done"); expect(voice.view.ok).toBe(false); voice.key("up"); expect(voice.view.say).toBe("Windows is blocking the microphone");
+  voice.press("allow"); await settle(1700); expect(opened).toEqual(["mic"]); expect(voice.view.ok).toBe(true); expect(voice.view.say).toBe("The microphone works now");
+});
 test("acting in other apps asks for the permission once, on a small card", async () => {
   let ok = false, opened = 0; const was = link.allowed; link.allowed = async (p) => { if (p) { opened++; ok = true; } return ok; };
   let p = voice.handle("type hello"); await until(() => voice.view.k === "confirm"); expect(voice.view.ask!.yes).toBe("Allow"); voice.press("no"); await p; expect(link.did).toEqual([]); expect(opened).toBe(0);

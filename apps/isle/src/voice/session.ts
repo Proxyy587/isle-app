@@ -18,6 +18,7 @@ import { LEAD, effort, quickFirst } from "./effort";
 import { asking, big } from "./goals";
 import { early, jobSystem, state, system, tips, type Mode } from "./prompt";
 import { Recorder } from "./recorder";
+import { micFix } from "./micfix";
 import { bridge } from "../platform/bridge";
 import { pointerFill } from "../hand/pointers";
 import { load, save } from "../shell/store";
@@ -116,7 +117,7 @@ const ledger = (): Ledger => ({ done: [], said: [], busy: null, stuck: false });
 interface Ear { /** Words so far that are Isle's own, or were not meant for it. */ base: number; at: number; heardAt: number; /** The system takes the sound of this computer out of it. */ clean: boolean; count: number }
 type Ask = "act" | "system" | "stuck";
 /** What the panel's buttons say. */
-export type Press = "yes" | "no" | "stop" | "mic" | `stop:${number}`;
+export type Press = "yes" | "no" | "stop" | "mic" | "allow" | `stop:${number}`;
 interface Model { id: string; name: string; model: string; sees: boolean }
 /** Everything the model needs for its first answer. `looks`: the request is about the screen, so the first look goes along. */
 interface Plan { p: Model; mode: Mode; sys: string; lift: Lift; ask: string; turns: Turn[]; looks: Looks | null; see: Sight | null }
@@ -420,8 +421,17 @@ export class VoiceSession implements Lender {
     } else if (v.k === "listening" && !this.doze) { if (v.heard || this.recording) this.commit(); else this.nothing(); } else { const write = k === "dictate-tap"; this.again = false; this.chat = !write && this.stage.settings.voiceStay !== "once"; void this.begin(true, write); } // the tray menu, which has no key-up
   }
   /** The buttons in the panel. */
-  press(a: Press) { if (a === "stop") this.cancel(); else if (this.keep) this.keep.press(a); else if (a === "mic") this.mute(); else if (a.startsWith("stop:")) this.swarm?.stop(Number(a.slice(5))); else this.answer?.(a === "yes"); }
+  press(a: Press) { if (a === "stop") this.cancel(); else if (a === "allow") void this.allow(); else if (this.keep) this.keep.press(a); else if (a === "mic") this.mute(); else if (a.startsWith("stop:")) this.swarm?.stop(Number(a.slice(5))); else this.answer?.(a === "yes"); }
   /** Stop everything: the microphone, the model, what is queued, and every helper. */
+  /** Opens the settings page with the switch that is off, and says so once the microphone may be used. */
+  private async allow() {
+    const fix = micFix(this.view.say); if (!fix) return; this.cancel(); const run = this.run;
+    try { await this.link.speechSettings(fix.page); } catch (e) { return this.fail(say(e, "Open your system's sound settings")); }
+    for (let i = 0; i < 60 && run === this.run && !this.off; i++) {
+      await new Promise((r) => setTimeout(r, 1500)); const s = await this.link.speechSupport().catch(() => null); if (run !== this.run || this.off) return;
+      if (s && s.available && s.permission === "granted" && micFix(s.hint)?.page !== fix.page) { this.support = s; this.put({ k: "done", say: "The microphone works now", ok: true, ask: null }); return; }
+    }
+  }
   cancel() { const sw = this.swarm; this.swarm = null; this.stay = false; sw?.end(); this.quit(); }
   /** What Isle itself was doing ends. Helpers go on. */
   private quit() {

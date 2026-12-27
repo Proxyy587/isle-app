@@ -10,6 +10,8 @@ const NONE_HERE: &str = "Linux has no speech recogniser of its own. Add a key or
 pub fn support() -> SpeechSupport {
     SpeechSupport { available: false, on_device: false, here: false, sharp: false, permission: "ask", hint: NONE_HERE.into() }
 }
+/// Every desktop has its own settings app, so there is no one page to open.
+pub fn open_settings(_which: &str) -> Result<(), String> { Err("Open your system's sound settings and choose a microphone there".into()) }
 /// Open the microphone and stream `isle://speech` events. Returns at once.
 pub fn start(_app: &AppHandle, _lang: &str, _vocab: &[String], _over: bool, _here: bool) -> Result<(), String> { Err(NONE_HERE.into()) }
 /// The person finished: one last `final` event follows.

@@ -7,7 +7,8 @@ import { esc, holdWhileTyping } from "../shell/ui";
 import { keyOwner, modelsHtml } from "./models";
 import { drop, keep, LONG, memos, MOST } from "../voice/memory";
 import { waits } from "../voice/session";
-import type { Access, Provider, UsedBook } from "../platform/assist";
+import type { Access, Provider, SpeechSupport, UsedBook } from "../platform/assist";
+import { micFix, type MicPage } from "../voice/micfix";
 import { historyHtml, usageHtml, type Span } from "./usage";
 import { clearDiary, diary } from "../voice/diary";
 import { describe, dropRoutine, keepRoutine, LONG_NAME, LONG_WORDS, MOST_ROUTINES, routines } from "../voice/routines";
@@ -89,9 +90,13 @@ export const settingsPage: Page = {
       const brain = brains && !brains.some((b) => b.id === st.voiceBrain && b.ready) && st.voiceBrain !== "none" ? need("AI model", brains.some((b) => b.ready) ? "Pick the one Isle may use" : "Sign in to Claude Code, or add another one", `<button class="chip sm pri" data-tomodel>Choose…</button>`) : "";
       const allow = !st.voiceScreen ? "" : access.reopen ? need("One more step", "macOS counts what you allowed once Isle has opened again", `<button class="chip sm pri" data-reopen>Reopen</button>`)
         : `${access.touch ? "" : need("Accessibility", "To click and type for you", `<button class="chip sm pri" data-access>Allow…</button>`)}${access.see ? "" : need("Screen Recording", "To see the app it works in", `<button class="chip sm pri" data-sight>Allow…</button>`)}`;
-      const left = brain + allow; const how = linux ? `<p class="vready">Isle’s menu in the tray has “Tell Isle what to do” and the microphone. For keys of your own, make shortcuts in your system’s keyboard settings that run <code>isle --isle-voice talk</code>, <code>dictate</code> or <code>mute</code></p>`
+      // It hears already, only not as well as it could: an offer, not something that is missing.
+      const fix = ears && micFix(ears.hint), works = ears?.permission === "granted" && fix?.page === "speech";
+      const mic = fix && !works ? need("Microphone", esc(ears!.hint), `<button class="chip sm pri" data-micfix="${fix.page}">${fix.button}</button>`) : "";
+      const more = works ? `<div class="srow permit col"><div class="val"><div class="pmt"><div><b>Hear better, if you like</b><span>It works offline now. Windows’ online speech is better, and sends your voice to Microsoft</span></div><button class="chip sm" data-micfix="speech">${fix!.button}</button></div></div></div>` : "";
+      const left = mic + brain + allow; const how = linux ? `<p class="vready">Isle’s menu in the tray has “Tell Isle what to do” and the microphone. For keys of your own, make shortcuts in your system’s keyboard settings that run <code>isle --isle-voice talk</code>, <code>dictate</code> or <code>mute</code></p>`
         : `<div class="vkeys">${keys("V", "Hold and ask. Tap for a conversation")}${keys("D", "Hold or tap, and it types while you speak")}${keys("M", "Microphone off, and on again")}</div>`;
-      return `${top}${how}${left ? `<div class="srow permit col"><div class="val">${left}</div></div>` : brains ? `<p class="vready"><i>${TICK}</i>Ready. Try “what is on my screen?”</p>` : ""}`;
+      return `${top}${how}${more}${left ? `<div class="srow permit col"><div class="val">${left}</div></div>` : brains ? `<p class="vready"><i>${TICK}</i>Ready. Try “what is on my screen?”</p>` : ""}`;
     };
     const addRoutine = () => { const [n, w] = ["name", "words"].map((x) => panel.querySelector<HTMLInputElement>(`[data-routine="${x}"]`)); if (!n?.value.trim()) return n?.focus(); if (!w?.value.trim()) return w?.focus(); if (keepRoutine({ name: n.value, words: w.value })) { (document.activeElement as HTMLElement | null)?.blur(); n.value = w.value = ""; draw(); } };
     /** Connections (MCP): what is kept, whether one is being added, and the one whose removal was pressed once. */
@@ -211,8 +216,9 @@ export const settingsPage: Page = {
     /** Only when the group is looked at: finding the tools and asking local servers is not free. */
     const look = (again = true): Promise<void> => { const found = bridge.assist.providers().then((p) => { brains = p; if (group === "voice") draw(); if (again && p.some((x) => x.id === "opencode" && x.ready && !x.models.length)) setTimeout(() => { if (group === "voice" && panel.isConnected) void look(false); }, 2500); }).catch(() => { brains = []; draw(); }); void permits(); void bridge.assist.ear.state().then((e) => { ear = e; if (group === "voice" && panel.isConnected) draw(); }).catch(() => {}); void bridge.assist.natural.state().then((n) => { own = n; if (group === "voice") draw(); }).catch(() => {}); return found; };
     /** While something is missing it is looked at again and again, so the page follows the switch in System Settings. */
-    let permitT = 0;
-    const permits = async () => { clearTimeout(permitT); const a = await bridge.assist.access().catch(() => null); if (!panel.isConnected) return; if (a && (a.touch !== access.touch || a.see !== access.see || a.reopen !== access.reopen)) { access = a; if (group === "voice" && !panel.contains(document.activeElement?.closest("input[type=text], .stext, select") ?? null)) draw(); } if (group === "voice" && a && !(a.touch && a.see)) permitT = setTimeout(() => void permits(), 2500) as unknown as number; };
+    let permitT = 0, ears: SpeechSupport | null = null;
+    const permits = async () => { clearTimeout(permitT); const [a, e] = await Promise.all([bridge.assist.access().catch(() => null), bridge.assist.speechSupport().catch(() => null)]); if (!panel.isConnected) return;
+      const heard = !!e && (e.hint !== ears?.hint || e.permission !== ears?.permission); if (e) ears = e; if (heard && group === "voice" && !panel.contains(document.activeElement?.closest("input[type=text], .stext, select") ?? null)) draw(); if (a && (a.touch !== access.touch || a.see !== access.see || a.reopen !== access.reopen)) { access = a; if (group === "voice" && !panel.contains(document.activeElement?.closest("input[type=text], .stext, select") ?? null)) draw(); } if (group === "voice" && ((a && !(a.touch && a.see)) || (ears && micFix(ears.hint)))) permitT = setTimeout(() => void permits(), 2500) as unknown as number; };
     const tally = async () => { book = await bridge.assist.usage().catch(() => ({ days: {} })); if (panel.isConnected && group === "usage") draw(); };
     if (group === "voice") void look(); if (group === "usage") void tally(); if (group === "links") void connections();
     bridge.version().then((v) => { version = v; if (group === "about") draw(); });
@@ -285,6 +291,7 @@ export const settingsPage: Page = {
         open = ""; if (ctx.settings.voiceBrain !== id) ctx.update({ voiceBrain: id, voiceFastModel: "", voiceNormalModel: "" }); ctx.haptic("tick"); draw(); return;
       }
       if (t.closest("[data-sight]")) { void bridge.assist.sight(true).then(permits); ctx.toast("Switch Isle on in the window that opens"); return; }
+      const mf = t.closest<HTMLElement>("[data-micfix]"); if (mf) { void bridge.assist.speechSettings(mf.dataset.micfix as MicPage).then(permits, (x) => ctx.toast(String(x))); return; }
       if (t.closest("[data-access]")) { void bridge.assist.allowed(true).then(permits); ctx.toast("Switch Isle on in the window that opens"); return; }
       if (t.closest("[data-reopen]")) { bridge.assist.restart(); return; }
       const vc = t.closest<HTMLElement>("[data-vc]"); if (vc) { const id = vc.dataset.vc!; ctx.haptic("tick"); if (!own.have.includes(id)) { void getVoice(id); return; } if (saying === id) { saying = ""; bridge.assist.say("", ""); draw(); return; } ctx.update({ voiceVoice: PREFIX + id }); void hello(id); return; }

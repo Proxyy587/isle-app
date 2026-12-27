@@ -48,6 +48,8 @@ export interface Drawn { kind: InkKind; n?: number; at: number[]; text: string; 
 
 export interface AssistLink {
   speechSupport(): Promise<SpeechSupport>;
+  /** Opens the system's own page where the microphone is allowed, speech is turned on, or a microphone is chosen. */
+  speechSettings(which: "mic" | "speech" | "sound"): Promise<void>;
   /** `over`: Isle goes on speaking meanwhile, so what this computer plays is taken out where the system can. */
   /** `here`: only on this computer, or not at all. Where the system cannot do that freely it hears nothing but the words of `vocab`. */
   speechStart(lang: string, vocab: string[], over: boolean, here?: boolean): Promise<void>;
@@ -165,7 +167,7 @@ export function nativeAssist(call: Call): AssistLink {
 /** The commands that can be meant for one helper. */
 const SEATED = /^(?:control_(?:keys|type|scroll|read|act|see|point|under|menu|focus|watch|wake|window|front|board)|hand_(?:show|say))$/;
 const nativeLink = (call: Call): AssistLink => ({
-  speechSupport: () => call("speech_support"),
+  speechSupport: () => call("speech_support"), speechSettings: (which) => call("speech_settings", { which }),
   speechStart: (lang, vocab, over, here) => call("speech_start", { lang, vocab, over, here: !!here }),
   privateSpot: (n) => call("control_private_spot", { n }), privateFill: (n, site, text) => call("control_private_fill", { n, site, text }),
   speechStop: () => call("speech_stop"),
@@ -253,6 +255,7 @@ export function demoAssist(): AssistLink & { did: string[]; reply: string[]; hea
   const book = demoUsage(); const note = async (s: string) => { did.push(s); };
   const link = {
     did, reply: [] as string[], hear: (e: SpeechEvent) => speech.forEach((f) => f(e)),
+    speechSettings: async () => {},
     speechSupport: async (): Promise<SpeechSupport> => ({ available: true, onDevice: true, here: true, permission: "granted", hint: "" }),
     privateSpot: async (_n: number | null): Promise<PrivateSpot> => ({ app: "Safari", title: "Sign in", site: "github.com", name: "Password", secure: true }), privateFill: async (n: number | null, site: string, t: string) => { did.push(`private ${n} ${site} ${t}`); },
     speechStart: async (_lang: string, _vocab: string[], over: boolean, _here?: boolean) => { setTimeout(() => link.hear({ t: "ready", clean: over }), 20); }, speechStop: async () => {}, speechCancel: async () => {},
