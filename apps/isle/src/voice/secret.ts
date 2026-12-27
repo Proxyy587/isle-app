@@ -71,7 +71,7 @@ const NATO = ["alpha", "bravo", "charlie", "delta", "echo", "foxtrot", "golf", "
 const ORDERS = ["yes", "no", "done", "cancel", "stop", "start over", "delete last", "show it", "fill it in"];
 /** Everything Windows listens for: there only a fixed list is heard without its online service. macOS takes it as a hint. */
 export const SPELL = [..."abcdefghijklmnopqrstuvwxyz".split(""), ...NATO, ..."zero one two three four five six seven eight nine".split(" "), ...HARD, ...ORDERS, ..."abcdefghijklmnopqrstuvwxyz".split("").map((c) => `capital ${c}`)];
-export const CALLS = ["Isle", "Hey Isle", "OK Isle", "Okay Isle"];
+export const CALLS = ["Isle", "Hey Isle", "OK Isle", "Okay Isle", "Skipper", "Hey Skipper"];
 
 /** The same text with what was said privately taken out, in case a page shows it. */
 export function veil(text: string, secrets: string[]): string {

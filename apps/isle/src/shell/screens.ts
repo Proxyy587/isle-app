@@ -22,9 +22,12 @@ export const MAX_SCREENS = 9, MAX_ITEMS = 24, MAX_NAME = 18;
 export const items = (list: string): Item[] => list.split(/\s+/).filter(Boolean).map((x) => { const [w, s] = x.split(":"); return { w: w!, s: fitSize(w!, s) }; });
 export const screen = (id: string, name: string, icon: GlyphName, list: string, more: Partial<Screen> = {}): Screen => ({ id, name, icon, items: items(list), ...more });
 
+/** The assistant's own tab: a field to type in and a microphone. */
+export const skipper = () => screen("skipper", "Skipper", "mic", "skipper:f");
 /** What Isle ships with. */
 export const defaultScreens = (): Screen[] => [
   screen("home", "Home", "home", "now:f player:m time:s tasks:m system:s agents:m notes:s"),
+  skipper(),
   screen("clipboard", "Clipboard", "clipboard", "clipboard:f"),
   screen("shelf", "Shelf", "shelf", "shelf:f"),
   screen("timer", "Timer", "timer", "timer:f"),

@@ -23,8 +23,8 @@ const lit = (s: Settings) => s.glow !== "off" || (VOICE && s.glowVoice), glowing
 const on = (re: RegExp) => re.test(globalThis.navigator?.platform ?? ""), ON = { linux: on(/linux/i), win: on(/win/i) };
 /** What matters most comes first: talking to it, then how it looks and opens, then its parts, then what is set once. */
 const ALL: Group[] = [
-  { id: "voice", name: "Voice", tint: "#FF453A", icon: "mic", about: "Say what you want done on this computer, and Isle does it", cards: [
-    { rows: [{ k: "voice", label: "Talk to Isle", kind: "talk", hint: "Ask, and it gets done", find: "microphone dictation shortcut key" }] },
+  { id: "voice", name: "Skipper", tint: "#FF453A", icon: "mic", about: "Say or type what you want done on this computer, and it gets done", cards: [
+    { rows: [{ k: "voice", label: "Talk to Skipper", kind: "talk", hint: "Ask, and it gets done", find: "microphone dictation shortcut key" }] },
     { title: "Its voice", when: talks, rows: [
       { k: "voiceSpeak", label: "Speak to me", full: "Speak answers and questions", kind: "switch", hint: "Answers and questions, out loud", find: "read answers aloud narration" },
       { k: "voiceVoice", label: "Voice", full: "Speaking voice", kind: "voice", when: (s) => s.voice && s.voiceSpeak, find: "narration speech sound female anna eve mary jane vera" },
@@ -32,8 +32,8 @@ const ALL: Group[] = [
       { k: "voiceCalls", label: "Quiet in calls", kind: "switch", hint: "Says nothing out loud while another app uses the microphone, and listens only for “Isle”", find: "meeting zoom teams facetime silent mute" },
     ] },
     { title: "Conversation", when: talks, rows: [
-      { k: "voiceStay", label: "After an answer", kind: "choice", opts: [["once", "Close"], ["follow", "Listen on"], ["always", "Stay on"]], hint: "Stay on: until you say “stop listening”. After a pause it waits for “Hey Isle”", find: "stay open keep listening" },
-      { k: "voiceWake", label: "Wait for “Hey Isle”", kind: "switch", when: (s) => s.voice && !ON.linux, hint: `Hands-free: listens for its name from the moment it starts, so no key is needed. Heard on this computer. ${ON.win ? "Say “Hey Isle”, wait for the sign, then say what you want" : "Whatever does not begin with its name is dropped at once"}`, find: "wake word hands free always listen alexa siri start hotword" },
+      { k: "voiceStay", label: "After an answer", kind: "choice", opts: [["once", "Close"], ["follow", "Listen on"], ["always", "Stay on"]], hint: "Stay on: until you say “stop listening”. After a pause it waits for “Hey Skipper”", find: "stay open keep listening" },
+      { k: "voiceWake", label: "Wait for “Hey Skipper”", kind: "switch", when: (s) => s.voice && !ON.linux, hint: `Hands-free: listens for its name from the moment it starts, so no key is needed. Heard on this computer. ${ON.win ? "Say “Hey Skipper”, wait for the sign, then say what you want" : "Whatever does not begin with its name is dropped at once"}`, find: "wake word hands free always listen alexa siri start hotword" },
       { k: "voiceMode", label: "Mode", full: "Voice mode", kind: "choice", opts: [["fast", "Fast"], ["normal", "Normal"]], hint: "Fast: the quick model, with the stronger one when it is stuck" },
       { k: "voiceEarly", label: "Act while I speak", kind: "switch", hint: "Opens and searches as soon as you have said it. Whatever sends, deletes or types waits until you have finished", find: "speed fast quick latency instant reflex" },
       { k: "voiceAhead", label: "Head start", kind: "ahead", hint: "Your model starts thinking at your first short pause. If you go on, that is thrown away, which costs a few more tokens", find: "speed fast quick latency" },
@@ -95,7 +95,7 @@ const ALL: Group[] = [
   { id: "place", name: "Displays", tint: "#64D2FF", icon: "computer", about: "Which screen it is on, and how it fits the camera", cards: [
     { rows: [
       { k: "display", label: "Show on", full: "Display", kind: "choice", opts: [["pointer", "Where I am"], ["main", "Main"], ["builtin", "Built-in"]], find: "monitor screen external" },
-      { k: "hideFull", label: "Hide in full screen", kind: "switch", hint: "While an app fills the screen (Mac)", find: "fullscreen video game" },
+      { k: "hideFull", label: "Hide in full screen", kind: "switch", hint: "While an app fills the screen (Mac). Without a camera notch it always does, so it never covers a video", find: "fullscreen video game" },
     ] },
     { title: "Fit the camera", rows: [
       { k: "notchW", label: "Wider or narrower", full: "Notch width", kind: "range", min: -40, max: 60, step: 1, fmt: (v) => `${v > 0 ? "+" : ""}${v} pt`, find: "fine tune" },
@@ -203,7 +203,7 @@ const ALL: Group[] = [
       { k: "shareAsk", label: "Ask before receiving", kind: "switch", hint: "Files from a connected device wait until you accept them. Off: they go straight to Downloads, in the Isle folder" },
     ] },
   ] },
-  { id: "packs", name: "Packs", tint: "#FF9F0A", icon: "layout", about: "A ready-made set of screens, widgets and colour", gap: true, cards: [{ rows: [{ k: "pack", label: "Pack", kind: "packs", hint: "Sets your screens, widgets and colour in one go" }] }] },
+  { id: "packs", name: "Packs", tint: "#FF9F0A", icon: "layout", about: "Screens and widgets for what you do most. Your colours stay", gap: true, cards: [{ rows: [{ k: "pack", label: "Pack", kind: "packs", hint: "Sets your screens, widgets and colour in one go" }] }] },
   { id: "about", name: "General", tint: "#98989D", icon: "gear", about: "Notifications, updates and privacy", cards: [
     { title: "Notifications", rows: [
       { k: "sysNotices", label: "Notifications from other apps", kind: "switch", hint: "Lists them in the Notifications widget. They stay on this computer and are not saved" },

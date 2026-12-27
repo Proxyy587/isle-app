@@ -13,9 +13,9 @@ describe("catalog", () => {
 });
 
 describe("the shipped layout", () => {
-  test("has the six pages, Home first with its widgets", () => {
+  test("has the seven pages, Home first with its widgets", () => {
     const d = defaultScreens();
-    expect(d.map((s) => s.id)).toEqual(["home", "clipboard", "shelf", "timer", "agents", "tools"]);
+    expect(d.map((s) => s.id)).toEqual(["home", "skipper", "clipboard", "shelf", "timer", "agents", "tools"]);
     expect(ids(d, "home")).toEqual(["now", "player", "time", "tasks", "system", "agents", "notes"]);
     expect(ids(d, "tools")).toEqual(["cleanup", "audio", "thismac", "awake", "notifications", "colour", "camera"]);
     expect(normalizeScreens(d)).toEqual(d);
@@ -42,14 +42,14 @@ describe("moving from the old boards", () => {
   test("keeps every widget in order, the tab order, and tabs that were off", () => {
     const l = migrateScreens({ pages: ["tools", "home", "timer"], home: [["clock"], ["", "metronome"], ["notes", ""]], tools: [["generate", "tuner"], ["memo", ""]] });
     expect(visible(l).map((s) => s.id)).toEqual(["tools", "home", "timer"]);
-    expect(l.filter((s) => s.hidden).map((s) => s.id).sort()).toEqual(["agents", "clipboard", "shelf"]);
+    expect(l.filter((s) => s.hidden).map((s) => s.id).sort()).toEqual(["agents", "clipboard", "shelf", "skipper"]);
     expect(ids(l, "home")).toEqual(["now", "player", "clock", "metronome", "notes"]);
     expect(ids(l, "tools")).toEqual(["generate", "tuner", "memo"]);
     expect(normalizeScreens(l)).toEqual(l);
   });
   test("an emptied board stays empty, and rubbish does not break it", () => {
     expect(ids(migrateScreens({ tools: [["", ""]] }), "tools")).toEqual([]);
-    expect(migrateScreens({ pages: "x", home: 4, tools: [[null, "nope"]] }).length).toBe(6);
+    expect(migrateScreens({ pages: "x", home: 4, tools: [[null, "nope"]] }).length).toBe(7);
   });
 });
 
@@ -88,7 +88,7 @@ describe("edits", () => {
   });
   test("tabs by id: hides the rest, brings back a shipped screen, ignores unknown ids", () => {
     const l = setOrder(defaultScreens(), ["timer", "home"]);
-    expect(visible(l).map((s) => s.id)).toEqual(["timer", "home"]); expect(l.length).toBe(6);
+    expect(visible(l).map((s) => s.id)).toEqual(["timer", "home"]); expect(l.length).toBe(7);
     expect(visible(setOrder(blankScreens(), ["home", "tools"])).map((s) => s.id)).toEqual(["home", "tools"]);
     expect(setOrder(base, ["zz"])).toBe(base);
   });
