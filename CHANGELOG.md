@@ -14,6 +14,7 @@ Format: `- **Area:** what you can do now.` Use Added / Changed / Fixed. No inter
 - **Clean up:** a new widget shows how full your disk is and clears old caches, logs, developer leftovers and old installers with one press. It also shows big files and what uses the most memory. Or say “clean up my computer”; Skipper asks before it clears anything.
 - **Claude Code and Codex plans:** a widget for each, and a Usage tab under Agents, show how much of your plan is left, when it resets, and what each day came to. For Claude Code, paste one line into its settings; Isle never reads its files.
 - **Voice on Windows works from the start:** a new PC needs nothing switched on. Isle listens offline with what Windows already has, and uses Windows’ online speech, which hears better, once you turn that on yourself.
+- **Always open on one screen:** choose what you see each time you open Isle, or just the music player. Settings, Opening.
 - **To-dos with days:** tasks can have a day, and the next one comes first.
 
 ### Changed

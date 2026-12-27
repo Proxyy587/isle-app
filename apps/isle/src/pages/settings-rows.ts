@@ -13,9 +13,9 @@ export type Row = Base & (
   | { kind: "choice"; opts: [string, string][] }
   | { kind: "range"; also?: (keyof Settings)[]; min: number; max: number; step: number; fmt?: (v: number) => string }
   | { kind: "text"; ph: string }
-  | { kind: "switch" | "swatch" | "color" | "palette" | "mix" | "theme" | "brain" | "access" | "packs" | "voice" | "pointer" | "talk" | "ahead" | "memory" | "routines" | "links" | "ear" });
+  | { kind: "switch" | "swatch" | "color" | "palette" | "mix" | "theme" | "brain" | "access" | "packs" | "voice" | "pointer" | "talk" | "ahead" | "page" | "memory" | "routines" | "links" | "ear" });
 export interface Card { title?: string; rows: Row[]; when?: (s: Settings) => boolean }
-export interface Group { id: string; name: string; tint: string; icon: GlyphName; about: string; cards: Card[]; /** A gap above it in the sidebar. */ gap?: boolean }
+export interface Group { id: string; name: string; tint: string; icon: GlyphName; about: string; cards: Card[]; /** A gap above it in the sidebar. */ gap?: boolean; }
 
 const pct = (v: number) => `${Math.round(v * 100)}%`, ms = (v: number) => (v === 0 ? "None" : `${v} ms`), times = (v: number) => `${v.toFixed(v % 1 && (v * 100) % 10 ? 2 : 1)}×`;
 const lit = (s: Settings) => s.glow !== "off" || (VOICE && s.glowVoice), glowing = (s: Settings) => s.glow !== "off", talks = (s: Settings) => s.voice, works = (s: Settings) => s.voice && s.voiceScreen;
@@ -110,6 +110,7 @@ const ALL: Group[] = [
   { id: "open", name: "Opening", tint: "#0A84FF", icon: "cursor", about: "How it opens, closes and moves", cards: [
     { title: "Open and close", rows: [
       { k: "openOn", label: "Open with", kind: "choice", opts: [["hover+click", "Hover"], ["click", "Click"], ["hotkey", "Hotkey"]], hint: "Hotkey is Control+Option+Space (Mac)", find: "shortcut keyboard" },
+      { k: "openAt", label: "Always open on", kind: "page", hint: "The screen you see each time you open Isle", find: "default page tab hover start home now playing music" },
       { k: "hoverInMs", also: ["hoverOutMs"], label: "Hover delay", kind: "range", min: 0, max: 800, step: 20, fmt: ms, hint: "Wait before it opens and closes", when: (s) => s.openOn === "hover+click" },
       { k: "pinned", label: "Keep open", kind: "switch", hint: "Stays open until you unpin or press Esc", find: "pin" },
     ] },

@@ -1032,6 +1032,7 @@ html[data-theme=pixel] .ctile, html[data-theme=pixel] .iv-stage, html[data-theme
 .munder { display: grid; gap: 8px; padding: 2px 10px 10px; } .mpicks { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 .mpick { display: grid; gap: 4px; min-width: 0; font-size: 11px; color: var(--ink3); }
 .msel { width: 100%; min-width: 0; height: 28px; padding: 0 24px 0 9px; border: 0; border-radius: 8px; appearance: none; color: var(--ink); font: inherit; font-size: 12px; text-overflow: ellipsis; background: var(--t2) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23888' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M7 10l5 5 5-5'/%3E%3C/svg%3E") right 7px center / 13px no-repeat; }
+.msel.fit { width: auto; max-width: 190px; }
 .msel option { color: #111; background: #fff; } .msel:focus-visible { outline: 1.5px solid var(--accent); }
 .mkey { display: flex; align-items: center; gap: 6px; font-size: 11px; color: var(--ink3); } .mkey span { flex: 1; }
 .mmore h5 { margin: 10px 10px 2px; font-size: 11px; font-weight: 600; color: var(--ink3); }

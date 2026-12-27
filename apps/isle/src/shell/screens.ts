@@ -63,6 +63,11 @@ export function normalizeScreens(raw: unknown): Screen[] {
 
 export const visible = (l: Screen[]) => l.filter((s) => !s.hidden);
 
+/** The player by itself, for people who only want the music. */
+export const PLAYER_PAGE = "w:player";
+/** The page the island goes to each time somebody opens it, or null to stay on the last one. A screen without a tab does not count. */
+export const opensAt = (l: Screen[], want: string): string | null => (want === PLAYER_PAGE || visible(l).some((s) => s.id === want) ? want : null);
+
 // ---- migration from the first layout system: a tab list plus two boards of rows (Home and Tools)
 
 const OLD_HOME = [["system"], ["tasks", "notes"], ["time", "agents"]];
