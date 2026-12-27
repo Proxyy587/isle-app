@@ -148,6 +148,7 @@ fn serve(conn: TcpStream, app: AppHandle, asks: Arc<Asks>, guests: Arc<crate::gu
         use tauri::Emitter;
         match v["what"].as_str() {
             Some("toggle") => { let _ = app.emit("isle://toggle", ()); }
+            Some("paste") => { let _ = app.emit("isle://paste", "text"); }
             Some(w) => if let Some(e) = crate::guest::key_of(w) { let _ = app.emit("isle://voice", e); },
             None => {}
         }

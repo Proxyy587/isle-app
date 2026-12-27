@@ -166,6 +166,31 @@ pub async fn control_untouched() -> f64 { off(|| Ok(control::untouched())).await
 #[tauri::command]
 pub async fn control_window(seat: Option<u32>, app: String, title: String) -> Result<String, String> { at(seat, move || control::raise_window(&app, &title)).await }
 
+/// The field the cursor is in, for picking the copy that belongs there.
+#[tauri::command]
+pub async fn paste_field() -> Result<Field, String> {
+    off(|| {
+        let mut f = control::field_here()?;
+        if !f.secure && !crate::platform::clipboard_is_private() { f.clip = arboard::Clipboard::new().ok().and_then(|mut c| c.get_text().ok()).unwrap_or_default().chars().take(20_000).collect(); }
+        Ok(f)
+    }).await
+}
+/// Pastes a text or a picture (PNG, base64) into that field; neither: what is on the clipboard already.
+#[tauri::command]
+pub async fn paste_put(text: Option<String>, png: Option<String>) -> Result<(), String> {
+    use crate::platform::Lent;
+    off(move || {
+        let what = match (text, png) {
+            (Some(t), _) => Some(Lent::Text(t.chars().take(20_000).collect())),
+            (_, Some(p)) => Some(Lent::Png(crate::brain::unbase64(&p).filter(|b| b.starts_with(b"\x89PNG")).ok_or("That picture could not be read")?)),
+            _ => { if crate::platform::clipboard_is_private() || crate::platform::clipboard_png().is_none() { return Err("There is no picture on the clipboard".into()); } None }
+        };
+        control::paste(what)
+    }).await
+}
+#[tauri::command]
+pub fn paste_keys(app: AppHandle, on: bool, pick: bool) { crate::platform::paste_hotkeys(&app, on, pick) }
+
 /// Folders with code in them, by name: the usual places, a few levels deep. Documents and Desktop are left alone, because
 /// looking there makes macOS ask.
 #[tauri::command]

@@ -153,6 +153,9 @@ pub fn glass_main(_win: &WebviewWindow, _rect: Option<(f64, f64, f64, f64)>, _ra
 /// Talk items do the same things.
 pub fn register_hotkey(_app: &AppHandle) {}
 
+/// Smart paste comes from a shortcut of the desktop: `isle --isle-voice paste`.
+pub fn paste_hotkeys(_app: &AppHandle, _on: bool, _pick: bool) {}
+
 /// Escape as a global key while voice is listening: macOS and Windows only.
 pub fn escape_hotkey(_app: &AppHandle, _on: bool) {}
 

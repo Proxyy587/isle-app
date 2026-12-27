@@ -15,6 +15,7 @@ Format: `- **Area:** what you can do now.` Use Added / Changed / Fixed. No inter
 - **Claude Code and Codex plans:** a widget for each, and a Usage tab under Agents, show how much of your plan is left, when it resets, and what each day came to. For Claude Code, paste one line into its settings; Isle never reads its files.
 - **Voice on Windows works from the start:** a new PC needs nothing switched on. Isle listens offline with what Windows already has, and uses Windows’ online speech, which hears better, once you turn that on yourself.
 - **Always open on one screen:** choose what you see each time you open Isle, or just the music player. Settings, Opening.
+- **Smart paste:** press ⌥V in any text field and Isle finds which of your last copies belongs there, and pastes it. When it is not sure, a short list opens in the notch: press 1 to 6, or click. ⌥⇧V does the same for pictures. On Windows it is Ctrl+Alt+P. Your AI model can help choose, or nothing leaves your computer: you decide the first time. What looks like a password, key or card number is never sent. Settings, Clipboard.
 - **Send feedback:** tell us about an idea or a problem from Isle itself, with up to four pictures and an email if you want an answer. It has its own section in Settings, and is in the search, the tray menu and on the website.
 - **To-dos with days:** tasks can have a day, and the next one comes first.
 

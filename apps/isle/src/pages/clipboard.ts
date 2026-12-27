@@ -43,11 +43,21 @@ function shrink(url: string): Promise<string> {
     im.onerror = () => res(url); im.src = url;
   });
 }
+async function toPng(url: string): Promise<Blob | null> {
+  const im = new Image(); im.src = url; await im.decode();
+  const c = document.createElement("canvas"); c.width = im.width; c.height = im.height; c.getContext("2d")!.drawImage(im, 0, 0);
+  return new Promise((r) => c.toBlob(r, "image/png"));
+}
+/** For smart paste: what was copied, and a kept picture as PNG in base64. */
+export const clipItems = (): readonly Item[] => items;
+export async function pngOf(img: string): Promise<string> {
+  const b = await toPng(img); if (!b) throw new Error("That picture could not be read");
+  const url = await new Promise<string>((ok, no) => { const r = new FileReader(); r.onload = () => ok(String(r.result)); r.onerror = no; r.readAsDataURL(b); });
+  return url.slice(url.indexOf(",") + 1);
+}
 async function copyImage(url: string): Promise<boolean> {
   try {
-    const im = new Image(); im.src = url; await im.decode();
-    const c = document.createElement("canvas"); c.width = im.width; c.height = im.height; c.getContext("2d")!.drawImage(im, 0, 0);
-    const blob = await new Promise<Blob | null>((r) => c.toBlob(r, "image/png"));
+    const blob = await toPng(url);
     if (!blob) return false; ownImageAt = Date.now(); await navigator.clipboard.write([new ClipboardItem({ "image/png": blob })]); return true;
   } catch { return false; }
 }

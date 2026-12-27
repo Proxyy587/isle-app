@@ -154,6 +154,10 @@ export interface Settings {
   pagesSeen: string[];
   /** macOS: a new screenshot is copied to the clipboard by itself. */
   screenshotCopy: boolean;
+  /** Smart paste: its shortcuts are taken. */
+  paste: boolean;
+  /** Who picks the copy: the person's AI model, or rules on this computer. Empty: not asked yet. */
+  pasteBy: "" | "model" | "here";
   clipboardMax: number;
   clipboardKeepHours: number;
   /** The pack last chosen (shell/packs.ts); empty when none. Only a label: every setting it touched stays editable. */
@@ -286,6 +290,8 @@ export const DEFAULTS: Settings = {
   icons: "isle",
   pagesSeen: [],
   screenshotCopy: true,
+  paste: true,
+  pasteBy: "",
   clipboardMax: 50,
   clipboardKeepHours: 168,
   pack: "",
@@ -348,6 +354,7 @@ export function normalize(raw: unknown): Settings {
   if (!["solid", "glass"].includes(n.surface)) n.surface = "solid";
   if (!["compact", "regular", "comfortable"].includes(n.density)) n.density = "regular";
   if (!["system", "mono", "pixel"].includes(n.face)) n.face = "system";
+  if (!["", "model", "here"].includes(n.pasteBy)) n.pasteBy = "";
   n.clipboardMax = clamp(n.clipboardMax, 10, 500);
   n.clipboardKeepHours = clamp(n.clipboardKeepHours, 0, 24 * 90);
   if (!["off", "subtle", "full"].includes(n.glow)) n.glow = "subtle";
