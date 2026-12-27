@@ -98,7 +98,7 @@ export class Island {
   private lastRect = "";
   private pointerInside = false;
   /** An app fills this screen and the person wants the island gone then. What needs them still shows. */
-  private covered = false;
+  private covered = false; private placed = false;
   setCovered(on: boolean) { if (on === this.covered) return; this.covered = on; if (on) this.machine.pointer(this.pointerInside = false); if (this.machine.state !== "open") this.aim("rest", true); }
   /** A thin line along the visible edge (Settings > Layout > Outline). */
   private edgeEl = document.createElementNS("http://www.w3.org/2000/svg", "svg");
@@ -368,7 +368,7 @@ export class Island {
   }
   private setNotch(n: Notch) {
     if (n.has === this.notch.has && n.width === this.notch.width && n.height === this.notch.height) return;
-    this.notch = n; this.layoutHead(); this.drawCompact(); this.measure();
+    this.notch = n; if (this.placed) this.place(); this.layoutHead(); this.drawCompact(); this.measure();
     if (this.machine.state === "open") this.aim("open", true); else { const t = this.restSize(); this.w.to(t.w, this.spec("close")); this.h.to(t.h, this.spec("close")); this.r.to(this.radii(t.w, t.h, false), this.spec("close")); this.kick(); }
   }
   /** Hardware notch: tabs left of the camera, status right of it, both inside the notch-height band. Otherwise date, tabs, status. */
@@ -1112,7 +1112,7 @@ export class Island {
     else if ("lyrics" in patch && patch.taskbarLyrics === false) void bridge.taskbarLyrics(false);
     saveSettings(this.settings);
     this.machine.cfg = this.settings;
-    if ("display" in patch || "hideFull" in patch) this.place();
+    if ("display" in patch || "hideFull" in patch || "shape" in patch) this.place();
     if ("pinned" in patch) { this.pinRelease?.(); this.pinRelease = this.settings.pinned ? this.machine.hold() : null; }
     this.applyLook();
     if ("shape" in patch || "theme" in patch) { this.layoutHead(); this.drawCompact(); }
@@ -1123,7 +1123,8 @@ export class Island {
     this.kick();
   }
   /** Tells the window which screen it belongs on. */
-  place() { const s = this.settings; bridge.setPlacement(s.display, s.hideFull); if (!s.hideFull) this.setCovered(false); }
+  /** Beside a camera there is nothing to hide: the closed island is as black as the notch. On any other screen it would lie over a video or a game. */
+  place() { this.placed = true; const s = this.settings, hide = s.hideFull || this.shape() === "pill"; bridge.setPlacement(s.display, hide); if (!hide) this.setCovered(false); }
   private pinRelease: (() => void) | null = null;
   private applyLook() {
     const st = this.settings, root = document.documentElement, d = root.style;
