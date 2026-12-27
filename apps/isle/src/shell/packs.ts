@@ -1,7 +1,7 @@
 // Packs: a full set of screens for the kind of day you have. Written with the same pieces as any
 // other layout (screens.ts), so everything stays editable afterwards. Pure data, no DOM, so it is tested.
 import type { Settings } from "./settings";
-import { defaultScreens, screen, type Screen } from "./screens";
+import { defaultScreens, screen, skipper, type Screen } from "./screens";
 
 export interface Pack {
   id: string;
@@ -24,24 +24,25 @@ export const PACKS: Pack[] = [
   { id: "builder", name: "Coding", blurb: "Your coding agents, what is left of their plans, and small developer tools", accent: "#30D158", screens: [
     screen("agents", "Agents", "agents", "agents:f"),
     screen("home", "Usage", "chart", "now:f claude:m system:s codex:m time:s today:m timer:s"),
-    clipboard(),
+    skipper(), clipboard(),
     screen("tools", "Dev tools", "tools", "transform:s generate:s colour:s thismac:m awake:s cleanup:m audio:s"),
     screen("music", "Music", "music", "player:m lyrics:s tasks:m notes:s"),
   ] },
   { id: "scholar", name: "Study", blurb: "What to do today, a timer, your calendar and notes", accent: "#FF9F0A", screens: [
     screen("home", "Today", "tasks", "tasks:m timer:s calendar:m time:s player:m alarm:s"),
-    timer(),
+    skipper(), timer(),
     screen("notes", "Notes", "notes", "notes:l memo:s awake:s"),
     clipboard(), shelf(),
   ] },
   { id: "studio", name: "Create", blurb: "Files and copied pictures up front, then the camera, colours and recording", accent: "#BF5AF2", screens: [
-    shelf(), clipboard(),
+    shelf(), skipper(), clipboard(),
     screen("tools", "Record", "camera", "camera:l prompter:s audio:s memo:s awake:s readycheck:s"),
     screen("home", "Desk", "home", "player:m colour:s tasks:m time:s"),
     timer(),
   ] },
   { id: "listener", name: "Music", blurb: "The player and lyrics, with a tuner and a metronome to play along", accent: "#FF375F", screens: [
     screen("home", "Listen", "music", "player:f lyrics:l audio:s time:s"),
+    skipper(),
     screen("tools", "Practice", "metronome", "metronome:m memo:s tuner:m timer:s"),
     clipboard(), timer(),
   ] },

@@ -13,6 +13,7 @@ import "./widgets/core";
 import { startAgents } from "./widgets/agents/widget";
 import { startMusic } from "./shell/music";
 import { startSystem } from "./shell/system";
+import { ASK_EVENT } from "./widgets/skipper/widget";
 import { startSongPeek } from "./shell/songpeek";
 import { startSoon } from "./shell/soon";
 import { findScreen } from "./shell/screens";
@@ -69,6 +70,8 @@ if (VOICE && !embed) {
   }, bridge.assist);
   bridge.onVoiceKey((k) => voice.key(k));
   voice.onView((v) => island.setVoice(v)); voice.onLevel((l) => island.setVoiceLevel(l)); island.onVoice = (a) => voice.press(a);
+  // Typed, or the microphone pressed, on Skipper's own tab.
+  addEventListener(ASK_EVENT, (e) => { const d = (e as CustomEvent<{ text?: string; mic?: boolean }>).detail; if (d.mic) voice.key("tap"); else if (d.text) void voice.handle(d.text); });
   window.addEventListener("keydown", (e) => { if (e.key === "Escape" && !voice.quietly) { e.stopImmediatePropagation(); voice.cancel(); } }, true);
   // Claude Code, Codex and the like may borrow Isle's eyes and hands, if that is switched on and the person lets them in.
   const guests = new Guests(voice, () => island.ctx.settings.agentTools), t = bridge.tools;

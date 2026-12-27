@@ -315,7 +315,7 @@ export class VoiceSession implements Lender {
   /** Turned off by voice. Whoever has no key to turn it on again gets it back after a while. */
   private deafen(ms: number) {
     const t = ms || (this.wakes ? DEAF_FOR : 0); clearTimeout(this.offT); this.off = true; if (t) this.offT = setTimeout(() => this.unmute(), t) as unknown as number;
-    this.deaf(); this.put({ k: "done", say: t ? `The microphone is off for ${long(t)}. After that I wait for “Hey Isle”` : `The microphone is off. ${TALK()}`, ok: true, acts: [] }); this.aloud(this.view.say);
+    this.deaf(); this.put({ k: "done", say: t ? `The microphone is off for ${long(t)}. After that I wait for “Hey Skipper”` : `The microphone is off. ${TALK()}`, ok: true, acts: [] }); this.aloud(this.view.say);
   }
   /** The time is up: it is on again, but only its name counts, because nobody may remember. */
   private unmute() {

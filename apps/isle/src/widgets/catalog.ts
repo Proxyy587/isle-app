@@ -64,6 +64,7 @@ export const CATALOG: CatalogEntry[] = [
   e("memo", "Voice memo", "capture", "mic", "#FF3B30", "slf", "s", "Record, replay, delete", { words: ["record", "audio"] }),
   e("camera", "Camera", "capture", "camera", "#8E8E93", "sml", "s", "Mirror and snapshot", { words: ["mirror", "photo"] }),
 
+  e("skipper", "Skipper", "tools", "mic", "#FF453A", "smlf", "f", "Type or say what you want done", { words: ["voice", "ask", "assistant", "talk", "ai", "chat"] }),
   e("agents", "Agents", "agents", "agents", "#AF52DE", "smlf", "m", "Who is running, who needs you", { page: true, words: ["claude", "codex", "approve"] }),
   e("claude", "Claude Code", "agents", "agents", "#D97757", "sml", "m", "How much of your Claude plan is left", { words: ["usage", "limit", "tokens", "plan", "anthropic", "cost"] }),
   e("codex", "Codex", "agents", "agents", "#10A37F", "sml", "m", "How much of your Codex plan is left", { words: ["usage", "limit", "tokens", "plan", "openai", "chatgpt"] }),
