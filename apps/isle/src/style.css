@@ -760,14 +760,14 @@ html[data-theme=pixel] .bslot, html[data-theme=pixel] .lyrics, html[data-theme=p
 @media (prefers-reduced-motion: reduce) { .ring .arc { transition: none; } }
 
 /* ---- update line at the foot of the island ---- */
-.upbar { display: flex; align-items: center; gap: 10px; margin: 8px 18px 12px; padding: 7px 8px 7px 12px; border-radius: 12px; background: color-mix(in srgb, var(--accent) 16%, transparent); font-size: 12px; animation: rise .4s var(--ease) both; }
+.upbar { display: flex; align-items: center; gap: 10px; margin: 10px 0 0; padding: 7px 8px 7px 12px; border-radius: 12px; background: color-mix(in srgb, var(--accent) 16%, transparent); font-size: 12px; animation: rise .4s var(--ease) both; }
 .upbar .updot { width: 7px; height: 7px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 8px var(--accent); flex: none; }
 .upbar .uptxt { flex: 1; color: var(--ink2); min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .upbar .uptxt b { color: var(--ink); font-weight: 600; }
 .upbar .chip { background: var(--accent); color: #000; }
 .upbar .ibtn { width: 22px; height: 22px; flex: none; }
 .upbar .ibtn svg { width: 12px; height: 12px; }
-.upcard { margin: 8px 18px 14px; padding: 14px 16px 12px; border-radius: 16px; background: color-mix(in srgb, var(--accent) 12%, #0b0b0d); border: 1px solid color-mix(in srgb, var(--accent) 35%, transparent); box-shadow: 0 10px 30px rgba(0,0,0,.45); font-size: 12.5px; animation: rise .4s var(--ease) both; }
+.upcard { margin: 10px 0 0; padding: 14px 16px 12px; border-radius: 16px; background: color-mix(in srgb, var(--accent) 12%, #0b0b0d); border: 1px solid color-mix(in srgb, var(--accent) 35%, transparent); box-shadow: 0 10px 30px rgba(0,0,0,.45); font-size: 12.5px; animation: rise .4s var(--ease) both; }
 .upcard .uphead { display: flex; align-items: center; gap: 10px; }
 .upcard .updot { width: 8px; height: 8px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 10px var(--accent); flex: none; }
 .upcard .uptitle { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
@@ -823,7 +823,7 @@ html[data-theme=pixel] .bslot, html[data-theme=pixel] .lyrics, html[data-theme=p
 .sheet:has(> .askbar:not([hidden])) > .toast { bottom: 74px; }
 .askbar .asum { color: var(--ink3); font-family: ui-monospace, Menlo, monospace; font-size: 11px; }
 .askbar .chip { flex: none; }
-.askbar { padding: 8px 10px 8px 12px; }
+.askbar { padding: 7px 8px 7px 12px; }
 .askbar .asum { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; white-space: normal; overflow-wrap: anywhere; line-height: 1.4; margin-top: 1px; }
 .askbar .chip { background: var(--t2); color: var(--ink); height: 26px; padding: 0 13px; font-size: 12px; }
 /* A question that came down by itself: only the question, no header, page or dock. */
@@ -958,7 +958,7 @@ html[data-theme=pixel] .ctile, html[data-theme=pixel] .iv-stage, html[data-theme
 @keyframes vwork { 0%, 55%, 100% { opacity: .36; } 22% { opacity: 1; } }
 /* Mark, words, and the end cell. Beside a camera the mark and the end cell sit in the band next to it, so the words below
    have the full width. */
-.voicebar { display: grid; grid-template-columns: 22px minmax(0, 1fr) auto; gap: 12px; align-items: start; margin: 8px 18px 14px; padding: 10px 12px; border-radius: 14px; background: var(--t1); font-size: 13px; }
+.voicebar { display: grid; grid-template-columns: 22px minmax(0, 1fr) auto; gap: 12px; align-items: start; margin: 10px 0 0; padding: 9px 10px 9px 12px; border-radius: 14px; background: var(--t1); font-size: 13px; }
 .sheet.asking > .voicebar { margin: 0; padding: 0; background: none; }
 .sheet.asking.notch-layout > .voicebar { display: block; }
 .sheet.asking.notch-layout > .voicebar > .vm { position: absolute; left: var(--px, 38px); top: calc((var(--nh, 32px) - 18px) / 2); }
