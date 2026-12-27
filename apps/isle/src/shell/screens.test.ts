@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { CATALOG } from "../widgets/catalog";
 import { GLYPHS } from "./glyphs";
-import { MAX_SCREENS, addItem, addScreen, blankScreens, defaultScreens, findScreen, items, migrateScreens, moveItem, moveScreen, normalizeScreens, patchScreen, removeItem, removeScreen, resizeItem, setOrder, visible, type Screen } from "./screens";
+import { MAX_SCREENS, addItem, addScreen, blankScreens, defaultScreens, findScreen, firstRow, items, migrateScreens, moveItem, moveScreen, normalizeScreens, patchScreen, removeItem, removeScreen, resizeItem, setOrder, visible, type Screen } from "./screens";
 
 const ids = (l: Screen[], id: string) => l.find((s) => s.id === id)!.items.map((i) => i.w);
 
@@ -27,7 +27,7 @@ describe("the shipped layout", () => {
       let id = "home";
       if (want.id !== "home") { const r = addScreen(l, want.name, want.icon); l = r.list; id = r.id!; }
       for (const i of want.items) l = resizeItem(addItem(l, id, i.w), id, i.w, i.s);
-      if (want.peek) l = patchScreen(l, id, { peek: true });
+      if (want.tall) l = patchScreen(l, id, { tall: true });
     }
     const plain = (s: Screen[]) => s.map(({ id: _, ...rest }) => rest);
     expect(plain(l)).toEqual(plain(defaultScreens()));
@@ -97,5 +97,16 @@ describe("edits", () => {
     expect(findScreen(d, "agents")!.id).toBe("agents");
     expect(findScreen(removeScreen(d, "agents"), "agents")!.id).toBe("home");
     expect(findScreen(d, "metronome")).toBeNull(); expect(findScreen(d, "tools")!.id).toBe("tools");
+  });
+});
+describe("the compact view", () => {
+  const row = (l: string) => firstRow(items(l)).map((i) => `${i.w}:${i.s}`).join(" ");
+  test("is one full row, never more", () => {
+    expect(row("now:f player:m system:s tasks:m")).toBe("now:f player:m"); expect(row("timer:s tasks:m awake:s")).toBe("timer:s awake:s");
+    expect(row("weather:l tasks:m")).toBe("weather:m"); expect(row("timer:s thismac:m")).toBe("timer:m"); expect(row("timer:s tasks:m")).toBe("timer:s tasks:s");
+    expect(row("clipboard:f")).toBe("clipboard:f"); expect(row("clock:s")).toBe("clock:s"); expect(row("")).toBe("");
+  });
+  test("an older saved screen gets it too, and one can show everything", () => {
+    const l = normalizeScreens([{ id: "home", name: "Home", icon: "home", items: [{ w: "player", s: "m" }], peek: true }]); expect(l[0]).not.toHaveProperty("peek"); expect(patchScreen(l, "home", { tall: true })[0]!.tall).toBe(true);
   });
 });

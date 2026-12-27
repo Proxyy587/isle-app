@@ -3,13 +3,11 @@ import { entry } from "../widgets/catalog";
 import { glyph } from "../shell/glyphs";
 import { grid } from "../shell/grid";
 import { REMEASURE_EVENT } from "../shell/events";
-import { defaultScreens, type Item, type Screen } from "../shell/screens";
+import { defaultScreens, firstRow, type Item, type Screen } from "../shell/screens";
 import { screens } from "../shell/screenstore";
 import type { Page, PageCtx } from "./types";
 
 const auto = (i: Item) => !!entry(i.w)?.auto;
-/** The normal view of a "peek" screen: what needs you now, and the first widget. */
-const peeked = (s: Screen): Item[] => { const first = s.items.find((i) => !auto(i)); return s.items.filter((i) => auto(i) || i === first); };
 /** One widget filling the whole screen: it keeps its own inner list instead of the screen scrolling. */
 const isSolo = (items: Item[]) => { const l = items.filter((i) => !auto(i)); return l.length === 1 && l[0]!.s === "f" && !!entry(l[0]!.w)?.page; };
 
@@ -19,8 +17,8 @@ function mountScreen(el: HTMLElement, ctx: PageCtx, get: () => Screen | undefine
   sc.append(g.el);
   const draw = () => {
     const s = get(); if (!s) return;
-    const x = ctx.expanded(), items = s.peek && !x ? peeked(s) : s.items;
-    host.classList.toggle("solo", isSolo(items)); host.classList.toggle("peek", !!s.peek && !x); host.classList.toggle("x3", x);
+    const x = ctx.expanded(), one = !x && !s.tall, items = one ? firstRow(s.items) : s.items;
+    host.classList.toggle("solo", isSolo(items)); host.classList.toggle("peek", one); host.classList.toggle("x3", x);
     g.set(items);
     host.querySelector(".sempty")?.remove();
     if (!s.items.length) {

@@ -38,7 +38,7 @@ export const PACKS: Pack[] = [
     timer(),
   ] },
   { id: "listener", name: "Listener", blurb: "The player, lyrics and a clock. Nothing else in the way.", theme: "soft", accent: "#FF375F", screens: [
-    screen("home", "Listen", "music", "player:f lyrics:l audio:s time:s", { peek: true }),
+    screen("home", "Listen", "music", "player:f lyrics:l audio:s time:s"),
     timer(),
     screen("tools", "Practice", "metronome", "metronome:m audio:s tuner:m memo:s"),
   ] },
