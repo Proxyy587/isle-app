@@ -30,7 +30,7 @@ export async function shrink(f: Blob): Promise<string> {
 /** Sends it to this site's own function, which passes it on. Throws the words to show when it did not work. */
 export async function sendFeedback(n: { kind: Kind; text: string; email: string; pictures: string[] }) {
   let status = 0;
-  try { status = (await fetch("/api/feedback", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ ...n, os: "web", pictures: n.pictures.map((p) => p.slice(p.indexOf(",") + 1)) }), signal: AbortSignal.timeout(60_000) })).status; }
+  try { status = (await fetch("/api/feedback/", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ ...n, os: "web", pictures: n.pictures.map((p) => p.slice(p.indexOf(",") + 1)) }), signal: AbortSignal.timeout(60_000) })).status; }
   catch { throw "It could not be sent. Check your connection and try again"; }
   if (status === 429) throw "That was a lot at once. Try again in a few minutes";
   if (status === 413) throw "The pictures are too large together. Remove one and try again";

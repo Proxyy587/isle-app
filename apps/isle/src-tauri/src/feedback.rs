@@ -3,7 +3,8 @@
 use crate::{brain, platform};
 use std::io::Read;
 
-const TO: &str = "https://www.isleapp.site/api/feedback";
+/// With the slash at the end: without it the site sends the app on to this address, and the pictures go up twice.
+const TO: &str = "https://www.isleapp.site/api/feedback/";
 /// A photo from a camera fits; a film does not. The page makes it small before it is sent.
 const BIGGEST: u64 = 40 << 20;
 
