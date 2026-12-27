@@ -21,7 +21,7 @@
   <key>NSCalendarsUsageDescription</key>
   <string>Isle shows your next events in the notch and in the Calendar widget. They stay on this Mac.</string>
   <key>NSAppleEventsUsageDescription</key>
-  <string>Isle asks Spotify and Music what is playing so it can show the track and its controls.</string>
+  <string>Isle asks Spotify and Music what is playing so it can show the track and its controls, and Finder which files you have selected when you say “this file”. It empties the Trash only when you ask.</string>
 	<key>NSLocalNetworkUsageDescription</key>
 	<string>Isle sends files straight between this Mac and your phone or other computers on the same network.</string>
 	<key>NSBonjourServices</key>

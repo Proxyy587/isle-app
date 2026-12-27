@@ -983,6 +983,8 @@ html[data-theme=pixel] .ctile, html[data-theme=pixel] .iv-stage, html[data-theme
 .vact.run { color: var(--ink2); } .vact:is(.run, .bad) i::before { content: ""; width: 5px; height: 5px; border-radius: 50%; background: var(--ink2); } .vact.run i::before { animation: breathe 1s ease-in-out infinite; } .vact.bad i::before { background: #FF9F0A; }
 .vask { display: grid; gap: 10px; color: var(--ink); } .vask > span { line-height: 1.42; font-weight: 500; overflow-wrap: anywhere; text-wrap: pretty; }
 .vask div { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+/* A question uses the full width: only its first line leaves room for the two small buttons beside it. */
+.sheet:not(.asking) > .voicebar[data-k=confirm] { grid-template-columns: 22px minmax(0, 1fr); position: relative; } .sheet:not(.asking) > .voicebar[data-k=confirm] > .vend { position: absolute; right: 10px; top: 11px; } .sheet:not(.asking) > .voicebar[data-k=confirm] :is(.vask > span, .vheard) { padding-right: 58px; }
 .vask .chip { justify-content: center; height: 32px; padding: 0 12px; border-radius: 10px; font-size: 13px; background: var(--t2); color: var(--ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .vask .chip.pri { background: var(--ink); color: var(--bg, #000); font-weight: 600; }
 .voicebar .vfix { justify-self: start; height: 28px; margin-top: 2px; padding: 0 12px; background: var(--t2); color: var(--ink); }
 .vhint { font-size: .85em; line-height: 1.4; color: var(--ink2); animation: vhint .3s ease-out both; } .vask + .vfix + .vhint { margin-top: 0; }
