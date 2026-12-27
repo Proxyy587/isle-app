@@ -6,6 +6,26 @@ Format: `- **Area:** what you can do now.` Use Added / Changed / Fixed. No inter
 
 ## Unreleased
 
+### Added
+- **Skipper:** the voice mode has a new name and a tab of its own. Type what you want or press the microphone. “Hey Skipper” works, and so does “Hey Isle”.
+- **Help with something big:** say “I have a physics exam on Friday” and Skipper first asks what it needs to know, such as the syllabus and what you find hard. Then it writes your notes as a PDF and makes a to-do list with a day for each part. The same goes for a trip, an interview or a deadline.
+- **Excel files:** “make a spreadsheet of my expenses” gives you a real Excel file, with totals.
+- **Images:** select an image and say “compress this image”, “make this image 200 KB” or “convert this photo to PNG”. The original stays.
+- **Clean up:** a new widget shows how full your disk is and clears old caches, logs, developer leftovers and old installers with one press. It also shows big files and what uses the most memory. Or say “clean up my computer”; Skipper asks before it clears anything.
+- **Claude Code and Codex plans:** a widget for each, and a Usage tab under Agents, show how much of your plan is left, when it resets, and what each day came to. For Claude Code, paste one line into its settings; Isle never reads its files.
+- **To-dos with days:** tasks can have a day, and the next one comes first.
+
+### Changed
+- **Compact is one row:** every screen shows one row of widgets. Press the arrows for all of them. A screen can still show every row: right-click, then “Show every row when compact”.
+- **Packs:** Everyday, Coding, Study, Create and Music, each arranged for what you do. A pack changes your screens and leaves your theme and colours alone.
+- **Quiet by default:** a new song no longer pops up in the notch. Turn it back on in Settings, Live notices.
+- **Full screen:** on a screen without a camera notch, Isle steps aside while an app fills the screen.
+- **Tidier edges:** questions from agents and from Skipper line up with the widgets above them.
+
+### Fixed
+- **Voice took a word for a command:** “I have a physics exam in two hours” set a timer. A quick command now has to be the whole sentence.
+- **PDFs on Windows and Linux:** Skipper can make them there too, with the browser you have.
+
 ## 2.0.4 - 2026-12-27
 
 ### Added
