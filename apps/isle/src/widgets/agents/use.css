@@ -1,0 +1,18 @@
+/* Claude Code and Codex: a meter for every limit, and thin bars for the last days. */
+.us { display: flex; flex-direction: column; gap: 10px; }
+.us-h { display: inline-flex; align-items: center; gap: 7px; } .us .w-top .dim { font-size: 11.5px; }
+.us-ms { display: grid; gap: 7px; }
+.us-m { display: grid; grid-template-columns: 52px minmax(0, 1fr) auto; align-items: center; column-gap: 10px; font-size: 12px; }
+.us-m span { color: var(--ink2); } .us-m b { font-weight: 500; } .us-m small { display: none; grid-column: 2 / -1; font-size: 11px; color: var(--ink3); margin-top: 2px; }
+.us-m i, .us-s i { display: block; height: 6px; border-radius: 6px; background: var(--t2); overflow: hidden; } .us-m u, .us-s u { display: block; height: 100%; border-radius: 6px; background: var(--accent); transition: width .5s var(--ease); }
+.us .warm u { background: var(--warm); } .us .low u { background: #FF453A; }
+.us:not([data-size=m]) .us-m small { display: block; }
+.us-s { display: grid; grid-template-columns: auto 1fr; align-items: baseline; gap: 5px 6px; margin-top: auto; } .us-s b { font-size: 22px; font-weight: 600; letter-spacing: -.02em; line-height: 1; } .us-s span { font-size: 11.5px; color: var(--ink2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.us-s i, .us-s small { grid-column: 1 / -1; } .us-s small { font-size: 11px; color: var(--ink3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.us-c { display: grid; gap: 5px; margin-top: auto; } .us-say { font-size: 11.5px; color: var(--ink2); font-variant-numeric: tabular-nums; }
+.us-bars { display: grid; grid-template-columns: repeat(var(--n), minmax(0, 1fr)); gap: 2px; } .us-bars span { display: grid; grid-template-rows: 34px auto; justify-items: center; align-items: end; outline: none; }
+.us-bars i { display: block; width: 100%; max-width: 22px; border-radius: 3px 3px 0 0; background: var(--accent); opacity: .5; transition: opacity .12s; } .us-bars .now i, .us-bars span:is(:hover, :focus-visible) i { opacity: 1; }
+.us-bars em { font-style: normal; font-size: 10px; color: var(--ink3); margin-top: 3px; } .us[data-size=m] .us-bars em { display: none; } .us:not([data-size=m]) .us-bars span { grid-template-rows: 64px auto; }
+.us-e { display: grid; gap: 9px; justify-items: start; } .us-e p, .us-p { margin: 0; font-size: 12px; line-height: 1.45; color: var(--ink2); text-wrap: pretty; } .us-p { font-size: 11px; color: var(--ink3); } .us[data-size=s] .us-e p { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; font-size: 11.5px; }
+.us-tab { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 10px; } .us-tab > .us { background: var(--t1); border-radius: 14px; padding: 12px 14px; }
+html:is([data-theme=pixel], [data-theme=harbour]) .us :is(i, u) { border-radius: 0; }

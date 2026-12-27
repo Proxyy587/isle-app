@@ -46,9 +46,9 @@ fn within(s: &Spot) -> Vec<PathBuf> {
 
 pub const GROUPS: [(&str, &str, &str); 4] = [
     ("caches", "App caches", "Copies that apps make again. Open apps are left alone"),
-    ("dev", "Developer leftovers", "Builds and packages that are fetched again when needed"),
-    ("logs", "Logs and temporary files", "Older than a week"),
-    ("installers", "Old installers", "In Downloads for over a week. They go to the Trash"),
+    ("dev", "Developer", "Old builds and packages, fetched again when needed"),
+    ("logs", "Logs", "Logs and temporary files older than a week"),
+    ("installers", "Installers", "In Downloads for over a week. They go to the Trash"),
 ];
 fn spots(id: &str) -> Vec<Spot> { tidy::spots().into_iter().filter(|s| s.group == id).collect() }
 
