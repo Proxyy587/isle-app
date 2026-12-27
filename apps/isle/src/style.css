@@ -1131,13 +1131,24 @@ html[data-theme=pixel] .k-spark path { stroke: var(--accent); }
 .pal-none { padding: 18px 10px; text-align: center; }
 
 /* layouts: Command puts the dock above the page with a search field; Desk puts it in a rail on the left of a wider sheet */
-.dockrow { display: flex; align-items: center; gap: 8px; margin-top: 4px; }
+/* Command. The tabs are in the exact middle, whatever stands beside them: the two sides are always equally wide. */
+.dockrow { display: grid; grid-template-columns: minmax(36px, 1fr) minmax(0, auto) minmax(36px, 1fr); align-items: center; gap: 8px; margin: 4px 0 8px; }
+.dockrow > .dock { grid-column: 2; } .dockrow > .cmdk { grid-column: 3; justify-self: end; max-width: 100%; }
+.sheet.cmdhead > .head { grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); height: 46px; }
+.sheet.cmdhead > .head .l { overflow: hidden; }
+.sheet.cmdhead > .head .dock { height: 36px; padding: 3px; } .sheet.cmdhead > .head .dock button { height: 30px; }
+.sheet.cmdhead > .head .cmdk { height: 26px; padding: 0 8px; gap: 6px; } .sheet.cmdhead > .head .cmdk > span { display: none; }
+.sheet.cmdhead > .head .cmdk[data-say="icon"] { width: 26px; padding: 0; background: none; box-shadow: none; }
+.sheet.cmdhead > .head .cmdk[data-say="icon"]:hover { background: var(--t2); color: var(--ink); }
+.sheet.alone.cmdhead > .head :is(.dock, .cmdk) { display: none; }
+.cmdk[data-say="key"] > span, .cmdk[data-say="icon"] > :is(span, kbd) { display: none; }
+.dockrow > .cmdk[data-say="icon"] { width: 36px; padding: 0; justify-content: center; }
 .dock.inline { box-shadow: inset 0 0 0 1px rgba(255,255,255,.07); background: rgba(0,0,0,.42); height: 40px; flex: none; }
-.cmdk { flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; height: 40px; padding: 0 12px; border-radius: 999px; background: rgba(0,0,0,.42); box-shadow: inset 0 1px 3px rgba(0,0,0,.6), inset 0 0 0 1px rgba(255,255,255,.06); color: var(--ink3); text-align: left; transition: background .15s, color .15s; }
+.cmdk { flex: none; min-width: 0; display: flex; justify-content: center; align-items: center; gap: 8px; height: 40px; padding: 0 12px; border-radius: 999px; background: rgba(0,0,0,.42); box-shadow: inset 0 1px 3px rgba(0,0,0,.6), inset 0 0 0 1px rgba(255,255,255,.06); color: var(--ink3); text-align: left; transition: background .15s, color .15s; }
 .cmdk:hover { color: var(--ink2); background: rgba(0,0,0,.55); }
 .cmdk svg { flex: none; width: 15px; height: 15px; fill: none; stroke: currentColor; stroke-width: 1.75; stroke-linecap: round; }
-.cmdk span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.cmdk kbd { font: 500 10px ui-monospace, Menlo, monospace; padding: 2px 6px; border-radius: 6px; background: var(--t1); }
+.cmdk span { flex: none; white-space: nowrap; padding-right: 14px; }
+.cmdk kbd { flex: none; white-space: nowrap; font: 500 10px ui-monospace, Menlo, monospace; padding: 2px 6px; border-radius: 6px; background: var(--t1); }
 .sheet.desk { display: grid; grid-template-columns: 52px minmax(0, 1fr); column-gap: 8px; align-items: start; }
 .sheet.desk > .head { grid-column: 1 / -1; }
 .sheet.desk > .rail { grid-column: 1; grid-row: 2; margin-top: 4px; }
@@ -1363,6 +1374,9 @@ html[data-theme=pixel] :is(.gw-p, .ed-tab, .rcside, .rcard, .rcpic, .rcpic i, .e
 .dock[data-labels="none"] button[aria-selected="true"] .dl { grid-template-columns: 0fr; margin-left: 0; }
 
 /* the one filled set of symbols: play and friends are solid */
+svg.g .b { fill: currentColor; fill-opacity: .26; transition: fill-opacity .2s; } svg.g .s { fill: currentColor; }
+.dock button:hover svg.g .b { fill-opacity: .3; } .dock button[aria-selected="true"] svg.g .b { fill-opacity: .42; }
+html:not([data-theme=pixel]):not([data-theme=harbour]) .dock button[aria-selected="true"] svg.g { color: color-mix(in srgb, var(--accent) 72%, var(--ink)); }
 svg.g-play, svg.g-pause, svg.g-prev, svg.g-next { fill: currentColor; stroke: none; }
 @media (prefers-reduced-motion: reduce) { .gw-p, .ed-h, .gw { transition: none; } }
 

@@ -80,9 +80,10 @@ const ALL: Group[] = [
   ] },
   { id: "layout", name: "Layout", tint: "#30D158", icon: "panel", about: "Shape and size of the island", cards: [
     { title: "Arrangement", rows: [
-      { k: "layout", label: "Layout", kind: "choice", opts: LAYOUTS.map((l) => [l.id, l.name] as [string, string]), hint: "Island: tabs float under it. Command: tabs and search on top. Desk: tabs down the side" },
+      { k: "layout", label: "Layout", kind: "choice", opts: LAYOUTS.map((l) => [l.id, l.name] as [string, string]), hint: "Island: tabs float under it. Command: tabs in the middle and search on top. Desk: tabs down the side" },
       { k: "shape", label: "Shape", kind: "choice", opts: [["auto", "Auto"], ["notch", "Notch"], ["pill", "Pill"], ["flush", "Flush"]], hint: "Notch merges with the camera housing" },
       { k: "outline", label: "Outline", kind: "choice", opts: [["off", "Off"], ["soft", "Soft"], ["accent", "Accent"]], hint: "A thin edge, so it stands out on dark windows", find: "border edge contrast" },
+      { k: "icons", label: "Icons", kind: "choice", opts: [["isle", "Isle"], ["system", ON.win ? "Windows" : "macOS"]], when: () => !ON.linux, hint: "Isle’s own, or the ones your system uses", find: "symbols glyphs icon style" },
       { k: "dockLabels", label: "Names in the dock", kind: "choice", opts: [["active", "Open tab"], ["all", "All"], ["none", "None"]], find: "tabs labels" },
     ] },
     { title: "Widgets", rows: [
@@ -105,7 +106,7 @@ const ALL: Group[] = [
       { k: "notchH", label: "Taller or shorter", full: "Notch height", kind: "range", min: -8, max: 16, step: 1, fmt: (v) => `${v > 0 ? "+" : ""}${v} pt`, find: "fine tune" },
     ] },
   ] },
-  { id: "tabs", name: "Screens", tint: "#8E8E93", icon: "computer", about: "Your tabs: order, names and what is on them", cards: [] },
+  { id: "tabs", name: "Screens", tint: "#8E8E93", icon: "layout", about: "Your tabs: order, names and what is on them", cards: [] },
   { id: "open", name: "Opening", tint: "#0A84FF", icon: "cursor", about: "How it opens, closes and moves", cards: [
     { title: "Open and close", rows: [
       { k: "openOn", label: "Open with", kind: "choice", opts: [["hover+click", "Hover"], ["click", "Click"], ["hotkey", "Hotkey"]], hint: "Hotkey is Control+Option+Space (Mac)", find: "shortcut keyboard" },

@@ -16,8 +16,9 @@ import { introPage } from "../pages/intro";
 import { packPage } from "../pages/packs";
 import { dock, tabForKey, type Dock } from "./dock";
 import { springCurve } from "./spring";
-import { DOCK_H, DOCK_GAP, layoutMetrics } from "./layout";
+import { DOCK_H, DOCK_GAP, barPlace, layoutMetrics } from "./layout";
 import { OPEN_TOOL_EVENT, REMEASURE_EVENT } from "./events";
+import { micFix } from "../voice/micfix";
 import { glyph, useSystemGlyphs } from "./glyphs";
 import { esc } from "./ui";
 import { firstRow, findScreen } from "./screens";
@@ -136,7 +137,6 @@ export class Island {
     bridge.capabilities().then((c) => { this.hasHaptics = c.haptics; this.hasBlur = c.blur; if (c.docked !== this.docked) { this.docked = c.docked; this.layoutHead(); this.drawCompact(); this.measure(); this.kick(); } this.applyLook(); }).catch(() => {});
     this.applyLook();
     this.goto(this.first(), false);
-    void useSystemGlyphs(bridge).catch(() => {});
     // The native side measures the notch shortly after placing the window; ask again a few times so a late answer is never missed.
     for (const ms of [0, 400, 1200, 3000]) setTimeout(() => bridge.notch().then((n) => this.setNotch(n)), ms);
     bridge.onNotch((n) => this.setNotch(n));
@@ -186,7 +186,7 @@ export class Island {
     window.addEventListener(REMEASURE_EVENT, () => this.measure());
     window.addEventListener("isle:update-reshow", () => { if (this.upLast) this.showUpdate(this.upLast, true); });
     new ResizeObserver(() => this.fitRight()).observe(this.leftCell);
-    new ResizeObserver(() => this.fitRight()).observe(this.rightCell);
+    const fit = new ResizeObserver(() => this.fitRight()); for (const e of [this.rightCell, this.battEl, this.clockEl, this.cmdRow]) fit.observe(e);
     this.drawTabs();
   }
 
@@ -194,27 +194,40 @@ export class Island {
     const items = screens.visible().map((s) => ({ id: s.id, icon: glyph(s.icon), title: s.name.replace(/[<&>]/g, "") }));
     const curId = this.cur?.page.id ?? null;
     this.dock = dock(items, curId && items.some((i) => i.id === curId) ? curId : null, (id) => this.goto(id));
-    this.dock.el.dataset.labels = this.settings.dockLabels;
     this.applySpringCurve(); this.placeDock();
   }
   private cmdRow = document.createElement("div");
   private railEl = document.createElement("div");
+  private findBtn = this.makeFind();
+  private makeFind() {
+    const b = document.createElement("button"), key = /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent) ? "⌘K" : "Ctrl K";
+    b.type = "button"; b.className = "cmdk"; b.setAttribute("aria-label", "Search"); b.title = `Search · ${key}`;
+    b.innerHTML = `${icons.search}<span>Search</span><kbd>${key}</kbd>`;
+    b.addEventListener("click", (e) => { e.stopPropagation(); this.paletteOpen ? this.closePalette() : this.openPalette(); });
+    return b;
+  }
+  /** Command only: where its tabs go on this screen, and how wide the sheet must be for them. */
+  private bar() {
+    if (this.settings.layout !== "command") return null;
+    const notch = this.shape() === "notch", room = Math.floor((STAGE.w - 24) / (notch ? 1 : this.settings.scale)) - 2 * this.padX();
+    return barPlace({ notch, names: screens.visible().map((s) => s.name), labels: this.settings.dockLabels, room });
+  }
   private get lay() { const m = layoutMetrics(this.settings.layout); return this.cur?.page.alone || this.askOnly ? { ...m, below: 0, rail: 0 } : m; }
   /** One dock, three homes: floating under the island, a row above the page (with search), or a rail on the left. */
   private placeDock() {
     if (!this.dock) return;
-    const m = this.lay, el = this.dock.el;
-    this.cmdRow.remove(); this.railEl.remove();
+    const m = this.lay, el = this.dock.el, bar = this.bar();
+    this.cmdRow.remove(); this.railEl.remove(); this.findBtn.remove(); this.midCell.replaceChildren();
+    this.sheet.classList.toggle("cmdhead", bar?.at === "head"); el.dataset.labels = bar?.labels ?? this.settings.dockLabels;
     this.sheet.classList.toggle("desk", m.dock === "rail"); this.sheet.classList.toggle("cmd", m.dock === "row");
     el.classList.toggle("inline", m.dock === "row"); el.classList.toggle("rail", m.dock === "rail");
     if (m.dock === "float") { this.dockWrap.replaceChildren(el); this.dockWrap.hidden = false; return; }
     this.dockWrap.replaceChildren(); this.dockWrap.hidden = true;
     if (m.dock === "row") {
-      this.cmdRow.className = "dockrow";
-      const find = document.createElement("button"); find.type = "button"; find.className = "cmdk"; find.setAttribute("aria-label", "Search");
-      find.innerHTML = `${icons.search}<span>Search</span><kbd>${/Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent) ? "⌘K" : "Ctrl K"}</kbd>`;
-      find.addEventListener("click", (e) => { e.stopPropagation(); this.paletteOpen ? this.closePalette() : this.openPalette(); });
-      this.cmdRow.replaceChildren(el, find); this.pagesEl.before(this.cmdRow);
+      if (bar?.at === "head") { this.midCell.replaceChildren(el); this.rightCell.prepend(this.findBtn); }
+      else { this.cmdRow.className = "dockrow"; this.cmdRow.replaceChildren(el, this.findBtn); this.pagesEl.before(this.cmdRow); }
+      this.fitRight(); // now, so nothing is ever drawn over anything else, and once more when the sizes are known
+      requestAnimationFrame(() => this.fitRight());
     } else {
       this.railEl.className = "rail"; this.railEl.replaceChildren(el); this.pagesEl.before(this.railEl);
     }
@@ -227,7 +240,12 @@ export class Island {
   /** The status side must never push the settings button out of the island: drop the battery, then the clock, when short of room. */
   private fitRight() {
     this.battEl.style.display = ""; this.clockEl.style.display = "";
-    const over = () => this.rightCell.scrollWidth > this.rightCell.clientWidth + 1;
+    // Counted by hand: what sticks out on the left of a cell that is filled from the right is not in its scrollWidth.
+    const over = () => { const k = ([...this.rightCell.children] as HTMLElement[]).filter((c) => c.offsetWidth); return k.reduce((a, c) => a + c.offsetWidth, 6 * (k.length - 1)) > this.rightCell.clientWidth + 1; };
+    if (this.findBtn.isConnected) { // search says less and less, down to its icon
+      const f = this.findBtn, row = f.parentElement === this.cmdRow; f.dataset.say = "all";
+      const tight = () => (row ? f.scrollWidth > f.clientWidth + 1 : over()); if (tight()) f.dataset.say = "key"; if (tight()) f.dataset.say = "icon";
+    }
     if (over()) this.battEl.style.display = "none";
     if (over()) this.clockEl.style.display = "none";
   }
@@ -378,6 +396,7 @@ export class Island {
     this.leftCell.replaceChildren(this.dateEl);
     if (notch) { this.midCell.style.width = `${this.notch.width}px`; this.headEl.style.height = `${this.notch.height}px`; }
     else { this.midCell.style.width = ""; this.headEl.style.height = ""; }
+    this.placeDock();
     requestAnimationFrame(() => this.fitRight());
   }
   /** Side room inside the body. Away from a pill the top corners curl in by the ear, so the content starts past it: header and page share this edge. */
@@ -391,7 +410,8 @@ export class Island {
     const s = this.shape() === "notch" ? 1 : this.settings.scale, room = Math.floor((STAGE.w - 24) / s); // never wider than the window
     // The header (date, tabs, battery, clock, buttons) needs room whatever the page: a wider font needs more.
     const minW = (this.settings.face === "pixel" ? 500 : this.settings.face === "mono" ? 470 : 440) + (this.shape() === "pill" ? 0 : 2 * Math.round(this.ear()) - 36);
-    const pw = Math.min(room, Math.max(minW, Math.round(base) + 2 * this.padX() + this.lay.rail));
+    const bar = this.cur?.page.alone ? 0 : this.bar()?.min ?? 0;
+    const pw = Math.min(room, Math.max(minW, bar && bar + 2 * this.padX(), Math.round(base) + 2 * this.padX() + this.lay.rail));
     return this.shape() === "notch" ? Math.min(room, Math.max(pw, this.notch.width + 2 * (SIDE + EAR))) : pw;
   }
 
@@ -594,8 +614,8 @@ export class Island {
     const v = this.voice, e = this.voiceEl;
     if (!e.firstChild) { // built once: only the words change while someone is speaking
       e.className = "voicebar"; for (const t of ["mouseenter", "mouseleave"]) e.addEventListener(t, () => { if (e.classList.contains("mini")) requestAnimationFrame(() => this.measure()); }); e.setAttribute("role", "status"); e.setAttribute("aria-live", "polite");
-      e.innerHTML = `${voiceMark()}<span class="vdots" aria-hidden="true"></span><div class="vmain"><p class="vheard"></p><p class="vsay"></p><div class="vacts"></div><div class="vcrew"></div><div class="vask"><span></span><div><button class="chip sm" data-v="no"></button><button class="chip sm pri" data-v="yes"></button></div></div><button class="chip sm vfix" data-v="fix">Open settings</button><p class="vhint"></p></div><span class="vend"><span class="vmicw"></span><button class="ibtn" data-v="stop" aria-label="Stop" title="Stop (Esc)">${icons.x}</button></span>`;
-      e.addEventListener("click", (ev) => { const b = (ev.target as HTMLElement).closest<HTMLElement>("[data-v]"); if (!b) return; ev.stopPropagation(); this.onVoice?.(b.dataset.v === "fix" ? "stop" : (b.dataset.v as Press)); if (b.dataset.v === "fix") { showSettingsGroup("voice"); this.reveal("settings"); } });
+      e.innerHTML = `${voiceMark()}<span class="vdots" aria-hidden="true"></span><div class="vmain"><p class="vheard"></p><p class="vsay"></p><div class="vacts"></div><div class="vcrew"></div><div class="vask"><span></span><div><button class="chip sm" data-v="no"></button><button class="chip sm pri" data-v="yes"></button></div></div><button class="chip sm vfix" data-v="fix"></button><p class="vhint"></p></div><span class="vend"><span class="vmicw"></span><button class="ibtn" data-v="stop" aria-label="Stop" title="Stop (Esc)">${icons.x}</button></span>`;
+      e.addEventListener("click", (ev) => { const b = (ev.target as HTMLElement).closest<HTMLElement>("[data-v]"); if (!b) return; ev.stopPropagation(); const own = b.dataset.v === "fix" && !b.dataset.mic; this.onVoice?.(own ? "stop" : b.dataset.v === "fix" ? "allow" : (b.dataset.v as Press)); if (own) { showSettingsGroup("voice"); this.reveal("settings"); } });
     }
     const q = (c: string) => e.querySelector<HTMLElement>(c)!, put = (el: HTMLElement, t: string) => { if (el.textContent !== t) el.textContent = t; el.hidden = !t; };
     e.dataset.k = v.k; e.dataset.size = this.settings.voiceSize; e.classList.toggle("bad", !v.ok); q(".vm").dataset.m = markOf(v);
@@ -605,7 +625,7 @@ export class Island {
     // What was said. While it listens on after an answer, the answer stays until the next words arrive.
     const empty = v.k === "listening" && !v.heard && !v.say && !v.acts.length && !v.ask, wait = v.muted && v.rest ? "The microphone is off" : empty ? (v.opening ? "Opening the microphone" : v.dictate ? "Say it, and Isle types it" : "Listening") : v.k === "thinking" && !v.heard ? "One moment" : "";
     const heard = q(".vheard"); put(heard, v.by ? (v.heard ? `${v.by}: ${v.heard}` : v.by) : v.heard || wait); heard.classList.toggle("ph", !v.heard && !v.by); heard.scrollTop = heard.scrollHeight;
-    const settings = !v.ok && /[.]?\s*(?:See|in) Settings, Voice$/.test(v.say), say = q(".vsay"); put(say, settings ? v.say.replace(/[.]?\s*See Settings, Voice$/, "").replace(/,? (?:or )?(?:pick (?:another )?one|pick another one) in Settings, Voice$/i, "") : v.say); say.scrollTop = say.scrollHeight; q(".vfix").hidden = !settings;
+    const settings = !v.ok && /[.]?\s*(?:See|in) Settings, Voice$/.test(v.say), say = q(".vsay"); put(say, settings ? v.say.replace(/[.]?\s*See Settings, Voice$/, "").replace(/,? (?:or )?(?:pick (?:another )?one|pick another one) in Settings, Voice$/i, "") : v.say); say.scrollTop = say.scrollHeight; const fix = v.ok || v.k !== "done" ? null : micFix(v.say), fixB = q(".vfix"); fixB.dataset.mic = fix?.page ?? ""; put(fixB, fix?.button ?? (settings ? "Open settings" : ""));
     // Once there is an answer in words, a list of what went well only repeats it.
     const list = v.ask || (v.say && (v.k === "done" || v.k === "listening")) ? [] : v.acts.filter((a) => a.text !== v.say).slice(-3);
     const acts = q(".vacts"), html = list.map((a) => `<span class="vact ${a.state}"><i>${a.state === "ok" ? CHECK : ""}</i><span>${esc(a.text)}</span></span>`).join(""); if (acts.dataset.h !== html) { acts.dataset.h = html; acts.innerHTML = html; } acts.hidden = !html;
@@ -1119,7 +1139,7 @@ export class Island {
     if ("display" in patch || "hideFull" in patch || "shape" in patch) this.place();
     if ("pinned" in patch) { this.pinRelease?.(); this.pinRelease = this.settings.pinned ? this.machine.hold() : null; }
     this.applyLook();
-    if ("shape" in patch || "theme" in patch) { this.layoutHead(); this.drawCompact(); }
+    if ("shape" in patch || "theme" in patch || "scale" in patch) { this.layoutHead(); this.drawCompact(); }
     if ("dockLabels" in patch) this.drawTabs(); else if ("layout" in patch) this.placeDock();
     if ("feel" in patch || "speed" in patch || "reduceMotion" in patch) this.applySpringCurve();
     this.measure();
@@ -1141,7 +1161,7 @@ export class Island {
     d.setProperty("--bg", alpha < 1 ? `rgba(${rgb(st.bgColor)}, ${alpha})` : st.bgColor);
     d.setProperty("--shadow", String(st.shadow));
     d.setProperty("--d", st.density === "compact" ? "0.82" : st.density === "comfortable" ? "1.18" : "1");
-    root.dataset.theme = st.theme; root.dataset.cover = st.playerStyle === "cover" && st.theme !== "pixel" && st.theme !== "harbour" ? "1" : "0"; root.dataset.glass = glass ? "1" : "0"; root.dataset.face = st.face; root.dataset.upper = st.statusUpper ? "1" : "0";
+    root.dataset.theme = st.theme; root.dataset.icons = st.icons; if (st.icons === "system") void useSystemGlyphs(bridge).catch(() => {}); root.dataset.cover = st.playerStyle === "cover" && st.theme !== "pixel" && st.theme !== "harbour" ? "1" : "0"; root.dataset.glass = glass ? "1" : "0"; root.dataset.face = st.face; root.dataset.upper = st.statusUpper ? "1" : "0";
     if (!glass && this.lastGlass) { this.lastGlass = ""; bridge.glass(null, 0, false); }
     wearSky(st);
     this.syncBeat();

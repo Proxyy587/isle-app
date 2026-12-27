@@ -13,10 +13,13 @@ Format: `- **Area:** what you can do now.` Use Added / Changed / Fixed. No inter
 - **Images:** select an image and say “compress this image”, “make this image 200 KB” or “convert this photo to PNG”. The original stays.
 - **Clean up:** a new widget shows how full your disk is and clears old caches, logs, developer leftovers and old installers with one press. It also shows big files and what uses the most memory. Or say “clean up my computer”; Skipper asks before it clears anything.
 - **Claude Code and Codex plans:** a widget for each, and a Usage tab under Agents, show how much of your plan is left, when it resets, and what each day came to. For Claude Code, paste one line into its settings; Isle never reads its files.
+- **Voice on Windows works from the start:** a new PC needs nothing switched on. Isle listens offline with what Windows already has, and uses Windows’ online speech, which hears better, once you turn that on yourself.
 - **To-dos with days:** tasks can have a day, and the next one comes first.
 
 ### Changed
 - **A new look for widgets:** deeper cards, large thin numbers and more room, in every theme.
+- **New icons:** drawn for Isle, with a soft fill, the same on Mac, Windows and Linux. Prefer your system’s? Settings, Layout, Icons.
+- **Command layout:** the tabs are in the middle. Without a camera notch they share one row with the date and the buttons; with one they sit right below it.
 - **Rows fill themselves:** a widget beside an empty place grows into it, and shows more when it can. Turn it off in Settings, Layout.
 - **Two music players:** Cover, where the album art fills the card, or Classic, with a small cover beside the title. Pick one in Settings, Music.
 - **Timer:** the small one is a dial of ticks. The medium one is a ruler of minutes: drag it to set the time.
@@ -30,6 +33,7 @@ Format: `- **Area:** what you can do now.` Use Added / Changed / Fixed. No inter
 - **Tidier edges:** questions from agents and from Skipper line up with the widgets above them.
 
 ### Fixed
+- **Microphone blocked or missing:** the message has a button that opens the right settings page, and tells you when it works.
 - **Leaving the Harbour theme:** its drawings no longer stay on the cards.
 - **Voice took a word for a command:** “I have a physics exam in two hours” set a timer. A quick command now has to be the whole sentence.
 - **PDFs on Windows and Linux:** Skipper can make them there too, with the browser you have.

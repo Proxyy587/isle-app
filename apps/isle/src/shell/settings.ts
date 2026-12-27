@@ -146,6 +146,8 @@ export interface Settings {
   pages: string[];
   /** Names in the dock: only the open tab, every tab, or none. */
   dockLabels: DockLabels;
+  /** The symbols: Isle's own, or the ones of the system it runs on (macOS and Windows). */
+  icons: "isle" | "system";
   /** Pages the user has already been offered, so a page added later appears once and can then be removed. */
   pagesSeen: string[];
   /** macOS: a new screenshot is copied to the clipboard by itself. */
@@ -278,6 +280,7 @@ export const DEFAULTS: Settings = {
   hour12: SYSTEM_HOUR12,
   pages: [...PAGE_IDS],
   dockLabels: "active",
+  icons: "isle",
   pagesSeen: [],
   screenshotCopy: true,
   clipboardMax: 50,
@@ -347,6 +350,7 @@ export function normalize(raw: unknown): Settings {
   // Ids only: whether a screen exists is up to the saved screens. A page missing from an old list stays hidden on purpose.
   n.pages = [...new Set(n.pages.filter((id) => typeof id === "string" && /^[a-z0-9-]{1,32}$/.test(id) && !["drop", "widgets"].includes(id)))];
   if (!["active", "all", "none"].includes(n.dockLabels)) n.dockLabels = "active";
+  if (n.icons !== "system") n.icons = "isle";
   if (!n.pages.length) n.pages = [...PAGE_IDS];
   if (!(o.pagesSeen as string[] | undefined)?.includes?.("v10") && !n.pages.includes("tools")) n.pages.push("tools");
   // v13: one hover delay for opening and closing, default none. Older saved delays are reset once.
