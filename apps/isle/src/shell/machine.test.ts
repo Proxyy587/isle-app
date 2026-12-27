@@ -26,3 +26,9 @@ test("only resting the pointer on it counts as hovering, so only that taps the t
   m.pointer(true); run(); m.escape(); m.click(); m.escape(); m.openNow(); m.escape(); m.toggle();
   expect(got).toEqual([true, false, false, false]);
 });
+test("the pointer, a click and the key count as opening by hand; Isle opening itself does not", () => {
+  const got: boolean[] = []; let run = () => {};
+  const m: Machine = new Machine({ openOn: "hover+click", hoverInMs: 100, hoverOutMs: 0 }, (f) => { run = f; return () => { run = () => {}; }; }, (s) => { if (s === "open") got.push(m.byHand); });
+  m.pointer(true); run(); m.escape(); m.click(); m.escape(); m.toggle(); m.escape(); m.openNow();
+  expect(got).toEqual([true, true, true, false]);
+});

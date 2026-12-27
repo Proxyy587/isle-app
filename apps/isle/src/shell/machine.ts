@@ -21,6 +21,8 @@ export class Machine {
   state: IslandState = "hidden";
   /** The pointer resting on it is what opened it (not a click, a key or Isle itself). */
   hovered = false;
+  /** A person opened it (pointer, click or key), not Isle itself. */
+  byHand = false;
   private inZone = false;
   private live = false;
   private holds = 0; // dragging, typing, pinned: while > 0 the island never closes
@@ -44,6 +46,8 @@ export class Machine {
     this.onChange(next, from);
   }
 
+  private openByHand() { this.byHand = true; this.go("open"); this.byHand = false; }
+
   private clear() { this.pending?.(); this.pending = null; }
 
   /** The pointer entered or left the island plus its hot zone. */
@@ -53,7 +57,7 @@ export class Machine {
     this.clear();
     if (inside) {
       if (this.cfg.openOn === "hover" || this.cfg.openOn === "hover+click") {
-        if (this.state !== "open") this.pending = this.schedule(() => { this.hovered = true; this.go("open"); this.hovered = false; }, this.cfg.hoverInMs);
+        if (this.state !== "open") this.pending = this.schedule(() => { this.hovered = true; this.openByHand(); this.hovered = false; }, this.cfg.hoverInMs);
       }
     } else if (this.state === "open") {
       this.pending = this.schedule(() => this.closeNow(), Math.max(this.cfg.hoverOutMs, this.graceUntil - this.now()));
@@ -77,17 +81,17 @@ export class Machine {
   click() {
     if (this.cfg.openOn === "hover" || this.cfg.openOn === "hotkey") return;
     this.clear();
-    if (this.state !== "open") this.go("open");
+    if (this.state !== "open") this.openByHand();
   }
 
   /** Fingers are moving on the closed island: do not open under them, wait until they rest. */
   defer(ms: number) {
     if (this.state === "open" || !this.inZone || !this.pending) return;
-    this.clear(); this.pending = this.schedule(() => { this.hovered = true; this.go("open"); this.hovered = false; }, Math.max(this.cfg.hoverInMs, ms));
+    this.clear(); this.pending = this.schedule(() => { this.hovered = true; this.openByHand(); this.hovered = false; }, Math.max(this.cfg.hoverInMs, ms));
   }
 
   /** Hotkey or menu: toggle regardless of mode. */
-  toggle() { this.clear(); this.state === "open" ? this.closeNow(true) : this.go("open"); }
+  toggle() { this.clear(); this.state === "open" ? this.closeNow(true) : this.openByHand(); }
 
   escape() { if (this.state === "open") this.closeNow(true); }
 

@@ -48,6 +48,8 @@ export const THEMES: { id: ThemeId; name: string }[] = (Object.keys(PRESETS) as 
 export interface Settings {
   version: 1;
   openOn: OpenOn;
+  /** The page it shows each time it is opened: a screen's id, "w:player", or "" for the last one used. */
+  openAt: string;
   hoverInMs: number;
   hoverOutMs: number;
   openStyle: OpenStyle;
@@ -219,6 +221,7 @@ const SYSTEM_HOUR12 = (() => { try { return new Intl.DateTimeFormat(undefined, {
 export const DEFAULTS: Settings = {
   version: 1,
   openOn: "hover+click",
+  openAt: "",
   hoverInMs: HOVER_MS,
   hoverOutMs: HOVER_MS,
   openStyle: "grow",
@@ -332,6 +335,7 @@ export function normalize(raw: unknown): Settings {
   n.hoverInMs = clamp(n.hoverInMs, 0, 1000);
   n.hoverOutMs = clamp(n.hoverOutMs, 0, 2000);
   n.scale = clamp(n.scale, 0.8, 1.3);
+  if (typeof n.openAt !== "string") n.openAt = "";
   n.widthPct = clamp(n.widthPct, 80, 140);
   n.shadow = clamp(n.shadow, 0, 1);
   n.speed = clamp(n.speed, 0.6, 1.6);

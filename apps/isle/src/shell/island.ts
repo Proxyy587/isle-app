@@ -21,7 +21,7 @@ import { OPEN_TOOL_EVENT, REMEASURE_EVENT } from "./events";
 import { micFix } from "../voice/micfix";
 import { glyph, useSystemGlyphs } from "./glyphs";
 import { esc } from "./ui";
-import { firstRow, findScreen } from "./screens";
+import { firstRow, findScreen, opensAt } from "./screens";
 import { screens } from "./screenstore";
 import { screenPage, widgetPage } from "../pages/screen";
 import { editorPage, editScreen } from "../pages/editor";
@@ -136,7 +136,7 @@ export class Island {
     subscribeAgents(() => { if (this.pill() === "agents") this.drawCompact(); });
     bridge.capabilities().then((c) => { this.hasHaptics = c.haptics; this.hasBlur = c.blur; if (c.docked !== this.docked) { this.docked = c.docked; this.layoutHead(); this.drawCompact(); this.measure(); this.kick(); } this.applyLook(); }).catch(() => {});
     this.applyLook();
-    this.goto(this.first(), false);
+    this.goto(this.start() ?? this.first(), false);
     // The native side measures the notch shortly after placing the window; ask again a few times so a late answer is never missed.
     for (const ms of [0, 400, 1200, 3000]) setTimeout(() => bridge.notch().then((n) => this.setNotch(n)), ms);
     bridge.onNotch((n) => this.setNotch(n));
@@ -463,7 +463,7 @@ export class Island {
     this.goto("intro", false);
     this.machine.openNow();
     const release = this.machine.hold();
-    setTimeout(() => { release(); this.introOn = false; this.goto(this.first(), false); if (!this.machine.held) this.machine.escape(); }, 2000); // someone may be talking to it already
+    setTimeout(() => { release(); this.introOn = false; this.goto(this.start() ?? this.first(), false); if (!this.machine.held) this.machine.escape(); }, 2000); // someone may be talking to it already
   }
   private introOn = false;
   private openingT = 0;
@@ -795,6 +795,10 @@ export class Island {
   }
 
   private first() { return screens.ids()[0]!; }
+  /** The page chosen in Settings, Opening. Null: the last one used. */
+  private start() { return opensAt(screens.all(), this.settings.openAt); }
+  /** Somebody opened it: show the page they chose, already in place before it grows. A page that wants an answer, or a talk, is not taken away. */
+  private toStart() { const id = this.start(); if (id && !this.introOn && !this.talking && !this.cur?.page.alone) this.goto(id, false); }
   /** Go to a screen, or to wherever a widget is: its own screen, any screen that has it, or by itself if none does. */
   find(id: string) {
     if (this.all.has(id) || (id.startsWith("w:") && entry(id.slice(2)))) { this.goto(id); return; } // "w:": the widget by itself
@@ -829,6 +833,7 @@ export class Island {
   }
   /** The screens changed (editor, a pack, Settings): new tabs, and never a page that no longer exists. */
   private onScreens() {
+    if (this.settings.openAt && !this.settings.openAt.startsWith("w:") && !screens.get(this.settings.openAt)) this.settings.openAt = ""; // gone: a new screen may get the same id
     this.settings.pages = screens.ids(); saveSettings(this.settings); this.drawTabs();
     const id = this.cur?.page.id; if (!id) return;
     if (!this.all.has(id) && !id.startsWith("w:") && !screens.get(id)) this.goto(this.first(), false);
@@ -839,7 +844,7 @@ export class Island {
     this.endAskOnly(); // going somewhere needs the whole island
     const page = this.all.get(id) ?? (screens.get(id) ? screenPage(id) : id.startsWith("w:") && entry(id.slice(2)) ? widgetPage(id.slice(2)) : null); if (!page || this.cur?.page.id === id) return;
     this.dropPageHolds();
-    this.machine.settle(1600);
+    if (animate) this.machine.settle(1600);
     const order = this.settings.pages, from = this.cur ? order.indexOf(this.cur.page.id) : -1, to = order.indexOf(id);
     const dir = to >= from ? 1 : -1;
     // Interruptible: if the current page is still mid-slide, start from exactly where it is on screen.
@@ -938,6 +943,7 @@ export class Island {
     if (this.askOnly && next !== "open") { clearTimeout(this.askEndT); this.askEndT = setTimeout(() => this.endAskOnly(), 400) as unknown as number; }
     if (next === "open" && !this.asking) this.endAskOnly(); // opened by hand while the last question was still fading
     if (next === "open") {
+      if (from !== "open" && this.machine.byHand) this.toStart();
       if (!this.asking) this.mutedBar();
       if (this.live.has("clip")) { clearTimeout(this.clipTimer); this.setLive("clip", false); }
       this.startClock(); this.root.setAttribute("data-open", ""); if (from !== "open" && this.machine.hovered) this.haptic("snap");

@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { CATALOG } from "../widgets/catalog";
 import { GLYPHS } from "./glyphs";
-import { MAX_SCREENS, addItem, addScreen, blankScreens, defaultScreens, findScreen, firstRow, fitRows, items, migrateScreens, moveItem, moveScreen, normalizeScreens, patchScreen, removeItem, removeScreen, resizeItem, setOrder, visible, type Screen } from "./screens";
+import { MAX_SCREENS, addItem, addScreen, blankScreens, defaultScreens, findScreen, firstRow, fitRows, items, migrateScreens, moveItem, moveScreen, normalizeScreens, opensAt, patchScreen, removeItem, removeScreen, resizeItem, setOrder, visible, type Screen } from "./screens";
 
 const ids = (l: Screen[], id: string) => l.find((s) => s.id === id)!.items.map((i) => i.w);
 
@@ -134,4 +134,13 @@ describe("no empty places", () => {
     expect(holes / runs).toBeLessThan(0.02);
   });
   let holes = 0, runs = 0;
+});
+
+test("the page it always opens on must have a tab, or be the player", () => {
+  const l = defaultScreens(), id = visible(l)[1]!.id;
+  expect(opensAt(l, "")).toBeNull();
+  expect(opensAt(l, id)).toBe(id);
+  expect(opensAt(patchScreen(l, id, { hidden: true }), id)).toBeNull();
+  expect(opensAt(removeScreen(l, id), id)).toBeNull();
+  expect(opensAt(l, "w:player")).toBe("w:player");
 });

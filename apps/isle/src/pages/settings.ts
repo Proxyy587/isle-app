@@ -23,7 +23,7 @@ import { refreshLinks } from "../voice/links";
 import type { Connection } from "../platform/links";
 import { copyHookSetup, copyToolSetup, testHook, type Setup } from "./agents";
 import { glyph } from "../shell/glyphs";
-import { MAX_SCREENS, addScreen, defaultScreens, moveScreen, patchScreen, removeScreen, type Screen } from "../shell/screens";
+import { MAX_SCREENS, PLAYER_PAGE, addScreen, defaultScreens, moveScreen, opensAt, patchScreen, removeScreen, type Screen } from "../shell/screens";
 import { screens } from "../shell/screenstore";
 import { setScanning } from "../widgets/agents/store";
 import { GROUPS, findRows, rowsOf, type Card, type Group, type Row } from "./settings-rows";
@@ -78,6 +78,8 @@ export const settingsPage: Page = {
       if (r.kind === "text") return `<input class="stext" data-text="${r.k}" value="${esc(String(v ?? ""))}" placeholder="${esc(r.ph)}" maxlength="400" spellcheck="false" autocomplete="off">`;
       if (r.kind === "access" || r.kind === "talk" || r.kind === "ahead" || r.kind === "memory") return `<button class="sw" role="switch" data-sw="${r.k}" aria-checked="${!!v}" aria-label="${esc(r.label)}"></button>`;
       if (r.kind === "packs") return "";
+      if (r.kind === "page") { const at = opensAt(screens.all(), String(v ?? "")) ?? "", opt = (id: string, n: string) => `<option value="${esc(id)}"${id === at ? " selected" : ""}>${esc(n)}</option>`;
+        return `<select class="msel fit" data-openat="${r.k}" aria-label="${esc(r.label)}">${opt("", "Last used")}<optgroup label="Your screens">${screens.visible().map((x) => opt(x.id, x.name)).join("")}</optgroup><optgroup label="Only one widget">${opt(PLAYER_PAGE, "Now playing")}</optgroup></select>`; }
       const custom = !SWATCHES.some((c) => c.toLowerCase() === String(v).toLowerCase());
       return `<div class="swatches dots" role="radiogroup" aria-label="Accent">${SWATCHES.map((c) => `<button class="swatch" data-accent="${c}" style="--c:${c}" role="radio" aria-checked="${String(v).toLowerCase() === c.toLowerCase()}" aria-label="${c}"></button>`).join("")}<label class="swatch pick${custom ? "" : " off"}" style="--c:${/^#[0-9a-f]{6}$/i.test(String(v)) ? v : "#0A84FF"}" aria-label="Custom accent" title="Custom colour"><input type="color" data-accentpick value="${/^#[0-9a-f]{6}$/i.test(String(v)) ? v : "#0A84FF"}"></label></div>`;
     };
@@ -244,7 +246,7 @@ export const settingsPage: Page = {
       panel.querySelector(`[data-out="${k}"]`)!.textContent = r.fmt ? r.fmt(val) : String(val);
       ctx.update({ [k]: val, ...Object.fromEntries((r.also ?? []).map((a) => [a, val])) } as Partial<Settings>); resetChip();
     });
-    panel.addEventListener("change", (e) => { const t = e.target as HTMLInputElement; if (t.dataset.model) { const k = t.dataset.model as "voiceFastModel" | "voiceNormalModel"; t.blur(); if (t.value === "?") { typing = k; draw(); panel.querySelector<HTMLInputElement>(`[data-text="${k}"]`)?.focus(); } else ctx.update({ [k]: t.value }); return; } if (t.dataset.text) { ctx.update({ [t.dataset.text]: t.value.trim() } as Partial<Settings>); if (typing === t.dataset.text) { typing = ""; draw(); } return; } if (t.dataset.mix) { const m = mix(); m[Number(t.dataset.mix)] = t.value; ctx.update({ glowMix: m.join(",") }); draw(); return; } if (t.dataset.colorpick !== undefined) { ctx.update({ glowColor: t.value }); draw(); } if (t.dataset.accentpick !== undefined) { ctx.update({ accent: t.value }); draw(); } });
+    panel.addEventListener("change", (e) => { const t = e.target as HTMLInputElement; if (t.dataset.openat) { t.blur(); ctx.update({ [t.dataset.openat]: t.value }); return; } if (t.dataset.model) { const k = t.dataset.model as "voiceFastModel" | "voiceNormalModel"; t.blur(); if (t.value === "?") { typing = k; draw(); panel.querySelector<HTMLInputElement>(`[data-text="${k}"]`)?.focus(); } else ctx.update({ [k]: t.value }); return; } if (t.dataset.text) { ctx.update({ [t.dataset.text]: t.value.trim() } as Partial<Settings>); if (typing === t.dataset.text) { typing = ""; draw(); } return; } if (t.dataset.mix) { const m = mix(); m[Number(t.dataset.mix)] = t.value; ctx.update({ glowMix: m.join(",") }); draw(); return; } if (t.dataset.colorpick !== undefined) { ctx.update({ glowColor: t.value }); draw(); } if (t.dataset.accentpick !== undefined) { ctx.update({ accent: t.value }); draw(); } });
     panel.addEventListener("click", (e) => {
       const t = e.target as HTMLElement;
       const gt = t.closest<HTMLElement>("[data-goto]"); if (gt) { go(gt.dataset.goto!); return; }
