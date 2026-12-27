@@ -26,6 +26,7 @@ import { screens } from "./screenstore";
 import { screenPage, widgetPage } from "../pages/screen";
 import { editorPage, editScreen } from "../pages/editor";
 import { newsDue, newsPage } from "../pages/news";
+import { feedbackPage } from "../pages/feedback";
 import { entry } from "../widgets/catalog";
 import { beat } from "./beat";
 import { music } from "./music";
@@ -116,7 +117,7 @@ export class Island {
   readonly ctx: PageCtx;
 
   constructor(private stage: HTMLElement, private settings: Settings, settingsPage: Page) {
-    for (const p of [settingsPage, introPage, packPage, editorPage, newsPage]) this.all.set(p.id, p);
+    for (const p of [settingsPage, introPage, packPage, editorPage, newsPage, feedbackPage]) this.all.set(p.id, p);
     settings.pages = screens.ids(); screens.subscribe(() => this.onScreens());
     this.ctx = {
       settings, update: (patch) => this.update(patch),
@@ -661,6 +662,7 @@ export class Island {
     const mac = /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent), out: Entry[] = [];
     screens.visible().forEach((s, i) => out.push({ id: `page:${s.id}`, label: s.name, kind: "page", hint: i < 9 ? `${mac ? "⌥" : "Alt+"}${i + 1}` : "" }));
     out.push({ id: "page:edit", label: "Edit screens", kind: "page", keywords: ["widgets", "layout", "customise", "customize", "add"] });
+    out.push({ id: "page:feedback", label: "Send feedback", kind: "page", keywords: ["bug", "problem", "idea", "report", "contact", "help"] });
     out.push({ id: "page:settings", label: "Settings", kind: "page", keywords: ["preferences", "options"] });
     for (const w of allWidgets()) if (!w.auto) out.push({ id: `tool:${w.id}`, label: w.name, kind: "tool", hint: findScreen(screens.all(), w.id)?.name ?? "Widget", keywords: w.words });
     for (const x of settingsIndex()) out.push({ id: `set:${x.group}:${x.label}`, label: x.label, kind: "setting", hint: x.groupName === x.label ? "Settings" : x.groupName });

@@ -15,7 +15,7 @@ export type Row = Base & (
   | { kind: "text"; ph: string }
   | { kind: "switch" | "swatch" | "color" | "palette" | "mix" | "theme" | "brain" | "access" | "packs" | "voice" | "pointer" | "talk" | "ahead" | "page" | "memory" | "routines" | "links" | "ear" });
 export interface Card { title?: string; rows: Row[]; when?: (s: Settings) => boolean }
-export interface Group { id: string; name: string; tint: string; icon: GlyphName; about: string; cards: Card[]; /** A gap above it in the sidebar. */ gap?: boolean; }
+export interface Group { id: string; name: string; tint: string; icon: GlyphName; about: string; cards: Card[]; /** A gap above it in the sidebar. */ gap?: boolean; /** Stands out at the foot of the sidebar, always in view. */ foot?: boolean }
 
 const pct = (v: number) => `${Math.round(v * 100)}%`, ms = (v: number) => (v === 0 ? "None" : `${v} ms`), times = (v: number) => `${v.toFixed(v % 1 && (v * 100) % 10 ? 2 : 1)}×`;
 const lit = (s: Settings) => s.glow !== "off" || (VOICE && s.glowVoice), glowing = (s: Settings) => s.glow !== "off", talks = (s: Settings) => s.voice, works = (s: Settings) => s.voice && s.voiceScreen;
@@ -222,6 +222,7 @@ const ALL: Group[] = [
       { k: "shareUsage", label: "Share anonymous usage", kind: "switch", hint: "Once a day, sends only a random id, the Isle version, your system and chip. Nothing about what you do. Off until you turn it on" },
     ] },
   ] },
+  { id: "feedback", name: "Feedback", tint: "#FF6A55", icon: "message", about: "Tell the people who make Isle what you think", foot: true, cards: [] },
 ];
 export const GROUPS = ALL.filter((g) => VOICE || (g.id !== "voice" && g.id !== "usage")).map((g) => (VOICE ? g : { ...g, cards: g.cards.map((c) => ({ ...c, rows: c.rows.filter((r) => r.k !== "glowVoice") })) }));
 export const rowsOf = (g: Group) => g.cards.flatMap((c) => c.rows);

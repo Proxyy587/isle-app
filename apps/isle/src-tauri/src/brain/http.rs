@@ -201,6 +201,18 @@ fn fetch(t: &Target, cfg: &str, longest: u32) -> Result<(u16, Value), String> {
     match status.trim().parse().unwrap_or(0) { 0 => Err(unreachable(t, me.0.code())), s => Ok((s, serde_json::from_str(body.trim()).unwrap_or(Value::Null))) }
 }
 
+/// Hand a JSON text to a web address, and give back only the status. `longest`: seconds for all of it.
+pub fn post_json(url: &str, body: &str, longest: u32) -> Result<u16, String> {
+    let file = Temp::new("json", body.as_bytes())?;
+    let cfg = opt("url", url) + &opt("header", "Content-Type: application/json") + &opt("user-agent", "Isle (notch app)") + "location\n" + &opt("data-binary", &format!("@{}", file.name()));
+    let (me, pipe) = curl(&cfg, longest, 30, None)?;
+    let mut text = Vec::new();
+    let _ = pipe.take(1 << 20).read_to_end(&mut text);
+    let status = String::from_utf8_lossy(&text).rsplit_once(STATUS).and_then(|(_, s)| s.trim().parse().ok()).unwrap_or(0);
+    if status != 0 { return Ok(status); }
+    Err(match me.0.code() { Some(5..=7) => "Could not connect. Are you online?", Some(28) => "It took too long. Try again", _ => "The connection was lost. Try again" }.into())
+}
+
 /// Models a "custom" server offers. Empty when it does not say.
 pub fn models_of(t: &Target) -> Vec<String> {
     fetch(t, &(opt("url", &format!("{}/models", t.base)) + &auth(t)), 5).map(|(_, v)| names(&v)).unwrap_or_default()
