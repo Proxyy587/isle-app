@@ -29,6 +29,7 @@ Format: `- **Area:** what you can do now.` Use Added / Changed / Fixed. No inter
 - **Tidier edges:** questions from agents and from Skipper line up with the widgets above them.
 
 ### Fixed
+- **Leaving the Harbour theme:** its drawings no longer stay on the cards.
 - **Voice took a word for a command:** “I have a physics exam in two hours” set a timer. A quick command now has to be the whole sentence.
 - **PDFs on Windows and Linux:** Skipper can make them there too, with the browser you have.
 
