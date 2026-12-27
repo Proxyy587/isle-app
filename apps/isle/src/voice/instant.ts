@@ -63,7 +63,7 @@ function single(raw: string, k: Known, now: Date): Call[] | null {
   if ((m = s.match(/^rename (.+?)(?: (?:screen|page|tab))? to (.{1,24})$/)) && findScreenNamed(k.screens, m[1], k.current)) return one("screen.rename", { screen: m[1], name: said.replace(/^.*\bto\s+/i, "") });
   if ((m = s.match(/^(?:remove|delete|get rid of) (.+) (?:screen|page|tab)$/)) && findScreenNamed(k.screens, m[1], k.current)) return one("screen.remove", { screen: m[1] });
   if ((m = s.match(/^(hide|show) (.+) (?:tab|page|screen)$/)) && findScreenNamed(k.screens, m[2], k.current)) return m[1] === "hide" ? one("screen.show", { screen: m[2], on: false }) : one("open", { page: m[2] });
-  if ((m = s.match(/^(?:use |switch to |apply |set |give me |change to |go to )?(?:the )?(\w+) (?:pack|setup)$/)) && PACKS.some((p) => p.id === m![1])) return one("pack", { id: m[1] });
+  if ((m = s.match(/^(?:use |switch to |apply |set |give me |change to |go to )?(?:the )?(\w+) (?:pack|setup)$/)) && PACKS.some((p) => p.id === m![1] || p.name.toLowerCase() === m![1])) return one("pack", { id: m[1] });
   if (/^(?:edit|customi[sz]e|rearrange|change)(?: (?:the|my|this))?(?: (?:layout|screens?|notch|widgets|island))$/.test(s)) return one("edit");
 
   // Widgets

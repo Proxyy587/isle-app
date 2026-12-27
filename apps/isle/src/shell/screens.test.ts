@@ -16,8 +16,8 @@ describe("the shipped layout", () => {
   test("has the six pages, Home first with its widgets", () => {
     const d = defaultScreens();
     expect(d.map((s) => s.id)).toEqual(["home", "clipboard", "shelf", "timer", "agents", "tools"]);
-    expect(ids(d, "home")).toEqual(["now", "player", "system", "tasks", "notes", "time", "agents"]);
-    expect(ids(d, "tools")).toEqual(["thismac", "audio", "camera", "awake", "colour", "notifications", "agents"]);
+    expect(ids(d, "home")).toEqual(["now", "player", "time", "tasks", "system", "agents", "notes"]);
+    expect(ids(d, "tools")).toEqual(["cleanup", "audio", "thismac", "awake", "notifications", "colour", "camera"]);
     expect(normalizeScreens(d)).toEqual(d);
   });
   test("can be rebuilt by hand from nothing, with only the edits a person has", () => {
@@ -102,7 +102,7 @@ describe("edits", () => {
 describe("the compact view", () => {
   const row = (l: string) => firstRow(items(l)).map((i) => `${i.w}:${i.s}`).join(" ");
   test("is one full row, never more", () => {
-    expect(row("now:f player:m system:s tasks:m")).toBe("now:f player:m"); expect(row("timer:s tasks:m awake:s")).toBe("timer:s awake:s");
+    expect(row("now:f player:m system:s tasks:m")).toBe("player:m"); expect(row("now:f")).toBe("now:f"); expect(row("timer:s tasks:m awake:s")).toBe("timer:s awake:s");
     expect(row("weather:l tasks:m")).toBe("weather:m"); expect(row("timer:s thismac:m")).toBe("timer:m"); expect(row("timer:s tasks:m")).toBe("timer:s tasks:s");
     expect(row("clipboard:f")).toBe("clipboard:f"); expect(row("clock:s")).toBe("clock:s"); expect(row("")).toBe("");
   });
