@@ -12,8 +12,8 @@ export interface Screen {
   items: Item[];
   /** Kept, but without a tab. */
   hidden?: boolean;
-  /** The normal view shows only the first widget; extending shows the rest. */
-  peek?: boolean;
+  /** Every row in the compact view too. Without it that shows one row, and extending shows the rest. */
+  tall?: boolean;
 }
 
 export const MAX_SCREENS = 9, MAX_ITEMS = 24, MAX_NAME = 18;
@@ -24,7 +24,7 @@ export const screen = (id: string, name: string, icon: GlyphName, list: string, 
 
 /** What Isle ships with. */
 export const defaultScreens = (): Screen[] => [
-  screen("home", "Home", "home", "now:f player:m system:s tasks:m notes:s time:s agents:m", { peek: true }),
+  screen("home", "Home", "home", "now:f player:m system:s tasks:m notes:s time:s agents:m"),
   screen("clipboard", "Clipboard", "clipboard", "clipboard:f"),
   screen("shelf", "Shelf", "shelf", "shelf:f"),
   screen("timer", "Timer", "timer", "timer:f"),
@@ -51,7 +51,7 @@ export function normalizeScreens(raw: unknown): Screen[] {
       if (typeof w !== "string" || !entry(w) || seen.has(w) || list.length >= MAX_ITEMS) continue;
       seen.add(w); list.push({ w, s: fitSize(w, (i as Item).s) });
     }
-    out.push({ id, name: cleanName(r.name, "Screen"), icon: SCREEN_GLYPHS.includes(r.icon as GlyphName) ? (r.icon as GlyphName) : "layout", items: list, ...(r.hidden ? { hidden: true } : {}), ...(r.peek ? { peek: true } : {}) });
+    out.push({ id, name: cleanName(r.name, "Screen"), icon: SCREEN_GLYPHS.includes(r.icon as GlyphName) ? (r.icon as GlyphName) : "layout", items: list, ...(r.hidden ? { hidden: true } : {}), ...(r.tall ? { tall: true } : {}) });
   }
   if (!out.length) return blankScreens();
   if (out.every((s) => s.hidden)) delete out[0]!.hidden;
@@ -111,11 +111,11 @@ export function moveScreen(l: Screen[], id: string, to: number): Screen[] {
   const out = clone(l), i = out.findIndex((s) => s.id === id); if (i < 0) return l;
   const [s] = out.splice(i, 1); out.splice(clampIdx(to, out.length), 0, s!); return out;
 }
-export function patchScreen(l: Screen[], id: string, p: Partial<Pick<Screen, "name" | "icon" | "hidden" | "peek">>): Screen[] {
+export function patchScreen(l: Screen[], id: string, p: Partial<Pick<Screen, "name" | "icon" | "hidden" | "tall">>): Screen[] {
   const out = clone(l), s = out.find((x) => x.id === id); if (!s) return l;
   if (p.name !== undefined) s.name = cleanName(p.name, s.name);
   if (p.icon) s.icon = p.icon;
-  if (p.peek !== undefined) { if (p.peek) s.peek = true; else delete s.peek; }
+  if (p.tall !== undefined) { if (p.tall) s.tall = true; else delete s.tall; }
   if (p.hidden !== undefined) { if (p.hidden) s.hidden = true; else delete s.hidden; }
   return visible(out).length ? out : l;
 }
@@ -146,6 +146,16 @@ export function setOrder(l: Screen[], ids: string[]): Screen[] {
   if (!out.length) return l;
   for (const s of have) if (!out.some((x) => x.id === s.id)) out.push({ ...s, hidden: true });
   return out;
+}
+
+/** The compact view: exactly one full row, two columns wide. A widget that is two rows high is shown one row high, and a
+ *  single small one gets the next small one beside it, or grows when there is none. What only speaks up now and then
+ *  ("Needs you") stays above it and takes no room while it is silent. */
+export function firstRow(l: Item[]): Item[] {
+  const auto = l.filter((i) => entry(i.w)?.auto), rest = l.filter((i) => !entry(i.w)?.auto), a = rest[0]; if (!a) return auto; const has = (i: Item, s: Size) => !!entry(i.w)?.sizes.includes(s);
+  if (a.s !== "s") return [...auto, a.s === "l" && has(a, "m") ? { ...a, s: "m" } : a];
+  const b = rest.slice(1).find((i) => i.s === "s") ?? rest.slice(1).find((i) => has(i, "s"));
+  return [...auto, ...(b ? [a, { ...b, s: "s" as Size }] : [has(a, "m") ? { ...a, s: "m" as Size } : a])];
 }
 
 /** Where a page id or a widget id lives: its own screen if the widget is still there, else any screen that has it. */
