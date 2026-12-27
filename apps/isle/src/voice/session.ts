@@ -233,6 +233,7 @@ export class VoiceSession implements Lender {
   private async after(phase: number) {
     while (phase === this.phase && this.voice.on) await pause(60); if (phase !== this.phase) return;
     if (this.off) { if (!this.view.rest) this.hideT = setTimeout(() => this.fold(), this.linger()) as unknown as number; return; }
+    if (this.written) { this.hideT = setTimeout(() => this.idle(), this.theirs ? 3 * ANSWER_MS : 2 * this.linger()) as unknown as number; return; } // there is something to read, and maybe to answer in the box
     if (this.theirs && !this.visiting) this.chat = true; // Isle asked, so it listens for the answer, whatever happens after one
     if (this.chat && !this.view.dictate && this.support?.available) return this.resume();
     if (this.ear) { await pause(700); if (phase !== this.phase) return; this.deaf(); } // a last chance to say something
@@ -342,7 +343,7 @@ export class VoiceSession implements Lender {
     this.diary.close(ok ? "ok" : "bad", said); const h = this.here; this.here = null;
     if (ok && h?.calls.length && !h.calls.every((c) => c.t.startsWith("routine."))) this.trail = [...this.trail, h].slice(-12);
   }
-  private speaks() { const s = this.stage.settings; return s.voiceSpeak && !this.visiting && !this.view.dictate && !(this.call && s.voiceCalls); }
+  private speaks() { const s = this.stage.settings; return s.voiceSpeak && !this.written && !this.visiting && !this.view.dictate && !(this.call && s.voiceCalls); }
   /** One more piece of the same answer, right behind what is being said. */
   private along(text: string) { const t = spoken(text); if (!t) return; if (!this.voice.on) return this.aloud(text); if (!this.speaks()) return; this.voice.text = `${this.voice.text} ${t}`.slice(-900); this.link.sayMore(t, this.stage.settings.voiceVoice); }
   /** An answer is read out while it is still being written: every sentence as soon as it is whole. */
@@ -356,7 +357,7 @@ export class VoiceSession implements Lender {
   /** Stop talking, now. */
   private shush() { this.voice.turn++; this.link.say("", ""); this.silent(); }
   /** Opens the microphone beside whatever is going on. Nothing is said about it when that does not work: the key still does. */
-  private async hark() {
+  private async hark() { if (this.written) return;
     const s = this.stage.settings; if (!s.voiceCut || this.off || this.visiting || this.ear || this.view.dictate || this.recording || this.earFails > 2 || this.view.k === "listening" || this.view.k === "idle") return;
     const run = this.run, now = performance.now(), ear: Ear = { base: 0, at: now, heardAt: now, clean: false, count: 0 }; this.ear = ear; this.armed = false; this.lead = 0;
     try { this.support ??= await this.link.speechSupport(); if (this.ear !== ear) return; if (this.support.permission === "ask") this.support = await this.link.speechSupport(); if (this.ear !== ear) return; if (!this.support.available || this.support.permission !== "granted") { this.ear = null; return; } await this.link.speechStart(s.voiceLang, this.vocab(), true); if (this.off || (this.ear !== ear && run !== this.run && !this.busy())) void this.link.speechCancel().catch(() => {}); }
@@ -433,7 +434,7 @@ export class VoiceSession implements Lender {
   private halt() { clearTimeout(this.ledT); this.lead = 0; this.unhand(); this.unlean(); this.deaf(); clearTimeout(this.quietT); clearTimeout(this.endT); if (this.recording) { this.recording = false; this.rec.cancel(); } else if (this.view.k === "listening" || this.released) void this.link.speechCancel().catch(() => {}); this.released = false; }
 
   // ---- hearing
-  private async begin(handsFree: boolean, dictate: boolean, dozing = false) {
+  private async begin(handsFree: boolean, dictate: boolean, dozing = false) { this.written = false;
     if (this.off) return;
     clearTimeout(this.dozeT); if (!dozing) this.doze = false; this.ear = null; this.lead = 0; const said = this.voice.on ? this.view.say : ""; this.shush(); this.earFails = 0; const again = this.again;
     const pending = this.answer ?? this.job; // speaking while a question is up answers it, and during a job it adds to the job
@@ -658,6 +659,9 @@ export class VoiceSession implements Lender {
     if (this.asked) save(LEFT, { said: this.asked, at: Date.now() }); this.link.restart(); await new Promise((r) => setTimeout(r, 4000)); return false;
   }
   private known(): Known { return { prev: this.led.done[this.led.done.length - 1]?.call ?? null, screens: this.stage.screens(), current: this.stage.current(), apps: this.apps, specs: this.stage.specs(), crew: this.crew, ink: this.inked, numbers: numbered(this.link), routines: routines(), last: this.visiting ? null : this.lastCall }; }
+  /** Written instead of said: answered in writing too, and the microphone stays closed. */
+  private written = false;
+  type(text: string) { this.shush(); if (this.ear || this.view.k === "listening") this.deaf(); this.chat = false; this.written = true; return this.handle(text); }
   /** The words are known: decide and act. Also the way in for tests and the browser. */
   async handle(text: string, other = "", led = ledger()) {
     if (this.job) { this.job = null; this.rest(); } this.theirs = false;

@@ -58,6 +58,11 @@ test("a question keeps the microphone open, even when it should close after an a
   stage.settings.voiceStay = "once"; link.reply.push("When is your exam?"); voice.key("down"); await settle(20); voice.key("up"); link.hear({ t: "ready" }); link.hear({ t: "partial", text: "help me study for my physics exam" });
   await until(() => voice.view.say === "When is your exam?" && voice.view.k === "listening"); expect(voice.view.rest).toBe(false); voice.cancel();
 });
+test("what is typed is answered in writing: no voice, no microphone", async () => {
+  stage.settings.voiceStay = "always"; stage.settings.voiceSpeak = true; const said: string[] = [], say = link.say; link.say = (t, v) => { if (t) said.push(t); say(t, v); }; let opened = 0; const start = link.speechStart; link.speechStart = (...a) => { opened++; return start(...a); };
+  link.reply.push("When is your exam?"); await voice.type("help me study for my physics exam"); await settle(400); expect(voice.view.say).toBe("When is your exam?"); expect(voice.view.k).toBe("done"); expect([said, opened]).toEqual([[], 0]);
+  link.reply.push("Good luck."); await voice.type("on Friday"); expect(asked[1]!.turns.length).toBeGreaterThan(2); expect([said, opened]).toEqual([[], 0]);
+});
 test("cleaning up says what goes, and waits for a yes", async () => {
   let p = voice.handle("clean up my mac"); await until(() => voice.view.k === "confirm"); expect(voice.view.ask!.text).toStartWith("Clean up 6.1 GB?"); voice.press("no"); await p; expect(asked).toEqual([]);
   p = voice.handle("free up some space"); await until(() => voice.view.k === "confirm"); voice.press("yes"); await p; expect(voice.view.say).toContain("Freed 5.7 GB");
