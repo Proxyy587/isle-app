@@ -13,7 +13,7 @@ const isSolo = (items: Item[]) => { const l = items.filter((i) => !auto(i)); ret
 
 function mountScreen(el: HTMLElement, ctx: PageCtx, get: () => Screen | undefined, live: boolean): () => void {
   el.innerHTML = `<div class="shost"><div class="sscroll" data-sc></div></div>`;
-  const host = el.querySelector<HTMLElement>(".shost")!, sc = el.querySelector<HTMLElement>("[data-sc]")!, g = grid(ctx);
+  const host = el.querySelector<HTMLElement>(".shost")!, sc = el.querySelector<HTMLElement>("[data-sc]")!, g = grid(ctx, undefined, () => (ctx.expanded() ? 3 : 2));
   sc.append(g.el);
   const draw = () => {
     const s = get(); if (!s) return;

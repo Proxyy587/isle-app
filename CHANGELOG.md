@@ -17,7 +17,8 @@ Format: `- **Area:** what you can do now.` Use Added / Changed / Fixed. No inter
 
 ### Changed
 - **A new look for widgets:** deeper cards, large thin numbers and more room, in every theme.
-- **Now playing:** the cover fills the card and melts into its own colour.
+- **Rows fill themselves:** a widget beside an empty place grows into it, and shows more when it can. Turn it off in Settings, Layout.
+- **Two music players:** Cover, where the album art fills the card, or Classic, with a small cover beside the title. Pick one in Settings, Music.
 - **Timer:** the small one is a dial of ticks. The medium one is a ruler of minutes: drag it to set the time.
 - **This Mac and System:** memory is drawn as dots, coloured by the apps that use the most.
 - **Claude Code and Codex:** what runs out first is the big number, with the last seven days beside it.

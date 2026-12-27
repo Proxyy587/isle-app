@@ -85,6 +85,9 @@ const ALL: Group[] = [
       { k: "outline", label: "Outline", kind: "choice", opts: [["off", "Off"], ["soft", "Soft"], ["accent", "Accent"]], hint: "A thin edge, so it stands out on dark windows", find: "border edge contrast" },
       { k: "dockLabels", label: "Names in the dock", kind: "choice", opts: [["active", "Open tab"], ["all", "All"], ["none", "None"]], find: "tabs labels" },
     ] },
+    { title: "Widgets", rows: [
+      { k: "fillRows", label: "Fill empty space", kind: "switch", hint: "Widgets grow into a gap beside them, so every row is full", find: "auto adjust fit stretch gaps layout" },
+    ] },
     { title: "Size", rows: [
       { k: "widthPct", label: "Width", kind: "range", min: 80, max: 140, step: 5, fmt: (v) => `${Math.round((v / 100) * 440)} pt` },
       { k: "scale", label: "Size", full: "Island size", kind: "range", min: 0.8, max: 1.3, step: 0.05, fmt: pct },
@@ -182,6 +185,9 @@ const ALL: Group[] = [
     ] },
   ] },
   { id: "music", name: "Music", tint: "#FF375F", icon: "music", about: "What shows while something plays", cards: [
+    { title: "Player", rows: [
+      { k: "playerStyle", label: "Player style", kind: "choice", opts: [["cover", "Cover"], ["classic", "Classic"]], hint: "Cover: the album art fills the card. Classic: a small cover beside the title. Pixel and Harbour always use Classic", find: "music album art look design" },
+    ] },
     { title: "Closed island", rows: [
       { k: "musicActivity", label: "While music plays", kind: "choice", opts: [["keep", "Keep"], ["brief", "Briefly"], ["off", "Hide"]], hint: "Cover and bars beside the camera" },
       { k: "musicBars", label: "Bars follow the beat", kind: "switch", hint: "On a Mac they react to the song itself (needs audio permission). Elsewhere they sway" },

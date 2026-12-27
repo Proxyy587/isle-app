@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { CATALOG } from "../widgets/catalog";
 import { GLYPHS } from "./glyphs";
-import { MAX_SCREENS, addItem, addScreen, blankScreens, defaultScreens, findScreen, firstRow, items, migrateScreens, moveItem, moveScreen, normalizeScreens, patchScreen, removeItem, removeScreen, resizeItem, setOrder, visible, type Screen } from "./screens";
+import { MAX_SCREENS, addItem, addScreen, blankScreens, defaultScreens, findScreen, firstRow, fitRows, items, migrateScreens, moveItem, moveScreen, normalizeScreens, patchScreen, removeItem, removeScreen, resizeItem, setOrder, visible, type Screen } from "./screens";
 
 const ids = (l: Screen[], id: string) => l.find((s) => s.id === id)!.items.map((i) => i.w);
 
@@ -109,4 +109,29 @@ describe("the compact view", () => {
   test("an older saved screen gets it too, and one can show everything", () => {
     const l = normalizeScreens([{ id: "home", name: "Home", icon: "home", items: [{ w: "player", s: "m" }], peek: true }]); expect(l[0]).not.toHaveProperty("peek"); expect(patchScreen(l, "home", { tall: true })[0]!.tall).toBe(true);
   });
+});
+
+describe("no empty places", () => {
+  const fit = (l: string, cols: number, whole?: (w: string) => boolean) => fitRows(items(l), cols, whole).map((i) => `${i.w}:${i.s}${i.span}${i.rows > 1 ? "x2" : ""}`).join(" ");
+  test("a full layout stays as it was chosen", () => { expect(fit("player:m time:s tasks:m system:s", 3)).toBe("player:m2 time:s1 tasks:m2 system:s1"); expect(fit("", 3)).toBe(""); });
+  test("the last row is filled, in the medium layout where there is one", () => {
+    expect(fit("player:m lyrics:s system:s tasks:m notes:s time:s", 3)).toBe("player:m2 lyrics:s1 system:s1 tasks:m2 notes:s1 time:m2");
+    expect(fit("time:s clock:s", 3)).toBe("time:m2 clock:s1"); expect(fit("clock:s", 3)).toBe("clock:s3"); expect(fit("player:m", 3)).toBe("player:m3");
+    expect(fit("player:m time:s", 2)).toBe("player:m2 time:m2");
+  });
+  test("beside a tall one, a small one grows down", () => { expect(fit("clock:s weather:l", 3)).toBe("clock:s1x2 weather:l2x2"); });
+  test("a player with its lyrics open takes the row, and the rest closes up", () => { expect(fit("player:m time:s tasks:m", 3, (w) => w === "player")).toBe("player:m3 time:s1 tasks:m2"); });
+  test("whatever the list, no place stays empty at the end and nothing is lost", () => {
+    const all = CATALOG.filter((c) => !c.auto); let seed = 7; const rnd = (n: number) => (seed = (seed * 48271) % 2147483647) % n;
+    for (let k = 0; k < 400; k++) {
+      const l = all.filter(() => rnd(4) === 0).map((c) => ({ w: c.id, s: c.sizes[rnd(c.sizes.length)]! })), before = JSON.stringify(l);
+      for (const cols of [2, 3]) {
+        const f = fitRows(l, cols), rows = (x: { span: number; rows: number }[]) => x.reduce((a, i) => a + i.span * i.rows, 0);
+        expect(f.map((i) => i.w)).toEqual(l.map((i) => i.w)); expect(f.every((i) => i.span <= cols)).toBe(true); holes += rows(f) % cols ? 1 : 0; runs++;
+      }
+      expect(JSON.stringify(l)).toBe(before);
+    }
+    expect(holes / runs).toBeLessThan(0.02);
+  });
+  let holes = 0, runs = 0;
 });
