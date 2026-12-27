@@ -19,7 +19,7 @@ function memory(s: Stats, apps: MemApp[], cols: number, rows: number, legend: bo
 /** As many dots as fit in the width, so they keep their size when the card grows. */
 const across = (el: HTMLElement, share: number, less: number, dot: number, normal: number) => (el.clientWidth ? Math.max(12, Math.min(60, Math.round(((el.clientWidth - less) * share) / dot))) : normal);
 /** Ask every 2 s while the island is open; what changes slowly every half minute, who has the memory every quarter. */
-function watch(isOpen: () => boolean, slowly: boolean, draw: (s: Stats | null, apps: MemApp[], disk: Disk | null, bat: Battery | null) => void): () => void {
+function watch(el: HTMLElement, isOpen: () => boolean, slowly: boolean, draw: (s: Stats | null, apps: MemApp[], disk: Disk | null, bat: Battery | null) => void): () => void {
   let alive = true, t = 0, n = 0, apps: MemApp[] = [], disk: Disk | null = null, bat: Battery | null = null, last: Stats | null = null;
   const loop = async () => {
     if (isOpen()) {
@@ -30,7 +30,8 @@ function watch(isOpen: () => boolean, slowly: boolean, draw: (s: Stats | null, a
     if (alive) t = window.setTimeout(loop, 2000);
   };
   void loop();
-  return () => { alive = false; clearTimeout(t); };
+  const ro = new ResizeObserver(() => { if (last) draw(last, apps, disk, bat); }); ro.observe(el); // the dots are counted to fit the width
+  return () => { alive = false; clearTimeout(t); ro.disconnect(); };
 }
 const NONE = `<span class="w-empty">Not available here</span>`;
 const row = (k: string, v: string, p: number | null, hot = false) => `<div class="tm-row${hot ? " hot" : ""}"><span>${k}</span><b class="tnum">${v}</b>${p === null ? "" : `<i class="tm-bar"><u style="width:${(Math.min(1, Math.max(0, p)) * 100).toFixed(1)}%"></u></i>`}</div>`;
@@ -41,7 +42,7 @@ register({
   id: "system",
   mount(el, ctx, size) {
     const show = put(el), wide = size === "m"; el.classList.add("tm");
-    return watch(() => ctx.isOpen(), false, (s, apps) => show(!s ? `<div class="w-head">System</div>${NONE}` : wide
+    return watch(el, () => ctx.isOpen(), false, (s, apps) => show(!s ? `<div class="w-head">System</div>${NONE}` : wide
       ? `<div class="tm-two">${memory(s, apps, across(el, 0.555, 50, 9.3, 24), 7, true)}<div class="tm-rows">${row("CPU", `${Math.round(s.cpu)}%`, s.cpu / 100, s.cpu > 85)}${row("Down", rate(s.netDown), null)}${row("Up", rate(s.netUp), null)}</div></div>`
       : `${memory(s, apps, across(el, 1, 28, 10.6, 18), 6, false)}<div class="tm-foot"><span>CPU <b class="tnum">${Math.round(s.cpu)}%</b></span><span>Down <b class="tnum">${rate(s.netDown)}</b></span></div>`));
   },
@@ -52,7 +53,7 @@ register({
   mount(el, ctx, size) {
     const show = put(el), full = size === "f", cpu = new Ring(CAP), mem = new Ring(CAP), down = new Ring(CAP), up = new Ring(CAP); let seen: Stats | null = null;
     el.classList.add("tm");
-    return watch(() => ctx.isOpen(), true, (s, apps, disk, bat) => {
+    return watch(el, () => ctx.isOpen(), true, (s, apps, disk, bat) => {
       if (s && s !== seen) { seen = s; cpu.push(s.cpu); mem.push(s.ramTotal > 0 ? (s.ramUsed / s.ramTotal) * 100 : 0); down.push(s.netDown); up.push(s.netUp); }
       const d = disk && diskShares(disk), p = bat && Math.round(bat.percent), c = s ? Math.round(s.cpu) : 0;
       const rows = (s ? row("CPU", `${c}%`, c / 100, c > 85) : "") + (disk && d ? row("Disk", `${gb(disk.free)} free`, d.used, d.used > 0.9) : "") + (bat && p !== null ? row("Battery", `${p}%${bat.charging ? ", charging" : ""}`, p / 100, p <= 15 && !bat.charging) : "") + (s && !full ? row("Network", rate(s.netDown), null) : "");
