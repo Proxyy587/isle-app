@@ -34,7 +34,7 @@ beforeEach(() => {
 });
 
 test("an instant command changes the notch and shows it, with no model", async () => {
-  await voice.handle("add lyrics"); expect(home()).toContain("lyrics:l"); expect(shown).toEqual(["home"]); expect(voice.view.k).toBe("done");
+  await voice.handle("add lyrics"); expect(home()).toContain("lyrics:l"); expect(shown).toEqual(["home#lyrics"]); expect(voice.view.k).toBe("done");
   await voice.handle("undo"); expect(home()).not.toContain("lyrics");
 });
 test("hold, speak, let go: a clear command runs without waiting for the final words", async () => {
