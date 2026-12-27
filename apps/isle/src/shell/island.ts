@@ -20,7 +20,7 @@ import { DOCK_H, DOCK_GAP, layoutMetrics } from "./layout";
 import { OPEN_TOOL_EVENT, REMEASURE_EVENT } from "./events";
 import { glyph, useSystemGlyphs } from "./glyphs";
 import { esc } from "./ui";
-import { findScreen } from "./screens";
+import { firstRow, findScreen } from "./screens";
 import { screens } from "./screenstore";
 import { screenPage, widgetPage } from "../pages/screen";
 import { editorPage, editScreen } from "../pages/editor";
@@ -420,7 +420,11 @@ export class Island {
   }
   private dropPageHolds() { for (const end of [...this.pageHolds]) end(); }
 
-  reveal(pageId?: string) { this.machine.openNow(); if (pageId) this.find(pageId); }
+  reveal(pageId?: string) {
+    this.machine.openNow(); if (!pageId) return; const [id, w] = pageId.split("#") as [string, string?]; this.find(id);
+    // "home#tasks": that widget is what there is to see, and the compact row may not show it. "#*": all of the screen.
+    const see = w ?? (entry(id) && !screens.get(id) ? id : ""), s = screens.get(this.cur?.page.id ?? ""); if (see && this.cur?.page.xl && s && (see === "*" ? s.items.length > firstRow(s.items).length : !this.cur.el.querySelector(`[data-w="${see}"]`))) this.setExpanded(true);
+  }
   /** No haptics on most PCs, so attention is visual: the island opens, shakes twice (3 px) and toasts (docs/isle/common-and-motion.md). */
   alert(text: string) {
     notices.add(text);

@@ -13,7 +13,7 @@ export const askSkipper = (what: { text?: string; mic?: boolean }) => dispatchEv
 /** What it can do, one of each kind. Three are shown, and others the next time. */
 export const IDEAS = [
   "Clean up my computer", "Help me get ready for an exam", "Make a spreadsheet of my expenses", "Compress the image I selected", "What is on my screen?", "Plan a weekend trip with me",
-  "Make a one page resume as a PDF", "Find my last invoice", "Set a timer for ten minutes", "What is slowing my computer down?", "Email Priya that I am late", "Ask Claude to fix the login page",
+  "Make a one page resume as a PDF", "Find my last invoice", "Set a timer for ten minutes", "What is slowing my computer down?", "Show me how to split the screen", "Plan my week with me",
 ];
 const ago = (at: number) => { const m = Math.floor((Date.now() - at) / 6e4); return m < 1 ? "now" : m < 60 ? `${m} min` : m < 1440 ? `${Math.floor(m / 60)} h` : `${Math.floor(m / 1440)} d`; };
 const row = (e: Entry) => `<button class="sk-l" data-again="${esc(e.said)}" title="Ask again"><span>${esc(e.said)}</span><em>${esc(e.how === "bad" ? "Did not work" : e.how === "stopped" ? "Stopped" : e.say || e.did[e.did.length - 1] || "")}</em><small>${ago(e.at)}</small></button>`;

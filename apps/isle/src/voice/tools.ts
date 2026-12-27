@@ -196,8 +196,8 @@ export const TOOLS: Record<string, Tool> = {
   "widget.add": { args: '{"widget":"","screen":"","size":"s|m|l|f","at":1}', about: "screen, size and at are optional", edits: true, run(a, { stage }) {
     const w = findWidget(str(a.widget)), s = findScreenNamed(list(), str(a.screen), stage.current());
     if (!w) return no(`No widget called ${short(str(a.widget), 24)}`); if (!s) return no(`No screen called ${short(str(a.screen), 24)}`);
-    if (s.items.some((i) => i.w === w.id)) return ok(`${w.name} is already on ${s.name}`, { show: s.id });
-    return set(addItem(list(), s.id, w.id, place(a.at, s.items.length), sizeOf(a.size) ?? w.size), `${w.name} on ${s.name}`, s.id);
+    if (s.items.some((i) => i.w === w.id)) return ok(`${w.name} is already on ${s.name}`, { show: `${s.id}#${w.id}` });
+    return set(addItem(list(), s.id, w.id, place(a.at, s.items.length), sizeOf(a.size) ?? w.size), `${w.name} on ${s.name}`, `${s.id}#${w.id}`);
   } },
   "widget.remove": { args: '{"widget":"","screen":""}', about: "", edits: true, run(a, { stage }) {
     const w = findWidget(str(a.widget)); if (!w) return no(`No widget called ${short(str(a.widget), 24)}`);
@@ -208,22 +208,22 @@ export const TOOLS: Record<string, Tool> = {
     const from = holder(w.id, a.from, stage.current()); if (!from) return no(`${w.name} is not on any screen`);
     const to = str(a.to) ? findScreenNamed(list(), str(a.to), stage.current()) : from; if (!to) return no(`No screen called ${short(str(a.to), 24)}`);
     if (to === from && !str(a.at)) return no("Move it where?");
-    return set(moveItem(list(), from.id, w.id, to.id, place(a.at, to.items.length)), to === from ? `Moved ${w.name}` : `${w.name} to ${to.name}`, to.id);
+    return set(moveItem(list(), from.id, w.id, to.id, place(a.at, to.items.length)), to === from ? `Moved ${w.name}` : `${w.name} to ${to.name}`, `${to.id}#${w.id}`);
   } },
   "widget.size": { args: '{"widget":"","size":"s|m|l|f|bigger|smaller","screen":""}', about: "", edits: true, run(a, { stage }) {
     const w = findWidget(str(a.widget)); if (!w) return no(`No widget called ${short(str(a.widget), 24)}`);
     const s = holder(w.id, a.screen, stage.current()); if (!s) return no(`${w.name} is not on any screen`);
     const now = s.items.find((i) => i.w === w.id)!.s, t = norm(str(a.size)), up = /^(?:bigger|larger|up|wider)$/.test(t), dn = /^(?:smaller|down|narrower)$/.test(t);
     const z = up || dn ? stepSize(w.id, now, up) : sizeOf(a.size); if (!z || !w.sizes.includes(z)) return no(`${w.name} has no ${up ? "bigger" : dn ? "smaller" : "such"} size`);
-    return z === now ? ok(`${w.name} is already that size`, { show: s.id }) : set(resizeItem(list(), s.id, w.id, z), `${w.name} resized`, s.id);
+    return z === now ? ok(`${w.name} is already that size`, { show: `${s.id}#${w.id}` }) : set(resizeItem(list(), s.id, w.id, z), `${w.name} resized`, `${s.id}#${w.id}`);
   } },
   "screen.add": { args: '{"name":"","icon":"","widgets":"player:m timer:s"}', about: `icon: ${SCREEN_GLYPHS.join(" ")}`, edits: true, run(a) {
     const name = cap(str(a.name, 18)) || "Screen", r = addScreen(list(), name, icon(a.icon, name)); if (!r.id) return no("Nine screens is the most");
-    screens.set(r.list.map((s) => (s.id === r.id ? { ...s, items: items(widgetsOf(a.widgets)) } : s))); return ok(`New screen ${name}`, { show: r.id });
+    screens.set(r.list.map((s) => (s.id === r.id ? { ...s, items: items(widgetsOf(a.widgets)) } : s))); return ok(`New screen ${name}`, { show: `${r.id}#*` });
   } },
   "screen.set": { args: '{"screen":"","widgets":"player:m timer:s"}', about: "replace everything on a screen, in reading order", edits: true, run(a, { stage }) {
     const s = findScreenNamed(list(), str(a.screen), stage.current()), w = widgetsOf(a.widgets); if (!s) return no("No such screen"); if (!w) return no("No widgets I know in that list");
-    return set(list().map((x) => (x.id === s.id ? { ...x, items: items(w) } : x)), `Arranged ${s.name}`, s.id);
+    return set(list().map((x) => (x.id === s.id ? { ...x, items: items(w) } : x)), `Arranged ${s.name}`, `${s.id}#*`);
   } },
   "screen.remove": { args: '{"screen":""}', about: "", edits: true, run(a, { stage }) {
     const s = findScreenNamed(list(), str(a.screen), stage.current()); if (!s) return no(`No screen called ${short(str(a.screen), 24)}`);
@@ -258,7 +258,7 @@ export const TOOLS: Record<string, Tool> = {
   undo: { args: "", about: "take back the last change to the notch", run: (_a, { stage }) => undo(stage) },
   "tasks.add": { args: '{"about":"Physics exam","list":[{"text":"Waves: notes and 10 problems","day":"2026-01-31"}]}', about: "a plan at once; the same about replaces it", edits: true, run(a) {
     const raw = Array.isArray(a.list) ? a.list : [], plan = raw.map((x) => (typeof x === "string" ? { text: x } : { text: str((x as Args)?.text, 200), day: str((x as Args)?.day, 10) })).filter((x) => x.text); if (!plan.length) return no("Nothing for the list");
-    const n = addPlan(str(a.about, 40), plan); return ok(`${n} task${n === 1 ? "" : "s"}${str(a.about) ? ` for ${short(str(a.about, 40), 24)}` : ""}`);
+    const n = addPlan(str(a.about, 40), plan); return ok(`${n} task${n === 1 ? "" : "s"}${str(a.about) ? ` for ${short(str(a.about, 40), 24)}` : ""}`, { show: "tasks" });
   } },
   "tasks.read": { args: "", about: "", deep: true, run() { const t = load<Todo[]>("tasks", []); return ok("Read your tasks", { data: t.length ? byDay(t).map((x) => `${x.done ? "[x]" : "[ ]"} ${x.day ? `${x.day} ` : ""}${x.of ? `(${x.of}) ` : ""}${x.text}`).join("\n") : "no tasks" }); } },
   "tasks.done": { args: '{"text":"","done":true}', about: "tick a task that contains the text", edits: true, run(a) {
