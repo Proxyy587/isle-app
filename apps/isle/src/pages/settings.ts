@@ -26,6 +26,8 @@ import { glyph } from "../shell/glyphs";
 import { MAX_SCREENS, PLAYER_PAGE, addScreen, defaultScreens, moveScreen, opensAt, patchScreen, removeScreen, type Screen } from "../shell/screens";
 import { screens } from "../shell/screenstore";
 import { setScanning } from "../widgets/agents/store";
+import { KINDS } from "./feedback-model";
+import { feedbackAbout } from "./feedback";
 import { GROUPS, findRows, rowsOf, type Card, type Group, type Row } from "./settings-rows";
 import type { Page } from "./types";
 export { settingSpecs, settingsIndex } from "./settings-rows";
@@ -54,14 +56,14 @@ export function showSettingsGroup(id: string) { lastGroup = id; window.dispatchE
 /** What "Reset" on a page took away, for one Undo. */
 let undoReset: { id: string; was: Partial<Settings> } | null = null;
 export const settingsPage: Page = {
-  id: "settings", name: "Settings", icon: "gear", width: 600,
+  id: "settings", name: "Settings", icon: "gear", width: 640,
   mount(el, ctx) {
     let entry = 0, allHistory = false, ear: EarState = { can: false, ready: false, bytes: 0 };
     let group = lastGroup, hasHaptics = false, hasHotkey = true, hasTaskbar = false, hasNotices = false, hasShots = false, isMac = false, screensHere: Display[] = [], version = "", brains: Provider[] | null = null, access: Access = { touch: true, see: true, reopen: false }, book: UsedBook | null = null, span: Span = "30", saying = "", own: NaturalState = { ready: false, have: [], bytes: 0 }, open = "", moreModels = false, typing: "" | "voiceFastModel" | "voiceNormalModel" = "", query = "";
     const s = ctx.settings as unknown as Record<string, unknown>;
-    el.innerHTML = `<div class="settings"><div class="sside"><label class="sfind">${glyph("search")}<input data-find placeholder="Search" aria-label="Search settings" spellcheck="false" autocomplete="off"></label><nav class="snav" data-nav></nav><button class="rcside" data-customise title="Open the customise window">${MOUSE}<span><b>Right-click</b> to customise</span></button></div><div class="spanel" data-panel></div></div>`;
-    el.addEventListener("click", (e) => { if ((e.target as Element).closest("[data-customise]")) ctx.edit(); else if ((e.target as Element).closest("[data-news]")) ctx.goto("news"); });
-    const nav = el.querySelector<HTMLElement>("[data-nav]")!, panel = el.querySelector<HTMLElement>("[data-panel]")!;
+    el.innerHTML = `<div class="settings"><div class="sside"><label class="sfind">${glyph("search")}<input data-find placeholder="Search" aria-label="Search settings" spellcheck="false" autocomplete="off"></label><nav class="snav" data-nav></nav><div class="snav sfoot" data-foot><button type="button" data-customise title="Right-clicking the island does the same"><i class="sni" style="--tint:#8E8E93">${glyph("layout")}</i><span>Customise</span></button></div></div><div class="spanel" data-panel></div></div>`;
+    el.addEventListener("click", (e) => { if ((e.target as Element).closest("[data-customise]")) ctx.edit(); else if ((e.target as Element).closest("[data-feedback]")) { feedbackAbout((e.target as Element).closest<HTMLElement>("[data-feedback]")!.dataset.feedback!); ctx.goto("feedback"); } else if ((e.target as Element).closest("[data-news]")) ctx.goto("news"); });
+    const side = el.querySelector<HTMLElement>(".sside")!, foot = side.querySelector<HTMLElement>("[data-foot]")!, nav = el.querySelector<HTMLElement>("[data-nav]")!, panel = el.querySelector<HTMLElement>("[data-panel]")!;
     const find = el.querySelector<HTMLInputElement>("[data-find]")!, st = ctx.settings;
 
     const mix = () => { const m = parseMix(st.glowMix); return m.length ? m : [...PALETTES.spectrum.c].slice(0, 3); };
@@ -181,6 +183,7 @@ export const settingsPage: Page = {
       if (id === "usage") return usageHtml(book, span, diary()) + historyHtml(diary(), st.voiceDiary, entry, allHistory);
       if (id === "links") return st.agentTools ? `<div class="scard"><div class="srow"><div class="what"><b>Add it to your agent</b><span>Copies what to run or paste, once. New sessions then have Isle</span></div><div class="val"><button class="chip sm" data-copytool="claude">Claude Code</button><button class="chip sm" data-copytool="codex">Codex</button><button class="chip sm" data-copytool="json">Cursor</button></div></div></div>` : "";
       if (id === "agents") return `<h4>Questions</h4><div class="scard"><div class="srow"><div class="what"><b>Answer Claude Code from here</b><span>Copy the setup and paste it into ~/.claude/settings.json once. Isle never changes that file. Try it sends a pretend question</span></div><div class="val"><button class="chip sm" data-testhook>Try it</button><button class="chip sm" data-copyhook>Copy setup</button></div></div></div>`;
+      if (id === "feedback") return `<div class="fbs">${KINDS.map(([k, , , title, text, icon]) => `<button type="button" class="fbs-c" data-feedback="${k}"><i>${glyph(icon)}</i><span><b>${title}</b><small>${text}</small></span><em>${glyph("right")}</em></button>`).join("")}</div><p class="fbs-n">Add up to four pictures, and an email if you want an answer. Nothing is sent before you press Send.</p>`;
       if (id === "clip") return `<div class="scard"><div class="srow"><div class="what"><b>History</b></div><div class="val"><button class="chip sm warn" data-clear>Clear clipboard history</button></div></div></div>`;
       if (id === "about") return `<div class="scard"><div class="srow"><div class="what"><b>Isle${version ? ` ${esc(version)}` : ""}</b><span data-upnote></span></div><div class="val"><button class="chip sm" data-news>What's new</button><button class="chip sm" data-check>Check for updates</button></div></div>
           <div class="srow"><div class="what"><b>Start over</b><span>Every setting back to how it came. Your screens stay</span></div><div class="val"><button class="chip sm" data-reset>Reset all settings</button></div></div>
@@ -202,8 +205,9 @@ export const settingsPage: Page = {
 
     const draw = () => {
       const searching = !!query.trim(); lastGroup = group;
-      if (!nav.firstChild) nav.innerHTML = GROUPS.map((g) => `<button data-g="${g.id}" class="${g.gap ? "gap" : ""}" aria-label="${g.name}" style="--tint:${g.tint}"><i class="sni">${glyph(g.icon)}</i><span>${g.name}</span></button>`).join("");
-      nav.querySelectorAll<HTMLElement>("[data-g]").forEach((b) => b.setAttribute("aria-selected", String(!searching && b.dataset.g === group)));
+      const tab = (g: Group) => `<button data-g="${g.id}" class="${g.gap ? "gap" : ""}" aria-label="${g.name}" style="--tint:${g.tint}"><i class="sni">${glyph(g.icon)}</i><span>${g.name}</span></button>`;
+      if (!nav.firstChild) { nav.innerHTML = GROUPS.filter((g) => !g.foot).map(tab).join(""); foot.insertAdjacentHTML("beforeend", GROUPS.filter((g) => g.foot).map(tab).join("")); }
+      side.querySelectorAll<HTMLElement>("[data-g]").forEach((b) => b.setAttribute("aria-selected", String(!searching && b.dataset.g === group)));
       ctx.glowPreview?.(!searching && group === "glow");
       if (searching) {
         const got = findRows(query);
@@ -226,7 +230,7 @@ export const settingsPage: Page = {
     bridge.version().then((v) => { version = v; if (group === "about") draw(); });
 
     const go = (id: string) => { group = id; undoReset = null; query = find.value = ""; draw(); if (id === "voice") void look(); if (id === "usage") void tally(); if (id === "links") void connections(); panel.scrollTop = 0; panel.animate([{ opacity: 0, transform: "translateY(6px)" }, { opacity: 1, transform: "none" }], { duration: 220, easing: "cubic-bezier(.22,1,.36,1)" }); };
-    nav.addEventListener("click", (e) => { const b = (e.target as HTMLElement).closest<HTMLElement>("[data-g]"); if (b && (b.dataset.g !== group || query)) { ctx.haptic("tick"); go(b.dataset.g!); } });
+    side.addEventListener("click", (e) => { const b = (e.target as HTMLElement).closest<HTMLElement>("[data-g]"); if (b && (b.dataset.g !== group || query)) { ctx.haptic("tick"); go(b.dataset.g!); } });
     find.addEventListener("input", () => { query = find.value; draw(); panel.scrollTop = 0; });
     find.addEventListener("focus", () => { if (!find.dataset.held) { find.dataset.held = "1"; holdWhileTyping(find, ctx.hold); } });
     find.addEventListener("keydown", (e) => { if (e.key === "Escape" && find.value) { e.stopPropagation(); find.value = query = ""; draw(); } });

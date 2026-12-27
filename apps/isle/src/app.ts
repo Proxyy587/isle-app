@@ -1,4 +1,5 @@
 import { newsSeen } from "./pages/news";
+import { feedbackDrag, feedbackDrop } from "./pages/feedback";
 import { startPing } from "./shell/ping";
 import "./style.css";
 import { Island } from "./shell/island";
@@ -44,6 +45,7 @@ const island = new Island(stage, settings, settingsPage);
 
 startClipboard({ max: settings.clipboardMax, keepMs: settings.clipboardKeepHours * 3600_000 }, (t) => island.toast(t), (src) => island.screenshot(src));
 bridge.onToggle(() => island.toggle());
+bridge.feedback.onAsk(() => island.reveal("feedback"));
 if (!embed) island.place();
 bridge.setAutoUpdate(settings.autoUpdate);
 bridge.setScreenshotCopy(settings.screenshotCopy);
@@ -97,7 +99,8 @@ if (embed) {
 }
 // Files held over the notch: with a device connected, Share shows where they can go. Otherwise they are for the Shelf.
 bridge.onDrag((at) => {
+  if (feedbackDrag(!!at)) return;
   if (at && !shareInView()) { if (share.online().length) island.reveal("w:share"); else if (hasShelf()) island.reveal("shelf"); }
   setShelfDrag(!!at && !shareDrag(at)); if (!at) shareDrag(null);
 });
-bridge.onDrop((paths, at) => { if (!shareDrop(paths, at) && hasShelf()) toShelf(paths); });
+bridge.onDrop((paths, at) => { if (feedbackDrop(paths)) return; if (!shareDrop(paths, at) && hasShelf()) toShelf(paths); });

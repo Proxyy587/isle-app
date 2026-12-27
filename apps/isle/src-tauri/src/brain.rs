@@ -11,6 +11,7 @@ use tauri::{AppHandle, Emitter};
 
 mod claude;
 mod http;
+pub use http::post_json;
 pub mod links;
 mod oneshot;
 mod parse;

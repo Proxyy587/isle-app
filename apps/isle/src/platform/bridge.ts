@@ -210,7 +210,11 @@ export interface Bridge {
   share: ShareLink;
   /** The tray menu or the global shortcut asked to open or close the island. */
   onToggle(cb: () => void): void;
+  /** Words and pictures for the people who make Isle. `send` rejects with what went wrong, in plain words. */
+  feedback: { onAsk(cb: () => void): void; picture(path: string): Promise<string>; send(note: FeedbackNote): Promise<void> };
 }
+/** `pictures`: base64 JPEG. Which Isle and which system is added in Rust. */
+export interface FeedbackNote { kind: string; text: string; email: string; pictures: string[] }
 
 /** Made-up events around now, for the browser demo. */
 function demoDay(): CalEvent[] {
@@ -312,6 +316,7 @@ function browserBridge(): Bridge {
     share: shareDemo(demo),
     chooseFiles: async () => (demo ? ["~/Movies/Goa trip.mov", "~/Pictures/Sunset.jpg"] : []),
     onToggle() { /* no tray in a browser */ },
+    feedback: { onAsk() {}, picture: async () => DEMO_ART, send: async () => { await new Promise((r) => setTimeout(r, 700)); } }, // the demo never sends anything
     glass() {},
     onBeat() {},
     beatListen: async () => false,
@@ -431,6 +436,7 @@ function tauriBridge(): Bridge {
     },
     chooseFiles: () => call<string[]>("choose_files").catch(() => []),
     onToggle(cb) { import("@tauri-apps/api/event").then(({ listen }) => listen("isle://toggle", () => cb())); },
+    feedback: { onAsk(cb) { import("@tauri-apps/api/event").then(({ listen }) => listen("isle://feedback", () => cb())); }, picture: (path) => call<string>("feedback_picture", { path }), send: (note) => call<void>("feedback_send", { note }) },
     glass(rect, radius, roundTop) { call("glass", { rect, radius, roundTop }).catch(() => {}); },
     onBeat(cb) { import("@tauri-apps/api/event").then(({ listen }) => listen<BeatPacket>("isle://beat", (e) => cb(e.payload))); },
     beatListen: (player) => call<boolean>("beat_listen", { player }).catch(() => false),
