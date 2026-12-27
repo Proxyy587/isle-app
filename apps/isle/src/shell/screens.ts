@@ -161,6 +161,44 @@ export function firstRow(l: Item[]): Item[] {
   return b ? [a, { ...b, s: "s" }] : [has(a, "m") ? { ...a, s: "m" } : a];
 }
 
+/** An item with the room it takes: columns, rows, and the size it is drawn at. */
+export interface Fitted extends Item { span: number; rows: number }
+const asIs = (i: Item, cols: number, whole: (w: string) => boolean): Fitted => ({ ...i, span: i.s === "f" || whole(i.w) ? cols : Math.min(cols, i.s === "s" ? 1 : 2), rows: i.s === "l" ? 2 : 1 });
+/** Puts them down the way the page's grid does (first place that is free), and counts what stays empty. */
+function lay(l: Fitted[], cols: number): { rows: number; holes: number } {
+  const used: boolean[][] = [], row = (y: number) => (used[y] ??= Array<boolean>(cols).fill(false));
+  for (const i of l) for (let y = 0, done = false; !done; y++) for (let x = 0; x + i.span <= cols && !done; x++) {
+    let free = true; for (let b = 0; b < i.rows; b++) for (let a = 0; a < i.span; a++) if (row(y + b)[x + a]) free = false;
+    if (free) { for (let b = 0; b < i.rows; b++) for (let a = 0; a < i.span; a++) row(y + b)[x + a] = true; done = true; }
+  }
+  while (used.length && !used[used.length - 1]!.some(Boolean)) used.pop(); // rows that were only looked at
+  return { rows: used.length, holes: used.reduce((n, r) => n + r.filter((v) => !v).length, 0) };
+}
+/**
+ * No empty places: a widget beside one grows into it, to the right first and downwards if nothing else helps. One that has a
+ * medium layout goes first and is drawn in it. Nothing moves to another row, and what was chosen is not changed: this is only how it is shown.
+ */
+export function fitRows(l: Item[], cols: number, whole: (w: string) => boolean = () => false): Fitted[] {
+  const all = l.map((i) => asIs(i, cols, whole)), part = all.filter((i) => !entry(i.w)?.auto), wider = (i: Fitted) => i.s === "s" && !!entry(i.w)?.sizes.includes("m");
+  for (let at = lay(part, cols); at.holes; ) {
+    let best: { i: Fitted; way: "span" | "rows"; at: typeof at; score: number } | null = null;
+    for (const way of ["span", "rows"] as const) {
+      if (best) break;
+      part.forEach((i, n) => {
+        if (way === "span" ? i.span >= cols : i.rows > 1 || i.s === "f" || entry(i.w)?.bare) return;
+        i[way]++; const to = lay(part, cols); i[way]--;
+        if (to.rows > at.rows || to.holes >= at.holes) return;
+        const score = (at.holes - to.holes) * 1000 + (wider(i) && i.span === 1 ? 500 : 0) - i.span * 100 + n;
+        if (!best || score > best.score) best = { i, way, at: to, score };
+      });
+    }
+    if (!best) break;
+    const b = best as { i: Fitted; way: "span" | "rows"; at: typeof at }; b.i[b.way]++; at = b.at;
+  }
+  for (const i of part) if (i.span > 1 && wider(i)) i.s = "m";
+  return all;
+}
+
 /** Where a page id or a widget id lives: its own screen if the widget is still there, else any screen that has it. */
 export function findScreen(l: Screen[], id: string): Screen | null {
   const vis = visible(l), own = vis.find((s) => s.id === id);

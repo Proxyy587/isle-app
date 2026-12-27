@@ -1141,7 +1141,7 @@ export class Island {
     d.setProperty("--bg", alpha < 1 ? `rgba(${rgb(st.bgColor)}, ${alpha})` : st.bgColor);
     d.setProperty("--shadow", String(st.shadow));
     d.setProperty("--d", st.density === "compact" ? "0.82" : st.density === "comfortable" ? "1.18" : "1");
-    root.dataset.theme = st.theme; root.dataset.glass = glass ? "1" : "0"; root.dataset.face = st.face; root.dataset.upper = st.statusUpper ? "1" : "0";
+    root.dataset.theme = st.theme; root.dataset.cover = st.playerStyle === "cover" && st.theme !== "pixel" && st.theme !== "harbour" ? "1" : "0"; root.dataset.glass = glass ? "1" : "0"; root.dataset.face = st.face; root.dataset.upper = st.statusUpper ? "1" : "0";
     if (!glass && this.lastGlass) { this.lastGlass = ""; bridge.glass(null, 0, false); }
     wearSky(st);
     this.syncBeat();

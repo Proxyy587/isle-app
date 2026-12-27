@@ -8,6 +8,7 @@ export type IdleState = "hidden" | "sliver" | "activity";
 export type Shape = "auto" | "notch" | "pill" | "flush";
 export type Intro = "first-run" | "always" | "never";
 export type MusicActivity = "keep" | "brief" | "off";
+export type PlayerStyle = "cover" | "classic";
 export type HomeSlot = string; // "none" or a widget id (system, clock, agents, focus, tasks, notes)
 export type LyricsMode = "off" | "ask" | "on";
 export type GlowMotion = "flow" | "breathe" | "still";
@@ -57,6 +58,10 @@ export interface Settings {
   haptics: boolean;
   musicActivity: MusicActivity;
   musicBars: boolean;
+  /** How the player looks: the cover as the whole card, or the plain row with a small cover. */
+  playerStyle: PlayerStyle;
+  /** Widgets grow into empty places beside them. */
+  fillRows: boolean;
   homeSlot: HomeSlot;
   lyrics: LyricsMode;
   /** Windows: the line being sung, in the empty left part of the taskbar. Needs lyrics on (the lookup sends title and artist). */
@@ -222,6 +227,8 @@ export const DEFAULTS: Settings = {
   haptics: true,
   musicActivity: "brief",
   musicBars: true,
+  playerStyle: "cover",
+  fillRows: true,
   homeSlot: "system",
   lyrics: "ask",
   taskbarLyrics: false,
@@ -347,6 +354,7 @@ export function normalize(raw: unknown): Settings {
   // v14: the default is now a short delay (220 ms). Anyone still on the old "None" gets it once; later choices are kept.
   if (!(o.pagesSeen as string[] | undefined)?.includes?.("v14")) n.hoverInMs = HOVER_MS;
   n.hoverOutMs = n.hoverInMs;
+  if (!["cover", "classic"].includes(n.playerStyle)) n.playerStyle = "cover";
   if (n.lyrics !== "on") n.taskbarLyrics = false; // the strip is a lyrics view: it cannot outlive the opt-in
   n.calendarLead = clamp(n.calendarLead, 1, 60);
   n.notchW = clamp(n.notchW, -40, 60);

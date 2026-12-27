@@ -8,6 +8,7 @@ import { load, save } from "../shell/store";
 import { esc } from "../shell/ui";
 import { follow, lyricsView, type LyricsView } from "./lyrics-view";
 import { printed } from "./harbour/dress";
+import { WHOLE_EVENT } from "../shell/events";
 import { register } from "./registry";
 import "./player.css";
 
@@ -69,7 +70,7 @@ register({
       lbtn.hidden = !can; lbtn.setAttribute("aria-pressed", String(lyrOn));
       if (can && lyrOn) { if (!lyr) { lyr = lyricsView(ctx, () => { lyrOn = false; keep(); placeLyrics(); }); el.append(lyr.el); lyr.refresh(true); } else lyr.refresh(); }
       else { lyr?.dispose(); lyr = null; }
-      el.classList.toggle("haslyr", !!lyr);
+      if (el.classList.contains("haslyr") !== !!lyr) { el.classList.toggle("haslyr", !!lyr); el.dispatchEvent(new Event(WHOLE_EVENT, { bubbles: true })); }
     };
     const look = () => document.documentElement.dataset.theme ?? ""; // some themes redraw the cover
     const setP = (pos: number, dur: number) => {
