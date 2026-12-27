@@ -3,19 +3,22 @@ import { createContext, useCallback, useContext, useEffect, useState, type React
 import { usePathname } from "next/navigation";
 import { COFFEE_URL, GH, STATS } from "@/lib/config";
 import { LABEL, RELEASES, detect, mb, useRelease, type Platform } from "@/lib/release";
+import type { Kind } from "@/lib/feedback";
+import { Feedback } from "./Feedback";
 import { icons } from "./Icons";
 import { dress, tick } from "@/lib/harbour/sky";
 import { Button } from "./ui/button";
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogTitle } from "./ui/dialog";
 
-type Ctx = { openDownload: () => void; macClicked: () => void };
-const SiteCtx = createContext<Ctx>({ openDownload() {}, macClicked() {} });
+type Ctx = { openDownload: () => void; openFeedback: (kind?: Kind) => void; macClicked: () => void };
+const SiteCtx = createContext<Ctx>({ openDownload() {}, openFeedback() {}, macClicked() {} });
 export const useSite = () => useContext(SiteCtx);
 
 /** Provides the download and coffee dialogs and the scroll reveals to every page. The coffee dialog opens once, and only after a download. */
 export function SiteProvider({ children }: { children: ReactNode }) {
   const [dl, setDl] = useState(false);
   const [coffee, setCoffee] = useState(false);
+  const [fb, setFb] = useState(false), [about, setAbout] = useState<Kind>("idea");
   const path = usePathname();
   /** Only the landing, pricing, setup and download pages ask for a coffee. Never the changelog, privacy or terms. */
   const asks = path === "/" || path === "/pricing" || path === "/setup" || path === "/download";
@@ -50,8 +53,9 @@ export function SiteProvider({ children }: { children: ReactNode }) {
   }, [path]);
 
   return (
-    <SiteCtx.Provider value={{ openDownload: () => setDl(true), macClicked }}>
+    <SiteCtx.Provider value={{ openDownload: () => setDl(true), openFeedback: (k) => { if (k) setAbout(k); setFb(true); }, macClicked }}>
       {children}
+      <Feedback open={fb} onOpenChange={setFb} kind={about} setKind={setAbout} />
       <Dialog open={dl} onOpenChange={setDl}>
         <DialogContent aria-describedby={undefined}>
           <div className="dlg-in">
