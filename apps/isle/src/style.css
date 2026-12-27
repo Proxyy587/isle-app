@@ -1096,7 +1096,7 @@ html[data-theme=pixel] .dock button[aria-selected="true"] { background: var(--ac
 }
 
 /* card family: every card-like surface shares one radius, a 1px inner stroke and a faint top-lit gradient */
-:root { --card-r: 16px; --card-bg: linear-gradient(180deg, rgba(255,255,255,.075), rgba(255,255,255,.04)); --card-stroke: inset 0 0 0 1px rgba(255,255,255,.07); }
+:root { --card-r: 20px; --card-bg: radial-gradient(120% 90% at 50% 0, color-mix(in srgb, var(--ink) 9%, transparent), color-mix(in srgb, var(--ink) 4.5%, transparent) 70%); --card-stroke: inset 0 .5px 0 rgba(255,255,255,.16), inset 0 0 0 .5px rgba(255,255,255,.07); }
 .kcard, .card, .slot, .tcard, .bslot, .tile, .xtile, .tray, .preview { border-radius: var(--card-r); background: var(--card-bg); box-shadow: var(--card-stroke); }
 .kcard { display: grid; gap: 6px; align-content: start; min-width: 0; padding: 12px 14px; container-type: inline-size; }
 .k-label { font-family: ui-monospace, "SF Mono", Menlo, "Cascadia Mono", Consolas, monospace; font-size: 10px; letter-spacing: .08em; text-transform: uppercase; font-weight: 500; color: var(--ink3); }
@@ -1289,10 +1289,7 @@ html[data-theme=pixel] :is(.scard, .sfind, .pal, .pal i, .mitem, .mopt, .msel) {
 .mdrop { display: grid; justify-items: center; align-content: center; gap: 6px; min-height: 84px; border-radius: 12px; box-shadow: inset 0 0 0 1.5px var(--t2); color: var(--ink2); font-size: 12px; }
 .mdrop svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
 .scell.over { box-shadow: inset 0 0 0 2px var(--accent); }
-.mt-face { flex: 1; display: grid; align-content: center; gap: 2px; min-height: 0; } .mt-face b { font-size: 30px; font-weight: 600; letter-spacing: -.035em; line-height: 1.05; color: var(--ink); }
-.mtimer.wide .mt-face { grid-template-columns: auto 1fr; align-items: center; gap: 16px; } .mtimer.wide .mt-face b { font-size: 40px; } .mtimer.wide .steps { justify-content: flex-end; }
 .mt-bar { height: 3px; border-radius: 2px; background: var(--t2); overflow: hidden; flex: none; } .mt-bar i { display: block; height: 100%; background: var(--accent); border-radius: 2px; }
-.mt-ctl { display: flex; align-items: center; gap: 6px; } .mt-ctl .play { width: 30px; height: 30px; margin-left: auto; } .mt-ctl .play svg { width: 13px; height: 13px; }
 .mtimer .sw { scale: .8; transform-origin: right center; margin: -4px 0; }
 .miniask { display: flex; align-items: center; gap: 6px; padding-bottom: 4px; min-width: 0; } .miniask .asum { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: ui-monospace, Menlo, monospace; font-size: 10.5px; }
 .wlink.warm { color: var(--warm); } .bslot .mini { cursor: pointer; min-width: 0; }

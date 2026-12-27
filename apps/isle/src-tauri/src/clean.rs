@@ -109,6 +109,22 @@ fn busy() -> Vec<Busy> {
     l.sort_by(|a, b| b.bytes.cmp(&a.bytes)); l.truncate(5); l
 }
 
+#[derive(Serialize)]
+pub struct MemApp { name: String, bytes: u64 }
+/// Who has the memory right now, biggest first. One quick look, for the picture in This Mac and System.
+#[tauri::command]
+pub async fn memory_apps() -> Vec<MemApp> {
+    use sysinfo::{ProcessRefreshKind, ProcessesToUpdate, System, UpdateKind};
+    tauri::async_runtime::spawn_blocking(|| {
+        let mut s = System::new();
+        s.refresh_processes_specifics(ProcessesToUpdate::All, true, ProcessRefreshKind::nothing().with_memory().with_exe(UpdateKind::OnlyIfNotSet));
+        let mut by: std::collections::HashMap<String, u64> = Default::default();
+        for p in s.processes().values() { if let Some(name) = p.exe().and_then(tidy::app_of) { *by.entry(name).or_default() += p.memory(); } }
+        let mut l: Vec<MemApp> = by.into_iter().map(|(name, bytes)| MemApp { name, bytes }).collect();
+        l.sort_by(|a, b| b.bytes.cmp(&a.bytes)); l.truncate(4); l
+    }).await.unwrap_or_default()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

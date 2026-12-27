@@ -1,6 +1,8 @@
 import { icons } from "../shell/icons";
 import { load, save } from "../shell/store";
 import { seg } from "../shell/ui";
+import { dial } from "../widgets/dial";
+import "../widgets/dial.css";
 import { register } from "../widgets/registry";
 import type { Page, PageCtx } from "./types";
 
@@ -74,6 +76,8 @@ export const timerControl = {
 };
 export function startAlarm(f: (t: string) => void) { fire = f; armAlarm(); }
 
+const DIAL = dial();
+
 const shiftAlarm = (mins: number) => {
   const [h, m] = alarm.time.split(":").map(Number) as [number, number];
   const t = (((h * 60 + m + mins) % 1440) + 1440) % 1440;
@@ -91,7 +95,7 @@ export const timer: Page = {
   mount(el, ctx) {
     let mode = "timer";
     const steps = [[60, "1m"], [300, "5m"], [600, "10m"], [1500, "25m"]].map(([s, l]) => `<button class="chip sm" data-s="${s}">${l}</button>`).join("") + `<button class="chip sm" data-add>+1m</button>`;
-    const ring = (k: string) => `<div class="ring" data-ring="${k}"><svg viewBox="0 0 120 120" aria-hidden="true"><circle class="trk" cx="60" cy="60" r="54" /><circle class="arc" data-arc="${k}" cx="60" cy="60" r="54" pathLength="100" /></svg><div class="rin"><div class="big" data-big="${k}"></div><span class="rsub" data-sub="${k}"></span></div></div>`;
+    const ring = (k: string) => `<div class="ring" data-ring="${k}">${DIAL.html}<div class="rin"><div class="big" data-big="${k}"></div><span class="rsub" data-sub="${k}"></span></div></div>`;
     el.innerHTML = `<div class="timer"><div data-seg style="justify-self:center"></div>
       <div class="tcard main" data-card="timer"><span class="label">Timer</span><div class="tbody">${ring("timer")}<div class="tside"><div class="steps">${steps}</div><div class="ctl"><button class="chip sm" data-reset="timer">Reset</button><button class="play" data-go="timer" aria-label="Start or pause timer"></button></div></div></div></div>
       <div class="tcard" data-card="stopwatch"><span class="label">Stopwatch</span><div class="tbody">${ring("stopwatch")}<div class="tside"><div class="ctl"><button class="chip sm" data-reset="stopwatch">Reset</button><button class="play" data-go="stopwatch" aria-label="Start or pause stopwatch"></button></div></div></div></div>
@@ -106,7 +110,7 @@ export const timer: Page = {
       const tv = timerC.value(), sv = stopC.value();
       const txt = (k: string, v: string) => { const n = el.querySelector<HTMLElement>(`[data-big=${k}]`)!; if (n.textContent !== v) n.textContent = v; n.classList.toggle("long", v.length > 5); };
       txt("timer", fmt(tv)); txt("stopwatch", fmt(sv, true)); txt("alarm", showTime(alarm.time, ctx.settings.hour12));
-      const arc = (k: string, frac: number) => el.querySelector<SVGElement>(`[data-arc=${k}]`)!.style.strokeDasharray = `${Math.max(0, Math.min(1, frac)) * 100} 100`;
+      const arc = (k: string, frac: number) => DIAL.set(el.querySelector(`[data-ring=${k}]`)!, frac);
       arc("timer", timerC.len ? tv / timerC.len : 0); arc("stopwatch", stopC.running || sv > 0 ? ((sv % 60) / 60) || 0.0001 : 0);
       el.querySelector<HTMLElement>("[data-ring=timer]")!.classList.toggle("live", timerC.running);
       el.querySelector<HTMLElement>("[data-ring=stopwatch]")!.classList.toggle("live", stopC.running);
@@ -135,27 +139,43 @@ export const timer: Page = {
   },
 };
 
-/** The small cards. Timer medium adds the presets beside the ring. */
+/** Points on the ruler for a minute, and the furthest it goes. */
+const STEP = 13, FAR = 120;
+/** The small cards: the time inside a dial. Timer medium is a ruler of minutes instead: drag it to say how long. */
 function miniCounter(el: HTMLElement, ctx: PageCtx, c: Counter, name: string, wide: boolean): () => void {
-  const steps = [[60, "1m"], [300, "5m"], [600, "10m"], [1500, "25m"]];
-  el.classList.add("mtimer"); if (wide) el.classList.add("wide");
-  el.innerHTML = `<div class="w-top"><span class="w-head">${name}</span><span class="rsub" data-sub></span></div><div class="mt-face"><b class="tnum" data-t></b>${wide ? `<div class="steps">${steps.map(([s, l]) => `<button class="chip sm" data-s="${s}">${l}</button>`).join("")}<button class="chip sm" data-add>+1m</button></div>` : ""}</div><div class="mt-bar"><i></i></div><div class="mt-ctl"><button class="chip sm" data-reset>Reset</button>${c.down && !wide ? `<button class="chip sm" data-next title="Change the length">+5m</button>` : ""}<button class="play" data-go></button></div>`;
-  const q = <T extends HTMLElement>(s: string) => el.querySelector<T>(s)!, go = q("[data-go]"); let icon = "";
+  const steps = [[300, "5m"], [600, "10m"], [1500, "25m"], [3000, "50m"]];
+  const play = `<button class="play" data-go></button>`, reset = `<button class="chip sm" data-reset>Reset</button>`;
+  el.classList.add("mtimer"); el.classList.add(wide ? "wide" : "round");
+  el.innerHTML = wide
+    ? `<div class="mt-row"><b class="tnum mt-t" data-t></b><span class="rsub" data-sub></span><div class="mt-ctl">${steps.map(([s, l]) => `<button class="chip sm" data-s="${s}">${l}</button>`).join("")}${reset}${play}</div></div>
+      <div class="ruler" data-ruler role="slider" tabindex="0" aria-label="Minutes" aria-valuemin="1" aria-valuemax="${FAR}"><div class="rl-tape" style="--step:${STEP}px;width:${FAR * STEP + 1}px">${Array.from({ length: FAR / 5 + 1 }, (_, i) => `<em style="left:${i * 5 * STEP}px">${i * 5}</em>`).join("")}</div><i class="rl-pin"></i></div>`
+    : `<div class="ring">${DIAL.html}<div class="rin"><b class="tnum" data-t></b></div></div><div class="mt-side"><span class="w-head">${name}</span><span class="w-sub" data-sub></span>${c.down ? `<button class="chip sm" data-next title="Add five minutes">+5m</button>` : ""}${reset}${play}</div>`;
+  const q = <T extends HTMLElement>(s: string) => el.querySelector<T>(s)!, go = q("[data-go]"), ruler = el.querySelector<HTMLElement>("[data-ruler]"), tape = el.querySelector<HTMLElement>(".rl-tape"); let icon = "";
   const draw = () => {
-    const v = c.value(); q("[data-t]").textContent = fmt(v, !c.down);
-    q("[data-sub]").textContent = c.running ? (c.down ? "left" : "running") : c.down ? (v <= 0 ? "done" : v < c.len ? "paused" : "") : v > 0 ? "paused" : "";
-    q(".mt-bar i").style.width = `${c.down ? (c.len ? (v / c.len) * 100 : 0) : ((v % 60) / 60) * 100}%`;
+    const v = c.value(), txt = fmt(v, !c.down), t = q("[data-t]"); if (t.textContent !== txt) t.textContent = txt; t.classList.toggle("long", txt.length > 5);
+    q("[data-sub]").textContent = c.running ? (c.down ? "left" : "running") : c.down ? (v <= 0 ? "done" : v < c.len ? "paused" : "ready") : v > 0 ? "paused" : "ready";
+    el.classList.toggle("live", c.running); el.classList.toggle("fresh", !c.running && (c.down ? v === c.len : v === 0)); // nothing to reset: the lengths are there instead
+    if (tape) { tape.style.transform = `translateX(${(-Math.min(FAR, v / 60) * STEP).toFixed(2)}px)`; ruler!.setAttribute("aria-valuenow", String(Math.max(1, Math.round(v / 60)))); ruler!.setAttribute("aria-valuetext", txt); }
+    else DIAL.set(el, c.down ? (c.len ? v / c.len : 0) : (v % 60) / 60);
     const next = c.running ? icons.pause : icons.play; if (next !== icon) { icon = next; go.innerHTML = next; go.setAttribute("aria-label", `${c.running ? "Pause" : "Start"} ${name.toLowerCase()}`); }
     el.querySelectorAll<HTMLElement>("[data-s]").forEach((b) => b.setAttribute("aria-pressed", String(!c.running && Number(b.dataset.s) === c.len)));
   };
   const click = (e: Event) => {
     const b = (e.target as HTMLElement).closest<HTMLElement>("button"); if (!b) return; const d = b.dataset;
     if ("go" in d) { c.toggle(); ctx.haptic("snap"); } else if ("reset" in d) c.reset();
-    else if (d.s) { if (!c.running) c.set(Number(d.s)); } else if ("add" in d || "next" in d) { const n = "add" in d ? 60 : 300; if (c.running) c.base += n; else c.set(c.left + n); }
+    else if (d.s) { const on = c.running; c.running = false; c.set(Number(d.s)); if (on) c.toggle(); ctx.haptic("tick"); } else if ("next" in d) { if (c.running) c.base += 300; else c.set(c.left + 300); }
     pump();
   };
+  // The ruler: whole minutes while dragging. A timer that was running goes on from where you let go.
+  let from: { x: number; min: number; on: boolean; free: () => void } | null = null;
+  const minutes = (m: number) => { const s = Math.max(1, Math.min(FAR, Math.round(m))) * 60; if (s === c.len && c.left === s) return; c.set(s); ctx.haptic("tick"); pump(); };
+  const down = (e: PointerEvent) => { if (ctx.preview || e.button) return; from = { x: e.clientX, min: c.value() / 60, on: c.running, free: ctx.hold() }; if (c.running) c.toggle(); ruler!.setPointerCapture(e.pointerId); el.classList.add("drag"); };
+  const move = (e: PointerEvent) => { if (from && Math.abs(e.clientX - from.x) > 2) minutes(from.min - (e.clientX - from.x) / STEP); };
+  const drop = () => { if (!from) return; const f = from; from = null; el.classList.remove("drag"); f.free(); if (f.on && !c.running) c.toggle(); pump(); };
+  const key = (e: KeyboardEvent) => { const by = ({ ArrowRight: 1, ArrowUp: 1, ArrowLeft: -1, ArrowDown: -1, PageUp: 5, PageDown: -5 } as Record<string, number>)[e.key]; if (!by || c.running) return; e.preventDefault(); e.stopPropagation(); minutes(c.value() / 60 + by); };
+  ruler?.addEventListener("pointerdown", down); ruler?.addEventListener("pointermove", move); ruler?.addEventListener("pointerup", drop); ruler?.addEventListener("lostpointercapture", drop); ruler?.addEventListener("keydown", key);
   el.addEventListener("click", click); views.add(draw); draw();
-  return () => { views.delete(draw); el.removeEventListener("click", click); };
+  return () => { drop(); views.delete(draw); el.removeEventListener("click", click); };
 }
 function miniAlarm(el: HTMLElement, ctx: PageCtx): () => void {
   el.classList.add("mtimer");

@@ -1,4 +1,4 @@
-import { bridge, type Stats, type SysNotice } from "../platform/bridge";
+import { bridge, type SysNotice } from "../platform/bridge";
 import { notices } from "../shell/notices";
 import { esc } from "../shell/ui";
 import { load, save } from "../shell/store";
@@ -12,20 +12,6 @@ import "./tasks"; import "./notes"; import "./clock"; import "./thismac"; import
 const ICON = { audio: glyph("volume"), mic: glyph("mic"), muted: glyph("muted") };
 /** Run now and every `ms` while the island is open (a closed island does no work). Returns stop. */
 const whileOpen = (isOpen: () => boolean, ms: number, f: () => void) => { f(); const id = setInterval(() => { if (isOpen()) f(); }, ms); return () => clearInterval(id); };
-const rate = (b: number) => (b > 1e6 ? `${(b / 1e6).toFixed(1)} MB/s` : `${(b / 1e3).toFixed(0)} KB/s`);
-
-register({
-  id: "system",
-  mount(el, ctx) {
-    el.innerHTML = `<div class="w-head">System</div><div class="w-body" data-b></div>`;
-    const b = el.querySelector<HTMLElement>("[data-b]")!; let alive = true, t = 0;
-    const row = (k: string, v: string, p: number) => `<div class="stat"><div><span>${k}</span><b class="tnum">${v}</b></div><div class="meter${p > 0.85 ? " hot" : ""}"><i style="--p:${Math.min(1, Math.max(0, p))}"></i></div></div>`;
-    const draw = (x: Stats | null) => { b.innerHTML = x ? row("CPU", `${Math.round(x.cpu)}%`, x.cpu / 100) + row("Memory", `${x.ramUsed.toFixed(1)} of ${x.ramTotal.toFixed(0)} GB`, x.ramUsed / x.ramTotal) + `<div class="stat"><div><span>Network</span><b class="tnum">↓ ${rate(x.netDown)}  ↑ ${rate(x.netUp)}</b></div></div>` : `<span class="w-empty">Not available here</span>`; };
-    const loop = async () => { if (ctx.isOpen()) { const x = await bridge.stats(); if (alive) draw(x); } if (alive) t = window.setTimeout(loop, 2000); };
-    void loop();
-    return () => { alive = false; clearTimeout(t); };
-  },
-});
 
 register({
   id: "time",
@@ -60,10 +46,10 @@ register({
     el.innerHTML = `<div class="w-head">Audio</div><div class="w-sub" data-vv>Output volume</div><div class="trow2"><button class="ibtn" data-mute aria-label="Mute"></button><input type="range" min="0" max="100" data-vol aria-label="Volume"></div><div class="microw" data-mic hidden></div>`;
     const q = <T extends HTMLElement>(x: string) => el.querySelector<T>(x)!, vr = q<HTMLInputElement>("[data-vol]");
     let vol = { level: 0, muted: false }, last = 0, alive = true, touched = -1e9, canSense = false;
-    const draw = () => { vr.value = String(vol.level); vr.style.setProperty("--v", `${vol.muted ? 0 : vol.level}%`); q("[data-vv]").textContent = vol.muted ? "Muted" : `${Math.round(vol.level)}%`; q("[data-mute]").innerHTML = vol.muted || vol.level === 0 ? ICON.muted : ICON.audio; };
+    const draw = () => { vr.value = String(vol.level); vr.style.setProperty("--v", `${vol.muted ? 0 : vol.level}%`); q("[data-vv]").textContent = vol.muted ? "Muted" : `${Math.round(vol.level)}%`; q("[data-vv]").classList.add("vnum"); q("[data-mute]").innerHTML = vol.muted || vol.level === 0 ? ICON.muted : ICON.audio; };
     // Follow changes made elsewhere (keyboard keys, the system mixer), except while this slider is being moved.
     const off = whileOpen(() => ctx.isOpen(), 1500, () => {
-      bridge.volume().then((v) => { if (!alive || performance.now() - touched < 1500) return; q(".trow2").hidden = !v; if (!v) { q("[data-vv]").textContent = bridge.native ? "No sound output found" : "Not available here"; return; } vol = v; draw(); });
+      bridge.volume().then((v) => { if (!alive || performance.now() - touched < 1500) return; q(".trow2").hidden = !v; if (!v) { q("[data-vv]").classList.remove("vnum"); q("[data-vv]").textContent = bridge.native ? "No sound output found" : "Not available here"; return; } vol = v; draw(); });
       if (canSense) bridge.inUse().then((u) => { if (!alive) return; const m = q("[data-mic]"); m.hidden = false; m.classList.toggle("on", !!u.mic); m.innerHTML = `${ICON.mic}<span>${u.mic ? `Mic in use by ${esc(u.mic)}` : "Mic is not in use"}</span>`; });
     });
     bridge.capabilities().then((c) => { canSense = c.notifications; }).catch(() => {});

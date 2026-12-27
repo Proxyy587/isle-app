@@ -16,6 +16,12 @@ Format: `- **Area:** what you can do now.` Use Added / Changed / Fixed. No inter
 - **To-dos with days:** tasks can have a day, and the next one comes first.
 
 ### Changed
+- **A new look for widgets:** deeper cards, large thin numbers and more room, in every theme.
+- **Now playing:** the cover fills the card and melts into its own colour.
+- **Timer:** the small one is a dial of ticks. The medium one is a ruler of minutes: drag it to set the time.
+- **This Mac and System:** memory is drawn as dots, coloured by the apps that use the most.
+- **Claude Code and Codex:** what runs out first is the big number, with the last seven days beside it.
+- **Audio:** the whole bar is the volume slider.
 - **Compact is one row:** every screen shows one row of widgets. Press the arrows for all of them. A screen can still show every row: right-click, then “Show every row when compact”.
 - **Packs:** Everyday, Coding, Study, Create and Music, each arranged for what you do. A pack changes your screens and leaves your theme and colours alone.
 - **Quiet by default:** a new song no longer pops up in the notch. Turn it back on in Settings, Live notices.
