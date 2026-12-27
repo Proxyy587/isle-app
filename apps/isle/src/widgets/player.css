@@ -18,3 +18,27 @@
 @container ctl (max-width: 385px) { .ctl .xlink { display: none; } }
 @container ctl (max-width: 330px) { .ctl .love { display: none; } }
 @container ctl (max-width: 275px) { .ctl .xb { display: none; } }
+
+/* The song's cover is the card: it lies on the right and melts into its own colour, which the words stand on.
+   The pixel and harbour themes draw the player their own way. */
+html:not([data-theme=pixel], [data-theme=harbour]) .player { --deep: #161618; }
+html:not([data-theme=pixel], [data-theme=harbour]) .player:not(.psmall) { position: relative; isolation: isolate; overflow: hidden; height: 150px; padding: 16px 16px 10px; align-content: space-between; border-radius: var(--card-r); background: var(--card-bg); box-shadow: var(--card-stroke); }
+html:not([data-theme=pixel], [data-theme=harbour]) .bslot:has(> .psmall.hasart) { position: relative; isolation: isolate; }
+html:not([data-theme=pixel], [data-theme=harbour]) .player.hasart { --ink: #fff; --ink2: rgba(255,255,255,.74); --ink3: rgba(255,255,255,.55); --t2: rgba(255,255,255,.16); --t3: rgba(255,255,255,.24); background: var(--deep); color: #fff; }
+html:not([data-theme=pixel], [data-theme=harbour]) .player.hasart .prow { position: static; grid-template-columns: minmax(0, 1fr) auto; }
+html:not([data-theme=pixel], [data-theme=harbour]) .player.hasart .art { position: absolute; z-index: -1; inset: 0 0 0 auto; width: 58%; height: 100%; border-radius: 0; background: none; box-shadow: none; -webkit-mask: linear-gradient(90deg, transparent, rgba(0,0,0,.55) 45%, #000 85%); mask: linear-gradient(90deg, transparent, rgba(0,0,0,.55) 45%, #000 85%); }
+html:not([data-theme=pixel], [data-theme=harbour]) .player.hasart .art img { animation: coverin .5s var(--ease); }
+html:not([data-theme=pixel], [data-theme=harbour]) .player.hasart::after { content: ""; position: absolute; z-index: -1; inset: 35% 0 0; background: linear-gradient(transparent, color-mix(in srgb, var(--deep) 58%, transparent) 50%, color-mix(in srgb, var(--deep) 84%, transparent)); pointer-events: none; }
+html:not([data-theme=pixel], [data-theme=harbour]) .player.hasart::before { content: ""; position: absolute; z-index: 1; inset: 0; border-radius: inherit; box-shadow: inset 0 .5px 0 rgba(255,255,255,.28), inset 0 0 0 .5px rgba(255,255,255,.1); pointer-events: none; }
+html:not([data-theme=pixel], [data-theme=harbour]) .player.hasart:not(.psmall) .meta { max-width: 62%; }
+html:not([data-theme=pixel], [data-theme=harbour]) .player:not(.psmall) .meta b { font-size: 19px; font-weight: 600; letter-spacing: -.022em; }
+html:not([data-theme=pixel], [data-theme=harbour]) .player:not(.psmall) .meta span { font-size: 12.5px; }
+html:not([data-theme=pixel], [data-theme=harbour]) .player.hasart .track i { background: #fff; }
+html:not([data-theme=pixel], [data-theme=harbour]) .player .bars { color: #fff; }
+html:not([data-theme=pixel], [data-theme=harbour]) .player:not(.psmall) .ibtn.pp { background: #fff; color: #111; width: 34px; height: 34px; } html:not([data-theme=pixel], [data-theme=harbour]) .player:not(.psmall) .ibtn.pp:hover { background: #fff; color: #000; }
+html:not([data-theme=pixel], [data-theme=harbour]) .player.hasart .rem { display: none; }
+/* small: the cover fills the card */
+html:not([data-theme=pixel], [data-theme=harbour]) .psmall.hasart { background: none; align-content: end; } html:not([data-theme=pixel], [data-theme=harbour]) .bslot:has(> .psmall.hasart) { background: #000; }
+html:not([data-theme=pixel], [data-theme=harbour]) .psmall.hasart .art { width: 100%; -webkit-mask: none; mask: none; } html:not([data-theme=pixel], [data-theme=harbour]) .psmall.hasart::after { inset: 0; background: linear-gradient(transparent, color-mix(in srgb, var(--deep) 62%, transparent) 45%, color-mix(in srgb, var(--deep) 88%, transparent)); }
+@keyframes coverin { from { opacity: 0; transform: scale(1.04); } }
+@media (prefers-reduced-motion: reduce) { .player .art img { animation: none !important; } }

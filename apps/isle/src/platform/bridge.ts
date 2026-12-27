@@ -142,6 +142,8 @@ export interface Bridge {
   /** Show or hide the current lyric line in the empty left part of the taskbar. Resolves to whether it is showing. */
   taskbarLyrics(on: boolean): Promise<boolean>;
   stats(): Promise<Stats | null>;
+  /** The apps with the most memory, biggest first. Empty when the system does not say. */
+  memoryApps(): Promise<{ name: string; bytes: number }[]>;
   battery(): Promise<Battery | null>;
   /** Keep the computer awake: `secs` for a timed hold, null until switched off. */
   setAwake(on: boolean, secs?: number | null): Promise<AwakeState>;
@@ -286,6 +288,7 @@ function browserBridge(): Bridge {
       else if (c === "shuffle") demoModes.shuffle = !demoModes.shuffle;
       else if (c === "repeat") demoModes.repeat = demoModes.repeat === "off" ? "all" : "off";
     },
+    memoryApps: async () => (demo ? [["Arc", 4.1], ["Figma", 2.6], ["Cursor", 1.9]].map(([name, g]) => ({ name: name as string, bytes: (g as number) * 1024 ** 3 })) : []),
     stats: async () => (demo ? { cpu: 14 + Math.random() * 8, ramUsed: 14.4, ramTotal: 24, netDown: 2.4e3, netUp: 2.6e3 } : null),
     battery: async () => (demo ? { percent: 100, charging: true, health: 0.91, cycles: 214 } : null),
     setAwake: async (on, secs) => { if (!demo) return { on: false, untilMs: null, supported: false }; demoAwake = on ? { on: true, untilMs: secs ? Date.now() + secs * 1000 : null, supported: true } : { on: false, untilMs: null, supported: true }; return demoAwake; },
@@ -403,6 +406,7 @@ function tauriBridge(): Bridge {
     weather: (at) => call<unknown>("weather", at), places: (name) => call("places", { name }),
     lyrics: (m) => call<Lyrics | null>("lyrics", m),
     taskbarLyrics: (on) => call<boolean>("taskbar_lyrics", { on }).catch(() => false),
+    memoryApps: () => call<{ name: string; bytes: number }[]>("memory_apps").catch(() => []),
     stats: () => call<Stats | null>("stats").catch(() => null),
     battery: () => call<Battery | null>("battery").catch(() => null),
     disk: () => call<Disk | null>("disk").catch(() => null),

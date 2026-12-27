@@ -1,0 +1,30 @@
+/* The timers: a dial of ticks with the time in it, and a ruler of minutes you drag under a needle. */
+.dial line { stroke: var(--t3); stroke-width: 1.6; stroke-linecap: round; transition: stroke .2s; } .dial line.on { stroke: var(--ink); } .dial line.tip { stroke: var(--accent); stroke-width: 2.6; }
+.ring svg.dial { transform: none; }
+.mtimer.round { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 14px; --rs: 122px; }
+.mtimer .rin b { font-size: 25px; font-weight: 500; letter-spacing: -.04em; line-height: 1; color: var(--ink); } .mtimer .rin b.long { font-size: 19px; }
+.mt-side { display: flex; flex-direction: column; align-items: flex-end; gap: 1px; min-width: 0; text-align: right; } .mt-side .w-sub { margin-bottom: auto; } .mt-side .play { width: 40px; height: 40px; margin-top: 9px; }
+.mtimer.fresh [data-reset], .mtimer.wide:not(.fresh) [data-s], .mtimer.round:not(.fresh) [data-next] { display: none; }
+.mt-ctl { display: flex; align-items: center; gap: 5px; } .mtimer:not(.round, .wide) .mt-face { flex: 1; display: grid; align-content: center; gap: 2px; min-height: 0; } .mt-face b { font-size: 32px; font-weight: 500; letter-spacing: -.045em; line-height: 1.05; color: var(--ink); }
+.mtimer .play svg { width: 15px; height: 15px; }
+.mtimer.wide { gap: 0; justify-content: space-between; padding-bottom: 0; }
+.mt-row { display: flex; align-items: center; gap: 10px; min-width: 0; } .mt-row .mt-t { font-size: 50px; font-weight: 500; letter-spacing: -.055em; line-height: 1; color: var(--ink); } .mt-row .mt-t.long { font-size: 38px; } .mt-row .rsub { align-self: flex-end; padding-bottom: 8px; } .mt-row .mt-ctl { margin-left: auto; } .mt-row .play { width: 40px; height: 40px; margin-left: 6px; }
+.mt-row .chip.sm { padding: 0 8px; }
+.ruler { position: relative; height: 62px; margin: 0 -14px; overflow: hidden; cursor: grab; touch-action: none; outline: none; -webkit-mask: linear-gradient(90deg, transparent, #000 22%, #000 78%, transparent); mask: linear-gradient(90deg, transparent, #000 22%, #000 78%, transparent); }
+.drag .ruler { cursor: grabbing; }
+.rl-tape { position: absolute; left: 50%; top: 24px; height: 38px; will-change: transform; background: repeating-linear-gradient(90deg, var(--ink2) 0 1.5px, transparent 1.5px calc(var(--step) * 5)) 0 0 / 100% 20px no-repeat, repeating-linear-gradient(90deg, var(--t3) 0 1.5px, transparent 1.5px var(--step)) 0 0 / 100% 11px no-repeat; }
+.rl-tape em { position: absolute; top: -21px; transform: translateX(-50%); font-style: normal; font-size: 10.5px; font-variant-numeric: tabular-nums; color: var(--ink3); }
+.rl-pin { position: absolute; left: calc(50% - .5px); top: 20px; width: 2.5px; height: 42px; border-radius: 2px; background: var(--accent); }
+.ruler:focus-visible .rl-pin { box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 40%, transparent); }
+.timer .big, .xl .tcard.main .big { font-weight: 500; }
+
+/* the one number of a card */
+.bigtime b { font-size: 40px; font-weight: 500; letter-spacing: -.05em; }
+
+/* Audio: the whole bar is the slider, with the speaker at its start */
+html:not([data-theme=pixel], [data-theme=harbour]) [data-w=audio] .vnum { font-size: 34px; font-weight: 500; letter-spacing: -.045em; line-height: 1; color: var(--ink); font-variant-numeric: tabular-nums; }
+html:not([data-theme=pixel], [data-theme=harbour]) [data-w=audio] .trow2 { position: relative; }
+html:not([data-theme=pixel], [data-theme=harbour]) [data-w=audio] .trow2 input { height: 38px; border-radius: 13px; overflow: hidden; }
+html:not([data-theme=pixel], [data-theme=harbour]) [data-w=audio] .trow2 input::-webkit-slider-runnable-track { height: 38px; border-radius: 13px; background: linear-gradient(90deg, var(--ink) var(--v), var(--t2) var(--v)); }
+html:not([data-theme=pixel], [data-theme=harbour]) [data-w=audio] .trow2 input::-webkit-slider-thumb { width: 2px; height: 38px; margin: 0; opacity: 0; }
+html:not([data-theme=pixel], [data-theme=harbour]) [data-w=audio] .trow2 .ibtn { position: absolute; z-index: 1; left: 6px; color: #fff; mix-blend-mode: difference; background: none; }
