@@ -926,6 +926,7 @@ html[data-theme=pixel] .ctile, html[data-theme=pixel] .iv-stage, html[data-theme
 .tkb svg { display: block; width: 16px; height: 16px; fill: none; stroke: #000; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; stroke-dasharray: 12; stroke-dashoffset: 12; transition: stroke-dashoffset .24s var(--ease); }
 .tkb span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; transition: opacity .3s; }
 .tkb s { text-decoration: none; background: linear-gradient(currentColor, currentColor) 0 56% / 0 1.2px no-repeat; transition: background-size .34s var(--ease); }
+.tkd { margin-left: auto; flex: none; font-style: normal; font-size: 11px; color: var(--ink3); } .tkd.late { color: var(--warm); } .tk.done .tkd { opacity: .5; color: var(--ink3); }
 .tk.done i { box-shadow: inset 0 0 0 8px var(--ink2); opacity: .55; }
 .tk.done svg { stroke-dashoffset: 0; transition-delay: .08s; }
 .tk.done span { opacity: .42; } .tk.done s { background-size: 100% 1.2px; }

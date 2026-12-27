@@ -15,6 +15,7 @@ import { Diary } from "./diary";
 import { about, inside, linkNamed, refreshLinks } from "./links";
 import { named as routine, routines, type Did } from "./routines";
 import { LEAD, effort, quickFirst } from "./effort";
+import { asking, big } from "./goals";
 import { early, jobSystem, state, system, tips, type Mode } from "./prompt";
 import { Recorder } from "./recorder";
 import { bridge } from "../platform/bridge";
@@ -33,7 +34,7 @@ import { MAX, Swarm, named as who, type HelperView } from "./swarm";
 import { TERMINAL, TOOLS, isTool, looked, numbered, signed, snapshot, write, type Done, type Env, type Stage, type Task } from "./tools";
 import { encodeWav, hasSpeech, toBase64 } from "./wav";
 
-export interface Act { text: string; state: "run" | "ok" | "bad" }
+export interface Act { text: string; state: "run" | "ok" | "bad"; /** Still being written. */ draft?: boolean }
 export interface View {
   k: "idle" | "listening" | "thinking" | "working" | "confirm" | "done";
   /** Listening on between requests with nothing to show: only the orb beside the camera. */
@@ -73,7 +74,9 @@ const IDLE: View = { k: "idle", rest: false, dictate: false, handsFree: false, h
 /** Commands that need no model. What is to be done in a connection is never one of them. */
 const instant: typeof local = (t, k, now) => (inside(t) ? null : local(t, k, now));
 /** Only for requests that never look at the screen; a job goes on until it is done. */
-const STEPS: Record<Mode, number> = { fast: 4, normal: 14 }, TOKENS: Record<Mode, number> = { fast: 900, normal: 3000 };
+const STEPS: Record<Mode, number> = { fast: 4, normal: 14 }, TOKENS: Record<Mode, number> = { fast: 900, normal: 3000 }, ROOM = 16_000;
+/** How long somebody may think about a question before the microphone goes, and pause in the middle of the answer. */
+const ANSWER_MS = 40_000, SPELL_MS = 2400;
 /** Something that takes many looks at the screen. It has no limit on steps: it ends when it is done, or when the person ends it. */
 interface Job {
   run: number; since: number;
@@ -220,7 +223,8 @@ export class VoiceSession implements Lender {
   get mode(): Mode { return this.stage.settings.voiceMode; }
 
   private put(p: Partial<View>) {
-    const keys = (v: View) => v.k !== "idle" && !(v.rest && (v.waits || v.muted)), was = keys(this.view); this.view = { ...this.view, ...p, waits: this.doze, muted: p.muted ?? this.off, helpers: p.helpers ?? this.swarm?.views() ?? (p.acts && !p.acts.length ? [] : this.view.helpers) }; // Esc belongs to the other apps again while it only waits for its name
+    const keys = (v: View) => v.k !== "idle" && !(v.rest && (v.waits || v.muted)), was = keys(this.view); if (p.k === "done" && !p.acts && this.view.acts.some((a) => a.draft)) p = { ...p, acts: this.view.acts.filter((a) => !a.draft) };
+    this.view = { ...this.view, ...p, waits: this.doze, muted: p.muted ?? this.off, helpers: p.helpers ?? this.swarm?.views() ?? (p.acts && !p.acts.length ? [] : this.view.helpers) }; // Esc belongs to the other apps again while it only waits for its name
     if (keys(this.view) !== was) this.link.escape(!was);
     if (p.k) { this.phase++; clearTimeout(this.hideT); clearTimeout(this.resumeT); if (p.k === "done") this.resumeT = setTimeout(() => void this.after(this.phase), 60) as unknown as number; }
     this.subs.forEach((f) => f(this.view));
@@ -229,6 +233,7 @@ export class VoiceSession implements Lender {
   private async after(phase: number) {
     while (phase === this.phase && this.voice.on) await pause(60); if (phase !== this.phase) return;
     if (this.off) { if (!this.view.rest) this.hideT = setTimeout(() => this.fold(), this.linger()) as unknown as number; return; }
+    if (this.theirs && !this.visiting) this.chat = true; // Isle asked, so it listens for the answer, whatever happens after one
     if (this.chat && !this.view.dictate && this.support?.available) return this.resume();
     if (this.ear) { await pause(700); if (phase !== this.phase) return; this.deaf(); } // a last chance to say something
     this.hideT = setTimeout(() => this.idle(), this.linger()) as unknown as number;
@@ -239,13 +244,13 @@ export class VoiceSession implements Lender {
   private async resume() {
     if (this.swarm) { this.stay ||= this.chat; return this.idle(); } // while helpers work, its ear is open anyway
     if (this.off) return this.fold();
-    const stay = this.stage.settings.voiceStay; if (!this.chat || this.view.k !== "done" || stay === "once") { if (this.view.k === "done") this.idle(); return; }
+    const stay = this.stage.settings.voiceStay; if (!this.chat || this.view.k !== "done" || (stay === "once" && !this.theirs)) { if (this.view.k === "done") this.idle(); return; }
     // A recording that ends at once, over and over, means the microphone is not really there.
     this.short = performance.now() - this.began < 1500 ? this.short + 1 : 0; if (this.short > 3) return this.idle();
-    const linger = this.linger(); this.again = true;
+    const linger = this.theirs ? ANSWER_MS : this.linger(); this.again = true;
     if (this.ear && this.armed) this.adopt(""); else await this.begin(true, false); if (!this.on()) return;
     clearTimeout(this.restT); this.restT = setTimeout(() => this.settle(), linger) as unknown as number;
-    if (stay === "follow") { clearTimeout(this.quietT); this.quietT = setTimeout(() => { if (this.view.k === "listening" && !this.view.heard) this.quit(); }, linger + FOLLOW_MS) as unknown as number; }
+    if (stay !== "always") { clearTimeout(this.quietT); this.quietT = setTimeout(() => { if (this.view.k === "listening" && !this.view.heard) this.quit(); }, this.theirs ? ANSWER_MS : linger + FOLLOW_MS) as unknown as number; }
     else { clearTimeout(this.dozeT); this.dozeT = setTimeout(() => { if (this.view.k === "listening" && !this.view.heard) { this.doze = true; this.settle(); } }, linger + FOLLOW_MS) as unknown as number; }
   }
   private dozeT = 0; private openT = 0;
@@ -460,9 +465,14 @@ export class VoiceSession implements Lender {
     void this.pick("fast").then((p) => { if (p) this.link.warm(p.id, p.model, this.system(), true); }).catch(() => {});
   }
   /** Which model a request begins with (effort.ts). */
-  private who(said: string): Mode { return quickFirst(said, this.mode === "fast") ? "fast" : "normal"; }
+  /** Getting somebody ready for an exam, or making a document: from the first question to the finished files this goes to the thinking model, with room to write, whatever mode is on. */
+  private brewing = false;
+  /** Isle has asked something, so they have the word. */
+  private theirs = false;
+  private large(said: string) { return !this.visiting && (this.brewing || big(said)); }
+  private who(said: string): Mode { return !this.large(said) && quickFirst(said, this.mode === "fast") ? "fast" : "normal"; }
   /** Which of the two has a job, and when they change places. Always the strong one when the quick one cannot see. */
-  private lift(said: string, p: Model): Lift { const able = p.sees && !!p.model; return !able ? new Lift(false) : this.who(said) === "fast" ? new Lift(true) : effort(said) === "hard" ? new Lift(false) : new Lift(false, true, LEAD); }
+  private lift(said: string, p: Model): Lift { const able = p.sees && !!p.model; return !able ? new Lift(false) : this.who(said) === "fast" ? new Lift(true) : this.large(said) || effort(said) === "hard" ? new Lift(false) : new Lift(false, true, LEAD); }
   private jobs() { return jobSystem(this.stage.settings.voiceHands === "app"); }
   private system(mode: Mode = this.mode) { return system(mode, this.stage.specs(), this.stage.settings.voiceHands === "app", this.seats); }
   /** Names the engine should expect: the person's own first, then what is on the notch, then the apps they have. */
@@ -537,7 +547,8 @@ export class VoiceSession implements Lender {
   private unlean() { clearTimeout(this.leanT); const e = this.early1; if (!e) return; this.early1 = null; e.off = true; if (e.sent) this.link.cancel(e.id); }
   /** Ask the model now. What it answers waits until the request is over and turns out to be the same (`think`). */
   private guess(over = false) {
-    if (!this.may() || this.early1) return; if (this.led.busy) { this.leanT = setTimeout(() => this.guess(over), 60) as unknown as number; return; } const all = this.words(), begun = this.stage.settings.voiceGuide ? { first: [], rest: all } : lead(all, this.known()), said = begun.rest, loud = performance.now() - this.voiceAt;
+    if (!this.may() || this.early1 || (this.theirs && !over)) return; // a syllabus is told with pauses in it
+    if (this.led.busy) { this.leanT = setTimeout(() => this.guess(over), 60) as unknown as number; return; } const all = this.words(), begun = this.stage.settings.voiceGuide ? { first: [], rest: all } : lead(all, this.known()), said = begun.rest, loud = performance.now() - this.voiceAt;
     if (!over && loud < HUSH_MS) { this.leanT = setTimeout(() => this.guess(), HUSH_MS + 20 - loud) as unknown as number; return; } // still speaking, the words are late
     // Every wrong guess has cost something: two are enough, and one when it means that a running model has to start again.
     if (this.tries >= (this.turns.length && this.stage.settings.voiceBrain === "claude" ? 1 : 2) || !(over ? tokens(said).length >= 3 : ripe(said)) || HALT.test(said) || QUIET.test(said) || BYE.test(said) || DICTATE.test(said) || instant(all, this.known())) return;
@@ -554,7 +565,7 @@ export class VoiceSession implements Lender {
   private quiet(on = false) {
     clearTimeout(this.quietT); const v = this.view; if (v.k !== "listening" || !v.handsFree) return; const fast = this.mode !== "normal", from = performance.now();
     // Short when the words are a clear command or a whole sentence, long when they break off in the middle of one.
-    const ms = !v.heard ? 9000 : v.dictate ? (this.support?.sharp ? THINK_MS : PAUSE_MS) : this.sure(v.heard) ? (fast ? 400 : 550) : closed(v.heard) ? (fast ? 600 : 850) : hangs(v.heard) ? (fast ? 1250 : 1600) : fast ? 700 : 1000;
+    const ms = !v.heard ? (this.theirs ? ANSWER_MS : 9000) : this.theirs && !v.dictate && !this.answer && tokens(v.heard).length > 1 ? SPELL_MS : v.dictate ? (this.support?.sharp ? THINK_MS : PAUSE_MS) : this.sure(v.heard) ? (fast ? 400 : 550) : closed(v.heard) ? (fast ? 600 : 850) : hangs(v.heard) ? (fast ? 1250 : 1600) : fast ? 700 : 1000;
     const end = () => {
       // The words can lag behind the voice: while somebody is still talking it is not over, unless the noise goes on without words.
       const still = performance.now() - this.voiceAt; if (this.view.heard && still < Math.min(ms, 800) && performance.now() - from < 4500) { this.quietT = setTimeout(end, Math.min(ms, 800) - still + 20) as unknown as number; return; }
@@ -649,7 +660,7 @@ export class VoiceSession implements Lender {
   private known(): Known { return { prev: this.led.done[this.led.done.length - 1]?.call ?? null, screens: this.stage.screens(), current: this.stage.current(), apps: this.apps, specs: this.stage.specs(), crew: this.crew, ink: this.inked, numbers: numbered(this.link), routines: routines(), last: this.visiting ? null : this.lastCall }; }
   /** The words are known: decide and act. Also the way in for tests and the browser. */
   async handle(text: string, other = "", led = ledger()) {
-    if (this.job) { this.job = null; this.rest(); }
+    if (this.job) { this.job = null; this.rest(); } this.theirs = false;
     const run = ++this.run, whole = stripWake(text).rest.trim() || text.trim(), before = led.done, known = (): Known => ({ ...this.known(), prev: wanted[wanted.length - 1]?.call ?? null }), gone = before.length ? left(whole, before, { ...this.known(), prev: null }) : { rest: whole, kept: 0 }, wanted = before.slice(0, gone.kept);
     let said = gone.rest; this.asked = said; this.full = before.length ? whole : ""; this.part = this.partly(whole, wanted, before.slice(gone.kept)); this.moved = OPENS.test(before[before.length - 1]?.call.t ?? ""); this.forget();
     this.view = { ...this.view, dictate: false, ask: null, say: "", acts: before.length ? this.view.acts : [], ok: true, helpers: [] };
@@ -694,7 +705,7 @@ export class VoiceSession implements Lender {
   private env(said = "", run = this.run): Env { const by = this.visiting; return { stage: this.stage, link: this.link, apps: this.apps, said: by ? "" : said, ...(by ? {} : { trail: this.trail }), ...(this.seats && !by ? { swarm: { start: (t, then) => this.helpers(t, then, run), tell: (n, t) => this.swarm?.tell(n, t) ?? { ok: false, text: "No helper is at work" }, stop: (n) => { const h = this.swarm && who(this.swarm.helpers, n); if (!h) return { ok: false, text: "No such helper" }; this.swarm!.stop(h.id); return { ok: true, text: `${h.name} has stopped` }; } } } : {}) }; }
   /** What a tool that goes on by itself needs to know: may it, and how fast. */
   private solo(run: number, fast: boolean): Env["job"] { return { fast, mine: async () => run === this.run && !!this.job && (await this.turnIsMine(run, true)) && !this.job?.notes.length, note: (t) => { if (run === this.run) this.put({ say: t }); this.link.handSay(t); } }; }
-  private forget() { if (performance.now() - this.turnsAt > FORGET_MS) { this.turns = []; this.since = []; this.tainted = false; this.trail = []; this.lastCall = null; } }
+  private forget() { if (performance.now() - this.turnsAt > (this.brewing ? 3 * FORGET_MS : FORGET_MS)) { this.brewing = false; this.turns = []; this.since = []; this.tainted = false; this.trail = []; this.lastCall = null; } }
   private showChange(d: Done | null) { if (d?.ok && d.show) this.stage.reveal(d.show); }
 
   /** Run one call, asking first when it cannot be taken back. `along`: they are still speaking, so it goes on listening. `direct`: the person said exactly this, so their words are the yes. */
@@ -713,7 +724,7 @@ export class VoiceSession implements Lender {
       if (once) job?.granted.add(once);
     }
     if (run !== this.run) return { ok: false, text: "Stopped" };
-    this.put({ ...(along ? {} : { k: "working" as const }), acts: [...this.view.acts, act].slice(-5) }); const out = (OUT.has(c.t) || SEEN.test(String(c.t === "computer" && c.a.do))) && !by && this.point(); if (job || out) this.link.handSay(beside(this.link, c));
+    this.put({ ...(along ? {} : { k: "working" as const }), acts: [...this.view.acts.filter((x) => !x.draft), act].slice(-5) }); const out = (OUT.has(c.t) || SEEN.test(String(c.t === "computer" && c.a.do))) && !by && this.point(); if (job || out) this.link.handSay(beside(this.link, c));
     // Isle's own Escape would come straight back to it as "stop".
     const esc = c.t === "keys" && /(?:^|\+)\s*esc(?:ape)?\s*$/i.test(String(c.a.combo ?? "")); if (esc) { this.link.escape(false); await new Promise((r) => setTimeout(r, 50)); }
     let d: Done; try { d = await tool.run(c.a, env); } catch (e) { d = { ok: false, text: say(e, "That did not work") }; }
@@ -925,7 +936,7 @@ export class VoiceSession implements Lender {
 
   /** Puts together what the model is asked. When it is about the screen, and Isle may look, it sees it straight away: that saves asking for it. */
   private async plan(said: string, other: string, p: Model, front: string | null, own: boolean): Promise<Plan> {
-    const s = this.stage.settings, by = this.visiting, had = by ? [] : this.turns, mode = this.mode, before = `${this.since.length && !by ? `Before this:\n${this.since.join("\n")}\n` : ""}${by ? "" : this.part}`, mine = s.voiceRemember && !by ? recall(front) : "";
+    const s = this.stage.settings, by = this.visiting, had = by ? [] : this.turns, wide = (this.wide = this.large(said)), mode: Mode = wide ? "normal" : this.mode, before = `${this.since.length && !by ? `Before this:\n${this.since.join("\n")}\n` : ""}${by ? "" : this.part}`, mine = s.voiceRemember && !by ? recall(front) : "";
     const ask = `<now>\n${state(this.stage, front)}\n${this.swarm ? `helpers at work: ${this.swarm.views().map((v) => `${v.name} (${v.state === "work" ? v.text || "working" : v.state})`).join(", ")}\n` : ""}${mine ? `${mine}\n` : ""}${s.voiceGuide ? "they want to be shown how, never have it done: point and explain with show and draw, one step at a time, and do not click or type yourself\n" : ""}${before}</now>\n${said}${other ? `\n(a second listener heard: ${other})` : ""}`;
     const plain = (): Plan => {
       // What the conversation has been told already need not be told again.
@@ -942,7 +953,9 @@ export class VoiceSession implements Lender {
   }
   /** What this job needs to know beyond the usual. */
   private tips(said: string, front: string | null, told = "") { return tips(this.stage.settings.voiceGuide ? `${said} (show how)` : said, front ?? "", [told.includes("\nFILES\n") ? "files" : "", told.includes("\nCODING AGENTS\n") ? "agents" : "", told.includes("\nCONNECTIONS\n") ? "connections" : ""]); }
-  private request(id: string, p: Model, sys: string, turns: Turn[], mode: Mode, job: boolean) { return this.link.ask({ id, provider: p.id, model: p.model, system: sys, turns: p.id === "claude" ? turns : slim(turns), max_tokens: TOKENS[mode], what: job ? "job" : "ask", day: isoDay(), hour: new Date().getHours() }); }
+  /** The request on its way makes something long. */
+  private wide = false;
+  private request(id: string, p: Model, sys: string, turns: Turn[], mode: Mode, job: boolean) { return this.link.ask({ id, provider: p.id, model: p.model, system: sys, turns: p.id === "claude" ? turns : slim(turns), max_tokens: this.wide ? ROOM : TOKENS[mode], what: job ? "job" : "ask", day: isoDay(), hour: new Date().getHours() }); }
 
   private async think(said: string, run: number, other = "", shown = said) {
     const s = this.stage.settings, from = this.partialAt && performance.now() - this.partialAt < 8000 ? this.partialAt : performance.now(); this.talked = ""; this.phone(); this.put({ k: "thinking", heard: (shown === said && this.full) || shown }); void this.hark(); this.link.brisk(this.mode === "fast");
@@ -1048,7 +1061,8 @@ export class VoiceSession implements Lender {
     while (this.turns.length > 10 || this.turns.reduce((n, t) => n + t.text.length, 0) > 9_000) { const next = this.turns.findIndex((t, i) => i > 0 && t.role === "user" && !t.text.startsWith("<results>")); this.turns = next > 0 ? this.turns.slice(next) : []; if (!this.turns.length) break; }
     this.showChange(last);
     if (overheard && !words && !this.view.acts.length) { this.diary.drop(); return this.hush(); }
-    const allBad = this.view.acts.length > 0 && this.view.acts.every((a) => a.state === "bad");
+    const allBad = this.view.acts.length > 0 && this.view.acts.every((a) => a.state === "bad"), made = this.here?.calls.some((c) => /^(?:file\.(?:pdf|sheet|write)|tasks\.add)$/.test(c.t));
+    this.brewing = !made && (this.brewing || big(said)) && asking(words); this.theirs = asking(words); // a question of its own: whoever is asked may take a while
     this.end({ say: words || (!this.view.acts.length ? "I did not catch that" : ""), ok: !allBad });
   }
 
@@ -1102,6 +1116,12 @@ export class VoiceSession implements Lender {
     return { changed: !!see?.changed };
   }
 
+  /** Something long is being written, which takes a while: what it is, and how far it is. */
+  private drafting(o: { t: string; text: string } | null, run: number) {
+    if (run !== this.run || this.view.k === "confirm" || !o || !/^(?:file\.(?:pdf|write|sheet)|tasks\.add)$/.test(o.t) || o.text.length < 60) return;
+    const name = o.text.slice(0, 300).match(/"(?:name|about)"\s*:\s*"([^"]{1,60})"/)?.[1], pages = o.t === "file.pdf" ? Math.floor(o.text.length / 3200) + 1 : 0, text = o.t === "tasks.add" ? "Writing your to-do list" : `Writing ${name ?? "it"}${pages > 1 ? `, page ${pages}` : ""}`, had = this.view.acts.find((x) => x.draft);
+    if (had?.text !== text) this.put({ k: "working", acts: [...this.view.acts.filter((x) => !x.draft), { text, state: "run" as const, draft: true }].slice(-5) });
+  }
   private stream(p: Model, sys: string, turns: Turn[], line: (l: Line) => void, run: number, mode: Mode, talk: () => boolean = () => false, early = ""): Promise<string> {
     return new Promise((res, rej) => {
       const id = early || `v${run}-${Math.random().toString(36).slice(2, 8)}`, rd = new LineReader(isTool); let raw = "", said = "";
@@ -1112,7 +1132,7 @@ export class VoiceSession implements Lender {
         if (e.t === "delta") {
           clearTimeout(t); t = stuck(); raw += e.text;
           for (const l of rd.push(e.text)) { if (l.k === "say") said += (said ? "\n" : "") + l.text; else if (this.job) said = ""; line(l); }
-          const tail = rd.tail(); if (tail && !/^\s*\(/.test(tail) && run === this.run && this.view.k !== "confirm" && !this.job?.held) this.put({ say: (said ? `${said}\n` : "") + tail });
+          this.drafting(rd.open(), run); const tail = rd.tail(); if (tail && !/^\s*\(/.test(tail) && run === this.run && this.view.k !== "confirm" && !this.job?.held) this.put({ say: (said ? `${said}\n` : "") + tail });
           if (run === this.run && this.view.k !== "confirm" && !this.job?.held && talk()) this.follow(!tail || /^\s*\(/.test(tail) ? (said && !/^\s*\(/.test(said) ? `${said}\n` : "") : `${said ? `${said}\n` : ""}${tail}`);
         } else if (e.t === "done") { finish(); rd.end().forEach(line); res(raw); } else { finish(); rej(new Error(e.text)); }
       };

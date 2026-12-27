@@ -69,6 +69,7 @@ export const CATALOG: CatalogEntry[] = [
   e("today", "Agents today", "agents", "chart", "#AF52DE", "mf", "m", "Sessions today, in numbers", { words: ["usage", "tokens"] }),
 
   e("thismac", "This Mac", "system", "computer", "#8E8E93", "mf", "m", "Disk, battery, CPU and memory", { words: ["system", "disk", "battery"] }),
+  e("cleanup", "Clean up", "system", "bolt", "#34C759", "sml", "m", "Free space in one press", { words: ["storage", "disk", "space", "cache", "clean", "memory", "trash"] }),
   e("system", "System", "system", "cpu", "#8E8E93", "sm", "s", "CPU, memory and network"),
   e("awake", "Keep awake", "system", "awake", "#A2845E", "sm", "s", "Stops the computer sleeping", { words: ["sleep", "caffeine"] }),
   e("notifications", "Notifications", "system", "bell", "#FF3B30", "sml", "s", "What asked for your attention"),

@@ -6,7 +6,7 @@ export interface Call { t: string; a: Record<string, unknown> }
 export type Line = { k: "call"; call: Call } | { k: "say"; text: string } | { k: "bad"; name: string };
 
 const HEAD = /^[\s>*`-]*([a-z]+(?:[._][a-z]+)*)\s*(\{[\s\S]*)?$/;
-const MAX_HELD = 24_000;
+const MAX_HELD = 200_000;
 
 export class LineReader {
   private buf = "";
@@ -22,6 +22,9 @@ export class LineReader {
   end(): Line[] { const out: Line[] = [], l = this.buf; this.buf = ""; this.line(l, out, true); return out; }
   /** Words of the line still being written, or empty while it looks like a command. */
   tail(): string { const t = this.buf.trimStart(); return this.held || !t || /^[`{>*-]/.test(t) || /^[a-z._]+\s*(\{[\s\S]*)?$/.test(t) || this.isCall(t) ? "" : t; }
+
+  /** The command that is still being written, as far as it has come. */
+  open(): { t: string; text: string } | null { const l = this.held || this.buf, m = l.length > 40 ? l.trimStart().match(/^[>*`-]*\s*([a-z]+(?:[._][a-z]+)*)\s*\{/) : null; return m && this.known(m[1]!) ? { t: m[1]!, text: l } : null; }
 
   private isCall(l: string) { const m = l.match(HEAD); return !!m && !!m[2] && this.known(m[1]!); }
   private line(l: string, out: Line[], last: boolean) {

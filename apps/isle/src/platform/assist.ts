@@ -24,10 +24,15 @@ export interface UsedBook { days: Record<string, UsedRow[]> }
 /** What the system lets Isle do. `reopen`: something was allowed that counts only once Isle has started again. */
 export interface Access { touch: boolean; see: boolean; reopen: boolean }
 export interface FileItem { path: string; folder: boolean; bytes: number }
+/** One sheet of an Excel file. `looks`: "date", "%", a currency sign or nothing, for each column. */
+export interface Sheet { name: string; head: string[]; looks: string[]; rows: (string | number | boolean)[][]; total: boolean }
 /** Files, always inside the person's own folders; nothing is overwritten and "trash" can be undone (src-tauri/src/files.rs). */
 export interface Files {
   write(folder: string, name: string, text: string): Promise<string>;
   pdf(folder: string, name: string, html: string): Promise<string>;
+  sheet(folder: string, name: string, sheets: Sheet[]): Promise<string>;
+  /** Smaller or other copies beside the first ones. `path` may be "selected". `width` and `kb`: 0 for no wish. */
+  image(path: string, how: { to: string; width: number; kb: number }): Promise<{ path: string; was: number; now: number }[]>;
   find(name: string): Promise<FileItem[]>;
   list(folder: string): Promise<FileItem[]>;
   read(path: string): Promise<string>;
@@ -194,6 +199,7 @@ const nativeLink = (call: Call): AssistLink => ({
   brisk: (on) => { void call("hand_brisk", { on }).catch(() => {}); },
   files: {
     write: (folder, name, text) => call("file_write", { folder, name, text }), pdf: (folder, name, html) => call("file_pdf", { folder, name, html }),
+    sheet: (folder, name, sheets) => call("file_sheet", { folder, name, sheets }), image: (path, how) => call("file_image", { path, how }),
     find: (name) => call("file_find", { name }), list: (folder) => call("file_list", { folder }), read: (path) => call("file_read", { path }),
     move: (from, to, copy) => call("file_move", { from, to, copy }), trash: (path) => call("file_trash", { path }), folder: (path) => call("folder_make", { path }), open: (path, show) => call("file_open", { path, show }),
   },
@@ -260,7 +266,7 @@ export function demoAssist(): AssistLink & { did: string[]; reply: string[]; hea
     access: async (): Promise<Access> => ({ touch: true, see: true, reopen: false }), restart: () => { did.push("restart"); }, hand: () => {}, arrive: () => {}, computer: async (what: string, to: number, of: string) => { await note(["computer", what, to || "", of].filter(Boolean).join(" ")); return "Done"; }, handSay: (_t: string, _stay?: boolean) => {}, draw: async (m: Drawn[], add: boolean) => { await note(`draw${add ? " more" : ""} ${m.map((x) => `${x.kind} ${x.n ?? x.at.join(",")}${x.text ? ` ${x.text}` : ""}`).join("; ")}`); }, wipe: () => { did.push("wipe"); }, onCall: async () => false,
     menu: async (p: string[]) => { await note(`menu ${p.join(" > ")}`); return p.join(" > "); }, locked: async () => false, brisk: () => {}, board: async (): Promise<Uint8Array> => { throw new Error("no picture"); }, wake: () => {},
     files: {
-      write: async (f: string, n: string, _t: string) => { await note(`write ${f}/${n}`); return `~/${f || "Downloads"}/${n}`; }, pdf: async (f: string, n: string, _h: string) => { await note(`pdf ${f}/${n}`); return `~/${f || "Downloads"}/${n}.pdf`; },
+      write: async (f: string, n: string, _t: string) => { await note(`write ${f}/${n}`); return `~/${f || "Downloads"}/${n}`; }, sheet: async (f: string, n: string, _s: Sheet[]) => { await note(`sheet ${f}/${n}`); return `~/${f || "Downloads"}/${n}.xlsx`; }, image: async (p: string, h: { to: string; width: number; kb: number }) => { await note(`image ${[p, h.to, h.width || "", h.kb || ""].filter(Boolean).join(" ")}`); return [{ path: "~/Desktop/Beach small.jpg", was: 4_200_000, now: 610_000 }]; }, pdf: async (f: string, n: string, _h: string) => { await note(`pdf ${f}/${n}`); return `~/${f || "Downloads"}/${n}.pdf`; },
       find: async (n: string): Promise<FileItem[]> => [{ path: `~/Documents/${n}.pdf`, folder: false, bytes: 48_000 }], list: async (): Promise<FileItem[]> => [], read: async () => "Hello", move: async (a: string, b: string, c: boolean) => { await note(`${c ? "copy" : "move"} ${a} ${b}`); return b; },
       trash: async (p: string) => { await note(`trash ${p}`); return p; }, folder: async (p: string) => { await note(`folder ${p}`); return p; }, open: async (p: string, s: boolean) => { await note(`${s ? "show" : "open"} ${p}`); return p; },
     } as Files,

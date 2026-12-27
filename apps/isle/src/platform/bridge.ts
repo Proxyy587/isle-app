@@ -4,6 +4,17 @@
 import { demoAssist, nativeAssist, type AssistLink } from "./assist";
 import { shareDemo } from "./share-demo";
 import type { Reply, Visit } from "../voice/guest";
+import type { CleanReport } from "../widgets/cleanup/store";
+
+/** A pretend disk for the browser and the tests. */
+const demoClean = () => {
+  let groups = [{ id: "caches", name: "App caches", about: "Copies that apps make again. Open apps are left alone", bytes: 2_400_000_000, trash: false }, { id: "dev", name: "Developer leftovers", about: "Builds and packages that are fetched again when needed", bytes: 3_180_000_000, trash: false }, { id: "logs", name: "Logs and temporary files", about: "Older than a week", bytes: 84_000_000, trash: false }, { id: "installers", name: "Old installers", about: "In Downloads for over a week. They go to the Trash", bytes: 410_000_000, trash: true }], free = 182_000_000_000;
+  return {
+    scan: async (): Promise<CleanReport> => ({ total: 494_000_000_000, free, groups: [...groups], big: [{ path: "~/Movies/Holiday.mov", bytes: 6_900_000_000 }, { path: "~/Downloads/dataset.zip", bytes: 2_100_000_000 }], busy: [{ name: "Safari", bytes: 3_100_000_000, cpu: 12 }, { name: "Figma", bytes: 1_600_000_000, cpu: 3 }], trash: null }),
+    run: async (ids: string[]) => { const go = groups.filter((g) => ids.includes(g.id)), n = (l: typeof go) => l.reduce((x, g) => x + g.bytes, 0), bytes = n(go.filter((g) => !g.trash)); groups = groups.filter((g) => !go.includes(g)); free += bytes; return { bytes, trashed: n(go.filter((g) => g.trash)), left: 0 }; },
+    trash: async () => {},
+  };
+};
 
 export interface Pointer { x: number; y: number; inside: boolean; down?: boolean }
 export interface Media { title: string; artist: string; album?: string; playing: boolean; position: number; duration: number; art?: string; app?: string;
@@ -126,6 +137,8 @@ export interface Bridge {
   awake(): Promise<AwakeState>;
   /** Main disk size and free space in GB. */
   disk(): Promise<Disk | null>;
+  /** What can go from this computer, clearing it, and emptying the Trash (src-tauri/src/clean.rs). */
+  clean: { scan(): Promise<CleanReport>; run(ids: string[]): Promise<{ bytes: number; trashed: number; left: number }>; trash(): Promise<void> };
   /** AI harnesses running on this computer (a process-list scan; never reads their files). */
   agentScan(): Promise<AgentProc[]>;
   quit(): void;
@@ -266,6 +279,7 @@ function browserBridge(): Bridge {
     setAwake: async (on, secs) => { if (!demo) return { on: false, untilMs: null, supported: false }; demoAwake = on ? { on: true, untilMs: secs ? Date.now() + secs * 1000 : null, supported: true } : { on: false, untilMs: null, supported: true }; return demoAwake; },
     awake: async () => { if (!demo) return { on: false, untilMs: null, supported: false }; if (demoAwake.untilMs && demoAwake.untilMs < Date.now()) demoAwake = { on: false, untilMs: null, supported: true }; return demoAwake; },
     disk: async () => (demo ? { total: 494, free: 182 } : null),
+    clean: demoClean(),
     agentScan: async () => (demo ? [{ pid: 4101, harness: "claude", name: "Claude Code", cwd: "/Users/you/Developer/isle", cpu: 14, runSecs: 1260, background: false }, { pid: 4188, harness: "codex", name: "Codex", cwd: "/Users/you/Developer/api", cpu: 0.4, runSecs: 5400, background: false }] : []),
     quit() {},
     onUpdate(cb) {
@@ -379,6 +393,7 @@ function tauriBridge(): Bridge {
     stats: () => call<Stats | null>("stats").catch(() => null),
     battery: () => call<Battery | null>("battery").catch(() => null),
     disk: () => call<Disk | null>("disk").catch(() => null),
+    clean: { scan: () => call("clean_scan"), run: (ids) => call("clean_run", { ids }), trash: () => call("clean_trash") },
     setAwake: (on, secs) => call<AwakeState>("keep_awake", { on, secs: secs ?? null }).catch(() => ({ on: false, untilMs: null, supported: false })),
     awake: () => call<AwakeState>("keep_awake_status").catch(() => ({ on: false, untilMs: null, supported: false })),
     agentScan: () => call<AgentProc[]>("agent_scan").catch(() => []),
