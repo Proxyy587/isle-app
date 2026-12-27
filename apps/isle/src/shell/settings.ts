@@ -257,7 +257,7 @@ export const DEFAULTS: Settings = {
   brightnessGlance: true,
   powerGlance: true,
   deviceGlance: true,
-  songGlance: true,
+  songGlance: false,
   calendarGlance: true,
   calendarLead: 10,
   swipeSkip: true,
@@ -379,7 +379,9 @@ export function normalize(raw: unknown): Settings {
   if (!/^[A-Za-z-]{0,12}$/.test(n.voiceLang)) n.voiceLang = "";
   n.pack = n.pack.slice(0, 24);
   n.voiceVocab = n.voiceVocab.slice(0, 400);
-  n.pagesSeen = ["v10", "v13", "v14", "v15", "v16"];
+  // v17: a new song no longer shows itself. The cover beside the camera is enough, unless somebody wants more.
+  if (!(o.pagesSeen as string[] | undefined)?.includes?.("v17")) n.songGlance = false;
+  n.pagesSeen = ["v10", "v13", "v14", "v15", "v16", "v17"];
   return n;
 }
 
