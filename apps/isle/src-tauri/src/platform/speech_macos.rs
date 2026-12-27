@@ -856,6 +856,11 @@ unsafe fn recogniser(lang: &str) -> Result<(Obj, bool), String> {
     Err("macOS cannot turn this language into text".into())
 }
 
+/// The page of System Settings with the switch that only the person can turn.
+pub fn open_settings(which: &str) -> Result<(), String> {
+    super::control::open_url(match which { "speech" => "x-apple.systempreferences:com.apple.preference.security?Privacy_SpeechRecognition", "sound" => "x-apple.systempreferences:com.apple.Sound-Settings.extension", _ => "x-apple.systempreferences:com.apple.preference.security?Privacy_Microphone" })
+}
+
 pub fn support() -> SpeechSupport {
     autoreleasepool(|_| {
         let (speech, mic) = (speech_status(), mic_status());

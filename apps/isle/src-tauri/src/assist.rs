@@ -26,6 +26,9 @@ pub async fn speech_stop() { let _ = off(|| { speech::stop(); Ok(()) }).await; }
 pub async fn speech_cancel() { let _ = off(|| { speech::cancel(); Ok(()) }).await; }
 #[tauri::command]
 pub async fn say(text: String, voice: String) { let _ = off(move || { if text.is_empty() { speech::say_stop() } else { speech::say(&text.chars().take(1500).collect::<String>(), &voice) } Ok(()) }).await; }
+/// Open the system's own page for the microphone, for speech or for sound.
+#[tauri::command]
+pub async fn speech_settings(which: String) -> Result<(), String> { off(move || speech::open_settings(&which)).await }
 #[tauri::command]
 pub fn saying() -> bool { speech::saying() }
 
