@@ -153,6 +153,8 @@ fn serve(conn: TcpStream, app: AppHandle, asks: Arc<Asks>, guests: Arc<crate::gu
         }
         return;
     }
+    // What an agent has used of its plan (limits.rs). Only the numbers go on.
+    if v["kind"] == "status" { if let Some(u) = crate::limits::checked(&v["use"]) { let _ = app.emit("isle://agent-use", u); } return; }
     if v["kind"] == "tool" { return crate::guest::serve(conn, app, guests, &v, n); }
     let s = |k: &str| v[k].as_str().unwrap_or("").chars().take(300).collect::<String>();
     if s("session") != TEST {

@@ -10,9 +10,9 @@ import "./cleanup.css";
 const HOT = 0.9;
 register({
   id: "cleanup",
-  mount(el, ctx) {
+  mount(el, ctx, size) {
     const off = new Set<string>(); let state: "" | "run" | "trash?" | "trash" = "", said = "", alive = true, saidT = 0;
-    el.classList.add("cu"); el.innerHTML = `<div class="w-top"><span class="w-head">Clean up</span><button class="wlink" data-again title="Look again">Look again</button></div><div class="w-body cu-b"></div>`;
+    el.classList.add("cu"); el.dataset.size = size; el.innerHTML = `<div class="w-top"><span class="w-head">Clean up</span><button class="wlink" data-again title="Look again">Look again</button></div><div class="w-body cu-b"></div>`;
     const b = el.querySelector<HTMLElement>(".cu-b")!, again = el.querySelector<HTMLButtonElement>("[data-again]")!;
     const wanted = (r: CleanReport) => r.groups.filter((g) => !off.has(g.id));
     const row = (r: CleanReport) => r.groups.map((g) => { const on = !off.has(g.id); return `<button class="cu-r" role="checkbox" aria-checked="${on}" data-g="${g.id}" title="${esc(g.about)}"><i></i><span>${esc(g.name)}<small>${esc(g.about)}</small></span><b class="tnum">${amount(g.bytes)}</b></button>`; }).join("");

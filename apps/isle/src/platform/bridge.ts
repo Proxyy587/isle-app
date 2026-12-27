@@ -7,8 +7,15 @@ import type { Reply, Visit } from "../voice/guest";
 import type { CleanReport } from "../widgets/cleanup/store";
 
 /** A pretend disk for the browser and the tests. */
+const demoUses = (): Bridge["uses"] => {
+  const now = Date.now() / 1000, day = (n: number) => { const d = new Date(); d.setDate(d.getDate() - n); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; };
+  return {
+    onUse: (f) => { setTimeout(() => f({ agent: "claude", session: "demo", model: "Opus", folder: "isle", cost: 6.4, context: 61, windows: [{ mins: 300, used: 28, resets: now + 2 * 3600 }, { mins: 10080, used: 41, resets: now + 4 * 86400 }], days: Object.fromEntries([3.1, 5.8, 0, 2.2, 7.9, 4.6].map((c, i) => [day(6 - i), c])) }), 300); },
+    codex: async () => ({ agent: "codex", plan: "plus", windows: [{ mins: 300, used: 84, resets: now + 40 * 60 }, { mins: 10080, used: 52, resets: now + 2 * 86400 }], days: Object.fromEntries([310_000, 0, 1_240_000, 860_000, 402_000, 1_620_000, 730_000].map((c, i) => [day(6 - i), c])) }),
+  };
+};
 const demoClean = () => {
-  let groups = [{ id: "caches", name: "App caches", about: "Copies that apps make again. Open apps are left alone", bytes: 2_400_000_000, trash: false }, { id: "dev", name: "Developer leftovers", about: "Builds and packages that are fetched again when needed", bytes: 3_180_000_000, trash: false }, { id: "logs", name: "Logs and temporary files", about: "Older than a week", bytes: 84_000_000, trash: false }, { id: "installers", name: "Old installers", about: "In Downloads for over a week. They go to the Trash", bytes: 410_000_000, trash: true }], free = 182_000_000_000;
+  let groups = [{ id: "caches", name: "App caches", about: "Copies that apps make again. Open apps are left alone", bytes: 2_400_000_000, trash: false }, { id: "dev", name: "Developer", about: "Builds and packages that are fetched again when needed", bytes: 3_180_000_000, trash: false }, { id: "logs", name: "Logs", about: "Older than a week", bytes: 84_000_000, trash: false }, { id: "installers", name: "Installers", about: "In Downloads for over a week. They go to the Trash", bytes: 410_000_000, trash: true }], free = 182_000_000_000;
   return {
     scan: async (): Promise<CleanReport> => ({ total: 494_000_000_000, free, groups: [...groups], big: [{ path: "~/Movies/Holiday.mov", bytes: 6_900_000_000 }, { path: "~/Downloads/dataset.zip", bytes: 2_100_000_000 }], busy: [{ name: "Safari", bytes: 3_100_000_000, cpu: 12 }, { name: "Figma", bytes: 1_600_000_000, cpu: 3 }], trash: null }),
     run: async (ids: string[]) => { const go = groups.filter((g) => ids.includes(g.id)), n = (l: typeof go) => l.reduce((x, g) => x + g.bytes, 0), bytes = n(go.filter((g) => !g.trash)); groups = groups.filter((g) => !go.includes(g)); free += bytes; return { bytes, trashed: n(go.filter((g) => g.trash)), left: 0 }; },
@@ -73,13 +80,15 @@ export interface ShareLink {
 
 /** A coding agent asking permission, relayed by the hook that Isle itself hosts (docs/isle/approvals.md). */
 export interface AgentAsk { id: string; session: string; cwd: string; tool: string; summary: string }
+/** What an agent says about its own plan. `resets` is in seconds or milliseconds, whichever the agent uses. */
+export interface AgentUse { agent: string; session?: string; model?: string; folder?: string; cost?: number | null; context?: number | null; plan?: string | null; windows: { mins: number | null; used: number; resets: number | null }[]; days?: Record<string, number> }
 export interface AskLink {
   onAsk(cb: (a: AgentAsk) => void): void;
   /** The question is over (answered, timed out, or answered in the terminal). */
   onDone(cb: (id: string) => void): void;
   answer(id: string, allow: boolean): void;
   /** `connected`: an agent has asked through this copy of Isle before. `command`: what goes in the agent's own settings. */
-  info(): Promise<{ listening: boolean; connected: boolean; command: string; /** This program, as others start it. */ exe: string }>;
+  info(): Promise<{ listening: boolean; connected: boolean; command: string; /** This program, as others start it. */ exe: string; /** What Claude Code runs as its status line, so it can say how much of the plan is used. */ status: string }>;
   /** Sends a pretend question through the real hook and gives back the answer. */
   test(): Promise<"allow" | "deny" | "none" | "failed">;
 }
@@ -95,6 +104,8 @@ export interface Bridge {
   /** Hearing, speaking, models, and acting in other apps (assist.ts). */
   assist: AssistLink;
   asks: AskLink;
+  /** Claude Code tells after every answer; Codex is asked, and is `null` when it is not installed. */
+  uses: { onUse(cb: (u: AgentUse) => void): void; codex(): Promise<AgentUse | null> };
   /** Calls from other agents that use Isle as a tool, or null where there are none. */
   tools: { onCall(f: (v: Visit) => void): void; onGone(f: (id: string) => void): void; answer(id: string, r: Reply): void } | null;
   /** Line transport to belayd (Belay's engine), when this shell can reach it. */
@@ -231,8 +242,9 @@ function browserBridge(): Bridge {
       onAsk: (f) => askCbs.push(f), onDone: (f) => doneCbs.push(f),
       answer: (id, allow) => { doneCbs.forEach((f) => f(id)); answers.get(id)?.(allow ? "allow" : "deny"); answers.delete(id); },
       test: () => new Promise((res) => { const id = `h:demo:${Date.now()}`; answers.set(id, res); askCbs.forEach((f) => f({ id, session: "test", cwd: "Test question", tool: "Bash", summary: "echo hello from Isle" })); }),
-      info: async () => ({ listening: true, connected: false, command: '"/Applications/Isle.app/Contents/MacOS/isle" --isle-hook', exe: "/Applications/Isle.app/Contents/MacOS/isle" }),
+      info: async () => ({ listening: true, connected: false, command: '"/Applications/Isle.app/Contents/MacOS/isle" --isle-hook', exe: "/Applications/Isle.app/Contents/MacOS/isle", status: '"/Applications/Isle.app/Contents/MacOS/isle" --isle-status' }),
     },
+    uses: demoUses(),
     tools: null,
     belayd: null,
     native: false,
@@ -355,6 +367,7 @@ function tauriBridge(): Bridge {
       info: () => call("hook_info"),
       test: () => call("hook_test"),
     },
+    uses: { onUse: (f) => { import("@tauri-apps/api/event").then(({ listen }) => listen<AgentUse>("isle://agent-use", (e) => f(e.payload))); }, codex: () => call("codex_use") },
     tools: {
       onCall: (f) => { import("@tauri-apps/api/event").then(({ listen }) => listen<Visit>("isle://tool", (e) => f(e.payload))); },
       onGone: (f) => { import("@tauri-apps/api/event").then(({ listen }) => listen<string>("isle://tool-gone", (e) => f(e.payload))); },
