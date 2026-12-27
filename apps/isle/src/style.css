@@ -1422,3 +1422,21 @@ html:is([data-theme=pixel], [data-theme=harbour]) :is(.ubar i, .usplit i, .ukey 
 .fb-ft { display: flex; align-items: center; justify-content: space-between; gap: 14px; min-height: 28px; } .fb-ft span { font-size: 11px; line-height: 1.35; color: var(--ink2); padding-left: 13px; text-wrap: pretty; } .fb-ft .bad { color: var(--warm); } .fb-ft .chip { flex: none; } .fb-ft .chip:disabled { opacity: .4; pointer-events: none; }
 .fb-done { display: grid; justify-items: center; align-content: center; gap: 4px; min-height: 190px; text-align: center; } .fb-done i { display: grid; place-items: center; width: 46px; height: 46px; margin-bottom: 8px; border-radius: 50%; color: var(--live); background: color-mix(in srgb, var(--live) 18%, transparent); } .fb-done i svg { width: 24px; height: 24px; } .fb-done b { font-size: 16px; font-weight: 600; } .fb-done span { font-size: 12px; color: var(--ink2); }
 html[data-theme=pixel] :is(.fb-box, .fb-hd > i, .fb-pic img, .fb-add, .fb .stext, .fb-done i, .fb-pic button) { border-radius: 0; }
+
+/* Smart paste: the short list in the notch. */
+.sp { display: grid; gap: 10px; padding: 4px 2px 2px; }
+.sp svg { fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.sp-hd { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 10px; padding-left: 8px; }
+.sp-hd > div { display: grid; min-width: 0; } .sp-hd b { font-size: 15px; font-weight: 600; letter-spacing: -.01em; } .sp-hd span { overflow: hidden; font-size: 11.5px; color: var(--ink2); text-overflow: ellipsis; white-space: nowrap; }
+.sp kbd { display: grid; place-items: center; min-width: 20px; height: 20px; border-radius: 6px; background: var(--t2); color: var(--ink2); font: 600 11px/1 inherit; font-family: inherit; font-variant-numeric: tabular-nums; }
+.sp-l { display: grid; gap: 2px; }
+.sp-r { display: grid; grid-template-columns: 28px minmax(0, 1fr) auto auto; align-items: center; gap: 10px; width: 100%; min-height: 40px; padding: 5px 9px 5px 7px; border-radius: 12px; color: var(--ink); text-align: left; }
+.sp-r.two { grid-template-columns: 34px minmax(0, 1fr) auto; min-height: 62px; padding: 10px 11px; }
+.sp-r > i { display: grid; place-items: center; width: 28px; height: 28px; border-radius: 9px; background: var(--t1); color: var(--ink2); } .sp-r svg { width: 15px; height: 15px; } .sp-r.two > i { width: 34px; height: 34px; border-radius: 11px; } .sp-r.two svg { width: 18px; height: 18px; }
+.sp-r em { width: 14px; height: 14px; border-radius: 5px; box-shadow: inset 0 0 0 1px rgb(255 255 255 / .18); }
+.sp-r > span { display: grid; min-width: 0; } .sp-r b { overflow: hidden; font-size: 13px; font-weight: 500; text-overflow: ellipsis; white-space: nowrap; } .sp-r small { font-size: 11px; line-height: 1.4; color: var(--ink2); } .sp-r.two b { font-weight: 600; } .sp-r time { font-size: 11px; color: var(--ink3); }
+.sp [role=option][aria-selected=true] { background: color-mix(in srgb, var(--accent) 20%, transparent); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 42%, transparent); }
+.sp-r[aria-selected=true] > i { background: color-mix(in srgb, var(--accent) 24%, transparent); color: var(--accent); } .sp [aria-selected=true] kbd { background: var(--ink); color: #000; }
+.sp-p { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; } .sp-p > button { position: relative; height: 92px; padding: 5px; border-radius: 13px; background: var(--t1); } .sp-p img { display: block; width: 100%; height: 100%; border-radius: 9px; object-fit: cover; } .sp-p kbd { position: absolute; right: 9px; bottom: 9px; background: rgb(0 0 0 / .66); color: #fff; }
+.sp-go { display: flex; align-items: center; gap: 12px; padding: 2px 8px 6px; } .sp-go span { font-size: 11.5px; color: var(--ink2); }
+html[data-theme=pixel] .sp :is(.sp-r, i, em, kbd, img, .sp-p > button) { border-radius: 0; }

@@ -27,6 +27,7 @@ import { screenPage, widgetPage } from "../pages/screen";
 import { editorPage, editScreen } from "../pages/editor";
 import { newsDue, newsPage } from "../pages/news";
 import { feedbackPage } from "../pages/feedback";
+import { pastePage } from "../pages/paste";
 import { entry } from "../widgets/catalog";
 import { beat } from "./beat";
 import { music } from "./music";
@@ -117,7 +118,7 @@ export class Island {
   readonly ctx: PageCtx;
 
   constructor(private stage: HTMLElement, private settings: Settings, settingsPage: Page) {
-    for (const p of [settingsPage, introPage, packPage, editorPage, newsPage, feedbackPage]) this.all.set(p.id, p);
+    for (const p of [settingsPage, introPage, packPage, editorPage, newsPage, feedbackPage, pastePage]) this.all.set(p.id, p);
     settings.pages = screens.ids(); screens.subscribe(() => this.onScreens());
     this.ctx = {
       settings, update: (patch) => this.update(patch),
@@ -650,6 +651,8 @@ export class Island {
   }
   private lastScreen = "";
   /** The screen in front, or the last one that was (Settings and the editor are not screens). */
+  /** The page in view, a dialog included. */
+  pageId(): string { return this.cur?.page.id ?? ""; }
   screenId(): string { const id = this.cur?.page.id ?? ""; if (screens.get(id)) this.lastScreen = id; return screens.get(this.lastScreen) ? this.lastScreen : screens.ids()[0]!; }
   /** Escape or a voice command closes the island. */
   close() { this.machine.escape(); }

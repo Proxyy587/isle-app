@@ -650,6 +650,19 @@ use std::sync::atomic::AtomicU32;
 static KEYS_THREAD: AtomicU32 = AtomicU32::new(0);
 /// Posted to that thread: wParam 1 takes the Escape key, 0 gives it back.
 const TAKE_ESCAPE: u32 = 0x8000 + 0x15; // WM_APP + n
+/// wParam: 1 takes the shortcut for pasting, 2 also the keys for picking.
+const TAKE_PASTE: u32 = 0x8000 + 0x16;
+/// (id, key, what the page hears). The first is Ctrl+Alt+P; the others are only taken while there is something to pick.
+const PASTE_KEYS: [(usize, u32, &str); 12] = [(20, 'P' as u32, "text"), (21, '1' as u32, "1"), (22, '2' as u32, "2"), (23, '3' as u32, "3"), (24, '4' as u32, "4"), (25, '5' as u32, "5"), (26, '6' as u32, "6"), (27, 0x0D, "enter"), (28, 0x26, "up"), (29, 0x28, "down"), (30, 0x25, "left"), (31, 0x27, "right")];
+/// `on`: the shortcut. `pick`: also the numbers, arrows and Enter, for half a minute at most. Escape comes with `escape_hotkey`.
+pub fn paste_hotkeys(app: &AppHandle, on: bool, pick: bool) {
+    use windows::Win32::Foundation::{LPARAM, WPARAM};
+    use windows::Win32::UI::WindowsAndMessaging::PostThreadMessageW;
+    static PICKING: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+    if PICKING.swap(pick, Ordering::SeqCst) || pick { escape_hotkey(app, pick); }
+    let thread = KEYS_THREAD.load(Ordering::SeqCst);
+    if thread != 0 { let _ = unsafe { PostThreadMessageW(thread, TAKE_PASTE, WPARAM(on as usize | (pick as usize) << 1), LPARAM(0)) }; }
+}
 
 /// Ctrl+Alt+Space opens or closes the island. Ctrl+Alt+V (talk) and Ctrl+Alt+D (dictate) are held, so they report both ends.
 /// Ctrl+Alt+M turns the microphone off and on.
@@ -679,13 +692,15 @@ unsafe fn keys_loop(app: &AppHandle) {
     KEYS_THREAD.store(GetCurrentThreadId(), Ordering::SeqCst);
 
     let mut down = [false; HELD.len()];
-    let (mut poll, mut escape_off) = (0usize, 0usize); // timer ids; 0: not running
+    let (mut poll, mut escape_off, mut pick_off) = (0usize, 0usize, 0usize); // timer ids; 0: not running
+    let mut taken = [false; PASTE_KEYS.len()];
     // Windows reports a shortcut going down but not up: look at the key itself, only while one is held.
     while GetMessageW(&mut m, None, 0, 0).0 > 0 {
         match m.message {
             WM_HOTKEY if m.wParam.0 == TOGGLE => { let _ = app.emit("isle://toggle", ()); }
             WM_HOTKEY if m.wParam.0 == ESCAPE => voice("escape"),
             WM_HOTKEY if m.wParam.0 == MUTE => voice("mute"),
+            WM_HOTKEY if m.wParam.0 >= PASTE_KEYS[0].0 => if let Some(k) = PASTE_KEYS.iter().find(|k| k.0 == m.wParam.0) { let _ = app.emit("isle://paste", k.2); },
             WM_HOTKEY => if let Some(i) = HELD.iter().position(|h| h.0 == m.wParam.0) {
                 if !down[i] { down[i] = true; voice(HELD[i].2); }
                 if poll == 0 { poll = SetTimer(None, 0, 15, None); }
@@ -695,6 +710,16 @@ unsafe fn keys_loop(app: &AppHandle) {
                     if down[i] && GetAsyncKeyState(h.1) >= 0 { down[i] = false; voice(h.3); }
                 }
                 if !down.contains(&true) { let _ = KillTimer(None, poll); poll = 0; }
+            }
+            _ if m.message == TAKE_PASTE || (m.message == WM_TIMER && pick_off != 0 && m.wParam.0 == pick_off) => {
+                let (on, pick) = if m.message == TAKE_PASTE { (m.wParam.0 & 1 != 0, m.wParam.0 & 2 != 0) } else { (taken[0], false) };
+                if pick_off != 0 { let _ = KillTimer(None, pick_off); pick_off = 0; }
+                for (i, k) in PASTE_KEYS.iter().enumerate() {
+                    let want = if i == 0 { on } else { pick };
+                    if want && !taken[i] { taken[i] = RegisterHotKey(None, k.0 as i32, if i == 0 { mods } else { MOD_NOREPEAT }, k.1).is_ok(); }
+                    else if !want && taken[i] { let _ = UnregisterHotKey(None, k.0 as i32); taken[i] = false; }
+                }
+                if pick { pick_off = SetTimer(None, 0, 30_000, None); }
             }
             // Off when asked, or by itself: Escape belongs to the other apps, whatever happens to the page.
             WM_TIMER | TAKE_ESCAPE => {

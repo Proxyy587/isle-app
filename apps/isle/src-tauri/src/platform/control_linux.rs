@@ -357,6 +357,13 @@ pub fn focus_spot() -> Option<Spot> {
     let title = if wayland() { None } else { super::run("xdotool", &["getactivewindow", "getwindowname"]) }?;
     Some(Spot { app: front_app().unwrap_or_default(), title, role: "field", ..Default::default() })
 }
+/// Linux tells only which window is in front, so Isle asks more often here.
+pub fn field_here() -> Result<Field, String> {
+    if !allowed(false) { return Err(missing("Pasting")); }
+    Ok(focus_spot().map(|s| Field { app: s.app, title: s.title, ..Default::default() }).unwrap_or_default())
+}
+/// One line is typed, which leaves the clipboard alone. More is pasted and stays on it.
+pub fn paste(what: Option<super::Lent>) -> Result<(), String> { super::paste_simply(what, || keys("ctrl+v", 1), type_text) }
 pub fn under(_x: f64, _y: f64) -> Option<Spot> { None }
 
 /// "click", "double", "right", "move" or "drag" (from the first point to the second), in the pixels of the last picture.

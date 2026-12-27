@@ -1,6 +1,7 @@
 // The only file that knows whether we run inside Tauri or a plain browser (dev, tests, screenshots).
 // Everything OS-specific is behind Rust commands; the UI asks for capabilities, never for the OS name.
 
+import { demoPaste, nativePaste } from "./paste";
 import { demoAssist, nativeAssist, type AssistLink } from "./assist";
 import { shareDemo } from "./share-demo";
 import type { Reply, Visit } from "../voice/guest";
@@ -101,6 +102,7 @@ export type VoiceKey = "down" | "up" | "tap" | "dictate-down" | "dictate-up" | "
 export interface Bridge {
   /** The voice keys. */
   onVoiceKey(cb: (k: VoiceKey) => void): void;
+  paste: import("./paste").PasteLink;
   /** Hearing, speaking, models, and acting in other apps (assist.ts). */
   assist: AssistLink;
   asks: AskLink;
@@ -243,6 +245,7 @@ function browserBridge(): Bridge {
   if (demo) setTimeout(() => askCbs.forEach((f) => f({ id: "h:demo:1", session: "demo", cwd: "~/Developer/isle", tool: "Bash", summary: "bun test src && git push origin main" })), 9000);
   return {
     assist: demoAssist(),
+    paste: demoPaste(),
     onVoiceKey(cb) { addEventListener("keydown", (e: KeyboardEvent) => { if (e.ctrlKey && e.altKey && !e.repeat) { if (e.code === "KeyV") cb("tap"); else if (e.code === "KeyM") cb("mute"); } }); },
     asks: {
       onAsk: (f) => askCbs.push(f), onDone: (f) => doneCbs.push(f),
@@ -367,6 +370,7 @@ function tauriBridge(): Bridge {
   });
   return {
     assist: nativeAssist(call),
+    paste: nativePaste(call),
     onVoiceKey(cb) { import("@tauri-apps/api/event").then(({ listen }) => listen<VoiceKey>("isle://voice", (e) => cb(e.payload))); },
     asks: {
       onAsk: (f) => { import("@tauri-apps/api/event").then(({ listen }) => listen<AgentAsk>("isle://ask", (e) => f(e.payload))); },

@@ -86,6 +86,26 @@ pub struct Spot {
     pub secure: bool,
 }
 
+/// The field the cursor is in and what stands around it, for picking the copy that belongs there. Nothing of a password.
+#[derive(Serialize, Clone, Debug, Default)]
+pub struct Field {
+    pub app: String,
+    pub title: String,
+    /// The address of the page it is on, empty when it is no web page.
+    pub site: String,
+    pub role: &'static str,
+    pub name: String,
+    /// What else the app calls it: the grey words inside it, its name in the page's code.
+    pub also: String,
+    /// What is written before the cursor already.
+    pub before: String,
+    pub secure: bool,
+    /// The things nearest to it in reading order. The field itself is the one with the role "here".
+    pub near: Vec<Element>,
+    /// The text on the clipboard now: a copy made a moment ago may not be in the history yet.
+    pub clip: String,
+}
+
 /// Where something private is about to go, as the app itself tells it: this is what the person is shown before they say it.
 #[derive(Serialize, Clone, Debug, Default)]
 pub struct PrivateSpot {

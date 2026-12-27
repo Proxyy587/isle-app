@@ -6,6 +6,7 @@ import { Island } from "./shell/island";
 import { loadSettings, presetPatch, type ThemeId } from "./shell/settings";
 import { STAGE, bridge } from "./platform/bridge";
 import { startAlarm, startTimerLive } from "./pages/timer";
+import { SmartPaste } from "./pages/paste";
 import { startClipboard } from "./pages/clipboard";
 import { startShelf, setShelfDrag, toShelf } from "./pages/shelf";
 import { share, startShare } from "./widgets/share/store";
@@ -44,6 +45,10 @@ const island = new Island(stage, settings, settingsPage);
 (window as unknown as { isle: Island }).isle = island;
 
 startClipboard({ max: settings.clipboardMax, keepMs: settings.clipboardKeepHours * 3600_000 }, (t) => island.toast(t), (src) => island.screenshot(src));
+if (!embed) (window as unknown as { islePaste: SmartPaste }).islePaste = new SmartPaste({
+  get settings() { return island.ctx.settings; }, update: (p) => island.ctx.update(p), isOpen: () => island.ctx.isOpen(), page: () => island.pageId(), reveal: (id) => island.reveal(id), goto: (id) => island.goto(id, island.ctx.isOpen()),
+  close: () => island.close(), glance: (g) => island.glance(g), endGlance: (id) => island.endGlance(id), haptic: (k) => island.ctx.haptic(k), hold: () => island.ctx.hold(),
+});
 bridge.onToggle(() => island.toggle());
 bridge.feedback.onAsk(() => island.reveal("feedback"));
 if (!embed) island.place();

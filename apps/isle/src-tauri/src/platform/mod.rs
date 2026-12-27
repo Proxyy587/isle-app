@@ -309,3 +309,19 @@ mod bmp_tests {
 
 /// Where a dragged file is, in the page's own measure. Only Windows reports it in the screen's dots.
 pub fn drag_point(x: f64, y: f64, scale: f64) -> [f64; 2] { let k = if cfg!(target_os = "windows") { scale.max(0.5) } else { 1.0 }; [x / k, y / k] }
+
+/// What goes on the clipboard for one paste.
+#[cfg(not(target_os = "macos"))]
+pub enum Lent { Text(String), #[allow(dead_code)] Png(Vec<u8>) }
+#[cfg(not(target_os = "macos"))]
+pub fn clipboard_handed_back() -> bool { false }
+/// Without a way to give the clipboard back everything it held: one line is typed, more is copied and pasted.
+#[cfg(not(target_os = "macos"))]
+fn paste_simply(what: Option<Lent>, press: impl Fn() -> Result<(), String>, write: impl Fn(&str) -> Result<(), String>) -> Result<(), String> {
+    match what {
+        None => press(),
+        Some(Lent::Png(_)) => Err("Pasting an older picture works on a Mac only".into()),
+        Some(Lent::Text(t)) if !t.contains(['\n', '\r', '\t']) && t.chars().count() <= 2000 => write(&t),
+        Some(Lent::Text(t)) => { arboard::Clipboard::new().and_then(|mut c| c.set_text(t)).map_err(|_| "The clipboard could not be used".to_string())?; press() }
+    }
+}

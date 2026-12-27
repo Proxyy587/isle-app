@@ -200,6 +200,10 @@ const ALL: Group[] = [
     ] },
   ] },
   { id: "clip", name: "Clipboard", tint: "#FFD60A", icon: "clipboard", about: "What you copied, kept on this computer", cards: [
+    { title: "Smart paste", rows: [
+      { k: "paste", label: "Paste the copy that belongs", full: "Smart paste", kind: "switch", hint: `Press ${ON.linux ? "Paste what belongs here, in Isle's menu in the tray," : ON.win ? "Ctrl+Alt+P" : "⌥V"} in any text field, and Isle finds the right one among your last copies${ON.linux || ON.win ? "" : ". ⌥⇧V does it for pictures"}`, find: "shortcut hotkey autofill form field ai option v" },
+      { k: "pasteBy", label: "Who picks", full: "Smart paste: who picks", kind: "choice", opts: [["model", "My AI model"], ["here", "This computer"]], when: (s) => s.paste, hint: "Your model sees the field, the text around it and your last copies, but nothing that looks like a password, key or card", find: "privacy model claude" },
+    ] },
     { rows: [
       { k: "clipboardMax", label: "Items kept", kind: "range", min: 10, max: 300, step: 10 },
       { k: "clipboardKeepHours", label: "Keep for", kind: "range", min: 0, max: 720, step: 24, fmt: (v) => (v === 0 ? "Until quit" : v < 48 ? `${v} h` : `${Math.round(v / 24)} days`) },
