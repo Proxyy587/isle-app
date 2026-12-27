@@ -33,13 +33,19 @@ fn weigh(p: &Path, until: Instant) -> u64 {
     sum
 }
 fn old(m: &std::fs::Metadata, days: u64) -> bool { m.modified().ok().and_then(|t| SystemTime::now().duration_since(t).ok()).is_some_and(|d| d > Duration::from_secs(days * 86_400)) }
+/// A folder keeps its own date when a file in it is written, so nothing in it may be newer either. Not sure in time: not old.
+fn all_old(p: &Path, days: u64, until: Instant) -> bool {
+    let Ok(m) = std::fs::symlink_metadata(p) else { return false };
+    if !old(&m, days) { return false; }
+    !m.is_dir() || (Instant::now() < until && std::fs::read_dir(p).is_ok_and(|l| l.flatten().all(|e| all_old(&e.path(), days, until))))
+}
 /// What would go from one place.
 fn within(s: &Spot) -> Vec<PathBuf> {
     if std::fs::symlink_metadata(&s.dir).is_ok_and(|m| !m.is_dir()) { return vec![]; } // a link instead of a folder: somebody keeps it elsewhere, on purpose
     let all = std::fs::read_dir(&s.dir).into_iter().flatten().flatten();
     match s.how {
         How::Whole => all.map(|e| e.path()).collect(),
-        How::Older(days) => all.filter(|e| e.metadata().is_ok_and(|m| old(&m, days))).map(|e| e.path()).collect(),
+        How::Older(days) => { let until = Instant::now() + Duration::from_secs(5); all.map(|e| e.path()).filter(|p| all_old(p, days, until)).collect() }
         How::Installers(days) => all.filter(|e| { let n = e.file_name().to_string_lossy().to_lowercase(); [".dmg", ".pkg", ".msi", ".deb", ".rpm"].iter().any(|x| n.ends_with(x)) && e.metadata().is_ok_and(|m| m.is_file() && old(&m, days)) }).map(|e| e.path()).collect(),
     }
 }
@@ -115,6 +121,14 @@ mod tests {
         let s = Spot { group: "installers", dir: d.clone(), how: How::Installers(7) };
         assert_eq!(within(&s), vec![d.join("a.dmg")]);
         assert_eq!(within(&Spot { group: "logs", dir: d.clone(), how: How::Older(7) }).len(), 2);
+        // A folder that looks old with a file in it that was written today stays.
+        #[cfg(unix)]
+        for (n, when) in [("idle", past), ("used", SystemTime::now())] {
+            let f = d.join(n); std::fs::create_dir(&f).unwrap(); std::fs::write(f.join("log"), "x").unwrap();
+            std::fs::File::options().write(true).open(f.join("log")).unwrap().set_modified(when).unwrap(); std::fs::File::open(&f).unwrap().set_modified(past).unwrap();
+        }
+        #[cfg(unix)]
+        { let l = within(&Spot { group: "logs", dir: d.clone(), how: How::Older(7) }); assert!(l.contains(&d.join("idle")) && !l.contains(&d.join("used")), "{l:?}"); }
         std::fs::remove_dir_all(&d).unwrap();
     }
     #[cfg(unix)]
