@@ -682,8 +682,6 @@ html[data-theme=pixel] .bslot, html[data-theme=pixel] .lyrics, html[data-theme=p
 .shelfwrap { position: relative; display: grid; gap: 10px; }
 .shelfbar { display: flex; align-items: center; justify-content: space-between; font-size: 13px; color: var(--ink); }
 .ficon { background: color-mix(in srgb, hsl(var(--h, 210) 70% 60%) 22%, var(--t1)); color: hsl(var(--h, 210) 80% 78%); }
-.dropveil { position: absolute; inset: 0; display: grid; place-items: center; border-radius: 22px; background: color-mix(in srgb, var(--accent) 22%, var(--bg, #000)); box-shadow: inset 0 0 0 2px var(--accent); opacity: 0; pointer-events: none; transition: opacity .2s var(--ease); font-weight: 600; color: var(--ink); }
-.shelfwrap.over .dropveil { opacity: 1; }
 .crow, .crow:has(.cthumb2) { grid-template-columns: 40px 1fr auto auto auto; }
 .crow .k, .crow .sw-c { justify-self: center; }
 
@@ -702,7 +700,7 @@ html[data-theme=pixel] .bslot, html[data-theme=pixel] .lyrics, html[data-theme=p
 .wico.sm { width: 28px; height: 28px; border-radius: 8px; } .wico.sm svg { width: 15px; height: 15px; }
 
 .w-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 18px; }
-.wlink { font-size: 11px; font-weight: 500; color: var(--ink2); padding: 2px 6px; border-radius: 7px; margin-right: -6px; } .wlink:hover { background: var(--t2); color: var(--ink); }
+.wlink { font-size: 11px; font-weight: 500; color: var(--ink2); padding: 2px 6px; border-radius: 7px; margin-right: -6px; } /* Its words line up with the edge, so a fill behind them would be cut off there. */ .wlink:hover { color: var(--ink); }
 .bslot .chip.sm { height: 24px; padding: 0 11px; font-size: 11px; background: var(--t2); }
 .bslot .nrow { padding: 5px 8px; border-radius: 9px; background: var(--t2); }
 .settings { height: 344px; }
