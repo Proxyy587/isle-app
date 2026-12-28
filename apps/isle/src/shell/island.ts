@@ -174,7 +174,7 @@ export class Island {
     this.wrap.className = "float"; this.shadowEl.className = "ishadow"; this.glowEl.className = "aura"; this.glowEl.innerHTML = "<div><i></i></div>"; this.dockWrap.className = "dockwrap"; this.wrap.append(this.shadowEl, this.glowEl, this.root, this.dockWrap);
     this.stage.append(this.wrap);
     this.compactEl.addEventListener("click", (e) => { if ((e.target as HTMLElement).closest("[data-v=mic]")) { e.stopPropagation(); this.onVoice?.("mic"); } });
-    this.root.addEventListener("click", () => { const g = this.machine.state !== "open" ? this.glanced : null; if (g?.press) { this.endGlance(); g.press(); } else if (this.machine.state !== "open" && this.pill() === "clip") this.reveal("clipboard"); else if (this.machine.state !== "open" && this.pill() === "share") this.reveal("w:share"); else this.machine.click(); });
+    this.root.addEventListener("click", () => { const g = this.machine.state !== "open" ? this.glanced : null; if (g?.press) { this.endGlance(); g.press(); } else if (this.machine.state !== "open" && this.pill() === "clip") { this.endShot(); this.onShot?.(false); } else if (this.machine.state !== "open" && this.pill() === "share") this.reveal("w:share"); else this.machine.click(); });
     this.installSwipe(); this.installSkip();
     this.edgeEl.classList.add("outl"); this.edgeEl.append(this.edge); this.edgeEl.setAttribute("aria-hidden", "true"); this.edgeEl.style.display = "none"; this.root.after(this.edgeEl);
     bridge.onCovered((on) => this.setCovered(on));
@@ -294,10 +294,14 @@ export class Island {
   }
   /** A screenshot was copied: the closed notch widens for a moment, with the picture on the left and a check on the right. Copied text never says anything. */
   screenshot(src: string) {
-    if (this.machine.state === "open") { this.toast("Screenshot copied"); return; }
+    if (this.machine.state === "open") { this.toast(this.settings.screenshotCopy ? "Screenshot copied" : "Screenshot taken"); return; }
+    const stay = Number(this.settings.shotStay) * 1000; if (!stay) return;
     this.setLive("clip", true, src); clearTimeout(this.clipTimer);
-    this.clipTimer = setTimeout(() => this.setLive("clip", false), 2600) as unknown as number;
+    this.clipTimer = setTimeout(() => this.setLive("clip", false), stay) as unknown as number;
   }
+  /** Somebody wants the screenshot the notch shows: pressed, or (`over`) the island opened under the pointer while it was there. */
+  onShot: ((over: boolean) => void) | null = null;
+  private endShot() { clearTimeout(this.clipTimer); this.setLive("clip", false); }
   private musicSince = 0; private briefTimer = 0;
   private agentsSince = 0; private agentsTimer = 0;
   /** What the closed island shows, in priority order: a new screenshot, voice, files on their way, music, a timer, a working agent. */
@@ -954,7 +958,7 @@ export class Island {
     if (next === "open") {
       if (from !== "open" && this.machine.byHand) this.toStart();
       if (!this.asking) this.mutedBar();
-      if (this.live.has("clip")) { clearTimeout(this.clipTimer); this.setLive("clip", false); }
+      if (this.live.has("clip")) { this.endShot(); if (this.machine.hovered) queueMicrotask(() => this.onShot?.(true)); }
       this.startClock(); this.root.setAttribute("data-open", ""); if (from !== "open" && this.machine.hovered) this.haptic("snap");
       if (from !== "open" && this.machine.hovered) { if (newsDue() && bridge.native && this.cur?.page.id !== "news") setTimeout(() => { if (this.machine.state === "open") this.news(true); }, 60); else this.tellEdit(); }
       if (from !== "open") { // Staggering, but frequency of use wins: after the 40th open the rise-in is skipped, the island is simply there.

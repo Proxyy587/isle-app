@@ -86,6 +86,7 @@ const G = {
   left: ["chevron.left", "E76B", '<path d="M14.5 6 8.5 12l6 6"/>'],
   right: ["chevron.right", "E76C", '<path d="M9.5 6l6 6-6 6"/>'],
   cursor: ["cursorarrow", "E7C9", '<path class="b" d="M6 4.5l11.5 5.6-5 1.6-1.6 5z"/>'],
+  wand: ["wand.and.stars", "E771", '<path class="b" d="M5.200 20.300l-1.500-1.500L14.300 8.200l1.500 1.500z"/><path d="M12.300 10.200l1.500 1.500M17.500 3.500v4M15.500 5.500h4M19.500 11.500v3M18 13h3M9.500 3.800v2.400M8.300 5h2.400"/>'],
   palette: ["paintpalette", "E790", '<path class="b" d="M12 4a8 8 0 1 0 0 16c1.3 0 1.7-.9 1.2-1.8-.5-1.1.2-2.2 1.5-2.2H17a3 3 0 0 0 3-3c0-4-3.6-7-8-7z"/><circle cx="8" cy="11" r="1"/><circle cx="12" cy="8" r="1"/><circle cx="16" cy="10.5" r="1"/>'],
   panel: ["sidebar.left", "E90C", '<rect class="b" x="4" y="5" width="16" height="14" rx="3"/><path d="M4 10h16M10 10v9"/>'],
   wave: ["wind", "E9E9", '<path d="M3 12c2-5 4-5 6 0s4 5 6 0 4-5 6 0"/>'],
