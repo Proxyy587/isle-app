@@ -112,7 +112,7 @@ export const shelf: Page = {
     const draw = () => {
       top = el.querySelector(".shelf")?.scrollTop ?? top;
       const body = entries.length ? `<div class="sh-top"></div><div class="shelf">${entries.map(tile).join("")}</div><div class="sh-jobs">${jobRow()}</div><div class="sh-acts"></div>`
-        : `<div class="sh-jobs">${jobRow()}</div><div class="dropzone"><div class="empty-state">${icons.shelf}<b>Drop files here</b><span>Keep them at hand, turn them into something else, then drag them where you need them.</span><span class="chips"><button class="chip sm" data-tools>Flick tools</button><button class="chip sm" data-share>Send to your phone</button></span></div></div>`;
+        : `<div class="sh-jobs">${jobRow()}</div><div class="dropzone"><div class="sh-empty">${icons.shelf}<b>Drop files here</b><span><button class="wlink" data-tools>Flick tools</button><button class="wlink" data-share>Send to phone</button></span></div></div>`;
       el.innerHTML = `<div class="shelfwrap${over ? " over" : ""}">${body}<div class="dropveil"><b>Release to add to the shelf</b></div></div>`;
       const g = el.querySelector(".shelf"); if (g) { mark(); g.scrollTop = top; entries.forEach((e) => ask(e.path)); }
     };
