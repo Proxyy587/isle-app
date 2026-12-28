@@ -42,6 +42,27 @@ pub async fn shelf_thumb(path: String, side: u32) -> Option<Thumb> {
     off(move || { let p = platform::shelf::picture(&mine(&path).ok()?, side.clamp(32, 512))?; Some(Thumb { url: format!("data:image/{};base64,{}", kind(&p.bytes), platform::base64(&p.bytes)), shows: p.shows }) }).await.flatten()
 }
 
+/// A whole picture, for Beautify. A kind the page cannot show (HEIC) comes as the system draws it.
+#[tauri::command]
+pub async fn shelf_picture(path: String) -> Result<tauri::ipc::Response, String> {
+    off(move || {
+        let p = mine(&path)?; if std::fs::metadata(&p).map_err(|e| files::plainly(&e))?.len() > 80_000_000 { return Err("That picture is too large".into()); }
+        let b = std::fs::read(&p).map_err(|e| files::plainly(&e))?; if ["png", "jpeg", "gif", "webp"].contains(&kind(&b)) && known(&b) { return Ok(tauri::ipc::Response::new(b)); }
+        platform::shelf::picture(&p, 4096).filter(|x| x.shows).map(|x| tauri::ipc::Response::new(x.bytes)).ok_or_else(|| "That is not a picture".into())
+    }).await.ok_or("That did not work")?
+}
+fn known(b: &[u8]) -> bool { b.starts_with(b"\x89PNG") || b.starts_with(&[0xff, 0xd8]) || b.starts_with(b"GIF8") || (b.starts_with(b"RIFF") && b.get(8..12) == Some(b"WEBP")) }
+/// Keeps a finished picture (PNG, base64) beside the one it was made from, or in Pictures. Says where.
+#[tauri::command]
+pub async fn shelf_keep(name: String, data: String, beside: Option<String>) -> Result<String, String> {
+    off(move || {
+        let b = crate::brain::unbase64(&data).filter(|b| b.starts_with(b"\x89PNG")).ok_or("The picture could not be made")?;
+        let name: String = name.chars().map(|c| if matches!(c, '/' | '\\' | ':' | '*' | '?' | '"' | '<' | '>' | '|') || c.is_control() { '-' } else { c }).take(140).collect(); let name = name.trim_start_matches('.'); if !name.ends_with(".png") { return Err("The picture could not be made".into()); }
+        let dir = match beside.as_deref().and_then(|p| mine(p).ok()).and_then(|p| p.parent().map(Path::to_path_buf)).filter(|d| d.is_dir()) { Some(d) => d, None => files::into("Pictures")? };
+        let to = files::free(&dir, name); std::fs::write(&to, b).map_err(|e| files::plainly(&e))?; hold(std::slice::from_ref(&to)); Ok(to.to_string_lossy().into_owned())
+    }).await.ok_or("That did not work")?
+}
+
 /// Files leave the island with the pointer. `isle://carried` says whether another app took them.
 #[tauri::command]
 pub fn shelf_carry(win: tauri::WebviewWindow, paths: Vec<String>) -> Result<(), String> {

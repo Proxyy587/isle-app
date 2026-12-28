@@ -1,8 +1,10 @@
 import { bridge } from "../platform/bridge";
+import { glyph } from "../shell/glyphs";
 import { icons } from "../shell/icons";
 import { esc, holdWhileTyping, seg } from "../shell/ui";
 import { load, save } from "../shell/store";
 import { add, addImage, ago, expire, remove, togglePin, view, type Filter, type Item } from "./clipboard-model";
+import { openShot } from "../shot/store";
 import { register } from "../widgets/registry";
 import type { Page, PageCtx } from "./types";
 
@@ -23,12 +25,15 @@ function persist() {
   }
 }
 
-export function startClipboard(opts: { max: number; keepMs: number }, toast: (t: string) => void, onShot?: (src: string) => void) {
+export function startClipboard(opts: { max: number; keepMs: number }, toast: (t: string) => void, onShot?: (src: string, full: string) => void) {
   max = opts.max; onCopied = toast;
   items = expire(items, opts.keepMs);
   bridge.onClipboard((text) => { items = add(items, text, max); persist(); subs.forEach((f) => f()); });
-  bridge.onClipboardImage((url, shot) => { if (Date.now() - ownImageAt < 2500) return; void shrink(url).then((img) => { if (shot) onShot?.(img); items = addImage(items, img, max); persist(); subs.forEach((f) => f()); }); });
+  bridge.onClipboardImage((url, shot) => { if (Date.now() - ownImageAt < 2500) return; void shrink(url).then((img) => { full = { img, url }; if (shot) onShot?.(img, url); items = addImage(items, img, max); persist(); subs.forEach((f) => f()); }); });
 }
+/** The newest copied picture in its own size; older ones only as large as the history keeps them. */
+let full: { img: string; url: string } | null = null;
+export const fullOf = (img: string) => (full?.img === img ? full.url : img);
 export function clearClipboard() { items = items.filter((i) => i.pinned); persist(); subs.forEach((f) => f()); }
 /** The text copied last (voice). */
 export const lastCopied = () => items.reduce<Item | null>((a, i) => (i.text && (!a || i.at > a.at) ? i : a), null)?.text ?? "";
@@ -62,6 +67,15 @@ async function copyImage(url: string): Promise<boolean> {
   } catch { return false; }
 }
 
+/** A picture Isle made: it goes to the clipboard as it is, and to the history. The promise goes in as it is, or the press that asked would be over. */
+export async function copyPicture(made: Promise<Blob>): Promise<boolean> {
+  try {
+    ownImageAt = Date.now(); await navigator.clipboard.write([new ClipboardItem({ "image/png": made })]); ownImageAt = Date.now();
+    const b = await made, url = await new Promise<string>((ok, no) => { const r = new FileReader(); r.onload = () => ok(String(r.result)); r.onerror = no; r.readAsDataURL(b); }), img = await shrink(url);
+    full = { img, url }; items = addImage(items, img, max); persist(); subs.forEach((f) => f()); return true;
+  } catch { return false; }
+}
+
 const FILTERS: [Filter, string][] = [["all", "All"], ["pinned", "Pinned"], ["image", "Images"], ["link", "Links"], ["text", "Text"], ["code", "Code"], ["color", "Colors"]];
 
 export const clipboard: Page = {
@@ -88,6 +102,7 @@ export const clipboard: Page = {
         <div class="chips"><button class="chip sm pri" data-copy="${it.id}">Copy</button><button class="chip sm" data-pinp="${it.id}">${it.pinned ? "Unpin" : "Pin"}</button><button class="chip sm warn" data-delp="${it.id}">Remove</button></div>`;
     };
     const pinBtn = (i: Item) => `<button class="ibtn pin" data-pin title="${i.pinned ? "Unpin" : "Pin"}" aria-label="${i.pinned ? "Unpin" : "Pin"}" aria-pressed="${i.pinned}">${icons.pin}</button>`;
+    const wandBtn = `<button class="ibtn" data-wand title="Beautify" aria-label="Beautify">${glyph("wand")}</button>`, dress = (it: Item) => { void openShot({ url: fullOf(it.img!) }).catch((e) => ctx.toast(String(e))); ctx.goto("w:shot"); };
     const rowsNow = () => view(items, filter, filter === "image" ? "" : q); // pictures have no words to search
     const pictures = () => rowsNow().filter((i) => i.img);
 
@@ -98,7 +113,7 @@ export const clipboard: Page = {
       clipEl.classList.toggle("viewing", !!it); iview.hidden = !it;
       if (!it) { iview.innerHTML = ""; return; }
       iview.innerHTML = `<div class="iv-bar"><button class="ibtn" data-close title="Back" aria-label="Back to the list">${icons.left}</button><span class="dim tnum">${at + 1} of ${pics.length} · ${ago(it.at)}</span>
-        <span class="iv-acts"><button class="ibtn" data-copy title="Copy" aria-label="Copy">${icons.copy}</button>${pinBtn(it)}<button class="ibtn" data-del title="Remove" aria-label="Remove">${icons.x}</button></span></div>
+        <span class="iv-acts">${wandBtn}<button class="ibtn" data-copy title="Copy" aria-label="Copy">${icons.copy}</button>${pinBtn(it)}<button class="ibtn" data-del title="Remove" aria-label="Remove">${icons.x}</button></span></div>
         <div class="iv-stage"><img alt="Copied image" src="${it.img}">${pics.length > 1 ? `<button class="iv-nav l" data-step="-1" aria-label="Previous image">${icons.left}</button><button class="iv-nav r" data-step="1" aria-label="Next image">${icons.right}</button>` : ""}</div>`;
     };
     const openViewer = (id: string | null) => { viewing = id; ctx.haptic("tick"); drawViewer(); if (!id) fs.place(); };
@@ -107,6 +122,7 @@ export const clipboard: Page = {
       const b = (e.target as HTMLElement).closest<HTMLElement>("button"), it = items.find((i) => i.id === viewing); if (!b || !it) return;
       if ("close" in b.dataset) openViewer(null);
       else if (b.dataset.step) step(Number(b.dataset.step));
+      else if ("wand" in b.dataset) dress(it);
       else if ("copy" in b.dataset) copyIt(it);
       else if ("pin" in b.dataset) { items = togglePin(items, it.id); persist(); ctx.haptic("tick"); draw(); }
       else if ("del" in b.dataset) { const pics = pictures(), at = pics.findIndex((i) => i.id === it.id); viewing = (pics[at + 1] ?? pics[at - 1])?.id ?? null; items = remove(items, it.id); persist(); draw(); }
@@ -125,7 +141,7 @@ export const clipboard: Page = {
       drawViewer();
       if (asTiles && rows.length) {
         list.innerHTML = rows.map((i) => `<div class="ctile" data-id="${i.id}"><button class="ctile-img" data-view title="View" aria-label="View image from ${ago(i.at)} ago"><img alt="" src="${i.img}"></button>
-          <span class="when tnum">${ago(i.at)}</span><span class="ctile-acts"><button class="ibtn" data-copy title="Copy" aria-label="Copy">${icons.copy}</button>${pinBtn(i)}<button class="ibtn" data-del title="Remove" aria-label="Remove">${icons.x}</button></span></div>`).join("");
+          <span class="when tnum">${ago(i.at)}</span><span class="ctile-acts">${wandBtn}<button class="ibtn" data-copy title="Copy" aria-label="Copy">${icons.copy}</button>${pinBtn(i)}<button class="ibtn" data-del title="Remove" aria-label="Remove">${icons.x}</button></span></div>`).join("");
         return;
       }
       list.innerHTML = rows.length ? rows.map((i) => `<div class="crow${i.id === (sel ?? rows[0]?.id) && ctx.expanded() ? " sel" : ""}" data-id="${i.id}" role="button" tabindex="0" title="Click to copy again">
@@ -143,7 +159,7 @@ export const clipboard: Page = {
       if (t.closest("[data-pin]")) { items = togglePin(items, id); persist(); ctx.haptic("tick"); draw(); }
       else if (t.closest("[data-del]")) { items = remove(items, id); persist(); draw(); }
       else if (t.closest("[data-view]")) openViewer(id);
-      else if (t.closest(".ctile")) { const it = items.find((i) => i.id === id); if (it && t.closest("[data-copy]")) copyIt(it); }
+      else if (t.closest(".ctile")) { const it = items.find((i) => i.id === id); if (it && t.closest("[data-wand]")) dress(it); else if (it && t.closest("[data-copy]")) copyIt(it); }
       else if (ctx.expanded()) { sel = id; draw(); }
       else { const it = items.find((i) => i.id === id); if (it) copyIt(it); }
     });
