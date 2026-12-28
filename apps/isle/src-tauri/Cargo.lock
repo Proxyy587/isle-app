@@ -1641,6 +1641,7 @@ dependencies = [
  "blake3",
  "block2",
  "gio",
+ "gtk",
  "isle-voice",
  "mdns-sd",
  "objc2",
