@@ -57,7 +57,7 @@ export const CATALOG: CatalogEntry[] = [
   e("focus", "Focus", "time", "focus", "#5E5CE6", "s", "s", "What is counting now"),
 
   e("clipboard", "Clipboard", "capture", "clipboard", "#0A84FF", "smlf", "m", "Everything you copied", { page: true, width: 500, words: ["copy", "paste", "history"] }),
-  e("shelf", "Shelf", "capture", "shelf", "#30B0C7", "smlf", "m", "Files you set aside", { page: true, words: ["files", "drop"] }),
+  e("shelf", "Shelf", "capture", "shelf", "#30B0C7", "smlf", "m", "Keep files at hand, convert them, drag them out", { page: true, width: 460, words: ["files", "drop", "convert"] }),
   e("share", "Share", "capture", "share", "#34C759", "smlf", "m", "Scan, and files cross to or from your phone", { page: true, width: 560, words: ["qr", "send", "phone", "transfer", "files", "receive", "airdrop", "code", "pair", "upload"] }),
   e("tasks", "Tasks", "capture", "tasks", "#FF9500", "sml", "s", "A short list", { words: ["todo", "reminders"] }),
   e("notes", "Notepad", "capture", "notes", "#FFCC00", "sml", "s", "Plain text, always here", { words: ["notes", "text"] }),
@@ -77,6 +77,7 @@ export const CATALOG: CatalogEntry[] = [
   e("awake", "Keep awake", "system", "awake", "#A2845E", "sm", "s", "Stops the computer sleeping", { words: ["sleep", "caffeine"] }),
   e("notifications", "Notifications", "system", "bell", "#FF3B30", "sml", "s", "What asked for your attention"),
 
+  e("flick", "Flick", "tools", "tools", "#FF6B2C", "lf", "f", "Your toolbox app, opened with your files", { page: true, width: 560, words: ["convert", "tools", "toolbox"] }),
   e("generate", "Generate", "tools", "generate", "#34C759", "slf", "s", "UUID, password, time, filler", { words: ["password", "uuid", "lorem"] }),
   e("transform", "Transform", "tools", "transform", "#5856D6", "slf", "s", "Clean up what you copied", { words: ["json", "base64", "jwt"] }),
   e("colour", "Colour", "tools", "colour", "#FF2D55", "slf", "s", "Pick, copy, check contrast", { words: ["color", "picker", "hex"] }),

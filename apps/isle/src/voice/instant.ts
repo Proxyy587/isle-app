@@ -95,6 +95,11 @@ function single(raw: string, k: Known, now: Date): Call[] | null {
   if ((m = s.match(/^(?:compress|shrink|optimi[sz]e|make) (?:(?:this|that|these|those|the|my) )?(?:selected )?(?:image|photo|picture|screenshot|pic)s?(?: (smaller|lighter))?(?: (?:to |under |below )*(\d+) ?(kb|mb))?$/)) && (!s.startsWith("make") || m[1])) return one("file.image", { path: "selected", do: "compress", ...(m[2] ? { kb: Number(m[2]) * (m[3] === "mb" ? 1000 : 1) } : {}) });
   if ((m = s.match(/^(?:convert|change|turn|save|make) (?:(?:this|that|these|those|the|my) )?(?:selected )?(?:image|photo|picture|screenshot|pic|heic|png|webp|file)s? (?:(?:in)?to|as|into) (?:an? )?(jpe?g|png|heic|webp)s?$/))) return one("file.image", { path: "selected", do: "convert", to: m[1] === "jpeg" ? "jpg" : m[1] });
 
+  // Any other file: what is on the shelf or selected
+  const KIND = "(?:files?|documents?|docs?|pdfs?|videos?|clips?|recordings?|audio|songs?|slides?|presentations?|spreadsheets?|sheets?|word (?:files?|documents?)|markdown|csv)", IT = "(?:(?:this|that|these|those|it|them|the|my) ?)";
+  if ((m = s.match(new RegExp(`^(?:convert|export) (?:${IT}|${IT}?(?:selected )?${KIND} )(?:(?:in)?to|as|into) (?:an? |one )?(pdf|word|docx?|excel|xlsx?|csv|json|text|txt|gif|mp4|wav|html|markdown|jpe?g|png|webp)s?(?: (?:file|document|doc|image))?$`)) ?? s.match(new RegExp(`^(?:turn|change|make|save) ${IT}?(?:selected )?${KIND} (?:(?:in)?to|as|into) (?:an? |one )?(pdf|word|docx?|excel|xlsx?|csv|json|text|txt|gif|mp4|wav|html|markdown|jpe?g|png)s?(?: (?:file|document|doc))?$`)))) return one("convert", { to: m[1]!, path: "this" });
+  if ((m = s.match(new RegExp(`^(compress|shrink|merge|combine|join|zip|unzip|split)(?: up)? (?:${IT}?(?:selected )?${KIND}|these|those|them|${IT})(?: (?:together|into one(?: (?:file|pdf))?))?$`)))) return one("convert", { to: ({ compress: "small", shrink: "small", combine: "merge", join: "merge" } as Record<string, string>)[m[1]!] ?? m[1]!, path: "this" });
+
   // The computer itself, sums and the like
   const pc = computer(s, said, now); if (pc) return pc;
 

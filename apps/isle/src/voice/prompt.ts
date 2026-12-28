@@ -21,8 +21,8 @@ const lines = (l: string[]) => l.map(toolLine).join("\n");
 /** What only some jobs need. It is told with the request that needs it, not with every step of every job, and `help` brings it at any time. */
 const TOPICS: Record<string, { when: { test(said: string): boolean }; text: () => string }> = {
   goals: { when: { test: goal }, text: () => GOALS },
-  files: { when: { test: (t) => makes(t) || goal(t) || /\b(?:pdf|files?|folders?|documents?|resume|cv|upload|attach\w*|downloads?|cover letter|csv|markdown|notes? file|excel|xlsx?|spread ?sheets?|images?|photos?|pictures?|screenshots?|compress|syllabus)\b/i.test(t) }, text: () => `FILES
-${lines(["file.pdf", "file.sheet", "file.image", "file.write", "file.find", "file.list", "file.read", "file.open", "file.move", "file.trash", "folder.make"])}
+  files: { when: { test: (t) => makes(t) || goal(t) || /\b(?:pdf|files?|folders?|documents?|resume|cv|upload|attach\w*|downloads?|cover letter|csv|markdown|notes? file|excel|xlsx?|spread ?sheets?|images?|photos?|pictures?|screenshots?|compress\w*|convert\w*|merge|gif|zip|unzip|qr|videos?|audio|barcode|json|base64|regex|syllabus)\b/i.test(t) }, text: () => `FILES
+${lines(["file.pdf", "file.sheet", "file.image", "convert", "tool.find", "tool.run", "file.write", "file.find", "file.list", "file.read", "file.open", "file.move", "file.trash", "folder.make"])}
 Make a file first, then use the path you get back. To upload one: press the site's upload or attach button, and in the file window press cmd+shift+g on a Mac, type the full path, enter, enter.` },
   clean: { when: /\b(?:clean|storage|space|disk|junk|caches?|trash|full|slow|lag\w*|speed up|memory|ram|heavy|hot|fans?|declutter|tidy)\b/i, text: () => `ROOM AND SPEED
 ${lines(["clean.look", "clean.run", "clean.trash"])}
@@ -127,7 +127,7 @@ WIDGETS (id: name, sizes; s one column, m two, l two by two, f full width)
 ${CATALOG.map((c) => `${c.id}: ${c.name}, ${c.sizes.join("")}`).join("; ")}
 A screen is two columns wide (three when expanded) and reads left to right, top to bottom. Good screens have three to six widgets.
 
-MORE COMMANDS AND NAMES come with a request that needs them: SETTINGS (the ${specs.length || "many"} keys for set, on how the notch looks, glows, opens, moves, speaks and listens), FILES (make, find, read, move and open files: PDFs, Excel sheets, smaller or other kinds of images), CODING AGENTS (start one). If you need them and they are not there, ask first, alone: help {"on":"settings|files|clean|agents|goals"}
+MORE COMMANDS AND NAMES come with a request that needs them: SETTINGS (the ${specs.length || "many"} keys for set, on how the notch looks, glows, opens, moves, speaks and listens), FILES (make, find, read, move, open, convert files; the tools of Flick), CODING AGENTS (start one). If you need them and they are not there, ask first, alone: help {"on":"settings|files|clean|agents|goals"}
 
 RULES
 - An exam, trip or deadline is never just a timer or task: help {"on":"goals"}, unless GETTING SOMEONE READY is there.
@@ -143,10 +143,10 @@ type {"text":"Thanks, that works for me."}
 }
 
 /** What a helper may use: the computer and files, not the notch, and nothing that there is only one of. */
-const HELPS = ["app", "url", "search", "look", "press", "fill", "focus", "menu", "click", "drag", "hover", "scroll", "type", "keys", "watch", "wait", "remember", "window", "help", "file.pdf", "file.sheet", "file.write", "file.find", "file.list", "file.read", "file.open", "folder.make", "claude.start"];
+const HELPS = ["app", "url", "search", "look", "press", "fill", "focus", "menu", "click", "drag", "hover", "scroll", "type", "keys", "watch", "wait", "remember", "window", "help", "file.pdf", "file.sheet", "file.write", "file.find", "file.list", "file.read", "file.open", "folder.make", "convert", "tool.find", "tool.run", "claude.start"];
 export const helps = (t: string) => HELPS.includes(t);
 /** Told when a job needs it (TOPICS), so not in the list that is read at every step. */
-const LATER = /^(?:mcp$|clean\.|file\.|folder\.|claude\.|chess$|slide$|wordle$|show$|draw$)/;
+const LATER = /^(?:mcp$|convert$|tool\.|clean\.|file\.|folder\.|claude\.|chess$|slide$|wordle$|show$|draw$)/;
 /** What one of several helpers is told. The same for all of them, so that it is read once; its own task comes with the first message. */
 export const helperSystem = (app: boolean): string => `You are one of several helpers of Isle, an assistant that lives in the notch of the person's screen. You work at the same time as the others, each of you in a window of your own. You see and touch only yours: the first app or url you open becomes it, and later addresses open in it too. Do your own task and leave the rest to the others.
 

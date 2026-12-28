@@ -4,6 +4,7 @@
 import { demoPaste, nativePaste } from "./paste";
 import { demoAssist, nativeAssist, type AssistLink } from "./assist";
 import { shareDemo } from "./share-demo";
+import { shelfDemo } from "./shelf-demo";
 import type { Reply, Visit } from "../voice/guest";
 import type { CleanReport } from "../widgets/cleanup/store";
 
@@ -55,6 +56,29 @@ export type MediaCommand = "playpause" | "next" | "prev" | "shuffle" | "repeat" 
 export interface BeatPacket { l: number[]; p: number; state: "on" | "unavailable" }
 
 export interface Belayd { send(type: string, data?: object): void; onMessage(cb: (m: { type: string; [k: string]: unknown }) => void): void; onStatus(cb: (connected: boolean) => void): void }
+
+/** `gone`: moved or thrown away since. */
+export interface Look { path: string; folder: boolean; bytes: number; gone: boolean }
+export interface ShelfLink {
+  look(paths: string[]): Promise<Look[]>;
+  /** A picture of the file, or of the icon of its kind (`shows` false). */
+  thumb(path: string, side: number): Promise<{ url: string; shows: boolean } | null>;
+  /** Files leave the island with the pointer, into any other app. While the button is held. */
+  carry(paths: string[]): Promise<void>;
+  /** They were let go: whether another app took them. */
+  onCarried(cb: (taken: boolean) => void): void;
+  /** What is selected in the file manager. */
+  selected(): Promise<string[]>;
+  /** The basics, by the system: jpg, png, small, pdf, zip, unzip. Beside the first file, never over another one. */
+  make(what: string, paths: string[]): Promise<string[]>;
+  /** Flick, the app beside Isle. */
+  flickHere(): Promise<boolean>;
+  /** Opens files there with one of its moves. The number of this round, or null when Flick is not here. */
+  flickSend(action: string, paths: string[]): Promise<number | null>;
+  flickStop(id: number): void;
+  /** What was saved there, and when nobody looks out for more. */
+  onFlick(cb: (b: { id: number; paths: string[]; over: boolean }) => void): void;
+}
 
 /** Sharing files with phones and other computers (src-tauri/src/share). `state`: "ask" waits for a yes, "wait" for the other side. */
 export interface SharePeer { id: string; name: string; phone: boolean; online: boolean }
@@ -207,6 +231,8 @@ export interface Bridge {
   onDrop(cb: (paths: string[], at: [number, number]) => void): void;
   /** The system's own window for choosing files. */
   chooseFiles(): Promise<string[]>;
+  /** Files on the shelf and what the tools make of them (src-tauri/src/shelf.rs). */
+  shelf: ShelfLink;
   reveal(path: string): void;
   open(path: string): void;
   share: ShareLink;
@@ -347,7 +373,7 @@ function browserBridge(): Bridge {
     copy(text) { navigator.clipboard?.writeText(text).catch(() => {}); },
     onDrag(cb) { addEventListener("dragover", (e: DragEvent) => { e.preventDefault(); cb([e.clientX, e.clientY]); }); addEventListener("dragleave", (e: DragEvent) => { if (!e.relatedTarget) cb(null); }); addEventListener("drop", () => setTimeout(() => cb(null))); },
     onDrop(cb) { addEventListener("drop", (e: DragEvent) => { e.preventDefault(); cb([...(e.dataTransfer?.files ?? [])].map((f) => f.name), [e.clientX, e.clientY]); }); },
-    reveal() {}, open() {},
+    reveal() {}, open() {}, shelf: shelfDemo(),
   };
 }
 
@@ -467,6 +493,18 @@ function tauriBridge(): Bridge {
     copy(text) { call("copy_text", { text }).catch(() => {}); },
     onDrag(cb) { import("@tauri-apps/api/event").then(({ listen }) => listen<[number, number] | null>("isle://drag", (e) => cb(e.payload))); },
     onDrop(cb) { import("@tauri-apps/api/event").then(({ listen }) => listen<{ paths: string[]; at: [number, number] }>("isle://drop", (e) => cb(e.payload.paths, e.payload.at))); },
+    shelf: {
+      look: (paths) => call<Look[]>("shelf_look", { paths }).catch(() => []),
+      thumb: (path, side) => call<{ url: string; shows: boolean } | null>("shelf_thumb", { path, side }).catch(() => null),
+      carry: (paths) => call<void>("shelf_carry", { paths }),
+      onCarried(cb) { import("@tauri-apps/api/event").then(({ listen }) => listen<boolean>("isle://carried", (e) => cb(e.payload))); },
+      selected: () => call<string[]>("shelf_selected").catch(() => []),
+      make: (what, paths) => call<string[]>("shelf_make", { what, paths }).catch((e) => { throw new Error(String(e)); }),
+      flickHere: () => call<boolean>("flick_here").catch(() => false),
+      flickSend: (action, paths) => call<number | null>("flick_send", { action, paths }).catch((e) => { throw new Error(String(e)); }),
+      flickStop(id) { call("flick_stop", { id }).catch(() => {}); },
+      onFlick(cb) { import("@tauri-apps/api/event").then(({ listen }) => listen<{ id: number; paths: string[]; over: boolean }>("isle://flick", (e) => cb(e.payload))); },
+    },
     reveal(path) { call("reveal", { path }).catch(() => {}); },
     open(path) { call("open_path", { path }).catch(() => {}); },
   };

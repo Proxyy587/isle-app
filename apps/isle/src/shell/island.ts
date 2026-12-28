@@ -2,6 +2,8 @@
 // The shape is a full-stage layer revealed through a spring-driven clip-path (compositor-friendly, no layout per frame);
 // content is laid out once at its natural size and the clip reveals it. The native window never resizes.
 
+import { find, loadList, tool, tools } from "../flick/find";
+import { openTool } from "../widgets/flick/widget";
 import { wearSky } from "./harbour";
 import { notices } from "./notices";
 import { bridge, STAGE, type Battery, type Notch, type UpdateInfo } from "../platform/bridge";
@@ -679,14 +681,15 @@ export class Island {
     this.palEl.innerHTML = `<label class="pal-in"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4 4"/></svg><input type="text" placeholder="Search screens, widgets and settings" spellcheck="false" autocomplete="off" aria-label="Search"><kbd>esc</kbd></label><div class="pal-list" role="listbox"></div>`;
     const input = this.palEl.querySelector("input")!, list = this.palEl.querySelector<HTMLElement>(".pal-list")!;
     const draw = () => {
-      this.palList = rank(entries, input.value, 7); this.palSel = Math.min(this.palSel, Math.max(0, this.palList.length - 1));
+      const more = input.value.trim().length > 2 ? find(tools(), input.value, 3).map((t): Entry => ({ id: `flick:${t.id}`, label: t.name, kind: "tool", hint: t.files ? "Flick" : "Flick, in the browser" })) : [];
+      this.palList = [...rank(entries, input.value, 7 - more.length), ...more]; this.palSel = Math.min(this.palSel, Math.max(0, this.palList.length - 1));
       list.innerHTML = this.palList.length ? this.palList.map((e, i) => `<button type="button" role="option" data-i="${i}" aria-selected="${i === this.palSel}"><span class="pk ${e.kind}"></span><b>${e.label.replace(/[<&]/g, "")}</b>${e.hint ? `<span class="dim">${e.hint.replace(/[<&]/g, "")}</span>` : ""}</button>`).join("") : `<div class="pal-none dim">Nothing matches</div>`;
     };
     input.addEventListener("input", () => { this.palSel = 0; draw(); });
     list.addEventListener("click", (e) => { e.stopPropagation(); const b = (e.target as HTMLElement).closest<HTMLElement>("[data-i]"); if (b) this.runPalette(this.palList[Number(b.dataset.i)]); });
     list.addEventListener("pointermove", (e) => { const b = (e.target as HTMLElement).closest<HTMLElement>("[data-i]"); if (b && Number(b.dataset.i) !== this.palSel) { this.palSel = Number(b.dataset.i); list.querySelectorAll("[data-i]").forEach((x, i) => x.setAttribute("aria-selected", String(i === this.palSel))); } });
     this.palEl.addEventListener("click", (e) => e.stopPropagation());
-    this.palHold = this.machine.hold(); this.palSel = 0; draw();
+    this.palHold = this.machine.hold(); this.palSel = 0; draw(); void loadList().then(() => { if (this.paletteOpen && input.value) draw(); });
     this.pagesEl.hidden = true; this.pagesEl.after(this.palEl);
     this.measure(); input.focus();
   }
@@ -702,6 +705,7 @@ export class Island {
     const [kind, a, b] = e.id.split(":") as [string, string, string];
     if (kind === "page") a === "edit" ? this.edit() : this.goto(a);
     else if (kind === "tool") this.openWidget(a);
+    else if (kind === "flick") { const t = tool(a); if (t) void openTool(t, this.ctx); }
     else if (kind === "set") { showSettingsGroup(a); this.goto("settings"); void b; }
   }
   /** Keys for the palette, in the capture phase so Escape closes only the palette and arrows never reach the page behind it. */
