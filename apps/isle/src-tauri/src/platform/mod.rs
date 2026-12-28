@@ -95,6 +95,7 @@ pub struct CalEvent {
 pub struct Screen { pub id: String, pub name: String, pub main: bool, pub builtin: bool, #[serde(skip_serializing)] pub x: f64, #[serde(skip_serializing)] pub y: f64 }
 
 pub mod keepawake;
+pub mod shelf;
 pub mod tidy;
 pub mod voice_types;
 #[cfg(target_os = "macos")]

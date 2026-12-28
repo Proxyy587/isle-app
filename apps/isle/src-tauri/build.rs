@@ -7,7 +7,7 @@ fn main() {
 /// nothing extra. Everything newer than the oldest macOS Isle runs on is linked weakly: it is simply absent there.
 fn swift() {
     use std::process::Command;
-    let files = ["src/platform/native_macos.swift", "src/platform/ear_macos.swift", "src/platform/calendar_macos.swift", "src/platform/place_macos.swift"];
+    let files = ["src/platform/native_macos.swift", "src/platform/ear_macos.swift", "src/platform/calendar_macos.swift", "src/platform/place_macos.swift", "src/platform/shelf_macos.swift"];
     for f in files { println!("cargo:rerun-if-changed={f}"); }
     println!("cargo:rerun-if-changed=build.rs");
     let out = std::env::var("OUT_DIR").unwrap();
@@ -33,6 +33,6 @@ fn swift() {
     for l in libs {
         if std::path::Path::new(&format!("{lib}/lib{l}.tbd")).exists() { println!("cargo:rustc-link-arg=-Wl,-weak-l{l}"); }
     }
-    for f in ["Speech", "ScreenCaptureKit", "AVFoundation", "AVFAudio", "CoreMedia", "ImageIO", "CoreGraphics", "Foundation", "AppKit", "WebKit", "PDFKit", "EventKit", "CoreML"] { println!("cargo:rustc-link-arg=-Wl,-weak_framework,{f}"); }
+    for f in ["Speech", "ScreenCaptureKit", "AVFoundation", "AVFAudio", "CoreMedia", "ImageIO", "CoreGraphics", "Foundation", "AppKit", "WebKit", "PDFKit", "EventKit", "CoreML", "QuickLookThumbnailing"] { println!("cargo:rustc-link-arg=-Wl,-weak_framework,{f}"); }
     println!("cargo:rustc-link-arg=-Wl,-rpath,/usr/lib/swift");
 }
