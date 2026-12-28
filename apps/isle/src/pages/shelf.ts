@@ -1,10 +1,11 @@
 import { allJobs, doMove, dropJob, GET, onJobs, onMade, startFlick } from "../flick/jobs";
-import { extOf, movesFor, nameOf, WHEEL, type Move } from "../flick/moves";
+import { extOf, kindOf, movesFor, nameOf, WHEEL, type Move } from "../flick/moves";
 import { bridge, type Look } from "../platform/bridge";
 import { glyph } from "../shell/glyphs";
 import { icons } from "../shell/icons";
 import { esc } from "../shell/ui";
 import { load, save } from "../shell/store";
+import { openShot } from "../shot/store";
 import { register } from "../widgets/registry";
 import { send, share } from "../widgets/share/store";
 import type { Page, PageCtx } from "./types";
@@ -95,12 +96,16 @@ export const shelf: Page = {
   id: "shelf", name: "Shelf", icon: "shelf", width: 460, xl: 700,
   mount(el, ctx) {
     const picked = () => { const l = entries.filter((e) => chosen.has(e.path)); return l.length ? l : entries; };
+    /** One picture alone can be dressed up. */
+    const lone = (l: Entry[]) => (l.length === 1 && ["image", "photo"].includes(kindOf(l[0]!.name, looks.get(l[0]!.path)?.folder)) && !looks.get(l[0]!.path)?.gone ? l[0]! : null);
+    let more = false;
     const bar = () => {
       const l = picked(), some = chosen.size > 0, f = movesFor(l.map((e) => ({ name: e.name, folder: looks.get(e.path)?.folder }))), dirs = l.some((e) => looks.get(e.path)?.folder);
-      const btn = (m: Move, i: string) => `<button class="chip sm${m.flick ? " fl" : ""}" data-move="${i}"${m.flick ? ` title="${esc(m.label)}, in Flick"` : ""}>${esc(m.label)}</button>`, row = (h: string, x: string) => (x ? `<div class="sh-line"><span>${h}</span>${x}</div>` : "");
-      const at = (flick: boolean) => (["to", "does"] as const).map((k) => f[k].map((m, i) => (!!m.flick === flick ? btn(m, `${k}.${i}`) : "")).join("")).join("");
-      const acts = row("Here", `${at(false)}<button class="chip sm" data-send>Send</button>`) + (dirs ? "" : row("In Flick", `${at(true)}<button class="chip sm fl" data-more title="All that Flick can do with this">More</button>`));
-      return [`<b>${some ? `${l.length} of ${entries.length} selected` : `${entries.length} ${entries.length === 1 ? "file" : "files"}`}</b><span class="sh-hint">Drag them into any app</span><button class="wlink" data-${some ? "none" : "clear"}>${some ? "Deselect" : "Clear"}</button>`, acts];
+      // The likely ones in one line; the rest, and everything Flick has, one press away.
+      const all = (["to", "does"] as const).flatMap((k) => f[k].map((m, i) => ({ m, i: `${k}.${i}` }))).sort((a, b) => Number(a.m.id === "zip") - Number(b.m.id === "zip")), dress = !!lone(l), n = dress ? 3 : 4;
+      const btn = ({ m, i }: { m: Move; i: string }) => `<button class="chip sm" data-move="${i}"${m.flick ? ` title="${esc(m.label)}, in Flick"` : ""}>${esc(m.label)}</button>`, rest = all.slice(n).map(btn).join("") + (dirs ? "" : `<button class="chip sm" data-all title="Everything Flick can do with this">All tools</button>`);
+      const acts = `<div class="sh-line">${dress ? `<button class="chip sm lead" data-dress>${glyph("wand")}Beautify</button>` : ""}${all.slice(0, n).map(btn).join("")}<button class="chip sm" data-send>Send</button>${rest ? `<button class="chip sm" data-more aria-pressed="${more}" aria-expanded="${more}">More</button>` : ""}</div>${more && rest ? `<div class="sh-line">${rest}</div>` : ""}`;
+      return [`<b>${some ? `${l.length} of ${entries.length} selected` : `${entries.length} ${entries.length === 1 ? "file" : "files"}`}</b><button class="wlink" data-${some ? "none" : "clear"}>${some ? "Deselect" : "Clear"}</button>`, acts];
     };
     const tile = (e: Entry) => `<div class="tile sh-tile${chosen.has(e.path) ? " sel" : ""}${looks.get(e.path)?.gone ? " gone" : ""}" data-file="${esc(e.path)}" role="button" tabindex="0" aria-pressed="${chosen.has(e.path)}" title="${esc(e.name)}">${pic(e)}<span class="sh-name"><b>${esc(stem(e.name))}</b><small>${esc(about(e))}</small></span><span class="fact"><button class="ibtn" data-look title="Open" aria-label="Open ${esc(e.name)}">${glyph("expand")}</button><button class="ibtn" data-reveal title="Show in its folder" aria-label="Show ${esc(e.name)} in its folder">${glyph("folder")}</button><button class="ibtn" data-rm title="Take off the shelf" aria-label="Take ${esc(e.name)} off the shelf">${icons.x}</button></span></div>`;
     // Only what a click changes, so the second click of a double one still finds the same tile.
@@ -111,9 +116,9 @@ export const shelf: Page = {
     let top = 0;
     const draw = () => {
       top = el.querySelector(".shelf")?.scrollTop ?? top;
-      const body = entries.length ? `<div class="sh-top"></div><div class="shelf">${entries.map(tile).join("")}</div><div class="sh-jobs">${jobRow()}</div><div class="sh-acts"></div>`
+      const body = entries.length ? `<div class="sh-top"></div><div class="shelf${entries.length === 1 ? " one" : ""}">${entries.map(tile).join("")}</div><div class="sh-jobs">${jobRow()}</div><div class="sh-acts"></div>`
         : `<div class="sh-jobs">${jobRow()}</div><div class="dropzone"><div class="sh-empty">${icons.shelf}<b>Drop files here</b><button class="wlink" data-share>Send to phone</button></div></div>`;
-      el.innerHTML = `<div class="shelfwrap${over ? " over" : ""}">${body}<div class="dropveil"><b>Release to add to the shelf</b></div></div>`;
+      el.innerHTML = `<div class="shelfwrap${over ? " over" : ""}">${body}${entries.length ? `<div class="dropveil">${icons.shelf}<b>Drop to add</b></div>` : ""}</div>`;
       const g = el.querySelector(".shelf"); if (g) { mark(); g.scrollTop = top; entries.forEach((e) => ask(e.path)); }
     };
     const jobs = () => { const j = el.querySelector(".sh-jobs"); if (j) j.innerHTML = jobRow(); };
@@ -126,7 +131,9 @@ export const shelf: Page = {
       if (has("[data-none]")) { chosen.clear(); return mark(); }
       if (has("[data-share]")) return ctx.goto("w:share");
       if (has("[data-get]")) return bridge.open(GET);
-      if (has("[data-more]")) return go(WHEEL);
+      if (has("[data-more]")) { more = !more; return mark(); }
+      if (has("[data-all]")) return go(WHEEL);
+      if (has("[data-dress]")) { const e = lone(picked()); if (e) { void openShot({ path: e.path }).catch((x) => ctx.toast(String(x))); ctx.goto("w:shot"); } return; }
       if (has("[data-send]")) return sendOn(picked().map((x) => x.path), ctx);
       const mv = has("[data-move]"); if (mv) { const [k, i] = mv.dataset.move!.split("."), f = movesFor(picked().map((e) => ({ name: e.name, folder: looks.get(e.path)?.folder }))), m = f[k as "to" | "does"][Number(i)]; if (m) go(m); return; }
       const e = entries.find((x) => x.path === has("[data-file]")?.dataset.file); if (!e) return;
