@@ -72,9 +72,10 @@ export interface ShelfLink {
   /** The basics, by the system: jpg, png, small, pdf, zip, unzip. Beside the first file, never over another one. */
   make(what: string, paths: string[]): Promise<string[]>;
   /** Flick, the app beside Isle. */
-  flickHere(): Promise<boolean>;
   /** Opens files there with one of its moves. The number of this round, or null when Flick is not here. */
   flickSend(action: string, paths: string[]): Promise<number | null>;
+  /** Holds files ready for Flick's website, on this computer only: what goes after `#isle=`. */
+  flickWeb(paths: string[]): Promise<string>;
   flickStop(id: number): void;
   /** What was saved there, and when nobody looks out for more. */
   onFlick(cb: (b: { id: number; paths: string[]; over: boolean }) => void): void;
@@ -500,8 +501,8 @@ function tauriBridge(): Bridge {
       onCarried(cb) { import("@tauri-apps/api/event").then(({ listen }) => listen<boolean>("isle://carried", (e) => cb(e.payload))); },
       selected: () => call<string[]>("shelf_selected").catch(() => []),
       make: (what, paths) => call<string[]>("shelf_make", { what, paths }).catch((e) => { throw new Error(String(e)); }),
-      flickHere: () => call<boolean>("flick_here").catch(() => false),
       flickSend: (action, paths) => call<number | null>("flick_send", { action, paths }).catch((e) => { throw new Error(String(e)); }),
+      flickWeb: (paths) => call<string>("flick_web", { paths }).catch((e) => { throw new Error(String(e)); }),
       flickStop(id) { call("flick_stop", { id }).catch(() => {}); },
       onFlick(cb) { import("@tauri-apps/api/event").then(({ listen }) => listen<{ id: number; paths: string[]; over: boolean }>("isle://flick", (e) => cb(e.payload))); },
     },

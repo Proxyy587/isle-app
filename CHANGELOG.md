@@ -12,7 +12,7 @@ Format: `- **Area:** what you can do now.` Use Added / Changed / Fixed. No inter
 - **Excel files:** “make a spreadsheet of my expenses” gives you a real Excel file, with totals.
 - **Shelf:** every file shows a real preview. Pick one, several or all, and drag them straight into any app or upload field. The original stays where it is.
 - **Convert on the shelf:** turn images into JPG, PNG or one PDF, make them smaller, zip and unzip. The new file is saved beside the original and lands on the shelf, ready to drag.
-- **Isle and Flick work together:** with [Flick](https://www.useflick.site), the free toolbox app, one press on the shelf opens your files in the right tool: PDF to Word, merge, sign, remove a background, trim a video and hundreds more. Save it there and the result is on your shelf. No Flick yet? Isle shows how to get it and goes on once it is there.
+- **Isle and Flick work together:** with [Flick](https://www.useflick.site), the free toolbox app, one press on the shelf opens your files in the right tool: PDF to Word, merge, sign, remove a background, trim a video and hundreds more. Save it there and the result is on your shelf. No Flick app? The Flick website opens in your browser with the file already in it, without going through a server.
 - **Files by voice:** “convert this to PDF”, “merge these files” or “zip these”.
 - **Images:** select an image and say “compress this image”, “make this image 200 KB” or “convert this photo to PNG”. The original stays.
 - **Clean up:** a new widget shows how full your disk is and clears old caches, logs, developer leftovers and old installers with one press. It also shows big files and what uses the most memory. Or say “clean up my computer”; Skipper asks before it clears anything.

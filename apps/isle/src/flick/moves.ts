@@ -1,5 +1,6 @@
 // What can be done with files, by kind. The basics happen in Isle, with what the system already has. The rest is Flick's,
-// the app beside this one: it opens with the files, and what is saved there comes back to the shelf.
+// the app beside this one: it opens with the files, and what is saved there comes back to the shelf. Without the app its
+// website opens with the files in it.
 
 export type Kind = "image" | "photo" | "pdf" | "video" | "audio" | "office" | "sheet" | "csv" | "json" | "text" | "zip" | "folder" | "other";
 const ENDS: [Kind, string][] = [
@@ -19,34 +20,36 @@ export interface Move {
   busy: string;
   /** Flick does it: the name of its move, or `tool:` and one of its tools. Without it Isle does. */
   flick?: string;
+  /** The same on Flick's website, for when the app is not here: the tool, or nothing for its start page. */
+  web?: string;
   /** Needs this many files at least. */
   min?: number;
   /** For one file only. */
   one?: boolean;
 }
 const own = (id: string, label: string, busy: string, rest: Partial<Move> = {}): Move => ({ id, label, busy, ...rest });
-const its = (id: string, label: string, flick: string, rest: Partial<Move> = {}): Move => ({ id, label, busy: label, flick, ...rest });
+const its = (id: string, label: string, flick: string, web: string, rest: Partial<Move> = {}): Move => ({ id, label, busy: label, flick, web, ...rest });
 const one = { one: true }, two = { min: 2 };
 const JPG = own("jpg", "JPG", "Making a JPG"), PNG = own("png", "PNG", "Making a PNG"), PDF = own("pdf", "PDF", "Making a PDF"), SMALL = own("small", "Make smaller", "Making it smaller"), ZIP = own("zip", "Zip", "Zipping");
 
 /** `to`: what it can become. `more`: what else can be done with it. */
 const MOVES: Record<Kind, { to: Move[]; does: Move[] }> = {
-  image: { to: [JPG, PNG, PDF], does: [SMALL, ZIP, its("cutout", "Remove background", "remove-bg"), its("crop", "Crop", "crop", one), its("read", "Copy its text", "ocr", one)] },
+  image: { to: [JPG, PNG, PDF], does: [SMALL, ZIP, its("cutout", "Remove background", "remove-bg", "background-remover"), its("crop", "Crop", "crop", "image-cropper", one), its("read", "Copy its text", "ocr", "image-to-text", one)] },
   photo: { to: [JPG, PNG, PDF], does: [SMALL, ZIP] },
-  pdf: { to: [its("word", "Word", "to-word"), its("jpg", "JPG", "to-jpg"), its("text", "Text", "to-txt")], does: [ZIP, its("merge", "Merge", "merge", two), its("small", "Make smaller", "compress"), its("split", "Split", "split", one), its("sign", "Sign", "sign", one)] },
-  video: { to: [its("gif", "GIF", "gif", one), its("mp3", "Sound only", "extract-audio", one)], does: [ZIP, its("merge", "Merge", "join", two), its("small", "Make smaller", "compress", one), its("trim", "Trim", "trim", one)] },
-  audio: { to: [its("wav", "WAV", "to-wav", one)], does: [ZIP, its("merge", "Join", "join", two), its("small", "Make smaller", "compress"), its("clean", "Clean up", "clean-sound")] },
-  office: { to: [its("pdf", "PDF", "office-pdf"), its("text", "Text", "to-txt")], does: [ZIP] },
-  sheet: { to: [its("pdf", "PDF", "office-pdf"), its("csv", "CSV", "tool:excel-to-csv", one)], does: [ZIP] },
-  csv: { to: [its("json", "JSON", "json"), its("excel", "Excel", "tool:csv-to-excel", one)], does: [ZIP] },
-  json: { to: [its("csv", "CSV", "csv")], does: [ZIP, its("tidy", "Tidy up", "format")] },
-  text: { to: [its("pdf", "PDF", "tool:text-to-pdf", one)], does: [ZIP] },
+  pdf: { to: [its("word", "Word", "to-word", "pdf-to-word"), its("jpg", "JPG", "to-jpg", "pdf-to-jpg"), its("text", "Text", "to-txt", "pdf-to-text")], does: [ZIP, its("merge", "Merge", "merge", "pdf-merge", two), its("small", "Make smaller", "compress", "pdf-compress"), its("split", "Split", "split", "pdf-split", one), its("sign", "Sign", "sign", "pdf-editor", one)] },
+  video: { to: [its("gif", "GIF", "gif", "video-to-gif", one), its("mp3", "Sound only", "extract-audio", "extract-audio-from-video", one)], does: [ZIP, its("merge", "Merge", "join", "video-joiner", two), its("small", "Make smaller", "compress", "compress-video", one), its("trim", "Trim", "trim", "trim-video", one)] },
+  audio: { to: [its("wav", "WAV", "to-wav", "audio-to-wav", one)], does: [ZIP, its("merge", "Join", "join", "audio-joiner", two), its("small", "Make smaller", "compress", "audio-compressor"), its("clean", "Clean up", "clean-sound", "audio-cleaner")] },
+  office: { to: [its("pdf", "PDF", "office-pdf", "office-to-pdf"), its("text", "Text", "to-txt", "document-to-text")], does: [ZIP] },
+  sheet: { to: [its("pdf", "PDF", "office-pdf", "office-to-pdf"), its("csv", "CSV", "tool:excel-to-csv", "excel-to-csv", one)], does: [ZIP] },
+  csv: { to: [its("json", "JSON", "json", "csv-to-json"), its("excel", "Excel", "tool:csv-to-excel", "csv-to-excel", one)], does: [ZIP] },
+  json: { to: [its("csv", "CSV", "csv", "json-to-csv")], does: [ZIP, its("tidy", "Tidy up", "format", "json-formatter")] },
+  text: { to: [its("pdf", "PDF", "tool:text-to-pdf", "text-to-pdf", one)], does: [ZIP] },
   zip: { to: [], does: [own("unzip", "Unzip", "Unzipping")] },
   folder: { to: [], does: [ZIP] },
   other: { to: [], does: [ZIP] },
 };
 /** Everything Flick can do with these files: its wheel opens. */
-export const WHEEL: Move = its("more", "More", "wheel");
+export const WHEEL: Move = its("more", "More", "wheel", "");
 
 /** What fits these files. Mixed kinds: only what works on all of them. */
 export function movesFor(names: { name: string; folder?: boolean }[]): { to: Move[]; does: Move[] } {

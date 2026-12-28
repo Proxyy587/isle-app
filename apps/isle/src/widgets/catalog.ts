@@ -77,7 +77,6 @@ export const CATALOG: CatalogEntry[] = [
   e("awake", "Keep awake", "system", "awake", "#A2845E", "sm", "s", "Stops the computer sleeping", { words: ["sleep", "caffeine"] }),
   e("notifications", "Notifications", "system", "bell", "#FF3B30", "sml", "s", "What asked for your attention"),
 
-  e("flick", "Flick", "tools", "tools", "#FF6B2C", "lf", "f", "Your toolbox app, opened with your files", { page: true, width: 560, words: ["convert", "tools", "toolbox"] }),
   e("generate", "Generate", "tools", "generate", "#34C759", "slf", "s", "UUID, password, time, filler", { words: ["password", "uuid", "lorem"] }),
   e("transform", "Transform", "tools", "transform", "#5856D6", "slf", "s", "Clean up what you copied", { words: ["json", "base64", "jwt"] }),
   e("colour", "Colour", "tools", "colour", "#FF2D55", "slf", "s", "Pick, copy, check contrast", { words: ["color", "picker", "hex"] }),

@@ -41,9 +41,4 @@ export function actionFor(t: Tool, paths: string[]): string | null {
   if (t.big) { const b = BIG[t.id]; return b && b[1] === k ? b[0] : null; }
   return t.on.includes("any") || t.on.includes(k) ? `tool:${t.id}` : null;
 }
-/** Made for just this kind of file, not for any. */
-export const madeFor = (t: Tool, paths: string[]) => !t.on.includes("any") && t.files && !!actionFor(t, paths);
-export const popular = () => POPULAR.map(tool).filter((t): t is Tool => !!t);
-export const site = (t: Tool) => `https://www.useflick.site/tools/${t.id}/`;
-export const GET = "https://www.useflick.site/download/";
 

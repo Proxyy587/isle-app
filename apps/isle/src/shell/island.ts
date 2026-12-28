@@ -3,7 +3,7 @@
 // content is laid out once at its natural size and the clip reveals it. The native window never resizes.
 
 import { find, loadList, tool, tools } from "../flick/find";
-import { openTool } from "../widgets/flick/widget";
+import { openTool } from "../flick/open";
 import { wearSky } from "./harbour";
 import { notices } from "./notices";
 import { bridge, STAGE, type Battery, type Notch, type UpdateInfo } from "../platform/bridge";
@@ -681,7 +681,7 @@ export class Island {
     this.palEl.innerHTML = `<label class="pal-in"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4 4"/></svg><input type="text" placeholder="Search screens, widgets and settings" spellcheck="false" autocomplete="off" aria-label="Search"><kbd>esc</kbd></label><div class="pal-list" role="listbox"></div>`;
     const input = this.palEl.querySelector("input")!, list = this.palEl.querySelector<HTMLElement>(".pal-list")!;
     const draw = () => {
-      const more = input.value.trim().length > 2 ? find(tools(), input.value, 3).map((t): Entry => ({ id: `flick:${t.id}`, label: t.name, kind: "tool", hint: t.files ? "Flick" : "Flick, in the browser" })) : [];
+      const more = input.value.trim().length > 2 ? find(tools(), input.value, 3).map((t): Entry => ({ id: `flick:${t.id}`, label: t.name, kind: "tool", hint: "Flick" })) : [];
       this.palList = [...rank(entries, input.value, 7 - more.length), ...more]; this.palSel = Math.min(this.palSel, Math.max(0, this.palList.length - 1));
       list.innerHTML = this.palList.length ? this.palList.map((e, i) => `<button type="button" role="option" data-i="${i}" aria-selected="${i === this.palSel}"><span class="pk ${e.kind}"></span><b>${e.label.replace(/[<&]/g, "")}</b>${e.hint ? `<span class="dim">${e.hint.replace(/[<&]/g, "")}</span>` : ""}</button>`).join("") : `<div class="pal-none dim">Nothing matches</div>`;
     };
