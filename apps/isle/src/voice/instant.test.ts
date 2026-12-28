@@ -52,11 +52,13 @@ const SAID: [string, string][] = [
   ["add a task buy milk and eggs", 'task.add {"text":"Buy milk and eggs"}'],
   ["open Safari and set a timer for 10 minutes", 'app {"name":"Safari"} ; timer.start {"seconds":600}'],
   ["um, can you add the timer to work, then remove lyrics", 'widget.add {"widget":"timer","screen":"screen-1"} ; widget.remove {"widget":"lyrics"}'],
+  ["convert this to pdf", 'convert {"to":"pdf","path":"this"}'], ["convert these files into a pdf please", 'convert {"to":"pdf","path":"this"}'], ["turn this document into a pdf", 'convert {"to":"pdf","path":"this"}'], ["convert the video to gif", 'convert {"to":"gif","path":"this"}'],
+  ["merge these pdfs", 'convert {"to":"merge","path":"this"}'], ["compress this video", 'convert {"to":"small","path":"this"}'], ["zip these files", 'convert {"to":"zip","path":"this"}'], ["combine these files into one pdf", 'convert {"to":"merge","path":"this"}'],
 ];
 for (const [t, want] of SAID) test(`at once: ${t}`, () => expect(go(t)).toBe(want));
 
 // These need thinking. Acting on half of one would be worse than waiting for the model.
-for (const t of ["write an email to Priya saying I will be late", "open Safari and find me a good hotel in Rome", "what is the capital of France", "make my home screen good for studying", "reply to this and say thanks", "open the file I was working on", "add a screen called Focus with a timer and tasks", "remove that", "press it", "click the second one", "add milk", "play something that suits rain", "play chess", "play Wordle", "play chess until it is over", "play a game of chess against the computer", "search for flights to Rome and book the cheapest", "delete everything", "summarise this page and add it to my notes", ""])
+for (const t of ["write an email to Priya saying I will be late", "open Safari and find me a good hotel in Rome", "what is the capital of France", "make my home screen good for studying", "reply to this and say thanks", "open the file I was working on", "add a screen called Focus with a timer and tasks", "remove that", "press it", "click the second one", "add milk", "play something that suits rain", "make this into a pdf about whales", "convert ten euros to dollars", "split the bill", "join the meeting", "play chess", "play Wordle", "play chess until it is over", "play a game of chess against the computer", "search for flights to Rome and book the cheapest", "delete everything", "summarise this page and add it to my notes", ""])
   test(`left to the model: ${t}`, () => expect(go(t)).toBeNull());
 
 test("key names", () => { expect(combo("command s")).toBe("cmd+s"); expect(combo("the enter key")).toBe("enter"); expect(combo("send")).toBeNull(); expect(combo("command")).toBeNull(); expect(combo("a b")).toBeNull(); });
