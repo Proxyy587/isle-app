@@ -60,7 +60,10 @@ private final class Carrier: NSObject, NSDraggingSource {
 
 /// Where an app is, by its id. 0: not on this Mac.
 @_cdecl("isle_app") public func app(_ id: UnsafePointer<CChar>, _ out: UnsafeMutablePointer<UInt8>, _ room: Int32) -> Int32 {
-    guard let p = NSWorkspace.shared.urlForApplication(withBundleIdentifier: String(cString: id))?.path, FileManager.default.fileExists(atPath: p) else { return 0 }
+    // The installed one before any other copy on the disk.
+    let w = NSWorkspace.shared, name = String(cString: id); var urls = [w.urlForApplication(withBundleIdentifier: name)].compactMap { $0 }; if #available(macOS 12, *) { urls = w.urlsForApplications(withBundleIdentifier: name) }
+    let all = urls.map(\.path).filter { FileManager.default.fileExists(atPath: $0) }
+    guard let p = all.first(where: { $0.hasPrefix("/Applications/") }) ?? all.first(where: { $0.contains("/Applications/") }) ?? all.first else { return 0 }
     let b = Array(p.utf8); guard b.count <= room else { return 0 }; for (i, x) in b.enumerated() { out[i] = x }; return Int32(b.count)
 }
 

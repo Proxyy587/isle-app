@@ -164,6 +164,9 @@ mod tests {
     }
     #[cfg(target_os = "macos")]
     #[test]
+    fn the_installed_flick_is_the_one() { let p = platform::shelf::flick(); if Path::new("/Applications/Flick.app").exists() { assert_eq!(p, Some("/Applications/Flick.app".into())); } }
+    #[cfg(target_os = "macos")]
+    #[test]
     fn any_file_has_a_picture() {
         let p = platform::shelf::picture(&Path::new("icons/128x128@2x.png").canonicalize().unwrap(), 96).unwrap(); assert!(p.shows && p.bytes.starts_with(b"\x89PNG"));
         let d = std::env::temp_dir().join(format!("isle-odd-{}.qqq", std::process::id())); std::fs::write(&d, b"\0\x01").unwrap(); let p = platform::shelf::picture(&d, 96).unwrap(); assert!(p.bytes.starts_with(b"\x89PNG")); std::fs::remove_file(&d).unwrap();
