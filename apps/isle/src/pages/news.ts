@@ -26,7 +26,7 @@ interface Item { art: string; name: string; text: string; does: string; go(ctx: 
 const ITEMS: Item[] = [
   { art: "shelf", name: "A better shelf", text: "See your files, then drag them into any app.", does: "Open", go: (c) => c.goto("shelf") },
   { art: "share", name: "Share files", text: "Scan with your phone, and files cross at full speed.", does: "Open", go: (c) => c.goto("w:share") },
-  { art: "flick", name: "Works with Flick", text: "Send files to Flick. The result comes back here.", does: "Open", go: (c) => c.goto("w:flick") },
+  { art: "flick", name: "Works with Flick", text: "One press opens your file in the right tool.", does: "Open", go: (c) => c.goto("shelf") },
   { art: "memo", name: "Skipper", text: "Your voice mode has a name, and a tab to type in.", does: "Open", go: (c) => c.goto("skipper") },
   { art: "focus", name: "Harbour theme", text: "Your notch wears the sky. Every widget redrawn.", does: "Try it", go: (c) => c.update(presetPatch("harbour")) },
   { art: "sun", name: "Weather", text: "Today as a living picture, in °C or °F.", does: "Add it", go: (c) => place(c, "weather", "m") },

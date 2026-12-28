@@ -19,7 +19,7 @@ pub fn hold(paths: &[PathBuf]) {
     let far: Vec<String> = h.iter().map(|p| p.to_string_lossy().into_owned()).filter(|p| !p.contains('\n') && files::place(p).is_err()).take(200).collect();
     if !far.is_empty() { let _ = f.parent().map(std::fs::create_dir_all); let _ = std::fs::write(f, far.join("\n")); }
 }
-fn mine(said: &str) -> Result<PathBuf, String> {
+pub(crate) fn mine(said: &str) -> Result<PathBuf, String> {
     let p = Path::new(said);
     if p.is_absolute() { if let Ok(r) = p.canonicalize() { if HELD.lock().unwrap().as_ref().is_some_and(|h| h.contains(&r)) { return Ok(r); } } }
     files::place(said)
@@ -86,8 +86,6 @@ fn make(what: &str, l: &[PathBuf]) -> Result<Vec<PathBuf>, String> {
 }
 
 // ---- Flick, the app beside this one: it gets the files, and what is saved there comes back to the shelf
-#[tauri::command]
-pub async fn flick_here() -> bool { off(platform::shelf::flick).await.flatten().is_some() }
 static ROUND: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
 static OPEN: Mutex<Vec<u32>> = Mutex::new(vec![]);
 /// Opens the files in Flick with one of its moves, and looks out for what it saves beside the first one. Says which round that is;

@@ -3,9 +3,9 @@
 import { bridge } from "../platform/bridge";
 import { nameOf, type Move } from "./moves";
 
-/** `away`: Flick has it. */
-export interface Job { id: number; label: string; state: "wait" | "run" | "away" | "done" | "bad"; note: string; paths: string[]; why: string }
-let jobs: Job[] = [], last = 0, line: Promise<unknown> = Promise.resolve(), made: (paths: string[], away: boolean) => void = () => {}, missing: (m: Send) => void = () => {};
+/** `away`: Flick has it. `site`: the website does, because the app is not here. */
+export interface Job { site?: boolean; id: number; label: string; state: "wait" | "run" | "away" | "done" | "bad"; note: string; paths: string[]; why: string }
+let jobs: Job[] = [], last = 0, line: Promise<unknown> = Promise.resolve(), made: (paths: string[], away: boolean) => void = () => {};
 const subs = new Set<() => void>(), dropped = new Map<Job, () => void>(), rounds = new Map<number, Job>(), tell = () => subs.forEach((f) => f());
 export const onJobs = (f: () => void) => { subs.add(f); return () => { subs.delete(f); }; };
 export const allJobs = (): readonly Job[] => jobs;
@@ -30,16 +30,22 @@ export function make(m: Move, paths: string[]): Promise<Job> {
 const plain = (e: unknown) => ((e as Error)?.message || String(e) || "That did not work").replace(/\s*\.$/, "").slice(0, 220);
 
 // ---- Flick
-export interface Send { action: string; paths: string[]; label: string }
-/** Called when Flick is not on this computer, with what was wanted (the page that helps to get it). */
-export const onMissing = (f: (s: Send) => void) => { missing = f; };
-export type Sent = "sent" | "missing" | "bad";
+export const SITE = "https://www.useflick.site", GET = `${SITE}/download/`;
+/** A tool on the website; without a name its start page, which asks what to do with a file. */
+export const siteOf = (tool: string) => (tool ? `${SITE}/tools/${tool}/` : `${SITE}/home/`);
+/** `web`: the tool on the website that does the same. */
+export interface Send { action: string; web: string; paths: string[]; label: string }
+export type Sent = "sent" | "site" | "bad";
 export async function send(s: Send): Promise<{ how: Sent; why: string }> {
-  let r: number | null; try { r = await bridge.shelf.flickSend(s.action, s.paths); } catch (e) { const j = add(s.label, "bad"); j.why = plain(e); tell(); return { how: "bad", why: j.why }; }
-  if (r === null) { missing(s); return { how: "missing", why: "" }; }
-  const n = s.paths.length, j = add(`In Flick: ${n === 1 ? nameOf(s.paths[0]!) : `${n} files`}`, "away"); j.note = "Save it next to the original there, and it lands here"; rounds.set(r, j); tell(); return { how: "sent", why: "" };
+  const n = s.paths.length, what = n === 1 ? nameOf(s.paths[0]!) : `${n} files`; let r: number | null;
+  try {
+    r = await bridge.shelf.flickSend(s.action, s.paths);
+    // No app here: the website opens with the files in it. They go from Isle to the page on this computer, to no server.
+    if (r === null) { bridge.open(`${siteOf(s.web)}#isle=${await bridge.shelf.flickWeb(s.paths)}`); const j = add(`In your browser: ${what}`, "away"); j.site = true; tell(); setTimeout(() => end(j), 60_000); return { how: "site", why: "" }; }
+  } catch (e) { const j = add(s.label, "bad"); j.why = plain(e); tell(); return { how: "bad", why: j.why }; }
+  const j = add(`In Flick: ${what}`, "away"); j.note = "Save it next to the original there, and it lands here"; rounds.set(r, j); tell(); return { how: "sent", why: "" };
 }
 export function startFlick() {
   bridge.shelf.onFlick(({ id, paths, over }) => { const j = rounds.get(id); if (paths.length) { if (j) { j.state = "done"; end(j); } made(paths, true); } if (over) { rounds.delete(id); if (j && j.state === "away") end(j); } });
 }
-export const doMove = (m: Move, paths: string[]) => { if (m.flick) void send({ action: m.flick, paths, label: m.label }); else void make(m, paths); };
+export const doMove = (m: Move, paths: string[]) => { if (m.flick) void send({ action: m.flick, web: m.web ?? "", paths, label: m.label }); else void make(m, paths); };

@@ -9,8 +9,6 @@ import { startAlarm, startTimerLive } from "./pages/timer";
 import { SmartPaste } from "./pages/paste";
 import { startClipboard } from "./pages/clipboard";
 import { startShelf, setShelfDrag, shelfCarrying, toShelf } from "./pages/shelf";
-import { onMissing } from "./flick/jobs";
-import { wantFlick } from "./widgets/flick/widget";
 import { share, startShare } from "./widgets/share/store";
 import { shareDrag, shareDrop, shareInView, shareShelf } from "./widgets/share/widget";
 import "./widgets/core";
@@ -61,7 +59,6 @@ if (settings.taskbarLyrics && settings.lyrics === "on") void bridge.taskbarLyric
 bridge.onUpdate((u) => island.showUpdate(u));
 /** Files can be dropped only while a Shelf is on one of the screens. */
 const hasShelf = () => !!findScreen(screens.all(), "shelf");
-onMissing((s) => { wantFlick(s); island.reveal("w:flick"); });
 startShelf((n) => island.toast(n === 1 ? "Added to shelf" : `${n} files added`));
 shareShelf(hasShelf); startShare(island.ctx, shareInView);
 startAgents((waiting, running) => { const n = running + waiting; island.ctx.live("agents", n > 0, waiting ? `${waiting} waiting` : `${running} working`); }, () => island.ctx.isOpen());

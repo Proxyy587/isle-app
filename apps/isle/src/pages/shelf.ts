@@ -1,4 +1,4 @@
-import { allJobs, doMove, dropJob, onJobs, onMade, startFlick } from "../flick/jobs";
+import { allJobs, doMove, dropJob, GET, onJobs, onMade, startFlick } from "../flick/jobs";
 import { extOf, movesFor, nameOf, WHEEL, type Move } from "../flick/moves";
 import { bridge, type Look } from "../platform/bridge";
 import { glyph } from "../shell/glyphs";
@@ -88,7 +88,7 @@ function carries(el: HTMLElement, ctx: PageCtx, pick: (e: Entry) => Entry[]) {
 
 const jobRow = () => allJobs().map((j) => {
   const on = j.state === "run" || j.state === "wait", x = on ? "Stop" : "Close", act = j.state === "bad" ? esc(j.why) : j.state === "wait" ? "Waiting" : esc(j.note);
-  return `<div class="sh-job" data-s="${j.state}" data-job="${j.id}" role="status"><b>${esc(j.state === "bad" ? "That did not work" : j.label)}</b><span>${act}</span><button class="ibtn" data-stop title="${x}" aria-label="${x}">${icons.x}</button>${j.state === "run" ? "<i></i>" : ""}</div>`;
+  return `<div class="sh-job" data-s="${j.state}" data-job="${j.id}" role="status"><b>${esc(j.state === "bad" ? "That did not work" : j.label)}</b><span>${act}</span>${j.site ? `<button class="wlink" data-get title="With the app, results come back to this shelf">Get the app</button>` : ""}<button class="ibtn" data-stop title="${x}" aria-label="${x}">${icons.x}</button>${j.state === "run" ? "<i></i>" : ""}</div>`;
 }).join("");
 
 export const shelf: Page = {
@@ -112,7 +112,7 @@ export const shelf: Page = {
     const draw = () => {
       top = el.querySelector(".shelf")?.scrollTop ?? top;
       const body = entries.length ? `<div class="sh-top"></div><div class="shelf">${entries.map(tile).join("")}</div><div class="sh-jobs">${jobRow()}</div><div class="sh-acts"></div>`
-        : `<div class="sh-jobs">${jobRow()}</div><div class="dropzone"><div class="sh-empty">${icons.shelf}<b>Drop files here</b><span><button class="wlink" data-tools>Flick tools</button><button class="wlink" data-share>Send to phone</button></span></div></div>`;
+        : `<div class="sh-jobs">${jobRow()}</div><div class="dropzone"><div class="sh-empty">${icons.shelf}<b>Drop files here</b><button class="wlink" data-share>Send to phone</button></div></div>`;
       el.innerHTML = `<div class="shelfwrap${over ? " over" : ""}">${body}<div class="dropveil"><b>Release to add to the shelf</b></div></div>`;
       const g = el.querySelector(".shelf"); if (g) { mark(); g.scrollTop = top; entries.forEach((e) => ask(e.path)); }
     };
@@ -125,7 +125,7 @@ export const shelf: Page = {
       if (has("[data-clear]")) return without(new Set(entries.map((e) => e.path)));
       if (has("[data-none]")) { chosen.clear(); return mark(); }
       if (has("[data-share]")) return ctx.goto("w:share");
-      if (has("[data-tools]")) return ctx.goto("w:flick");
+      if (has("[data-get]")) return bridge.open(GET);
       if (has("[data-more]")) return go(WHEEL);
       if (has("[data-send]")) return sendOn(picked().map((x) => x.path), ctx);
       const mv = has("[data-move]"); if (mv) { const [k, i] = mv.dataset.move!.split("."), f = movesFor(picked().map((e) => ({ name: e.name, folder: looks.get(e.path)?.folder }))), m = f[k as "to" | "does"][Number(i)]; if (m) go(m); return; }

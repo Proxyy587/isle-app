@@ -2,7 +2,7 @@
 //! computer (phone.rs); another computer types a code and is remembered (link.rs). Both say the same few things to each other
 //! (Msg), and both carry the same numbered pieces (batch.rs). Nothing ever goes through a server.
 mod batch;
-mod code;
+pub(crate) mod code;
 mod h3;
 mod keys;
 mod link;
