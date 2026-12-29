@@ -1,6 +1,7 @@
 {
   "name": "isle-web",
   "private": true,
+  "type": "module",
   "scripts": {
     "dev": "next dev -p 5173",
     "build": "next build",
