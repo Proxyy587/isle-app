@@ -28,7 +28,7 @@ export function Footer({ coffee = false }: { coffee?: boolean }) {
   return (
     <footer className="foot"><div className="wrap">
       {coffee && (
-        <div className="coffee"><div><h2>Made by one person, and free.</h2><p>If Isle earned a place on your screen, a coffee keeps it going. It never unlocks anything.</p></div>
+        <div className="coffee"><div><h2>Made by one person.</h2><p>If Isle earned a place on your screen, a coffee keeps it going. It never unlocks anything.</p></div>
           <a className="btn" href={COFFEE_URL} target="_blank" rel="noopener noreferrer"><span className="bi">{icons.coffee}</span>Buy me a coffee</a></div>
       )}
       <FeedbackBand />
