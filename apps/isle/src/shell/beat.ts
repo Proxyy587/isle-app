@@ -25,8 +25,8 @@ function targets(now: number): number[] {
 }
 
 function frame(now: number) {
-  // The closed pill's bars are 14 px tall and the levels arrive 30 times a second: drawing them more often shows nothing new.
-  if (now - last < 28 && !document.querySelector(".island[data-open]")) { raf = requestAnimationFrame(frame); return; }
+  // The levels arrive 30 times a second: drawing them more often shows nothing new.
+  if (now - last < 28) { raf = requestAnimationFrame(frame); return; }
   const dt = Math.min(0.05, Math.max(0.004, (now - last) / 1000)); last = now;
   const tg = playing ? targets(now) : [0.22, 0.22, 0.22, 0.22];
   let moving = false;
