@@ -3,7 +3,7 @@ import { numberize, parseClock, parseDuration, words } from "../voice/spoken";
 
 const WEEK = ["sunday", "monday", "tuesday", "wednesday", "thursday", "friday", "saturday"];
 const MONTHS = ["january", "february", "march", "april", "may", "june", "july", "august", "september", "october", "november", "december"];
-const HOURS = "one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve", LENGTH = "hours?|hrs?|minutes?|mins?";
+const HOURS = "one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve", LENGTH = "hours?|hrs?|minutes?|mins?|seconds?|secs?";
 const NUMBER = `\\d+(?:\\.\\d+)?|${HOURS}|fifteen|twenty(?:[ -]five)?|thirty|forty(?:[ -]five)?|fifty|ninety`;
 const CLOCK = `(?:noon|midnight|(?:half|quarter) (?:past|to) (?:\\d{1,2}|${HOURS})|(?:\\d{1,2}(?:[:.]\\d{2})?|(?:${HOURS})(?: (?:thirty|fifteen|forty[ -]five|twenty|ten))?))(?:\\s?(?:[ap]\\.?m\\b\\.?|o['’]?clock))?`;
 const PART = "(?:in the |this |on the )?(?:early )?(morning|afternoon|evening)|at night|tonight";
@@ -64,12 +64,12 @@ export function splitWhen(text: string, now: Date): { rest: string; at: number }
 const cap = (s: string) => (s ? s[0]!.toUpperCase() + s.slice(1) : s);
 /** "Remind me to X at five", "remind me at five to X", "at five, remind me to X". Null without a time: then it is a plain to-do. */
 export function reminder(said: string, now: Date): { text: string; at: number } | null {
-  const t = said.trim().replace(/^(?:please|can you|could you)\s+/i, ""), m = t.match(/^(.*?)\b(?:remind me|set (?:me )?a reminder)\b\s*(.*)$/i); if (!m || m[1]!.trim().split(/\s+/).filter(Boolean).length > 6) return null;
-  const body = `${m[2]!}`.trim(), front = m[1]!.replace(/[\s,]+$/, "").trim();
+  const t = said.trim().replace(/^(?:please|can you|could you)\s+/i, "").replace(/^(?:(?:set|create|add|make|give|put)(?: up)?(?: me)?\s+)?(?:(?:an?|the|new|another)\s+)*reminder\b/i, "remind me"), m = t.match(/^(.*?)\b(?:remind me|set (?:me )?a reminder)\b\s*(.*)$/i); if (!m || m[1]!.trim().split(/\s+/).filter(Boolean).length > 6) return null;
+  const body = m[2]!.trim().replace(/^for\s+/i, ""), front = m[1]!.replace(/[\s,]+$/, "").trim();
   // "at five to call Sam": the time comes first, and "to" begins what it is about.
   const two = body.match(/^(.+?)\s+(?:to|that|about)\s+(.+)$/i), lead = two && !/^(?:to|that|about)\b/i.test(body) ? splitWhen(two[1]!, now) : null;
   const w = lead && !lead.rest ? { rest: two![2]!, at: lead.at } : front ? (() => { const f = splitWhen(front, now); return f && !f.rest ? { rest: body, at: f.at } : null; })() : splitWhen(body, now);
-  if (!w) return null; const text = w.rest.replace(/^(?:to|that|about|for)\s+/i, "").trim(); return text ? { text: cap(text).slice(0, 200), at: w.at } : null;
+  if (!w) return null; const text = w.rest.replace(/^(?:to|that|about|for)\s+/i, "").replace(/^i (?:(?:need|have|want|ought) to|should|must|gotta)\s+/i, "").trim(); return text ? { text: cap(text).slice(0, 200), at: w.at } : null;
 }
 
 /** "Put lunch with Sam on Thursday at 1", "add a dentist appointment to my calendar tomorrow at 4pm". */

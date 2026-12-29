@@ -15,6 +15,9 @@ describe("reminders", () => {
     expect(r("remind me to stretch in 20 minutes")).toEqual({ text: "Stretch", at: at(29, 14, 40) });
     expect(r("in an hour remind me to stretch")).toEqual({ text: "Stretch", at: at(29, 15, 20) });
     expect(r("remind me in an hour and a half to leave")).toEqual({ text: "Leave", at: at(29, 15, 50) });
+    for (const x of ["set reminder for after 10 seconds that i need to shave my head", "remind me in 10 seconds to shave my head", "remind me to shave my head in 10 secs", "create a reminder after ten seconds to shave my head", "reminder in 10 seconds shave my head"]) expect([x, r(x)]).toEqual([x, { text: "Shave my head", at: now.getTime() + 10_000 }]);
+    expect(r("set a reminder for 7 pm to call mum")).toEqual({ text: "Call mum", at: at(29, 19) }); expect(r("add a reminder for tomorrow at 9 that I need to pay rent")).toEqual({ text: "Pay rent", at: at(30, 9) });
+    expect(r("show the reminder")).toBeNull(); expect(r("reminder settings")).toBeNull();
     expect(r("remind me to pay rent tomorrow")).toEqual({ text: "Pay rent", at: at(30, 9) });
     expect(r("remind me tomorrow morning to pay rent")).toEqual({ text: "Pay rent", at: at(30, 9) });
     expect(r("remind me to call Sam on Thursday at half past five")).toEqual({ text: "Call Sam", at: at(31, 17, 30) });

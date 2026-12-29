@@ -1,6 +1,7 @@
 // Everything Isle can do when asked, in one table: the notch itself, and the computer around it. The instant router and
 // the model use the same names, and every call is checked here before it runs, whoever made it. Changes to the notch can
 // always be undone; anything that cannot be taken back asks first (`risk`).
+import { parseDuration } from "./spoken";
 import { kindOf } from "../flick/moves";
 import { convert, lookFor, use, type Said as FileSaid } from "../flick/spoken";
 import { shelfPicked } from "../pages/shelf";
@@ -275,9 +276,9 @@ export const TOOLS: Record<string, Tool> = {
     const n = addPlan(str(a.about, 40), plan); return ok(`${n} task${n === 1 ? "" : "s"}${str(a.about) ? ` for ${short(str(a.about, 40), 24)}` : ""}`, { show: "tasks" });
   } },
   // ---- the day
-  remind: { args: '{"text":"Call mum","at":"2026-01-31T17:00"}', about: "say it at that time. Without a time it is task.add", edits: true, run(a, { stage }) {
-    const t = str(a.text, 200), at = typeof a.at === "number" ? a.at : new Date(str(a.at, 40)).getTime(); if (!t || !Number.isFinite(at)) return no("Remind you of what, and when?"); if (at < Date.now()) return no("That time is over");
-    addReminder(cap(t), at); const w = sayWhen(at, Date.now(), stage.settings.hour12); return ok(`${/^\d/.test(w) ? "At " : cap(w).startsWith("Tomorrow") ? "" : "On "}${/^\d/.test(w) ? w : cap(w)}: ${short(cap(t), 40)}`);
+  remind: { args: '{"text":"Call mum","at":"2026-01-31T17:00"}', about: "say it at that time. For \"in\" or \"after\" some time give that instead of at, never work out the clock: \"in\":\"10 seconds\". Without a time it is task.add", edits: true, run(a, { stage }) {
+    const t = str(a.text, 200), wait = a.in === undefined ? null : parseDuration(str(a.in, 60)), at = wait ? Date.now() + wait * 1000 : typeof a.at === "number" ? a.at : new Date(str(a.at, 40)).getTime(); if (!t || !Number.isFinite(at)) return no("Remind you of what, and when?"); if (at < Date.now()) return no("That time is over");
+    addReminder(cap(t), at); if (at - Date.now() < 90_000) return ok(`In ${Math.round((at - Date.now()) / 1000)} seconds: ${short(cap(t), 40)}`); const w = sayWhen(at, Date.now(), stage.settings.hour12); return ok(`${/^\d/.test(w) ? "At " : cap(w).startsWith("Tomorrow") ? "" : "On "}${/^\d/.test(w) ? w : cap(w)}: ${short(cap(t), 40)}`);
   } },
   "rule.add": { args: '{"say":"when my battery hits 30%, tell me to plug in"}', about: "something to do each time from now on. When: battery at a percentage, charger in or out, headphones or a screen connect or disconnect, every day, weekday or named day at a time. Do: tell me something, open an app or page, play, volume, timer, dark mode, a routine", risk: (a, _e, tainted) => (tainted ? `Keep this rule: “${short(str(a.say, 200), 90)}”?` : null), run(a, { apps }) {
     const r = ruleOf(str(a.say, 300), apps); if (typeof r === "string") return no(r); return addRule(r) ? ok(`From now on: ${short(r.words, 80)}`, { show: "rules" }) : no("That is as many rules as fit. Remove one first");
