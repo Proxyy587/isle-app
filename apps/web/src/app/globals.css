@@ -68,7 +68,7 @@ section[id]{scroll-margin-top:calc(var(--bar) + 44px - var(--gap))}#get{scroll-m
 .logo img{width:34px;height:34px;border-radius:10px;background:#000;box-shadow:0 0 0 1px var(--line)}
 
 /* header */
-.nav{position:sticky;top:0;z-index:50;background:color-mix(in srgb,var(--paper) 88%,transparent);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px)}
+.nav{position:sticky;top:0;z-index:50;background:color-mix(in srgb,var(--paper) 96%,transparent)}
 .nav .wrap{display:flex;align-items:center;justify-content:space-between;height:var(--bar)}
 .links{display:flex;align-items:center;gap:2px}
 .links a{font-size:15.5px;font-weight:500;color:var(--ink2);text-decoration:none;padding:8px 12px;border-radius:8px;white-space:nowrap;transition:color .2s}

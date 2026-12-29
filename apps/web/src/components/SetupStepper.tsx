@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { icons } from "@/components/Icons";
 import { APP, sendAll } from "@/lib/config";
@@ -68,7 +68,8 @@ export function SetupStepper() {
     { t: "Make it yours", p: "Pick a theme, turn pages on or off and drag them into your order.", n: "It is all in Settings, and changes apply as you make them.", page: "settings" },
     { t: "Watch your agents", p: "Start an AI coding agent. Isle shows which ones are working and which need you.", n: "It reads the process list, never their files.", page: "agents" },
   ];
-  const go = (i: number) => { setCur(i); const page = steps[i]!.page; if (page) sendAll({ isle: "page", id: page }, "st-f"); };
+  const first = useRef("home"); // where the app starts; from there it is told to turn the page
+  const go = (i: number) => { setCur(i); const page = steps[i]!.page; if (page && !steps[cur]!.page) first.current = page; else if (page) sendAll({ isle: "page", id: page }, "st-f"); };
   const page = steps[cur]!.page;
 
   return (
@@ -94,7 +95,7 @@ export function SetupStepper() {
       <div className="sx-stage">
         <Harbour rock={0.2} sun={0.86} boat={0.66} />
         <div className="sx-art" style={{ opacity: page ? 0 : 1 }}>{!page && <Scene key={`${cur}${os}`} step={cur} os={os} />}</div>
-        <iframe id="st-f" key={os} data-isle title="Isle, running live with sample data" inert={!page} style={{ opacity: page ? 1 : 0 }} src={`${APP}?demo&embed&fill&${os === "mac" ? "notch" : "docked"}&theme=harbour&page=home`} />
+        {page && <iframe id="st-f" key={os} data-isle title="Isle, running live with sample data" src={`${APP}?demo&embed&fill&${os === "mac" ? "notch" : "docked"}&theme=harbour&page=${first.current}`} />}
       </div>
     </div>
   );
