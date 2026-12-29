@@ -5,9 +5,11 @@
 .hero-line{margin:22px 0 30px;max-width:31em;font-size:clamp(18px,1.5vw,20px);line-height:1.5;color:var(--ink2)}
 .hero .fine{margin-top:16px}
 .screen{position:relative;overflow:hidden;width:100%;aspect-ratio:16/8.4;margin-top:clamp(44px,4.6vw,64px);background:var(--deep);border-radius:var(--r-l)}
-.screen iframe{position:absolute;top:0;left:8%;width:84%;height:100%}
+.live{position:absolute;top:0;left:8%;width:84%;height:100%}.live iframe{position:absolute;inset:0;width:100%;height:100%}
+.live button{position:absolute;inset:0;display:grid;align-items:start;width:100%;padding:0;border:0;background:none;cursor:pointer}.live img{display:block;width:71.4286%;height:auto;margin:0 auto;animation:drop .9s cubic-bezier(.2,.9,.25,1) .35s backwards}
+@keyframes drop{from{clip-path:inset(0 32% 88% 32% round 0 0 14px 14px)}to{clip-path:inset(0 0 0 0)}}
 .under{margin-top:18px;font-size:15px;color:var(--ink2)}
-@media(max-width:700px){.screen{aspect-ratio:1/1.05;border-radius:24px}.screen iframe{width:150%;left:-25%}}
+@media(max-width:700px){.screen{aspect-ratio:1/1.05;border-radius:24px}.live{width:150%;left:-25%}}
 
 /* asking: the sentences, and the island that hears them */
 .ask{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:40px clamp(32px,5vw,80px);align-items:stretch}
@@ -24,7 +26,7 @@
 .say-in{padding:12px 26px 26px}
 .say-top{display:flex;align-items:center;justify-content:space-between;height:28px}
 .orb{width:18px;height:18px;border-radius:50%;background:radial-gradient(circle at 35% 30%,#dcebff,#5b9bff 45%,#2457d6)}
-.say-wave{display:flex;align-items:center;gap:3px;height:16px;transition:opacity .3s}.say-wave.off{opacity:0}
+.say-wave{display:flex;align-items:center;gap:3px;height:16px;transition:opacity .3s}.say-wave.off{opacity:0}.say-wave.off i{animation-play-state:paused}
 .say-wave i{width:3px;height:100%;border-radius:2px;background:#fff;animation:level .7s ease-in-out infinite alternate}.say-wave i:nth-child(2){animation-delay:-.5s;animation-duration:.55s}.say-wave i:nth-child(3){animation-delay:-.2s;animation-duration:.8s}.say-wave i:nth-child(4){animation-delay:-.6s}
 @keyframes level{from{transform:scaleY(.4)}to{transform:scaleY(1.05)}}
 .say-q{margin-top:12px;font-size:clamp(20px,1.8vw,23px);font-weight:560;line-height:1.35;letter-spacing:-.02em;transition:color .4s}.say-q.sent{color:rgb(255 255 255/.66)}

@@ -43,7 +43,7 @@ export function Voice() {
       <div className="ask-pic" ref={box}><Harbour rock={0.82} sun={0.16} boat={0.36} hour={11} />
         <div className="say" style={{ height: h }}>
           <div className="say-in" ref={body}>
-            <div className="say-top" aria-hidden="true"><span className="orb" /><span className={`say-wave${hearing ? "" : " off"}`}><i /><i /><i /><i /></span></div>
+            <div className="say-top" aria-hidden="true"><span className="orb" /><span className={`say-wave${hearing && live ? "" : " off"}`}><i /><i /><i /><i /></span></div>
             <p className={`say-q${hearing ? "" : " sent"}`}>{t ? words.slice(0, t).map((w, k) => <span key={`${i}-${k}`}>{w} </span>) : "Listening"}</p>
             {t > words.length && <ul>{m.did.slice(0, t - words.length).map((d) => <li key={d}>{d}</li>)}</ul>}
             {t >= end && <p className="say-a">{m.say}</p>}
