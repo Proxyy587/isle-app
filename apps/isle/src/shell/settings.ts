@@ -130,6 +130,12 @@ export interface Settings {
   calendarGlance: boolean;
   /** Minutes before an event that the notch says so. */
   calendarLead: number;
+  /** A finished download, by name. Off until asked for: macOS asks before an app may see that folder. */
+  downloadGlance: boolean;
+  /** Once a morning, what the day holds, if it holds anything. */
+  morningBrief: boolean;
+  /** A soft bell with timers, alarms, reminders and rules. */
+  chime: boolean;
   /** Two fingers sideways on the closed notch skip the song. */
   swipeSkip: boolean;
   /** Fine tuning on top of the measured camera housing, in points. */
@@ -276,6 +282,9 @@ export const DEFAULTS: Settings = {
   songGlance: false,
   calendarGlance: true,
   calendarLead: 10,
+  downloadGlance: false,
+  morningBrief: true,
+  chime: true,
   swipeSkip: true,
   notchW: 0,
   notchH: 0,

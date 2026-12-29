@@ -20,7 +20,7 @@ pub use glances::built_in as built_in_screen;
 
 #[path = "calendar_macos.rs"]
 mod calendar;
-pub use calendar::calendar;
+pub use calendar::{calendar, calendar_add};
 
 #[path = "place_macos.rs"]
 mod place;
@@ -177,7 +177,10 @@ fn repeat_of(s: &str) -> Option<&'static str> {
     match s { "off" | "false" => Some("off"), "all" | "true" => Some("all"), "one" => Some("one"), _ => None }
 }
 
+/// Two players can be open at once: the one that plays counts, wherever it stands in the list. When none plays it stays with
+/// the one that was shown last, so a pause does not swap the song under the person's hand.
 pub fn media(_want_art: bool) -> Option<Media> {
+    let (mut found, shown): (Vec<(&'static str, String)>, _) = (Vec::new(), SHOWN.lock().map(|s| *s).unwrap_or(""));
     for (app, bundle) in PLAYERS {
         if !running(bundle) {
             continue;
@@ -187,30 +190,32 @@ pub fn media(_want_art: bool) -> Option<Media> {
             "if application \"{app}\" is not running then return \"\"\ntell application \"{app}\"\nif player state is stopped then return \"\"\nset d to (duration of current track)\nif \"{app}\" is \"Spotify\" then set d to d / 1000\nset s to \"\"\nset r to \"\"\nset v to \"\"\nset u to \"\"\n{extras}\nreturn (name of current track) & \"\\n\" & (artist of current track) & \"\\n\" & (album of current track) & \"\\n\" & (player state as string) & \"\\n\" & (player position as string) & \"\\n\" & (d as string) & \"\\n\" & s & \"\\n\" & r & \"\\n\" & v & \"\\n\" & u\nend tell"
         );
         let Some(out) = run("osascript", &["-e", &script]) else { continue };
-        let l: Vec<&str> = out.lines().collect();
-        if l.len() < 6 {
-            continue;
-        }
-        let num = |s: &str| s.replace(',', ".").parse::<f64>().unwrap_or(0.0);
-        let more = |i: usize| l.get(i).copied().unwrap_or(""); // empty ones at the end are cut off
-        let art = art_for(app, format!("{app}|{}|{}", l[0], l[1]));
-        if let Ok(mut s) = SHOWN.lock() { *s = app; }
-        return Some(Media {
-            title: l[0].into(),
-            artist: l[1].into(),
-            album: Some(l[2].into()),
-            playing: l[3] == "playing",
-            position: num(l[4]),
-            duration: num(l[5]),
-            art,
-            app: Some(app.into()),
-            shuffle: yes_no(more(6)),
-            repeat: repeat_of(more(7)),
-            loved: yes_no(more(8)),
-            url: song_page(more(9)),
-        });
+        if out.lines().count() < 6 { continue; }
+        let plays = out.lines().nth(3) == Some("playing");
+        found.push((app, out));
+        if plays { break; }
     }
-    None
+    let pick = found.iter().position(|(_, o)| o.lines().nth(3) == Some("playing")).or_else(|| found.iter().position(|(a, _)| *a == shown)).unwrap_or(0);
+    let (app, out) = found.get(pick).map(|(a, o)| (*a, o.as_str()))?;
+    let l: Vec<&str> = out.lines().collect();
+    let num = |s: &str| s.replace(',', ".").parse::<f64>().unwrap_or(0.0);
+    let more = |i: usize| l.get(i).copied().unwrap_or(""); // empty ones at the end are cut off
+    let art = art_for(app, format!("{app}|{}|{}", l[0], l[1]));
+    if let Ok(mut s) = SHOWN.lock() { *s = app; }
+    Some(Media {
+        title: l[0].into(),
+        artist: l[1].into(),
+        album: Some(l[2].into()),
+        playing: l[3] == "playing",
+        position: num(l[4]),
+        duration: num(l[5]),
+        art,
+        app: Some(app.into()),
+        shuffle: yes_no(more(6)),
+        repeat: repeat_of(more(7)),
+        loved: yes_no(more(8)),
+        url: song_page(more(9)),
+    })
 }
 
 pub fn media_command(c: MediaCommand) {
@@ -230,6 +235,15 @@ pub fn media_command(c: MediaCommand) {
         MediaCommand::Love => "try\nset favorited of current track to not (favorited of current track)\non error\nset loved of current track to not (loved of current track)\nend try".into(),
     };
     let _ = run("osascript", &["-e", &format!("tell application \"{app}\"\n{cmd}\nend tell")]);
+}
+
+/// The names of the person's Shortcuts.
+pub fn shortcuts() -> Vec<String> { run("shortcuts", &["list"]).map(|t| t.lines().map(str::trim).filter(|l| !l.is_empty()).map(String::from).collect()).unwrap_or_default() }
+/// Starts one and does not wait: a shortcut may take minutes, or ask something.
+pub fn run_shortcut(name: &str) -> Result<(), String> {
+    let mut c = std::process::Command::new("/usr/bin/shortcuts").args(["run", "--", name]).stdin(std::process::Stdio::null()).stdout(std::process::Stdio::null()).stderr(std::process::Stdio::null()).spawn().map_err(|e| e.to_string())?;
+    std::thread::spawn(move || { let _ = c.wait(); });
+    Ok(())
 }
 
 /// Is the primary mouse button held? Used to tell a drag (files being carried to the island) from a hover.

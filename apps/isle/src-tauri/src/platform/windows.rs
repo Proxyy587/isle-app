@@ -786,6 +786,10 @@ pub fn symbols(_names: &[String]) -> std::collections::HashMap<String, String> {
 
 /// The calendar is macOS only for now.
 pub fn calendar(_ask: bool) -> Option<Vec<super::CalEvent>> { None }
+pub fn calendar_add(_title: &str, _start: i64, _end: i64) -> Option<&'static str> { None }
+/// Shortcuts are an app of macOS.
+pub fn shortcuts() -> Vec<String> { Vec::new() }
+pub fn run_shortcut(_name: &str) -> Result<(), String> { Err("Shortcuts are only on a Mac".into()) }
 
 /// Nothing beyond what the window library already says about the screens (lib.rs).
 pub fn screens() -> Vec<super::Screen> { vec![] }

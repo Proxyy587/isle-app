@@ -1,6 +1,7 @@
 // One conversation with the notch, from the key going down to the last thing done. Hearing is native and streams words
 // while you speak; what is said goes to the instant router first and to a model only when that cannot place it. The island
 // only draws `View`.
+import { SAFE } from "../day/rules";
 import type { AssistLink, BrainEvent, PrivateSpot, Provider, Sight, SpeechEvent, SpeechSupport, Turn } from "../platform/assist";
 import { isoDay } from "../platform/assist";
 import type { VoiceKey } from "../platform/bridge";
@@ -667,6 +668,12 @@ export class VoiceSession implements Lender {
   private async reopen(run: number): Promise<boolean> {
     if (!(await this.confirm(`Isle is allowed now. It has to open once more for that to count${this.asked ? ", then it carries on" : ""}`, "Reopen", "Not now", run))) return false;
     if (this.asked) save(LEFT, { said: this.asked, at: Date.now() }); this.link.restart(); await new Promise((r) => setTimeout(r, 4000)); return false;
+  }
+  /** What a rule does while nobody is asking. Only what may happen without a question, and nothing in other people's apps. The answer is what went wrong. */
+  async unattended(steps: Call[]): Promise<string> {
+    if (!this.apps.length) this.apps = await this.link.apps().catch(() => []); const env = this.env(), bad: string[] = [];
+    for (const c of steps) { if (!isTool(c.t) || !(SAFE.test(c.t) || c.t === "computer")) continue; try { const d = await TOOLS[c.t]!.run(c.a, env); if (!d.ok) bad.push(d.text); else if (c.t === "brief") this.stage.reveal("day"); } catch (e) { bad.push(say(e, "That did not work")); } }
+    return bad.join(". ");
   }
   private known(): Known { return { prev: this.led.done[this.led.done.length - 1]?.call ?? null, screens: this.stage.screens(), current: this.stage.current(), apps: this.apps, specs: this.stage.specs(), crew: this.crew, ink: this.inked, numbers: numbered(this.link), routines: routines(), last: this.visiting ? null : this.lastCall }; }
   /** Written instead of said: answered in writing too, and the microphone stays closed. */

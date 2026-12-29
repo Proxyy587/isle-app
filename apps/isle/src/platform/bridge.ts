@@ -129,6 +129,15 @@ export interface Bridge {
   /** Today's and tomorrow's events. `ask` may show the system's permission question. Null: not allowed or not available. */
   calendar(ask: boolean): Promise<CalEvent[] | null>;
   onCalendarChange(cb: () => void): void;
+  /** Puts an event into the calendar this computer uses for new ones. "no": not allowed. null: there is no such calendar here. */
+  calendarAdd(e: { title: string; start: number; end: number }): Promise<"ok" | "no" | null>;
+  /** What one euro is worth in other currencies, from the European Central Bank. */
+  rates(): Promise<unknown>;
+  /** macOS Shortcuts, by name. */
+  shortcuts(): Promise<string[]>;
+  runShortcut(name: string): Promise<void>;
+  setDownloads(on: boolean): void;
+  onDownload(cb: (f: { name: string; path: string }) => void): void;
   displays(): Promise<Display[]>;
   /** Where the island lives: "pointer" follows the pointer, else "main", "builtin" or a display id. `hideFull`: gone while an app fills that screen. */
   setPlacement(display: string, hideFull: boolean): void;
@@ -287,6 +296,7 @@ function browserBridge(): Bridge {
     onSystem(cb) { addEventListener("isle-demo-system", (e) => cb((e as CustomEvent<SystemEvent>).detail)); },
     async calendar() { return demo ? demoDay() : null; }, onCalendarChange() {},
     displays: async () => (demo ? [{ id: "1", name: "Built-in display", main: true, builtin: true }] : []), setPlacement() {}, onCovered() {},
+    calendarAdd: async () => null, rates: async () => (demo ? { base: "EUR", date: "2026-12-29", rates: { USD: 1.17, GBP: 0.87, INR: 105, JPY: 183 } } : null), shortcuts: async () => [], async runShortcut() {}, setDownloads() {}, onDownload(cb) { addEventListener("isle-demo-download", (e) => cb((e as CustomEvent<{ name: string; path: string }>).detail)); },
     async weather() { return null; }, async places(n) { return demo ? [{ name: n, where: "Sample", lat: 0, lon: 0 }] : []; },
     async lyrics() { return demo ? { synced: DEMO_LYRICS, plain: null } : null; },
     mediaCommand(c) {
@@ -412,6 +422,8 @@ function tauriBridge(): Bridge {
     onCovered(cb) { import("@tauri-apps/api/event").then(({ listen }) => listen<boolean>("isle://covered", (e) => cb(e.payload))); },
     displays: () => call<Display[]>("displays").catch(() => []),
     setPlacement(display, hideFull) { call("set_placement", { display, hideFull }).catch(() => {}); },
+    calendarAdd: (e) => call<"ok" | "no" | null>("calendar_add", e).catch(() => null), rates: () => call<unknown>("rates"), shortcuts: () => call<string[]>("shortcuts").catch(() => []), runShortcut: (name) => call<void>("run_shortcut", { name }), setDownloads(on) { call("set_downloads", { on }).catch(() => {}); },
+    onDownload(cb) { import("@tauri-apps/api/event").then(({ listen }) => listen<{ name: string; path: string }>("isle://download", (e) => cb(e.payload))); },
     weather: (at) => call<unknown>("weather", at), places: (name) => call("places", { name }),
     lyrics: (m) => call<Lyrics | null>("lyrics", m),
     taskbarLyrics: (on) => call<boolean>("taskbar_lyrics", { on }).catch(() => false),

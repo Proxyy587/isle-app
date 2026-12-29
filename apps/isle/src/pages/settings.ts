@@ -235,7 +235,7 @@ export const settingsPage: Page = {
     find.addEventListener("focus", () => { if (!find.dataset.held) { find.dataset.held = "1"; holdWhileTyping(find, ctx.hold); } });
     find.addEventListener("keydown", (e) => { if (e.key === "Escape" && find.value) { e.stopPropagation(); find.value = query = ""; draw(); } });
     /** Settings the native side keeps too. */
-    const tell = (k: string, on: boolean) => { if (k === "agentScan") setScanning(on); if (k === "autoUpdate") bridge.setAutoUpdate(on); if (k === "screenshotCopy") bridge.setScreenshotCopy(on); if (k === "paste") bridge.paste.keys(on, false); };
+    const tell = (k: string, on: boolean) => { if (k === "agentScan") setScanning(on); if (k === "autoUpdate") bridge.setAutoUpdate(on); if (k === "screenshotCopy") bridge.setScreenshotCopy(on); if (k === "downloadGlance") bridge.setDownloads(on); if (k === "paste") bridge.paste.keys(on, false); };
     const put = (d: Partial<Settings>) => { ctx.update(d); for (const [k, v] of Object.entries(d)) if (typeof v === "boolean") tell(k, v); ctx.haptic("snap"); draw(); };
     /** A switch or slider keeps its own animation, so only the Reset button is drawn again. */
     const resetChip = () => { const hd = panel.querySelector(".shd"), g = GROUPS.find((x) => x.id === group); if (!hd || !g || query) return; undoReset = null; const on = !!fresh(g), b = hd.querySelector("button"); if (b && (!on || b.dataset.unreset !== undefined)) b.remove(); if (on && !hd.querySelector("button")) hd.insertAdjacentHTML("beforeend", `<button class="chip sm" data-resetgroup>Reset</button>`); };

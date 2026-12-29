@@ -113,6 +113,6 @@ register({
   },
 });
 
-import "./player"; import "./lyrics"; import "./now"; import "../pages/clipboard"; import "../pages/shelf"; import "../pages/timer"; import "../pages/agents"; import "./today";
+import "./player"; import "./lyrics"; import "./now"; import "../pages/clipboard"; import "../pages/shelf"; import "../pages/timer"; import "../pages/agents"; import "./today"; import "./day";
 // Tools beyond the basics (src/tools): Prompter, Ready check, Colour, Voice memo, Transform, Generate.
 import "../tools";

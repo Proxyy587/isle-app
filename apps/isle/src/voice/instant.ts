@@ -9,6 +9,9 @@ import { COLOURS, SITES, SIZE_WORDS, address, findApp, findScreenNamed, findSpec
 import { matchCommand } from "./router";
 import { FILLERS, numberize, words } from "./spoken";
 import { named, type Routine } from "./routines";
+import { money } from "../day/money";
+import { parseRule } from "../day/rules";
+import { digits, eventOf, reminder } from "../day/when";
 
 export interface Known { screens: Screen[]; current: string; apps: string[]; specs: Spec[]; /** Helpers have been at work in this conversation. */ crew?: boolean; /** Something is drawn on the screen. */ ink?: boolean; /** Everything that can be pressed has a number on it now. */ numbers?: boolean; routines?: Routine[]; /** The last thing done that can simply be done once more. */ last?: Call | null; /** What was done just before this in the same request: a search then belongs to the site that was opened. */ prev?: Call | null }
 
@@ -175,10 +178,28 @@ const MUSIC = /\b(?:songs?|music|albums?|playlists?|artists?|tracks?|radio|sound
 export const MORE = /\b(?:and|then)\s+(?:then\s+)?(?:open|click|tell|find|send|write|book|buy|order|play|summari|compare|read|give|show|make|add|put|reply|email|pick|choose|download|sign|fill|type|post)/i;
 /** A search on a page makes opening that page first unnecessary. */
 const joined = (l: Call[]) => l.filter((c, i) => { const s = siteOf(c), n = l[i + 1]; return !(n && ((s && n.t === "search" && SITES[String(n.a.on)]?.url === c.a.url) || (n.t === "play" && ((s === "youtube" && n.a.on === "youtube") || (c.t === "app" && norm(String(c.a.name)) === "spotify" && n.a.on === "spotify"))))); });
+/** About the day: a whole sentence of its own, however many commas are in it. */
+function day(t: string, k: Known, now: Date): Call[] | null {
+  const said = t.trim().replace(POLITE, "").replace(TAIL, "").trim(), s = norm(said); let m: RegExpMatchArray | null;
+  if (k.routines?.length && named(k.routines, s.replace(/^(?:run|start|do|begin) /, ""))) return null; // their own word for it comes first
+  if (parseRule(said)) return one("rule.add", { say: said });
+  if ((m = s.match(/^(?:remove|delete|drop|forget) (?:the |my )?(?:(.+) rule|rule (?:about |for |with )?(.+))$/))) return one("rule.drop", { say: m[1] ?? m[2] });
+  if (!MORE.test(said)) { const r = reminder(said, now); if (r) return one("remind", { ...r }); const e = eventOf(said, now); if (e) return one("event.add", { title: e.title, start: e.at, minutes: e.minutes }); }
+  if (/^(?:brief me|(?:give me |what s |whats )?(?:my |the )?(?:morning |daily |day )?brief(?:ing)?|good morning|catch me up|(?:what s|whats|what is|how s|hows|how is) my day(?: (?:look|looking)(?: like)?)?)$/.test(s)) return one("brief", { kind: "day" });
+  if (/^(?:recap(?: my day)?|(?:give me )?(?:a |my )?(?:day |daily )?recap|how was my day|what did i (?:do|get done) today|wrap up my day)$/.test(s)) return one("brief", { kind: "recap" });
+  if ((m = digits(said).match(/^(?:start |begin |go into )?(?:a )?(?:(\d{1,3})[ -]?min(?:ute)?s? (?:of )?)?(?:deep work|focus (?:block|session|time)|quiet time)(?: for (\d{1,3}) ?min(?:ute)?s?)?$/))) return one("deepwork", { minutes: Number(m[1] ?? m[2] ?? 50) });
+  if (/^(?:stop|end|finish|cancel) (?:the |my )?(?:deep work|focus (?:block|session|time)|quiet time)$/.test(s)) return one("deepwork", { on: false });
+  const a = money(said) ?? money(digits(said)); if (a) return one("convert", { ...a });
+  if ((m = said.match(/^(?:what(?:['’]?s| is)|how(?:['’]?s| is)) the weather (?:like )?in ([\p{L} .'’-]{2,40}?)(?: (?:now|today|right now))?$/iu) ?? said.match(/^weather in ([\p{L} .'’-]{2,40}?)(?: (?:now|today|right now))?$/iu)) && !/\b(?:tomorrow|tonight|week|weekend|monday|tuesday|wednesday|thursday|friday|saturday|sunday|and)\b/i.test(m[1]!)) return one("weather.in", { place: m[1]! });
+  if ((m = said.match(/^(?:run|start) (?:my |the )?(?:(.{2,60}) shortcut|shortcut (?:called |named )?(.{2,60}))$/i))) return one("shortcut.run", { name: m[1] ?? m[2] });
+  if ((m = said.match(/^(?:find |show (?:me )?|any |where (?:is|are) )?(?:the |a |an |some )?([\p{L} ’'-]{3,40}?) (?:near me|nearby|around here|near here)$/iu)) && !/\b(?:and|then|file|folder)\b/i.test(m[1]!)) return one("search", { q: `${m[1]!} near me`, on: "maps" });
+  return null;
+}
 /** What to do, or null when a model has to think about it. Several things in one breath work when every part is clear. */
 export function instant(text: string, k: Known, now = new Date()): Call[] | null {
   const t = text.split(/\s+/).filter((w) => !FILLERS.has(w.toLowerCase().replace(/[^a-z]/g, ""))).join(" ").trim().replace(TAIL, "");
   if (!t || t.length > 400) return null;
+  const today = day(t, k, now); if (today) return today;
   const parts = t.split(/\s*(?:[,.;]\s*(?:and\s+)?(?:then\s+)?|\s+(?:and then|then|and)\s+)\s*/i).filter((x) => /[a-z0-9]/i.test(x));
   // A list of commands wins over one command with "and" in it only when every part stands alone as an order.
   if (parts.length > 1 && parts.length <= 6 && !/^\s*(?:(?:type|dictate)\b|(?:make|create|add|save|new)\b.{0,16}\broutine\b)/i.test(t.replace(POLITE, ""))) {

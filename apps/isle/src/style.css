@@ -50,7 +50,7 @@ html.dev #stage { outline: 1px dashed rgba(255,255,255,0.08); }
 .wings .cside { box-sizing: border-box; width: var(--wing, 56px); height: 100%; justify-content: center; }
 .wings .cside:first-child { padding-left: var(--ear, 0px); } .wings .cside:last-child { padding-right: var(--ear, 0px); }
 .cval { color: var(--ink); font-weight: 600; } .cval.warn { color: #ff9f0a; }
-.cword { max-width: 58px; overflow: hidden; text-overflow: ellipsis; color: var(--ink); font-weight: 500; }
+.cword { max-width: 132px; overflow: hidden; text-overflow: ellipsis; color: var(--ink); font-weight: 500; }
 .cnt { min-width: 16px; text-align: center; font-size: 12px; font-weight: 600; color: var(--ink2); }
 .cnt.attn { color: var(--warm); }
 .cthumb { width: 22px; height: 22px; border-radius: 6px; object-fit: cover; flex: none; display: block; }

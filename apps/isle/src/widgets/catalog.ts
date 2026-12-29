@@ -53,6 +53,7 @@ export const CATALOG: CatalogEntry[] = [
   e("time", "Time", "time", "clock", "#1C1C1E", "sm", "s", "The time and date", { words: ["date", "clock"] }),
   e("weather", "Weather", "time", "sun", "#2F7FCB", "smlf", "l", "A living picture of today's weather", { words: ["forecast", "rain", "sun", "temperature", "lighthouse"] }),
   e("calendar", "Calendar", "time", "calendar", "#FF3B30", "sml", "m", "What is next today", { words: ["events", "meeting", "agenda", "schedule", "join"] }),
+  e("day", "Your day", "time", "sun", "#FF9F0A", "ml", "m", "Events, reminders and to-dos, by time", { words: ["today", "brief", "agenda", "reminders", "plan"] }),
   e("clock", "Clock", "time", "clock", "#1C1C1E", "s", "s", "Analog, with a second hand"),
   e("focus", "Focus", "time", "focus", "#5E5CE6", "s", "s", "What is counting now"),
 
@@ -77,6 +78,7 @@ export const CATALOG: CatalogEntry[] = [
   e("awake", "Keep awake", "system", "awake", "#A2845E", "sm", "s", "Stops the computer sleeping", { words: ["sleep", "caffeine"] }),
   e("notifications", "Notifications", "system", "bell", "#FF3B30", "sml", "s", "What asked for your attention"),
 
+  e("rules", "Rules", "tools", "bolt", "#FF9F0A", "ml", "m", "When this happens, do that", { words: ["automation", "when", "every day", "battery", "trigger"] }),
   e("generate", "Generate", "tools", "generate", "#34C759", "slf", "s", "UUID, password, time, filler", { words: ["password", "uuid", "lorem"] }),
   e("transform", "Transform", "tools", "transform", "#5856D6", "slf", "s", "Clean up what you copied", { words: ["json", "base64", "jwt"] }),
   e("colour", "Colour", "tools", "colour", "#FF2D55", "slf", "s", "Pick, copy, check contrast", { words: ["color", "picker", "hex"] }),
