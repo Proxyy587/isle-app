@@ -212,6 +212,11 @@ const ALL: Group[] = [
     { rows: [
       { k: "clipboardMax", label: "Items kept", kind: "range", min: 10, max: 300, step: 10 },
       { k: "clipboardKeepHours", label: "Keep for", kind: "range", min: 0, max: 720, step: 24, fmt: (v) => (v === 0 ? "Until quit" : v < 48 ? `${v} h` : `${Math.round(v / 24)} days`) },
+    ] },
+    { title: "Screenshots", rows: [
+      { k: "shotStay", label: "Show in the notch", full: "Screenshots: show in the notch", kind: "choice", opts: [["0", "Off"], ["2", "2 s"], ["5", "5 s"], ["10", "10 s"]], hint: "A new screenshot shows beside the camera for this long", find: "preview thumbnail screenshot time" },
+      { k: "shotPress", label: "When you press it", full: "Screenshots: when you press it", kind: "choice", opts: [["beautify", "Beautify"], ["clipboard", "Clipboard"], ["shelf", "Shelf"], ["open", "Open"]], when: (s) => s.shotStay !== "0" },
+      { k: "shotCorner", label: "The Mac's own corner preview", kind: "switch", hint: "It floats for five seconds, and the file waits for it. Off: Isle shows the screenshot at once", find: "thumbnail floating screenshot slow" },
       { k: "screenshotCopy", label: "Copy screenshots automatically", kind: "switch", hint: "A new screenshot goes straight to the clipboard, and is kept here" },
     ] },
   ] },

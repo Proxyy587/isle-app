@@ -98,6 +98,11 @@ function single(raw: string, k: Known, now: Date): Call[] | null {
   if ((m = s.match(/^(?:compress|shrink|optimi[sz]e|make) (?:(?:this|that|these|those|the|my) )?(?:selected )?(?:image|photo|picture|screenshot|pic)s?(?: (smaller|lighter))?(?: (?:to |under |below )*(\d+) ?(kb|mb))?$/)) && (!s.startsWith("make") || m[1])) return one("file.image", { path: "selected", do: "compress", ...(m[2] ? { kb: Number(m[2]) * (m[3] === "mb" ? 1000 : 1) } : {}) });
   if ((m = s.match(/^(?:convert|change|turn|save|make) (?:(?:this|that|these|those|the|my) )?(?:selected )?(?:image|photo|picture|screenshot|pic|heic|png|webp|file)s? (?:(?:in)?to|as|into) (?:an? )?(jpe?g|png|heic|webp)s?$/))) return one("file.image", { path: "selected", do: "convert", to: m[1] === "jpeg" ? "jpg" : m[1] });
 
+  // Any other file: what is on the shelf or selected
+  const KIND = "(?:files?|documents?|docs?|pdfs?|videos?|clips?|recordings?|audio|songs?|slides?|presentations?|spreadsheets?|sheets?|word (?:files?|documents?)|markdown|csv)", IT = "(?:(?:this|that|these|those|it|them|the|my) ?)";
+  if ((m = s.match(new RegExp(`^(?:convert|export) (?:${IT}|${IT}?(?:selected )?${KIND} )(?:(?:in)?to|as|into) (?:an? |one )?(pdf|word|docx?|excel|xlsx?|csv|json|text|txt|gif|mp4|wav|html|markdown|jpe?g|png|webp)s?(?: (?:file|document|doc|image))?$`)) ?? s.match(new RegExp(`^(?:turn|change|make|save) ${IT}?(?:selected )?${KIND} (?:(?:in)?to|as|into) (?:an? |one )?(pdf|word|docx?|excel|xlsx?|csv|json|text|txt|gif|mp4|wav|html|markdown|jpe?g|png)s?(?: (?:file|document|doc))?$`)))) return one("convert", { to: m[1]!, path: "this" });
+  if ((m = s.match(new RegExp(`^(compress|shrink|merge|combine|join|zip|unzip|split)(?: up)? (?:${IT}?(?:selected )?${KIND}|these|those|them|${IT})(?: (?:together|into one(?: (?:file|pdf))?))?$`)))) return one("convert", { to: ({ compress: "small", shrink: "small", combine: "merge", join: "merge" } as Record<string, string>)[m[1]!] ?? m[1]!, path: "this" });
+
   // The computer itself, sums and the like
   const pc = computer(s, said, now); if (pc) return pc;
 
@@ -189,7 +194,7 @@ function day(t: string, k: Known, now: Date): Call[] | null {
   if (/^(?:recap(?: my day)?|(?:give me )?(?:a |my )?(?:day |daily )?recap|how was my day|what did i (?:do|get done) today|wrap up my day)$/.test(s)) return one("brief", { kind: "recap" });
   if ((m = digits(said).match(/^(?:start |begin |go into )?(?:a )?(?:(\d{1,3})[ -]?min(?:ute)?s? (?:of )?)?(?:deep work|focus (?:block|session|time)|quiet time)(?: for (\d{1,3}) ?min(?:ute)?s?)?$/))) return one("deepwork", { minutes: Number(m[1] ?? m[2] ?? 50) });
   if (/^(?:stop|end|finish|cancel) (?:the |my )?(?:deep work|focus (?:block|session|time)|quiet time)$/.test(s)) return one("deepwork", { on: false });
-  const a = money(said) ?? money(digits(said)); if (a) return one("convert", { ...a });
+  const a = money(said) ?? money(digits(said)); if (a) return one("money", { ...a });
   if ((m = said.match(/^(?:what(?:['’]?s| is)|how(?:['’]?s| is)) the weather (?:like )?in ([\p{L} .'’-]{2,40}?)(?: (?:now|today|right now))?$/iu) ?? said.match(/^weather in ([\p{L} .'’-]{2,40}?)(?: (?:now|today|right now))?$/iu)) && !/\b(?:tomorrow|tonight|week|weekend|monday|tuesday|wednesday|thursday|friday|saturday|sunday|and)\b/i.test(m[1]!)) return one("weather.in", { place: m[1]! });
   if ((m = said.match(/^(?:run|start) (?:my |the )?(?:(.{2,60}) shortcut|shortcut (?:called |named )?(.{2,60}))$/i))) return one("shortcut.run", { name: m[1] ?? m[2] });
   if ((m = said.match(/^(?:find |show (?:me )?|any |where (?:is|are) )?(?:the |a |an |some )?([\p{L} ’'-]{3,40}?) (?:near me|nearby|around here|near here)$/iu)) && !/\b(?:and|then|file|folder)\b/i.test(m[1]!)) return one("search", { q: `${m[1]!} near me`, on: "maps" });

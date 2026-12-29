@@ -8,8 +8,10 @@ import { STAGE, bridge } from "./platform/bridge";
 import { startAlarm, startTimerLive } from "./pages/timer";
 import { SmartPaste } from "./pages/paste";
 import { startClipboard } from "./pages/clipboard";
-import { startShelf, setShelfDrag, toShelf } from "./pages/shelf";
+import { startShelf, setShelfDrag, shelfCarrying, toShelf } from "./pages/shelf";
 import { share, startShare } from "./widgets/share/store";
+import { shotDrop } from "./shot/page";
+import { openNewest, setNewest, shot } from "./shot/store";
 import { shareDrag, shareDrop, shareInView, shareShelf } from "./widgets/share/widget";
 import "./widgets/core";
 import { startAgents } from "./widgets/agents/widget";
@@ -46,7 +48,15 @@ screens.start(settings.pages, !embed); // the demo on the website always starts 
 const island = new Island(stage, settings, settingsPage);
 (window as unknown as { isle: Island }).isle = island;
 
-startClipboard({ max: settings.clipboardMax, keepMs: settings.clipboardKeepHours * 3600_000 }, (t) => island.toast(t), (src) => island.screenshot(src));
+startClipboard({ max: settings.clipboardMax, keepMs: settings.clipboardKeepHours * 3600_000 }, (t) => island.toast(t), (src, url) => { if (Date.now() - shotAt < 5000) return; setNewest({ url }); island.screenshot(src); });
+// On a Mac the file says it first; the copy that follows is the same picture.
+let shotAt = 0;
+bridge.onShot((path) => { shotAt = Date.now(); setNewest({ path }); void bridge.shelf.thumb(path, 256).then((t) => { if (t) island.screenshot(t.url); }); });
+island.onShot = (over) => {
+  const how = island.ctx.settings.shotPress, path = shot.newest()?.path;
+  if (how === "beautify") { void openNewest(true).catch((e) => island.toast(String(e))); island.reveal("w:shot"); } else if (over) return;
+  else if (how === "shelf" && path && hasShelf()) { toShelf([path]); island.reveal("shelf"); } else if (how === "open" && path) bridge.open(path); else island.reveal("clipboard");
+};
 if (!embed) (window as unknown as { islePaste: SmartPaste }).islePaste = new SmartPaste({
   get settings() { return island.ctx.settings; }, update: (p) => island.ctx.update(p), isOpen: () => island.ctx.isOpen(), page: () => island.pageId(), reveal: (id) => island.reveal(id), goto: (id) => island.goto(id, island.ctx.isOpen()),
   close: () => island.close(), glance: (g) => island.glance(g), endGlance: (id) => island.endGlance(id), haptic: (k) => island.ctx.haptic(k), hold: () => island.ctx.hold(),
@@ -55,7 +65,7 @@ bridge.onToggle(() => island.toggle());
 bridge.feedback.onAsk(() => island.reveal("feedback"));
 if (!embed) island.place();
 bridge.setAutoUpdate(settings.autoUpdate);
-bridge.setScreenshotCopy(settings.screenshotCopy);
+bridge.setScreenshots(settings.screenshotCopy, settings.shotStay !== "0");
 if (settings.downloadGlance) bridge.setDownloads(true);
 startPing(() => island.ctx.settings.shareUsage === true);
 if (settings.taskbarLyrics && settings.lyrics === "on") void bridge.taskbarLyrics(true); // bring the taskbar strip back after a restart
@@ -79,7 +89,7 @@ if (VOICE && !embed) {
     get settings() { return island.ctx.settings; }, update: (p) => island.ctx.update(p), reveal: (id) => island.reveal(id), close: () => island.close(), expand: (on) => island.setExpanded(on),
     current: () => island.screenId(), edit: (id) => island.ctx.edit(id ?? island.screenId()), screens: () => screens.all(), specs: settingSpecs,
   }, bridge.assist);
-  startDay(island.ctx, (steps) => voice.unattended(steps));
+  startDay(island.ctx, (steps) => voice.unattended(steps), (id) => island.reveal(id));
   bridge.onVoiceKey((k) => voice.key(k));
   voice.onView((v) => island.setVoice(v)); voice.onLevel((l) => island.setVoiceLevel(l)); island.onVoice = (a) => voice.press(a);
   // Typed, or the microphone pressed, on Skipper's own tab.
@@ -109,8 +119,9 @@ if (embed) {
 }
 // Files held over the notch: with a device connected, Share shows where they can go. Otherwise they are for the Shelf.
 bridge.onDrag((at) => {
+  if (shelfCarrying()) return; // files leaving the shelf
   if (feedbackDrag(!!at)) return;
   if (at && !shareInView()) { if (share.online().length) island.reveal("w:share"); else if (hasShelf()) island.reveal("shelf"); }
   setShelfDrag(!!at && !shareDrag(at)); if (!at) shareDrag(null);
 });
-bridge.onDrop((paths, at) => { if (feedbackDrop(paths)) return; if (!shareDrop(paths, at) && hasShelf()) toShelf(paths); });
+bridge.onDrop((paths, at) => { if (shelfCarrying()) return; if (feedbackDrop(paths) || shotDrop(paths)) return; if (!shareDrop(paths, at) && hasShelf()) toShelf(paths); });

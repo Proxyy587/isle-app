@@ -2,6 +2,8 @@
 // The shape is a full-stage layer revealed through a spring-driven clip-path (compositor-friendly, no layout per frame);
 // content is laid out once at its natural size and the clip reveals it. The native window never resizes.
 
+import { find, loadList, tool, tools } from "../flick/find";
+import { openTool } from "../flick/open";
 import { wearSky } from "./harbour";
 import { speaks } from "../day/store";
 import { notices } from "./notices";
@@ -45,7 +47,7 @@ import { hue, mark } from "../widgets/agents/view";
 const HEAD_H = 34;
 const COMPACT_H = 34;
 const SLIVER = { w: 96, h: 4 };
-const EAR = 22, WING = 56, WING_MAX = 84, /** A notice in words may take more, so that nobody has to guess the end of it. */ WORDS_MAX = 172, SIDE = 150;
+const EAR = 22, WING = 56, WING_MAX = 84, /** A notice in words may take more, so that nobody has to guess the end of it. */ WORDS_MAX = 172, SIDE = 150, BELOW_W = 248;
 /** Things people do not think of asking, one at a time. */
 const TRY = ["play chess until you win", "what is on my screen", "email Priya that I am late", "make a one page resume as a PDF", "set a timer for ten minutes", "add lyrics to this screen", "ask Claude to fix the login page", "find my last invoice"];
 /** The words of a voice request, by Settings > Voice > Panel size. */
@@ -60,6 +62,7 @@ export class Island {
   private wrap = document.createElement("div");
   private root = document.createElement("div");
   private expandBtn = document.createElement("button");
+  private sayBtn = document.createElement("button");
   private expandedOn = false;
   /** The page says whether it has anything more to show when extended (a bare Home does not). */
   private canExpand = true;
@@ -163,6 +166,8 @@ export class Island {
     gear.addEventListener("click", () => this.goto("settings"));
     this.expandBtn.className = "ibtn"; this.expandBtn.innerHTML = icons.expand; this.expandBtn.setAttribute("aria-label", "Expand"); this.expandBtn.title = "Expand";
     this.expandBtn.addEventListener("click", (e) => { e.stopPropagation(); this.toggleExpand(); });
+    const say = this.sayBtn; say.type = "button"; say.className = "ibtn fbk"; say.innerHTML = glyph("message"); say.title = "Send feedback"; say.setAttribute("aria-label", "Send feedback");
+    say.addEventListener("click", (e) => { e.stopPropagation(); this.goto("feedback"); });
     r.append(this.battEl, this.clockEl, this.expandBtn, gear);
     this.leftCell.className = "l"; this.midCell.className = "c";
     head.append(this.leftCell, this.midCell, r);
@@ -172,8 +177,9 @@ export class Island {
     this.root.append(this.compactEl, this.sheet);
     this.wrap.className = "float"; this.shadowEl.className = "ishadow"; this.glowEl.className = "aura"; this.glowEl.innerHTML = "<div><i></i></div>"; this.dockWrap.className = "dockwrap"; this.wrap.append(this.shadowEl, this.glowEl, this.root, this.dockWrap);
     this.stage.append(this.wrap);
-    this.compactEl.addEventListener("click", (e) => { if ((e.target as HTMLElement).closest("[data-v=mic]")) { e.stopPropagation(); this.onVoice?.("mic"); } });
-    this.root.addEventListener("click", () => { const g = this.machine.state !== "open" ? this.glanced : null; if (g?.press) { this.endGlance(); g.press(); } else if (this.machine.state !== "open" && this.pill() === "clip") this.reveal("clipboard"); else if (this.machine.state !== "open" && this.pill() === "share") this.reveal("w:share"); else this.machine.click(); });
+    this.compactEl.addEventListener("click", (e) => { if ((e.target as HTMLElement).closest("[data-v=mic]")) { e.stopPropagation(); this.onVoice?.("mic"); }
+      const n = (e.target as HTMLElement).closest<HTMLElement>("[data-act]")?.dataset.act, g = this.glanced; if (n && g?.acts) { e.stopPropagation(); this.endGlance(g.id); g.acts[Number(n)]?.run(); } });
+    this.root.addEventListener("click", () => { const g = this.machine.state !== "open" && this.pill() === "glance" ? this.glanced : null; if (g?.press) { this.endGlance(g.id); g.press(); } else if (this.machine.state !== "open" && this.pill() === "clip") { this.endShot(); this.onShot?.(false); } else if (this.machine.state !== "open" && this.pill() === "share") this.reveal("w:share"); else this.machine.click(); });
     this.installSwipe(); this.installSkip();
     this.edgeEl.classList.add("outl"); this.edgeEl.append(this.edge); this.edgeEl.setAttribute("aria-hidden", "true"); this.edgeEl.style.display = "none"; this.root.after(this.edgeEl);
     bridge.onCovered((on) => this.setCovered(on));
@@ -270,23 +276,38 @@ export class Island {
     this.refreshPill();
   }
   private clipTimer = 0;
-  private glanced: Glance | null = null; private glanceT = 0;
+  private glanced: Glance | null = null; private glanceT = 0; private stuck: Glance | null = null;
   /** Something changed and is worth a look, not a visit: the closed notch widens and says it, then goes back to what it showed. */
   glance(g: Glance) {
     if (!speaks(g.id, g.tone)) return; // quiet time
-    if (this.machine.state === "open") { if (g.loud && g.text) this.toast(g.text, g.ms ?? 1600); return; }
+    if (g.stay) this.stuck = g;
+    if (this.machine.state === "open") { if (g.stay) { clearTimeout(this.glanceT); this.glanced = g; } if (g.loud && g.text) this.toast(g.text, g.ms ?? 1600); return; } // one that stays is there when the island closes
     const same = this.glanced?.id === g.id; this.glanced = g;
-    clearTimeout(this.glanceT); this.glanceT = setTimeout(() => this.endGlance(), g.ms ?? 1600) as unknown as number;
+    clearTimeout(this.glanceT); if (!g.stay) this.glanceT = setTimeout(() => this.endGlance(g.id), g.ms ?? 1600) as unknown as number;
     if (same && this.pill() === "glance") { this.drawCompact(); this.aim("rest", true); return; } // a key held down: only the number moves
     this.refreshPill();
   }
-  endGlance(id?: string) { if (!this.glanced || (id && this.glanced.id !== id)) return; clearTimeout(this.glanceT); this.glanced = null; this.refreshPill(); }
+  endGlance(id?: string) {
+    if (this.stuck && (!id || this.stuck.id === id)) this.stuck = null;
+    if (!this.glanced || (id && this.glanced.id !== id)) return;
+    clearTimeout(this.glanceT); this.glanced = this.stuck; if (this.stuck && this.pill() === "glance") { this.drawCompact(); this.aim("rest", true); } this.refreshPill();
+  }
   /** Room beside the camera, one side, as wide as what stands there. Both sides are the same, so the camera stays in the middle. */
   private wing = WING;
+  /** The closed island with words below the camera. */
+  private fall: { w: number; h: number } | null = null;
+  private get below() { const g = this.glanced; return this.pill() === "glance" && !!(g?.label || g?.sub); }
+  /** It asks for an answer, so the pointer is there to give one and must not open the island. */
+  private get answering() { return this.below && !!this.glanced?.acts?.length && this.machine.state !== "open"; }
   /** The whole closed island where there is no camera to go around. */
   private snug = 120;
   /** Measures what was just drawn, so no word can end up behind the camera and no side is wider than it needs. */
   private fitCompact() {
+    if (this.compactEl.classList.contains("below")) { // words go under the camera: about as wide as the closed island, and as tall as they need
+      const n = this.closedNotch, notch = this.shape() === "notch", ear = this.earFor(false), w = Math.max(BELOW_W, notch ? n.width + 2 * ear : 0), top = notch ? n.height : 8, e = this.compactEl.style;
+      e.setProperty("--ear", `${ear}px`); e.setProperty("--top", `${top}px`); e.width = `${w}px`;
+      this.fall = { w, h: (this.compactEl.firstElementChild as HTMLElement).offsetHeight }; return;
+    }
     const [l, r] = [...this.compactEl.children].map((c) => (c.firstElementChild as HTMLElement | null)?.offsetWidth ?? 0), ear = this.earFor(false);
     this.wing = Math.min(this.pill() === "glance" ? WORDS_MAX : WING_MAX, Math.max(WING, Math.max(l ?? 0, r ?? 0) + ear + 16));
     this.snug = Math.max(96, (l ?? 0) + (r ?? 0) + 2 * (ear + 13) + 26);
@@ -294,19 +315,24 @@ export class Island {
   }
   /** A screenshot was copied: the closed notch widens for a moment, with the picture on the left and a check on the right. Copied text never says anything. */
   screenshot(src: string) {
-    if (this.machine.state === "open") { this.toast("Screenshot copied"); return; }
+    if (this.machine.state === "open") { this.toast(this.settings.screenshotCopy ? "Screenshot copied" : "Screenshot taken"); return; }
+    const stay = Number(this.settings.shotStay) * 1000; if (!stay) return;
     this.setLive("clip", true, src); clearTimeout(this.clipTimer);
-    this.clipTimer = setTimeout(() => this.setLive("clip", false), 2600) as unknown as number;
+    this.clipTimer = setTimeout(() => this.setLive("clip", false), stay) as unknown as number;
   }
+  /** Somebody wants the screenshot the notch shows: pressed, or (`over`) the island opened under the pointer while it was there. */
+  onShot: ((over: boolean) => void) | null = null;
+  private endShot() { clearTimeout(this.clipTimer); this.setLive("clip", false); }
   private musicSince = 0; private briefTimer = 0;
   private agentsSince = 0; private agentsTimer = 0;
   /** What the closed island shows, in priority order: a new screenshot, voice, files on their way, music, a timer, a working agent. */
   private eligible(): Kind[] {
     const out: Kind[] = [], m = this.settings.musicActivity;
-    if (this.glanced && !this.talking) out.push("glance");
+    if (this.glanced && !this.glanced.stay && !this.talking) out.push("glance");
     if (this.live.has("clip")) out.push("clip"); // only for a moment, so it goes before everything
     if (this.live.has("voice") && !this.aside) out.push("voice");
     if (this.live.has("share")) out.push("share"); // files on their way, or somebody waiting for a yes
+    if (this.glanced?.stay && !this.talking) out.push("glance"); // it waits, so what is over soon goes first
     if (this.live.has("music") && m !== "off" && (m === "keep" || performance.now() - this.musicSince < 6000)) out.push("music");
     if (this.live.has("timer") && this.settings.timerPill) out.push("timer");
     const ag = this.live.get("agents");
@@ -323,7 +349,7 @@ export class Island {
     this.machine.setLive(kind !== null);
     this.drawCompact();
     // What is new comes out from behind the camera, a little to each side. Nothing swells or bounces.
-    if (appeared && this.machine.state !== "open" && this.motion() !== "none") [...this.compactEl.children].forEach((c, i) => c.animate([{ opacity: 0, transform: `translateX(${i ? -10 : 10}px)` }, { opacity: 1, transform: "none" }], { duration: 260, delay: 40, fill: "backwards", easing: "cubic-bezier(.2,.8,.2,1)" }));
+    if (appeared && this.machine.state !== "open" && this.motion() !== "none") [...this.compactEl.children].forEach((c, i) => c.animate([{ opacity: 0, transform: this.fall ? "translateY(-8px)" : `translateX(${i ? -10 : 10}px)` }, { opacity: 1, transform: "none" }], { duration: 260, delay: 40, fill: "backwards", easing: "cubic-bezier(.2,.8,.2,1)" }));
     this.syncBeat();
     if (this.machine.state !== "open") this.aim("rest", true);
   }
@@ -354,6 +380,13 @@ export class Island {
     const eq = `<span class="bars${bars ? " on" : ""}"><s></s><s></s><s></s><s></s></span>`;
     this.compactEl.classList.toggle("out", !kind);
     if (!kind) return; // what was there fades where it stands while the sides close over it
+    this.compactEl.classList.toggle("below", this.below);
+    if (this.below) {
+      const g = this.glanced!, pic = g.image ? `<img class="cthumb" alt="" src="${esc(g.image)}">` : `<span class="cglyph gl${g.tone ? ` ${g.tone}` : ""}">${glyph(g.icon)}</span>`, side = g.value ?? (g.label ? g.sub : "");
+      const html = `<div class="cfall"><div class="cline">${pic}<b>${esc(g.label ?? g.sub ?? "")}</b>${side ? `<span class="tnum${g.tone === "warn" ? " warn" : ""}">${esc(side)}</span>` : ""}</div>${g.acts?.length ? `<div class="cacts">${g.acts.map((a, i) => `<button type="button" data-act="${i}">${esc(a.label)}</button>`).join("")}</div>` : ""}</div>`;
+      this.compactEl.classList.remove("wings"); if (html !== this.drawn) { this.drawn = html; this.compactEl.innerHTML = html; } this.fitCompact(); return;
+    }
+    this.fall = null;
     let left = "", right = "";
     if (kind === "glance") {
       const g = this.glanced!, tone = g.tone ? ` ${g.tone}` : "", word = (t?: string) => (t ? `<span class="cword">${esc(t)}</span>` : "");
@@ -397,7 +430,7 @@ export class Island {
   private layoutHead() {
     const notch = this.shape() === "notch";
     this.sheet.classList.toggle("notch-layout", notch); this.sheet.style.setProperty("--nh", `${this.notch.height}px`);
-    this.leftCell.replaceChildren(this.dateEl);
+    this.leftCell.replaceChildren(this.dateEl, this.sayBtn);
     if (notch) { this.midCell.style.width = `${this.notch.width}px`; this.headEl.style.height = `${this.notch.height}px`; }
     else { this.midCell.style.width = ""; this.headEl.style.height = ""; }
     this.placeDock();
@@ -681,14 +714,15 @@ export class Island {
     this.palEl.innerHTML = `<label class="pal-in"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4 4"/></svg><input type="text" placeholder="Search screens, widgets and settings" spellcheck="false" autocomplete="off" aria-label="Search"><kbd>esc</kbd></label><div class="pal-list" role="listbox"></div>`;
     const input = this.palEl.querySelector("input")!, list = this.palEl.querySelector<HTMLElement>(".pal-list")!;
     const draw = () => {
-      this.palList = rank(entries, input.value, 7); this.palSel = Math.min(this.palSel, Math.max(0, this.palList.length - 1));
+      const more = input.value.trim().length > 2 ? find(tools(), input.value, 3).map((t): Entry => ({ id: `flick:${t.id}`, label: t.name, kind: "tool", hint: "Flick" })) : [];
+      this.palList = [...rank(entries, input.value, 7 - more.length), ...more]; this.palSel = Math.min(this.palSel, Math.max(0, this.palList.length - 1));
       list.innerHTML = this.palList.length ? this.palList.map((e, i) => `<button type="button" role="option" data-i="${i}" aria-selected="${i === this.palSel}"><span class="pk ${e.kind}"></span><b>${e.label.replace(/[<&]/g, "")}</b>${e.hint ? `<span class="dim">${e.hint.replace(/[<&]/g, "")}</span>` : ""}</button>`).join("") : `<div class="pal-none dim">Nothing matches</div>`;
     };
     input.addEventListener("input", () => { this.palSel = 0; draw(); });
     list.addEventListener("click", (e) => { e.stopPropagation(); const b = (e.target as HTMLElement).closest<HTMLElement>("[data-i]"); if (b) this.runPalette(this.palList[Number(b.dataset.i)]); });
     list.addEventListener("pointermove", (e) => { const b = (e.target as HTMLElement).closest<HTMLElement>("[data-i]"); if (b && Number(b.dataset.i) !== this.palSel) { this.palSel = Number(b.dataset.i); list.querySelectorAll("[data-i]").forEach((x, i) => x.setAttribute("aria-selected", String(i === this.palSel))); } });
     this.palEl.addEventListener("click", (e) => e.stopPropagation());
-    this.palHold = this.machine.hold(); this.palSel = 0; draw();
+    this.palHold = this.machine.hold(); this.palSel = 0; draw(); void loadList().then(() => { if (this.paletteOpen && input.value) draw(); });
     this.pagesEl.hidden = true; this.pagesEl.after(this.palEl);
     this.measure(); input.focus();
   }
@@ -704,6 +738,7 @@ export class Island {
     const [kind, a, b] = e.id.split(":") as [string, string, string];
     if (kind === "page") a === "edit" ? this.edit() : this.goto(a);
     else if (kind === "tool") this.openWidget(a);
+    else if (kind === "flick") { const t = tool(a); if (t) void openTool(t, this.ctx); }
     else if (kind === "set") { showSettingsGroup(a); this.goto("settings"); void b; }
   }
   /** Keys for the palette, in the capture phase so Escape closes only the palette and arrows never reach the page behind it. */
@@ -929,6 +964,7 @@ export class Island {
   private get closedNotch() { const n = this.notch, s = this.settings; return { width: Math.max(40, n.width + s.notchW), height: Math.max(10, n.height + s.notchH) }; }
   private restBase() {
     if (this.covered && this.pill() !== "voice") return { w: 0, h: 0 };
+    if (this.fall && this.below) { const s = this.shape() === "notch" ? 1 : this.settings.scale; return { w: this.fall.w * s, h: this.fall.h * s }; }
     if (this.shape() === "notch") { const n = this.closedNotch; return { w: n.width + (this.pill() ? 2 * this.wing : 0), h: n.height }; }
     if (this.pill()) return { w: this.snug * this.settings.scale, h: COMPACT_H * this.settings.scale };
     if (this.settings.idleState === "sliver") return this.peek ? { w: SLIVER.w * 1.35, h: SLIVER.h + 2 } : SLIVER;
@@ -937,7 +973,7 @@ export class Island {
 
   private radii(w: number, h: number, open: boolean) {
     const rd = this.settings.roundness; // Belay: open bottom 24, closed pill 14, scaled by roundness
-    if (this.shape() === "notch") return open ? 24 * rd : Math.min(18, 9 * Math.max(rd, 0));
+    if (this.shape() === "notch") return open ? 24 * rd : this.fall && this.below ? 16 * rd : Math.min(18, 9 * Math.max(rd, 0));
     return open ? 24 * rd : Math.min(h / 2, 14 * rd);
   }
   /** Concave ear at the top corners. Not drawn over the native blur: the blur view is a plain rectangle, so an ear would show as a second, darker colour. */
@@ -952,7 +988,8 @@ export class Island {
     if (next === "open") {
       if (from !== "open" && this.machine.byHand) this.toStart();
       if (!this.asking) this.mutedBar();
-      if (this.live.has("clip")) { clearTimeout(this.clipTimer); this.setLive("clip", false); }
+      if (from !== "open" && this.stuck && !this.asking && !this.askOnly && this.machine.hovered) { const g = this.stuck; this.endGlance(g.id); queueMicrotask(() => g.press?.()); }
+      if (this.live.has("clip")) { this.endShot(); if (this.machine.hovered) queueMicrotask(() => this.onShot?.(true)); }
       this.startClock(); this.root.setAttribute("data-open", ""); if (from !== "open" && this.machine.hovered) this.haptic("snap");
       if (from !== "open" && this.machine.hovered) { if (newsDue() && bridge.native && this.cur?.page.id !== "news") setTimeout(() => { if (this.machine.state === "open") this.news(true); }, 60); else this.tellEdit(); }
       if (from !== "open") { // Staggering, but frequency of use wins: after the 40th open the rise-in is skipped, the island is simply there.
@@ -1052,8 +1089,9 @@ export class Island {
     dk.transform = `translate(${STAGE.w / 2}px, ${dy}px) translateX(-50%) scale(${s})`;
     this.compactEl.style.opacity = String(comp);
     this.compactEl.style.transform = `translateX(-50%) translateY(${top}px) scale(${s})`; this.compactEl.style.transformOrigin = "50% 0";
-    this.compactEl.style.width = `${shape === "notch" ? this.closedNotch.width + 2 * this.wing : this.snug}px`;
-    this.compactEl.style.height = `${shape === "notch" ? this.closedNotch.height : COMPACT_H}px`;
+    if (this.fall) { this.compactEl.style.width = `${this.fall.w}px`; this.compactEl.style.height = `${this.fall.h}px`; }
+    else { this.compactEl.style.width = `${shape === "notch" ? this.closedNotch.width + 2 * this.wing : this.snug}px`;
+    this.compactEl.style.height = `${shape === "notch" ? this.closedNotch.height : COMPACT_H}px`; }
     this.nat = { hidden, L, top, w, h, hit: h + (dockOn ? DOCK.gap * s + DOCK.h * s : 0), r, inset: shape !== "pill" ? Math.min(this.ea.value, w / 4, h / 2) : 0, pill: shape === "pill" };
     this.flushNative(false);
   }
@@ -1111,6 +1149,7 @@ export class Island {
     }
     const near = !hit && this.machine.state !== "open" && !this.pill() && this.shape() !== "notch" && this.settings.idleState === "sliver" && Math.abs(x - STAGE.w / 2) < 150 && y >= 0 && y < 64;
     if (near !== this.peek) { this.peek = near; if (this.machine.state !== "open") this.aim("rest", true, { response: 0.28, damping: 0.8 }); }
+    if (this.answering) hit = false; // its buttons are what the pointer came for
     const lean = hit && this.machine.state !== "open";
     if (lean !== this.lean) { this.lean = lean; if (this.machine.state !== "open") this.aim("rest", true, { response: 0.22, damping: 0.78 }); }
     if (hit !== this.pointerInside) { this.pointerInside = hit; this.machine.pointer(hit); }

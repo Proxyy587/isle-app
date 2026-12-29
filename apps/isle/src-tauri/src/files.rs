@@ -32,7 +32,7 @@ fn real(p: &Path) -> PathBuf {
     }
 }
 /// "~/Downloads/a.pdf", "Downloads/a.pdf", "/Users/me/a.pdf", or a bare name, as a place Isle may use.
-fn place(said: &str) -> Result<PathBuf, String> {
+pub(crate) fn place(said: &str) -> Result<PathBuf, String> {
     let (said, home) = (said.trim(), real(&home()?));
     if said.is_empty() { return Err("Which file?".into()); }
     let p = match said.strip_prefix('~') { Some(r) => home.join(r.trim_start_matches(['/', '\\'])), None if Path::new(said).is_absolute() => PathBuf::from(said), None => home.join(said) };
@@ -44,22 +44,22 @@ fn place(said: &str) -> Result<PathBuf, String> {
     }
 }
 /// A name that is only a name.
-fn plain(name: &str) -> String {
+pub(crate) fn plain(name: &str) -> String {
     let s: String = name.trim().chars().map(|c| if c.is_control() || r#"/\:*?"<>|"#.contains(c) { ' ' } else { c }).collect();
     let s = s.split_whitespace().collect::<Vec<_>>().join(" ");
     s.trim_start_matches('.').chars().take(120).collect()
 }
 /// `name` in `folder`; "Resume 2.pdf" when "Resume.pdf" is taken.
-fn free(folder: &Path, name: &str) -> PathBuf {
+pub(crate) fn free(folder: &Path, name: &str) -> PathBuf {
     let (stem, ext) = match name.rsplit_once('.') { Some((s, e)) if !s.is_empty() && e.len() <= 8 => (s.to_string(), format!(".{e}")), _ => (name.to_string(), String::new()) };
     (1..).map(|n| folder.join(if n == 1 { format!("{stem}{ext}") } else { format!("{stem} {n}{ext}") })).find(|p| !p.exists()).unwrap()
 }
-fn into(folder: &str) -> Result<PathBuf, String> {
+pub(crate) fn into(folder: &str) -> Result<PathBuf, String> {
     let f = place(if folder.trim().is_empty() { "Downloads" } else { folder })?;
     std::fs::create_dir_all(&f).map_err(|e| plainly(&e))?;
     Ok(f)
 }
-fn plainly(e: &std::io::Error) -> String {
+pub(crate) fn plainly(e: &std::io::Error) -> String {
     match e.kind() {
         std::io::ErrorKind::PermissionDenied => "The system does not let Isle into that folder. Allow it in System Settings > Privacy & Security > Files and Folders".into(),
         std::io::ErrorKind::NotFound => "That is not there".into(),
@@ -128,7 +128,7 @@ fn this_image() -> Vec<PathBuf> {
         .filter_map(|p| Some((std::fs::metadata(&p).ok()?.modified().ok()?, p))).filter(|(t, _)| t.elapsed().is_ok_and(|d| d.as_secs() < 900)).max().map(|(_, p)| vec![p]).unwrap_or_default()
 }
 #[derive(serde::Deserialize)]
-pub struct How { to: String, width: u32, kb: u64 }
+pub struct How { pub(crate) to: String, pub(crate) width: u32, pub(crate) kb: u64 }
 #[derive(Serialize)]
 pub struct Image { path: String, was: u64, now: u64 }
 /// A smaller or different copy beside each image. With `kb` it goes down in steps until it fits.
@@ -137,26 +137,26 @@ pub async fn file_image(path: String, how: How) -> Result<Vec<Image>, String> {
     off(move || {
         let all = if matches!(path.trim(), "" | "selected" | "selection" | "this") { this_image() } else { vec![place(&path)?] };
         if all.is_empty() { return Err("Which image? Select it first, or say its name".into()); }
-        let mut out = vec![];
-        for a in &all {
-            let was = std::fs::metadata(a).map_err(|e| plainly(&e))?.len(); if !is_image(a) { return Err("That is no image".into()); }
-            let had = a.extension().map(|e| e.to_string_lossy().to_lowercase()).unwrap_or_default();
-            // A photo in a format that cannot be made smaller becomes a jpg, unless they said what it should be.
-            let ext = if !how.to.is_empty() { how.to.clone() } else if matches!(had.as_str(), "jpg" | "jpeg" | "heic") { had.replace("jpeg", "jpg") } else if how.width > 0 { "png".into() } else { "jpg".into() };
-            let squeeze = how.to.is_empty() || how.kb > 0; let stem = a.file_stem().ok_or(PRIVATE)?.to_string_lossy().into_owned(); let dir = a.parent().ok_or(PRIVATE)?;
-            let to = place(&free(dir, &format!("{stem}{}.{ext}", if squeeze || ext == had { " small" } else { "" })).to_string_lossy())?;
-            let goal = how.kb.saturating_mul(1000);
-            for (max, quality) in [(how.width, if squeeze { 62 } else { 88 }), (2400, 50), (1800, 42), (1280, 38), (960, 34), (640, 30)] {
-                let max = if how.width > 0 { how.width.min(max.max(1)) } else { max }; let _ = std::fs::remove_file(&to);
-                platform::tidy::image(a, &to, max, quality)?; if goal == 0 || std::fs::metadata(&to).is_ok_and(|m| m.len() <= goal) { break; }
-            }
-            let mut now = std::fs::metadata(&to).map_err(|e| plainly(&e))?.len();
-            if goal == 0 && squeeze && how.width == 0 && now >= was { let _ = std::fs::remove_file(&to); platform::tidy::image(a, &to, 1800, 45)?; now = std::fs::metadata(&to).map_err(|e| plainly(&e))?.len(); }
-            if squeeze && now >= was { let _ = std::fs::remove_file(&to); return Err("It is as small as it gets".into()); }
-            out.push(Image { path: short(&to), was, now });
-        }
-        Ok(out)
+        all.iter().map(|a| { let (to, was, now) = change(a, &how)?; Ok(Image { path: short(&place(&to.to_string_lossy())?), was, now }) }).collect()
     }).await
+}
+/// The copy, and how big both are. `a` was allowed by the caller; the copy lands in the same folder.
+pub(crate) fn change(a: &Path, how: &How) -> Result<(PathBuf, u64, u64), String> {
+    let was = std::fs::metadata(a).map_err(|e| plainly(&e))?.len(); if !is_image(a) { return Err("That is no image".into()); }
+    let had = a.extension().map(|e| e.to_string_lossy().to_lowercase()).unwrap_or_default();
+    // A photo in a format that cannot be made smaller becomes a jpg, unless they said what it should be.
+    let ext = if !how.to.is_empty() { how.to.clone() } else if matches!(had.as_str(), "jpg" | "jpeg" | "heic") { had.replace("jpeg", "jpg") } else if how.width > 0 { "png".into() } else { "jpg".into() };
+    let squeeze = how.to.is_empty() || how.kb > 0; let stem = a.file_stem().ok_or(PRIVATE)?.to_string_lossy().into_owned(); let dir = a.parent().ok_or(PRIVATE)?;
+    let to = free(dir, &format!("{stem}{}.{ext}", if squeeze || ext == had { " small" } else { "" }));
+    let goal = how.kb.saturating_mul(1000);
+    for (max, quality) in [(how.width, if squeeze { 62 } else { 88 }), (2400, 50), (1800, 42), (1280, 38), (960, 34), (640, 30)] {
+        let max = if how.width > 0 { how.width.min(max.max(1)) } else { max }; let _ = std::fs::remove_file(&to);
+        platform::tidy::image(a, &to, max, quality)?; if goal == 0 || std::fs::metadata(&to).is_ok_and(|m| m.len() <= goal) { break; }
+    }
+    let mut now = std::fs::metadata(&to).map_err(|e| plainly(&e))?.len();
+    if goal == 0 && squeeze && how.width == 0 && now >= was { let _ = std::fs::remove_file(&to); platform::tidy::image(a, &to, 1800, 45)?; now = std::fs::metadata(&to).map_err(|e| plainly(&e))?.len(); }
+    if squeeze && now >= was { let _ = std::fs::remove_file(&to); return Err("It is as small as it gets".into()); }
+    Ok((to, was, now))
 }
 
 #[derive(Serialize)]

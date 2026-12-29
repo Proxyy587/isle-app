@@ -1,7 +1,8 @@
 //! How much of a coding agent's plan is used, told by the agent itself (docs/isle/agents-widget.md).
 //!
-//! Claude Code hands its status line command a few numbers after every answer. `isle --isle-status` is such a command: it
-//! passes the numbers on to the running Isle and prints a short line. Codex answers the same question over its own
+//! Claude Code answers `/usage` without a model and without a token, so Isle simply asks it. It can also hand its status line
+//! command a few numbers after every answer: `isle --isle-status` is such a command, for who has set it up; it passes the
+//! numbers on to the running Isle and prints a short line. Codex answers the same question over its own
 //! `codex app-server`. Isle opens no file of either of them, and neither a word of a conversation nor a sign-in passes through here.
 use crate::brain::tools;
 use serde_json::{json, Value};
@@ -58,7 +59,25 @@ pub fn run_status(theirs: &[String]) {
         let _ = c.wait();
     }
 }
-pub fn status_command() -> String { format!("\"{}\" --isle-status", crate::approvals::exe()) }
+
+/// Claude Code, asked `/usage` the way somebody types it: the lines that begin with "Current" ("Current session: 22% used · resets
+/// 3:40am"), which the page reads. `None`: it is not installed. The rest of what it says stays here.
+pub fn claude() -> Result<Option<Vec<String>>, String> {
+    let Some(p) = tools::find("claude") else { return Ok(None) };
+    let mut c = tools::command(&p, &tools::folder("cwd"));
+    c.args(["-p", "/usage", "--output-format", "json", "--tools", "", "--strict-mcp-config", "--setting-sources", "", "--no-session-persistence"]);
+    c.envs([("CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC", "1"), ("DISABLE_AUTOUPDATER", "1")]);
+    let (_own, i, o) = tools::spawn(c, true).map_err(|_| "Claude Code did not start".to_string())?; drop(i);
+    let (tx, rx) = std::sync::mpsc::channel(); std::thread::spawn(move || { let mut s = String::new(); let _ = o.take(1 << 20).read_to_string(&mut s); let _ = tx.send(s); });
+    claude_lines(&rx.recv_timeout(Duration::from_secs(30)).map_err(|_| "Claude Code did not answer".to_string())?).map(Some)
+}
+fn claude_lines(raw: &str) -> Result<Vec<String>, String> {
+    let v = raw.lines().rev().find_map(|l| serde_json::from_str::<Value>(l).ok()).unwrap_or(Value::Null); let said = v["result"].as_str().unwrap_or("");
+    let l: Vec<String> = said.lines().map(str::trim).filter(|l| l.starts_with("Current ") && l.contains('%')).take(6).map(|l| l.chars().take(140).collect()).collect();
+    if !l.is_empty() { return Ok(l); }
+    let low = said.to_lowercase();
+    Err(if low.contains("/login") || low.contains("not logged in") { "Claude Code is not signed in. Run \"claude\" in a terminal and sign in." } else if low.contains("api key") || low.contains("api usage") { "Claude Code runs on a key here, so there is no plan to show." } else { "Claude Code did not say. A newer version of it may." }.into())
+}
 
 /// Codex, asked over its own server on stdin and stdout. `None`: it is not installed. It signs in by itself, or says it is not signed in.
 pub fn codex() -> Result<Option<Value>, String> {
@@ -107,6 +126,17 @@ mod tests {
         assert!(checked(&json!({ "agent": "x" })).is_none());
         assert_eq!(checked(&json!({ "agent": "claude", "cost": -4, "windows": [{ "mins": 300, "used": "9" }] })).unwrap()["windows"], json!([]));
     }
+    #[test]
+    fn claude_says_its_usage() {
+        let raw = json!({ "result": "You are using your subscription\n\nCurrent session: 22% used · resets Dec 29 at 3:40am (Asia/Calcutta)\nCurrent week (all models): 66% used · resets Dec 30 at 7:30pm (Asia/Calcutta)\n\nLast 24h\n  93%  Start fresh" }).to_string();
+        let l = claude_lines(&raw).unwrap(); assert_eq!(l.len(), 2); assert!(l[1].starts_with("Current week (all models): 66%"));
+        assert!(claude_lines(r#"{"is_error":true,"result":"Not logged in · Please run /login"}"#).unwrap_err().contains("not signed in"));
+        assert!(claude_lines("").is_err());
+    }
+    /// `cargo test live_usage -- --ignored --nocapture`: asks the Claude Code of this computer. It costs nothing.
+    #[test]
+    #[ignore]
+    fn live_usage() { println!("{:?}", claude()); }
     #[test]
     fn codex_shapes() {
         let l = json!({ "rateLimits": { "primary": { "usedPercent": 12, "windowDurationMins": 300, "resetsAt": 1767225600 }, "secondary": null, "planType": "plus" } });
