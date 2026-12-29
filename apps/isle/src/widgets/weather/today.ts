@@ -13,6 +13,10 @@ const dateThere = (d: Day, ms: number) => Math.floor((ms / 1000 + d.zone) / 8640
 { const k = load<Kept | null>("weather.day", null), d = k && parseDay(k.raw); if (d && k) { day = d; at = k.at; } }
 const tell = () => listeners.forEach((f) => f());
 
+export type Unit = "c" | "f";
+const FAHRENHEIT = /^(?:en-US|en-LR|my)/i;
+export const unitNow = (): Unit => load<Unit | null>("weather.unit", null) ?? (FAHRENHEIT.test(navigator.language) ? "f" : "c");
+
 export const weather = {
   place: () => where, /** Today there, or a sample day when no town is chosen yet or nothing has come in. */
   day(): Day { return where && day && dateThere(day, at) === dateThere(day, Date.now()) ? day : sample; },

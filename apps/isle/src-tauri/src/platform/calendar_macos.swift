@@ -50,6 +50,19 @@ public typealias CalChanged = @convention(c) () -> Void
     return strdup(t)
 }
 
+/// Adds an event to the person's own calendar for new events. 1 saved, 0 not allowed, -1 it did not work. Not from the main thread.
+@_cdecl("isle_cal_add") public func calAdd(_ title: UnsafePointer<CChar>, _ start: Int64, _ end: Int64, _ changed: @escaping CalChanged) -> Int32 {
+    let s = calStatus()
+    guard s == 3 || s == 4 || (s == 0 && calAsk { changed() }) else { return 0 }
+    return Cal.lock.withLock {
+        guard let calendar = Cal.store.defaultCalendarForNewEvents else { return -1 }
+        let e = EKEvent(eventStore: Cal.store)
+        e.title = String(cString: title); e.calendar = calendar
+        e.startDate = Date(timeIntervalSince1970: Double(start) / 1000); e.endDate = Date(timeIntervalSince1970: Double(end) / 1000)
+        do { try Cal.store.save(e, span: .thisEvent, commit: true); return 1 } catch { return -1 }
+    }
+}
+
 /// Calls back when the calendar changed, a new day began, the clock was set or the Mac woke up. Asks for nothing.
 @_cdecl("isle_cal_watch") public func calWatch(_ changed: @escaping CalChanged) {
     var last: DispatchWorkItem?

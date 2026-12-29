@@ -5,6 +5,7 @@ use tauri::AppHandle;
 
 unsafe extern "C" {
     fn isle_cal_events(ask: bool, changed: extern "C" fn()) -> *mut c_char;
+    fn isle_cal_add(title: *const c_char, start: i64, end: i64, changed: extern "C" fn()) -> i32;
     fn isle_cal_watch(changed: extern "C" fn());
     fn free(p: *mut c_void);
 }
@@ -21,6 +22,12 @@ pub fn calendar(ask: bool) -> Option<Vec<CalEvent>> {
     let s = unsafe { CStr::from_ptr(t) }.to_string_lossy().into_owned();
     unsafe { free(t.cast()) };
     Some(events(&s))
+}
+
+/// Asks the system for permission the first time. "no": not allowed. None: it could not be saved.
+pub fn calendar_add(title: &str, start: i64, end: i64) -> Option<&'static str> {
+    let t = std::ffi::CString::new(title.replace('\0', "")).ok()?;
+    match unsafe { isle_cal_add(t.as_ptr(), start, end, changed) } { 1 => Some("ok"), 0 => Some("no"), _ => None }
 }
 
 /// An event as the Swift part sends it.

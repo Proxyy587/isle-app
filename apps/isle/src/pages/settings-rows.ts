@@ -143,6 +143,11 @@ const ALL: Group[] = [
       { k: "calendarGlance", label: "Next event", full: "Say when an event is near", kind: "switch", hint: "Needs the Calendar widget once, to allow it (Mac)", find: "meeting reminder" },
       { k: "calendarLead", label: "How long before", full: "Warn before an event", kind: "range", min: 1, max: 60, step: 1, fmt: (v) => `${v} min`, when: (s) => s.calendarGlance },
     ] },
+    { title: "Your day", rows: [
+      { k: "chime", label: "Sound", full: "Play a soft bell", kind: "switch", hint: "With timers, alarms, reminders and rules", find: "chime alarm noise mute" },
+      { k: "morningBrief", label: "Morning", full: "Say what the day holds", kind: "switch", hint: "Once a morning, only when there is something", find: "brief today" },
+      { k: "downloadGlance", label: "Downloads", full: "Say when a download is finished", kind: "switch", hint: "Press it to see the file. A Mac asks once for the folder", find: "file finished" },
+    ] },
   ] },
   { id: "glow", name: "Glow", tint: "#FFCC00", icon: "sun", about: "The light around the notch. It shows here as you change it", cards: [
     { rows: [{ k: "glow", label: "Glow", kind: "choice", opts: [["off", "Off"], ["subtle", "On"], ["full", "Bright"]], find: "light siri" }] },

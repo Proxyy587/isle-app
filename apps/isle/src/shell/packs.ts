@@ -29,7 +29,7 @@ export const PACKS: Pack[] = [
     screen("music", "Music", "music", "player:m lyrics:s tasks:m notes:s"),
   ] },
   { id: "scholar", name: "Study", blurb: "What to do today, a timer, your calendar and notes", accent: "#FF9F0A", screens: [
-    screen("home", "Today", "tasks", "tasks:m timer:s calendar:m time:s player:m alarm:s"),
+    screen("home", "Today", "tasks", "day:m tasks:m timer:s time:s player:m alarm:s"),
     skipper(), timer(),
     screen("notes", "Notes", "notes", "notes:l memo:s awake:s"),
     clipboard(), shelf(),

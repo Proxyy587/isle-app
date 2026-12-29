@@ -18,6 +18,8 @@ import { startSystem } from "./shell/system";
 import { ASK_EVENT } from "./widgets/skipper/widget";
 import { startSongPeek } from "./shell/songpeek";
 import { startSoon } from "./shell/soon";
+import { chime, hush, ring } from "./shell/chime";
+import { startDay } from "./day/runner";
 import { findScreen } from "./shell/screens";
 import { screens } from "./shell/screenstore";
 import { setScanning, onAgentAsk, onAgentAskDone } from "./widgets/agents/store";
@@ -54,6 +56,7 @@ bridge.feedback.onAsk(() => island.reveal("feedback"));
 if (!embed) island.place();
 bridge.setAutoUpdate(settings.autoUpdate);
 bridge.setScreenshotCopy(settings.screenshotCopy);
+if (settings.downloadGlance) bridge.setDownloads(true);
 startPing(() => island.ctx.settings.shareUsage === true);
 if (settings.taskbarLyrics && settings.lyrics === "on") void bridge.taskbarLyrics(true); // bring the taskbar strip back after a restart
 bridge.onUpdate((u) => island.showUpdate(u));
@@ -67,7 +70,8 @@ onAgentAsk((a) => island.showAsk(a));
 onAgentAskDone((id) => island.askDone(id));
 startMusic(() => island.ctx.isOpen(), (on, text, art) => island.ctx.live("music", on, text, art));
 startSystem(island.ctx); startSongPeek(island.ctx); startSoon(island.ctx);
-startAlarm((t) => island.ctx.alert(t));
+startAlarm((t) => { island.ctx.alert(t); if (island.ctx.settings.chime && !embed) { if (/^Alarm/.test(t)) ring(); else void chime(0.2); } });
+addEventListener("pointerdown", hush, true); addEventListener("keydown", hush, true); // any touch answers a ringing alarm
 startTimerLive((on, text) => island.ctx.live("timer", on, text));
 if (VOICE && !embed) {
   // Voice does nothing until one of its keys is pressed: no microphone, no model, no timer before then.
@@ -75,6 +79,7 @@ if (VOICE && !embed) {
     get settings() { return island.ctx.settings; }, update: (p) => island.ctx.update(p), reveal: (id) => island.reveal(id), close: () => island.close(), expand: (on) => island.setExpanded(on),
     current: () => island.screenId(), edit: (id) => island.ctx.edit(id ?? island.screenId()), screens: () => screens.all(), specs: settingSpecs,
   }, bridge.assist);
+  startDay(island.ctx, (steps) => voice.unattended(steps));
   bridge.onVoiceKey((k) => voice.key(k));
   voice.onView((v) => island.setVoice(v)); voice.onLevel((l) => island.setVoiceLevel(l)); island.onVoice = (a) => voice.press(a);
   // Typed, or the microphone pressed, on Skipper's own tab.

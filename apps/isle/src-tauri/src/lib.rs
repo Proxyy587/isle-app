@@ -10,6 +10,7 @@ mod feedback;
 mod files;
 mod limits;
 mod clean;
+mod downloads;
 mod office;
 mod guest;
 mod hand;
@@ -142,7 +143,7 @@ async fn lyrics(title: String, artist: String, duration: f64) -> Result<Option<L
 fn ask_json(url: &str, fields: &[(&str, String)]) -> Result<serde_json::Value, String> {
     let mut args: Vec<String> = ["-s", "-f", "--max-time", "8", "-G", url, "-H", "User-Agent: Isle (notch app)"].map(String::from).to_vec();
     for (k, v) in fields { args.push("--data-urlencode".into()); args.push(format!("{k}={v}")); }
-    let body = platform::run("curl", &args.iter().map(String::as_str).collect::<Vec<_>>()).ok_or("the weather service could not be reached")?;
+    let body = platform::run("curl", &args.iter().map(String::as_str).collect::<Vec<_>>()).ok_or("the service could not be reached")?;
     serde_json::from_str(&body).map_err(|e| e.to_string())
 }
 /// Today's weather, hour by hour, from Open-Meteo. The spot is rounded to about a kilometre: more is not needed.
@@ -165,6 +166,26 @@ async fn places(name: String) -> Result<Vec<Town>, String> {
         name: text(t, "name"), place: [text(t, "admin1"), text(t, "country")].into_iter().filter(|s| !s.is_empty()).collect::<Vec<_>>().join(", "), lat: t["latitude"].as_f64()?, lon: t["longitude"].as_f64()?,
     })).collect()).unwrap_or_default())
 }
+
+/// What one euro is worth today, by the European Central Bank. Nothing about the person or the sum is sent.
+#[tauri::command]
+async fn rates() -> Result<serde_json::Value, String> {
+    tauri::async_runtime::spawn_blocking(|| ask_json("https://api.frankfurter.dev/v1/latest", &[])).await.map_err(|e| e.to_string())?
+}
+/// Puts an event into the calendar this computer uses for new ones. "no": not allowed. None: there is no such calendar here.
+#[tauri::command]
+async fn calendar_add(title: String, start: i64, end: i64) -> Option<&'static str> {
+    if title.trim().is_empty() || end <= start { return None; }
+    tauri::async_runtime::spawn_blocking(move || platform::calendar_add(&title, start, end)).await.ok().flatten()
+}
+#[tauri::command]
+async fn shortcuts() -> Vec<String> { tauri::async_runtime::spawn_blocking(platform::shortcuts).await.unwrap_or_default() }
+#[tauri::command]
+async fn run_shortcut(name: String) -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(move || if platform::shortcuts().contains(&name) { platform::run_shortcut(&name) } else { Err("there is no such shortcut".into()) }).await.map_err(|e| e.to_string())?
+}
+#[tauri::command]
+fn set_downloads(app: AppHandle, on: bool) { downloads::set_on(app, on); }
 
 /// Opt-in install ping (the person turned on "Share anonymous usage"; the UI only calls this then). Sends exactly
 /// {id, v, os, arch} to the website's counter and nothing else: no machine name, no usage, no files. curl with an argv
@@ -736,7 +757,7 @@ pub fn run() {
             rx: 0,
             tx: 0,
         }))
-        .invoke_handler(tauri::generate_handler![assist::paste_field, assist::paste_put, assist::paste_keys, feedback::feedback_picture, feedback::feedback_send, assist::speech_settings, assist::control_private_spot, assist::control_private_fill, calendar, displays, set_placement, tool_answer, capabilities, symbols, hook_test, set_hit_rect, watch_outside, media, media_command, taskbar_lyrics, lyrics, weather, places, usage_ping, stats, clean::memory_apps, battery, notch, belayd_send, belayd_connected, ask_answer, hook_info, codex_use, agent_scan, haptic, beat_listen, mic_active, set_screenshot_copy, in_use, notifications, volume, set_volume, glass, share_view, share_invite, share_close, share_enter, share_send, share_answer, share_stop, share_clear, share_forget, share_ask, choose_files, quit, copy_text, reveal, open_path, updater::set_auto_update, updater::update_now, updater::check_update, updater::restart, updater::app_version, assist::speech_support, assist::speech_start, assist::speech_stop, assist::speech_cancel, assist::say, assist::control_apps, assist::control_front, assist::control_open_app, assist::control_quit_app, assist::control_open_url, assist::control_keys, assist::control_type, assist::control_erase, assist::control_scroll, assist::control_read, assist::control_act, assist::control_allowed, assist::control_see, assist::control_point, assist::control_under, assist::control_focus, assist::control_watch, assist::control_rest, assist::control_seats, assist::control_locked, assist::control_tidy, assist::control_menu, assist::control_sit, assist::control_leave, assist::control_sight, assist::control_untouched, assist::control_window, assist::control_access, assist::control_arrive, assist::control_computer, assist::control_wake, assist::saying, ear::ear_state, ear::ear_get, ear::ear_get_stop, ear::ear_remove, natural::natural_state, natural::natural_get, natural::natural_get_stop, natural::natural_remove, natural::natural_say, natural::natural_stop, assist::hand_show, assist::hand_say, assist::hand_brisk, assist::hand_draw, assist::hand_wipe, assist::on_call, assist::control_board, hand::hand_ready, files::file_write, files::file_sheet, files::file_image, clean::clean_scan, clean::clean_run, clean::clean_trash, files::file_pdf, files::file_find, files::file_list, files::file_read, files::file_move, files::file_trash, files::folder_make, files::file_open, assist::projects, assist::agent_start, assist::voice_escape, brain::brain_providers, brain::brain_set_key, brain::brain_warm, brain::brain_ask, brain::brain_cancel, brain::brain_usage, brain::brain_usage_clear, brain::brain_transcribe, brain::links::links_all, brain::links::link_add, brain::links::link_set, brain::links::link_remove, brain::links::link_check, brain::links::link_call, thismac::disk, keep_awake, keep_awake_status, memos::memo_save, memos::memo_list, memos::memo_read, memos::memo_delete, disk_free, pick_colour])
+        .invoke_handler(tauri::generate_handler![assist::paste_field, assist::paste_put, assist::paste_keys, feedback::feedback_picture, feedback::feedback_send, rates, calendar_add, shortcuts, run_shortcut, set_downloads, assist::speech_settings, assist::control_private_spot, assist::control_private_fill, calendar, displays, set_placement, tool_answer, capabilities, symbols, hook_test, set_hit_rect, watch_outside, media, media_command, taskbar_lyrics, lyrics, weather, places, usage_ping, stats, clean::memory_apps, battery, notch, belayd_send, belayd_connected, ask_answer, hook_info, codex_use, agent_scan, haptic, beat_listen, mic_active, set_screenshot_copy, in_use, notifications, volume, set_volume, glass, share_view, share_invite, share_close, share_enter, share_send, share_answer, share_stop, share_clear, share_forget, share_ask, choose_files, quit, copy_text, reveal, open_path, updater::set_auto_update, updater::update_now, updater::check_update, updater::restart, updater::app_version, assist::speech_support, assist::speech_start, assist::speech_stop, assist::speech_cancel, assist::say, assist::control_apps, assist::control_front, assist::control_open_app, assist::control_quit_app, assist::control_open_url, assist::control_keys, assist::control_type, assist::control_erase, assist::control_scroll, assist::control_read, assist::control_act, assist::control_allowed, assist::control_see, assist::control_point, assist::control_under, assist::control_focus, assist::control_watch, assist::control_rest, assist::control_seats, assist::control_locked, assist::control_tidy, assist::control_menu, assist::control_sit, assist::control_leave, assist::control_sight, assist::control_untouched, assist::control_window, assist::control_access, assist::control_arrive, assist::control_computer, assist::control_wake, assist::saying, ear::ear_state, ear::ear_get, ear::ear_get_stop, ear::ear_remove, natural::natural_state, natural::natural_get, natural::natural_get_stop, natural::natural_remove, natural::natural_say, natural::natural_stop, assist::hand_show, assist::hand_say, assist::hand_brisk, assist::hand_draw, assist::hand_wipe, assist::on_call, assist::control_board, hand::hand_ready, files::file_write, files::file_sheet, files::file_image, clean::clean_scan, clean::clean_run, clean::clean_trash, files::file_pdf, files::file_find, files::file_list, files::file_read, files::file_move, files::file_trash, files::folder_make, files::file_open, assist::projects, assist::agent_start, assist::voice_escape, brain::brain_providers, brain::brain_set_key, brain::brain_warm, brain::brain_ask, brain::brain_cancel, brain::brain_usage, brain::brain_usage_clear, brain::brain_transcribe, brain::links::links_all, brain::links::link_add, brain::links::link_set, brain::links::link_remove, brain::links::link_check, brain::links::link_call, thismac::disk, keep_awake, keep_awake_status, memos::memo_save, memos::memo_list, memos::memo_read, memos::memo_delete, disk_free, pick_colour])
         .setup(|app| {
             platform::prepare_app(app.handle());
             if let Some(win) = app.get_webview_window("main") {

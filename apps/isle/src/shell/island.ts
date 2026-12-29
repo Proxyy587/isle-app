@@ -3,6 +3,7 @@
 // content is laid out once at its natural size and the clip reveals it. The native window never resizes.
 
 import { wearSky } from "./harbour";
+import { speaks } from "../day/store";
 import { notices } from "./notices";
 import { bridge, STAGE, type Battery, type Notch, type UpdateInfo } from "../platform/bridge";
 import { icons } from "./icons";
@@ -44,7 +45,7 @@ import { hue, mark } from "../widgets/agents/view";
 const HEAD_H = 34;
 const COMPACT_H = 34;
 const SLIVER = { w: 96, h: 4 };
-const EAR = 22, WING = 56, WING_MAX = 84, SIDE = 150;
+const EAR = 22, WING = 56, WING_MAX = 84, /** A notice in words may take more, so that nobody has to guess the end of it. */ WORDS_MAX = 172, SIDE = 150;
 /** Things people do not think of asking, one at a time. */
 const TRY = ["play chess until you win", "what is on my screen", "email Priya that I am late", "make a one page resume as a PDF", "set a timer for ten minutes", "add lyrics to this screen", "ask Claude to fix the login page", "find my last invoice"];
 /** The words of a voice request, by Settings > Voice > Panel size. */
@@ -272,6 +273,7 @@ export class Island {
   private glanced: Glance | null = null; private glanceT = 0;
   /** Something changed and is worth a look, not a visit: the closed notch widens and says it, then goes back to what it showed. */
   glance(g: Glance) {
+    if (!speaks(g.id, g.tone)) return; // quiet time
     if (this.machine.state === "open") { if (g.loud && g.text) this.toast(g.text, g.ms ?? 1600); return; }
     const same = this.glanced?.id === g.id; this.glanced = g;
     clearTimeout(this.glanceT); this.glanceT = setTimeout(() => this.endGlance(), g.ms ?? 1600) as unknown as number;
@@ -286,7 +288,7 @@ export class Island {
   /** Measures what was just drawn, so no word can end up behind the camera and no side is wider than it needs. */
   private fitCompact() {
     const [l, r] = [...this.compactEl.children].map((c) => (c.firstElementChild as HTMLElement | null)?.offsetWidth ?? 0), ear = this.earFor(false);
-    this.wing = Math.min(WING_MAX, Math.max(WING, Math.max(l ?? 0, r ?? 0) + ear + 16));
+    this.wing = Math.min(this.pill() === "glance" ? WORDS_MAX : WING_MAX, Math.max(WING, Math.max(l ?? 0, r ?? 0) + ear + 16));
     this.snug = Math.max(96, (l ?? 0) + (r ?? 0) + 2 * (ear + 13) + 26);
     this.compactEl.style.setProperty("--wing", `${this.wing}px`); this.compactEl.style.setProperty("--ear", `${ear}px`);
   }

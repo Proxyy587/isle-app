@@ -4,7 +4,7 @@
 import { bridge } from "../platform/bridge";
 import type { AssistLink, Sheet, Spot } from "../platform/assist";
 import { applyPack } from "../pages/packs";
-import { clearClipboard, lastCopied } from "../pages/clipboard";
+import { clearClipboard, clipItems, lastCopied } from "../pages/clipboard";
 import { SCREEN_GLYPHS, type GlyphName } from "../shell/glyphs";
 import { PACKS } from "../shell/packs";
 import { addItem, addScreen, items, moveItem, moveScreen, patchScreen, removeItem, removeScreen, resizeItem, type Screen } from "../shell/screens";
@@ -15,6 +15,11 @@ import { entry } from "../widgets/catalog";
 import { amount, chosen, cleaner, question, sum } from "../widgets/cleanup/store";
 import { addPlan, byDay, type Task as Todo } from "../widgets/tasks";
 import { runIntent, type Stage as Basic } from "./actions";
+import { ruleOf } from "../day/make";
+import { money, type Ask } from "../day/money";
+import { addReminder, addRule, exchange, rules, sayDay, setCalm, setRules, weatherIn } from "../day/store";
+import { sayWhen } from "../day/when";
+import { timerControl } from "../pages/timer";
 import { slideOn } from "./slide";
 import { chess, playOn, wordle, type Said } from "./games";
 import { forgetMemo, keep, memos, MOST } from "./memory";
@@ -133,6 +138,10 @@ export function unfilled(u: string): string | null {
   if (/^mailto:/i.test(u)) return "https://mail.google.com/";
   try { const x = new URL(u), q = x.searchParams; if (!["body", "su", "text", "subject", "selftext", "dates"].some((k) => q.has(k)) || !/(?:^|\.)(?:mail\.google|calendar\.google|outlook|x|twitter|threads|bsky|linkedin|reddit|web\.whatsapp|wa)\.(?:com|net|app|me|live\.com)$/.test(x.hostname)) return null; return `${x.origin}/`; } catch { return null; }
 }
+
+/** A moment as a model or the instant commands give it. */
+const when = (v: unknown): number | null => { const t = typeof v === "number" ? v : new Date(str(v, 40)).getTime(); return Number.isFinite(t) && t > 0 ? t : null; };
+const dayAt = (t: number) => new Date(t).toLocaleString("en", { weekday: "long", day: "numeric", month: "long", hour: "numeric", minute: "2-digit" });
 
 // ---- helpers for the notch
 const list = () => screens.all();
@@ -260,10 +269,35 @@ export const TOOLS: Record<string, Tool> = {
     const raw = Array.isArray(a.list) ? a.list : [], plan = raw.map((x) => (typeof x === "string" ? { text: x } : { text: str((x as Args)?.text, 200), day: str((x as Args)?.day, 10) })).filter((x) => x.text); if (!plan.length) return no("Nothing for the list");
     const n = addPlan(str(a.about, 40), plan); return ok(`${n} task${n === 1 ? "" : "s"}${str(a.about) ? ` for ${short(str(a.about, 40), 24)}` : ""}`, { show: "tasks" });
   } },
-  "tasks.read": { args: "", about: "", deep: true, run() { const t = load<Todo[]>("tasks", []); return ok("Read your tasks", { data: t.length ? byDay(t).map((x) => `${x.done ? "[x]" : "[ ]"} ${x.day ? `${x.day} ` : ""}${x.of ? `(${x.of}) ` : ""}${x.text}`).join("\n") : "no tasks" }); } },
+  // ---- the day
+  remind: { args: '{"text":"Call mum","at":"2026-01-31T17:00"}', about: "say it at that time. Without a time it is task.add", edits: true, run(a, { stage }) {
+    const t = str(a.text, 200), at = typeof a.at === "number" ? a.at : new Date(str(a.at, 40)).getTime(); if (!t || !Number.isFinite(at)) return no("Remind you of what, and when?"); if (at < Date.now()) return no("That time is over");
+    addReminder(cap(t), at); const w = sayWhen(at, Date.now(), stage.settings.hour12); return ok(`${/^\d/.test(w) ? "At " : cap(w).startsWith("Tomorrow") ? "" : "On "}${/^\d/.test(w) ? w : cap(w)}: ${short(cap(t), 40)}`);
+  } },
+  "rule.add": { args: '{"say":"when my battery hits 30%, tell me to plug in"}', about: "something to do each time from now on. When: battery at a percentage, charger in or out, headphones or a screen connect or disconnect, every day, weekday or named day at a time. Do: tell me something, open an app or page, play, volume, timer, dark mode, a routine", risk: (a, _e, tainted) => (tainted ? `Keep this rule: “${short(str(a.say, 200), 90)}”?` : null), run(a, { apps }) {
+    const r = ruleOf(str(a.say, 300), apps); if (typeof r === "string") return no(r); return addRule(r) ? ok(`From now on: ${short(r.words, 80)}`, { show: "rules" }) : no("That is as many rules as fit. Remove one first");
+  } },
+  "rule.drop": { args: '{"say":"battery"}', about: "remove a rule that has these words in it", run(a) { const n = norm(str(a.say, 200)), l = rules(), r = n ? l.find((x) => norm(x.words).includes(n)) : null; if (!r) return no("No such rule"); setRules(l.filter((x) => x !== r)); return ok(`Removed: ${short(r.words, 60)}`, { show: "rules" }); } },
+  brief: { args: '{"kind":"day|recap"}', about: "day: what is still to come today. recap: how the day went", async run(a, { stage }) { const t = await sayDay(a.kind === "recap" ? "recap" : "day", stage.settings.hour12); return ok(t, { say: t, data: t, outside: true }); } },
+  deepwork: { args: '{"minutes":50,"on":true}', about: "a focus block: a timer, and the notch only speaks up for meetings, reminders and an empty battery", run(a) {
+    if (a.on === false) { setCalm(0); timerControl.reset(); return ok("Quiet time is over"); } const n = Math.min(480, Math.max(5, Math.round(num(a.minutes) ?? 50))); timerControl.start(n * 60); setCalm(Date.now() + n * 60_000); return ok(`Quiet for ${n} minutes`);
+  } },
+  convert: { args: '{"n":100,"from":"USD","to":"INR"}', about: "money, at today's rate", async run(a) { const q: Ask | null = money(`${num(a.n) ?? 1} ${str(a.from, 24)} in ${str(a.to, 24)}`); if (!q) return no("I have no rate for that currency"); const t = await exchange(q); return t ? ok(t, { say: t, data: t }) : no("Could not get today’s rates"); } },
+  "weather.in": { args: '{"place":"Mumbai"}', about: "the weather there now", async run(a, { stage }) { const p = str(a.place, 60); if (!p) return no("Where?"); try { const t = await weatherIn(p, stage.settings.hour12); return t ? ok(t, { say: t, data: t }) : no(`I do not know where ${short(p, 30)} is`); } catch (e) { return fail(e, "Could not get the weather"); } } },
+  "event.add": { args: '{"title":"Lunch with Sam","start":"2026-01-31T13:00","minutes":60}', about: "put it into their calendar. It asks them first by itself", risk: (a) => { const t = when(a.start); return str(a.title) && t ? { q: `Add “${short(str(a.title, 200), 50)}” ${dayAt(t)} to your calendar?`, yes: "Add it", no: "No" } : null; }, async run(a, { link }) {
+    const t = when(a.start), title = cap(str(a.title, 200)), mins = Math.min(1440, Math.max(5, num(a.minutes) ?? 60)); if (!t || !title) return no("When is it, and what is it called?");
+    const r = await bridge.calendarAdd({ title, start: t, end: t + mins * 60_000 }); if (r === "ok") return ok(`${short(title, 40)} is in your calendar`); if (r === "no") return no("Isle may not use your calendar. Allow it in System Settings, Privacy, Calendars");
+    const f = (x: number) => new Date(x).toISOString().replace(/[-:]|\.\d{3}/g, ""); try { await link.openUrl(`https://calendar.google.com/calendar/render?action=TEMPLATE&text=${encodeURIComponent(title)}&dates=${f(t)}/${f(t + mins * 60_000)}`); return ok("Event ready to save"); } catch (e) { return fail(e, "Could not open the calendar"); }
+  } },
+  "shortcut.run": { args: '{"name":"Morning"}', about: "run one of their macOS Shortcuts", risk: (a, _e, tainted) => (tainted ? `Run your shortcut “${short(str(a.name, 80), 40)}”?` : null), async run(a) {
+    const l = await bridge.shortcuts(), n = norm(str(a.name, 80)), hit = l.find((x) => norm(x) === n) ?? l.find((x) => n.length > 3 && norm(x).includes(n)); if (!hit) return no(l.length ? `No shortcut called ${short(str(a.name, 80), 30)}` : "There are no Shortcuts on this computer");
+    try { await bridge.runShortcut(hit); return ok(`Started ${short(hit, 40)}`); } catch (e) { return fail(e, "Could not run it"); }
+  } },
+  "clipboard.list": { args: '{"q":""}', about: "what they copied and when, newest first. q: words in it", deep: true, run(a) { const q = norm(str(a.q, 80)), l = clipItems().filter((c) => c.text && (!q || norm(c.text).includes(q))).sort((x, y) => y.at - x.at).slice(0, 30); return ok("Looked through what you copied", { outside: true, data: l.map((c) => `${new Date(c.at).toLocaleString("en-GB", { weekday: "short", hour: "2-digit", minute: "2-digit" })}: ${short(c.text.replace(/\s+/g, " "), 160)}`).join("\n") || "nothing" }); } },
+  "tasks.read": { args: "", about: "", deep: true, run() { const t = load<Todo[]>("tasks", []); return ok("Read your tasks", { data: t.length ? byDay(t).map((x) => `${x.done ? "[x]" : "[ ]"} ${x.at ? `(reminder ${new Date(x.at).toLocaleString("en-GB", { dateStyle: "medium", timeStyle: "short" })}) ` : x.day ? `${x.day} ` : ""}${x.of ? `(${x.of}) ` : ""}${x.text}`).join("\n") : "no tasks" }); } },
   "tasks.done": { args: '{"text":"","done":true}', about: "tick a task that contains the text", edits: true, run(a) {
     const l = load<{ id: number; text: string; done: boolean }[]>("tasks", []), n = norm(str(a.text)), t = n ? l.find((x) => norm(x.text) === n) ?? l.find((x) => norm(x.text).includes(n)) : null; if (!t) return no("No such task");
-    save("tasks", l.map((x) => (x === t ? { ...x, done: a.done !== false } : x))); window.dispatchEvent(new Event("isle:tasks")); return ok(`Done: ${short(t.text, 30)}`);
+    save("tasks", l.map((x) => (x === t ? { ...x, done: a.done !== false, doneAt: a.done !== false ? Date.now() : undefined } : x))); window.dispatchEvent(new Event("isle:tasks")); return ok(`Done: ${short(t.text, 30)}`);
   } },
   "note.read": { args: "", about: "", deep: true, run() { return ok("Read your notepad", { data: load<string>("note", "").slice(-4000) || "empty" }); } },
   "clipboard.read": { args: "", about: "the text you copied last", deep: true, run() { const t = lastCopied(); return t ? ok("Read the clipboard", { data: t.slice(0, 6000), outside: true }) : no("No text on the clipboard"); } },

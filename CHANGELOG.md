@@ -17,6 +17,12 @@ Format: `- **Area:** what you can do now.` Use Added / Changed / Fixed. No inter
 - **Always open on one screen:** choose what you see each time you open Isle, or just the music player. Settings, Opening.
 - **Smart paste:** press ⌥V in any text field and Isle finds which of your last copies belongs there, and pastes it. When it is not sure, a short list opens in the notch: press 1 to 6, or click. ⌥⇧V does the same for pictures. On Windows it is Ctrl+Alt+P. Your AI model can help choose, or nothing leaves your computer: you decide the first time. What looks like a password, key or card number is never sent. Settings, Clipboard.
 - **Send feedback:** tell us about an idea or a problem from Isle itself, with up to four pictures and an email if you want an answer. It has its own section in Settings, and is in the search, the tray menu and on the website.
+- **Reminders:** say or type “remind me to call Sam at 5” and Isle tells you at 5, with a sound. A reminder you missed while the computer was off comes when it is back.
+- **Rules:** “when my battery hits 30%, tell me to plug in”, “every weekday at 9, open Slack and Notes”, “when my AirPods connect, play music”. The new Rules widget lists them, each with a switch. A rule never sends, deletes or closes anything.
+- **Your day:** a widget with your meetings, reminders and tasks in one line of time. “Brief me” reads it out, “recap my day” says what you got done, and the first time you use your computer in the morning it says in a few words what is ahead.
+- **Deep work:** “deep work for 50 minutes” starts the focus timer and keeps notices away until it is over. Reminders and alarms still come through.
+- **Ask without a model:** “100 dollars in rupees”, “weather in Mumbai”, “put lunch with Sam on Thursday at 1” and “run my morning shortcut” (Mac) work at once, with no AI model chosen.
+- **Finished downloads:** a notice when a download is done, with one click to show the file. Turn it on in Settings, Your day.
 - **To-dos with days:** tasks can have a day, and the next one comes first.
 
 ### Changed
@@ -36,6 +42,9 @@ Format: `- **Area:** what you can do now.` Use Added / Changed / Fixed. No inter
 - **Tidier edges:** questions from agents and from Skipper line up with the widgets above them.
 
 ### Fixed
+- **Timers and alarms make a sound.** Until now they only showed. An alarm rings until you move the mouse or press a key, for a minute at most. Turn sound off in Settings, Your day.
+- **Notices in the closed notch** are no longer cut off after a word or two.
+- **Two music apps open (Mac):** Isle shows and controls the one that is playing, not a paused Spotify.
 - **Microphone blocked or missing:** the message has a button that opens the right settings page, and tells you when it works.
 - **Leaving the Harbour theme:** its drawings no longer stay on the cards.
 - **Voice took a word for a command:** “I have a physics exam in two hours” set a timer. A quick command now has to be the whole sentence.

@@ -7,7 +7,7 @@ import type { Size } from "../catalog";
 import { register } from "../registry";
 import { digitsWidth, paint, Scene, unitWidth } from "./scene";
 import { css, degrees, hourAt, hourName, isDay, lightAt, markAt, moodAt, paletteAt, words, type Day } from "./sky";
-import { weather } from "./today";
+import { unitNow, weather, type Unit } from "./today";
 import { colours, onWear, peekSky } from "../../shell/harbour";
 import { heightAt, heights, icon, line, range } from "./plain";
 import "./weather.css";
@@ -15,9 +15,6 @@ import "./weather.css";
 // Two faces for the same weather. In the Harbour theme: a small living picture, the harbour in today's light. In every other
 // theme: that theme's own card (plain.ts). Point at an hour on the strip, or drag along it, and
 // the whole day goes by; let go and it returns to now. Drawn a few times a second while the island is open, else not at all.
-type Unit = "c" | "f";
-const FAHRENHEIT = /^(?:en-US|en-LR|my)/i;
-const unitNow = (): Unit => load<Unit | null>("weather.unit", null) ?? (FAHRENHEIT.test(navigator.language) ? "f" : "c");
 
 register({
   id: "weather",
