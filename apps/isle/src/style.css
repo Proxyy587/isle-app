@@ -51,6 +51,17 @@ html.dev #stage { outline: 1px dashed rgba(255,255,255,0.08); }
 .wings .cside:first-child { padding-left: var(--ear, 0px); } .wings .cside:last-child { padding-right: var(--ear, 0px); }
 .cval { color: var(--ink); font-weight: 600; } .cval.warn { color: #ff9f0a; }
 .cword { max-width: 132px; overflow: hidden; text-overflow: ellipsis; color: var(--ink); font-weight: 500; }
+.compact.below { display: block; padding: 0; white-space: normal; }
+.cfall { box-sizing: border-box; padding: var(--top) calc(12px + var(--ear, 0px)) 10px; margin-top: 0; }
+.cline { display: flex; align-items: flex-start; gap: 7px; padding-top: 2px; font-size: 12.5px; line-height: 17px; }
+.cline b { flex: 1; min-width: 0; font-weight: 500; color: var(--ink); display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; }
+.cline > span:last-child { flex: none; color: var(--ink2); max-width: 46%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .cline > span.warn { color: #ff9f0a; }
+.cline .cglyph { height: 17px; color: var(--accent); } .cline .cglyph svg { width: 14px; height: 14px; }
+.cacts { display: flex; gap: 6px; margin-top: 9px; }
+.cacts button { flex: 1; height: 26px; border-radius: 9px; font-size: 12px; font-weight: 550; color: var(--ink); background: var(--t2); cursor: pointer; transition: background .15s, transform .12s; }
+.cacts button:hover { background: var(--t3); } .cacts button:active { transform: scale(.97); }
+.cacts button:first-child { background: var(--ink); color: #000; font-weight: 600; } .cacts button:first-child:hover { background: #fff; }
+.compact.out .cfall { opacity: 0; transition: opacity .12s; }
 .cnt { min-width: 16px; text-align: center; font-size: 12px; font-weight: 600; color: var(--ink2); }
 .cnt.attn { color: var(--warm); }
 .cthumb { width: 22px; height: 22px; border-radius: 6px; object-fit: cover; flex: none; display: block; }
@@ -68,7 +79,7 @@ html.dev #stage { outline: 1px dashed rgba(255,255,255,0.08); }
 
 /* header */
 .head { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; height: 36px; gap: 8px; }
-.head .l { white-space: nowrap; color: var(--ink2); font-weight: 500; font-size: 12px; }
+.head .l { display: flex; align-items: center; gap: 4px; white-space: nowrap; color: var(--ink2); font-weight: 500; font-size: 12px; }
 .head .r { white-space: nowrap; display: flex; align-items: center; justify-content: flex-end; gap: 6px; font-weight: 600; font-size: 12px; }
 .batt { display: inline-flex; align-items: center; gap: 5px; margin-right: 2px; }
 .batt i { margin-right: 3px; display: inline-block; width: 22px; height: 11px; border-radius: 3.6px; border: 1.2px solid var(--ink3); position: relative; }
@@ -682,8 +693,6 @@ html[data-theme=pixel] .bslot, html[data-theme=pixel] .lyrics, html[data-theme=p
 .shelfwrap { position: relative; display: grid; gap: 10px; }
 .shelfbar { display: flex; align-items: center; justify-content: space-between; font-size: 13px; color: var(--ink); }
 .ficon { background: color-mix(in srgb, hsl(var(--h, 210) 70% 60%) 22%, var(--t1)); color: hsl(var(--h, 210) 80% 78%); }
-.dropveil { position: absolute; inset: 0; display: grid; place-items: center; border-radius: 22px; background: color-mix(in srgb, var(--accent) 22%, var(--bg, #000)); box-shadow: inset 0 0 0 2px var(--accent); opacity: 0; pointer-events: none; transition: opacity .2s var(--ease); font-weight: 600; color: var(--ink); }
-.shelfwrap.over .dropveil { opacity: 1; }
 .crow, .crow:has(.cthumb2) { grid-template-columns: 40px 1fr auto auto auto; }
 .crow .k, .crow .sw-c { justify-self: center; }
 
@@ -702,7 +711,7 @@ html[data-theme=pixel] .bslot, html[data-theme=pixel] .lyrics, html[data-theme=p
 .wico.sm { width: 28px; height: 28px; border-radius: 8px; } .wico.sm svg { width: 15px; height: 15px; }
 
 .w-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 18px; }
-.wlink { font-size: 11px; font-weight: 500; color: var(--ink2); padding: 2px 6px; border-radius: 7px; margin-right: -6px; } .wlink:hover { background: var(--t2); color: var(--ink); }
+.wlink { font-size: 11px; font-weight: 500; color: var(--ink2); padding: 2px 6px; border-radius: 7px; margin-right: -6px; } /* Its words line up with the edge, so a fill behind them would be cut off there. */ .wlink:hover { color: var(--ink); }
 .bslot .chip.sm { height: 24px; padding: 0 11px; font-size: 11px; background: var(--t2); }
 .bslot .nrow { padding: 5px 8px; border-radius: 9px; background: var(--t2); }
 .settings { height: 344px; }
@@ -933,6 +942,7 @@ html[data-theme=pixel] .ctile, html[data-theme=pixel] .iv-stage, html[data-theme
 .tkx { flex: none; display: grid; place-items: center; width: 22px; height: 22px; border-radius: 7px; color: var(--ink2); opacity: 0; transition: opacity .15s; }
 .tk:hover .tkx, .tkx:focus-visible { opacity: 1; } .tkx:hover { background: var(--t2); color: var(--ink); }
 .tkx svg { width: 11px; height: 11px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
+.tkz { flex: none; margin-left: 8px; height: 20px; padding: 0 8px; border-radius: 10px; font-size: 11px; color: var(--ink); background: var(--t2); cursor: pointer; } .tkz:hover { background: var(--t3, var(--t2)); }
 .tnone { padding: 5px 0; color: var(--ink2); }
 .tadd { flex: none; display: flex; align-items: center; gap: 9px; height: 26px; color: var(--ink2); cursor: text; }
 .tadd svg { flex: none; width: 16px; height: 16px; padding: 1.5px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }

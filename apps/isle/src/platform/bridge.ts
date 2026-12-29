@@ -4,6 +4,7 @@
 import { demoPaste, nativePaste } from "./paste";
 import { demoAssist, nativeAssist, type AssistLink } from "./assist";
 import { shareDemo } from "./share-demo";
+import { shelfDemo } from "./shelf-demo";
 import type { Reply, Visit } from "../voice/guest";
 import type { CleanReport } from "../widgets/cleanup/store";
 
@@ -12,6 +13,7 @@ const demoUses = (): Bridge["uses"] => {
   const now = Date.now() / 1000, day = (n: number) => { const d = new Date(); d.setDate(d.getDate() - n); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; };
   return {
     onUse: (f) => { setTimeout(() => f({ agent: "claude", session: "demo", model: "Opus", folder: "isle", cost: 6.4, context: 61, windows: [{ mins: 300, used: 28, resets: now + 2 * 3600 }, { mins: 10080, used: 41, resets: now + 4 * 86400 }], days: Object.fromEntries([3.1, 5.8, 0, 2.2, 7.9, 4.6].map((c, i) => [day(6 - i), c])) }), 300); },
+    claude: async () => null,
     codex: async () => ({ agent: "codex", plan: "plus", windows: [{ mins: 300, used: 84, resets: now + 40 * 60 }, { mins: 10080, used: 52, resets: now + 2 * 86400 }], days: Object.fromEntries([310_000, 0, 1_240_000, 860_000, 402_000, 1_620_000, 730_000].map((c, i) => [day(6 - i), c])) }),
   };
 };
@@ -56,6 +58,34 @@ export interface BeatPacket { l: number[]; p: number; state: "on" | "unavailable
 
 export interface Belayd { send(type: string, data?: object): void; onMessage(cb: (m: { type: string; [k: string]: unknown }) => void): void; onStatus(cb: (connected: boolean) => void): void }
 
+/** `gone`: moved or thrown away since. */
+export interface Look { path: string; folder: boolean; bytes: number; gone: boolean }
+export interface ShelfLink {
+  /** The whole picture, as it is in its file. */
+  picture(path: string): Promise<ArrayBuffer>;
+  /** Keeps a PNG (base64) beside the picture it was made from, or in Pictures, and says where. */
+  keep(name: string, data: string, beside?: string): Promise<string>;
+  look(paths: string[]): Promise<Look[]>;
+  /** A picture of the file, or of the icon of its kind (`shows` false). */
+  thumb(path: string, side: number): Promise<{ url: string; shows: boolean } | null>;
+  /** Files leave the island with the pointer, into any other app. While the button is held. */
+  carry(paths: string[]): Promise<void>;
+  /** They were let go: whether another app took them. */
+  onCarried(cb: (taken: boolean) => void): void;
+  /** What is selected in the file manager. */
+  selected(): Promise<string[]>;
+  /** The basics, by the system: jpg, png, small, pdf, zip, unzip. Beside the first file, never over another one. */
+  make(what: string, paths: string[]): Promise<string[]>;
+  /** Flick, the app beside Isle. */
+  /** Opens files there with one of its moves. The number of this round, or null when Flick is not here. */
+  flickSend(action: string, paths: string[]): Promise<number | null>;
+  /** Holds files ready for Flick's website, on this computer only: what goes after `#isle=`. */
+  flickWeb(paths: string[]): Promise<string>;
+  flickStop(id: number): void;
+  /** What was saved there, and when nobody looks out for more. */
+  onFlick(cb: (b: { id: number; paths: string[]; over: boolean }) => void): void;
+}
+
 /** Sharing files with phones and other computers (src-tauri/src/share). `state`: "ask" waits for a yes, "wait" for the other side. */
 export interface SharePeer { id: string; name: string; phone: boolean; online: boolean }
 export interface Transfer { id: string; peer: string; from: string; phone: boolean; incoming: boolean; title: string; files: number; done: number; total: number; bps: number; state: "ask" | "wait" | "active" | "done" | "failed" | "stopped"; why: string; paths: string[]; at: number }
@@ -82,14 +112,14 @@ export interface ShareLink {
 /** A coding agent asking permission, relayed by the hook that Isle itself hosts (docs/isle/approvals.md). */
 export interface AgentAsk { id: string; session: string; cwd: string; tool: string; summary: string }
 /** What an agent says about its own plan. `resets` is in seconds or milliseconds, whichever the agent uses. */
-export interface AgentUse { agent: string; session?: string; model?: string; folder?: string; cost?: number | null; context?: number | null; plan?: string | null; windows: { mins: number | null; used: number; resets: number | null }[]; days?: Record<string, number> }
+export interface AgentUse { agent: string; session?: string; model?: string; folder?: string; cost?: number | null; context?: number | null; plan?: string | null; windows: { mins: number | null; used: number; resets: number | null; name?: string }[]; days?: Record<string, number> }
 export interface AskLink {
   onAsk(cb: (a: AgentAsk) => void): void;
   /** The question is over (answered, timed out, or answered in the terminal). */
   onDone(cb: (id: string) => void): void;
   answer(id: string, allow: boolean): void;
   /** `connected`: an agent has asked through this copy of Isle before. `command`: what goes in the agent's own settings. */
-  info(): Promise<{ listening: boolean; connected: boolean; command: string; /** This program, as others start it. */ exe: string; /** What Claude Code runs as its status line, so it can say how much of the plan is used. */ status: string }>;
+  info(): Promise<{ listening: boolean; connected: boolean; command: string; /** This program, as others start it. */ exe: string }>;
   /** Sends a pretend question through the real hook and gives back the answer. */
   test(): Promise<"allow" | "deny" | "none" | "failed">;
 }
@@ -107,7 +137,7 @@ export interface Bridge {
   assist: AssistLink;
   asks: AskLink;
   /** Claude Code tells after every answer; Codex is asked, and is `null` when it is not installed. */
-  uses: { onUse(cb: (u: AgentUse) => void): void; codex(): Promise<AgentUse | null> };
+  uses: { onUse(cb: (u: AgentUse) => void): void; /** What Claude Code answers to `/usage`, a line for each limit. Null: not on this computer. */ claude(): Promise<string[] | null>; codex(): Promise<AgentUse | null> };
   /** Calls from other agents that use Isle as a tool, or null where there are none. */
   tools: { onCall(f: (v: Visit) => void): void; onGone(f: (id: string) => void): void; answer(id: string, r: Reply): void } | null;
   /** Line transport to belayd (Belay's engine), when this shell can reach it. */
@@ -175,8 +205,12 @@ export interface Bridge {
   setAutoUpdate(on: boolean): void;
   /** Opt-in install ping (shell/ping.ts): sends only `id` plus version, system and chip, which Rust adds. True when the server took it. */
   usagePing(id: string): Promise<boolean>;
-  /** macOS: copy each new screenshot to the clipboard. */
-  setScreenshotCopy(on: boolean): void;
+  /** macOS: copy each new screenshot to the clipboard, and say so for the notch. */
+  setScreenshots(copy: boolean, show: boolean): void;
+  /** macOS: a new screenshot, as soon as its file is there. */
+  onShot(cb: (path: string) => void): void;
+  /** macOS: its own picture in the corner after a screenshot. Asks, or with `on` changes it first. */
+  shotCorner(on?: boolean): Promise<boolean>;
   version(): Promise<string>;
   /** Native blur behind the island rectangle (macOS); null hides it. */
   glass(rect: { x: number; y: number; w: number; h: number } | null, radius: number, roundTop: boolean): void;
@@ -216,6 +250,8 @@ export interface Bridge {
   onDrop(cb: (paths: string[], at: [number, number]) => void): void;
   /** The system's own window for choosing files. */
   chooseFiles(): Promise<string[]>;
+  /** Files on the shelf and what the tools make of them (src-tauri/src/shelf.rs). */
+  shelf: ShelfLink;
   reveal(path: string): void;
   open(path: string): void;
   share: ShareLink;
@@ -260,7 +296,7 @@ function browserBridge(): Bridge {
       onAsk: (f) => askCbs.push(f), onDone: (f) => doneCbs.push(f),
       answer: (id, allow) => { doneCbs.forEach((f) => f(id)); answers.get(id)?.(allow ? "allow" : "deny"); answers.delete(id); },
       test: () => new Promise((res) => { const id = `h:demo:${Date.now()}`; answers.set(id, res); askCbs.forEach((f) => f({ id, session: "test", cwd: "Test question", tool: "Bash", summary: "echo hello from Isle" })); }),
-      info: async () => ({ listening: true, connected: false, command: '"/Applications/Isle.app/Contents/MacOS/isle" --isle-hook', exe: "/Applications/Isle.app/Contents/MacOS/isle", status: '"/Applications/Isle.app/Contents/MacOS/isle" --isle-status' }),
+      info: async () => ({ listening: true, connected: false, command: '"/Applications/Isle.app/Contents/MacOS/isle" --isle-hook', exe: "/Applications/Isle.app/Contents/MacOS/isle" }),
     },
     uses: demoUses(),
     tools: null,
@@ -324,7 +360,7 @@ function browserBridge(): Bridge {
     updateNow: async () => {},
     setAutoUpdate() {},
     async usagePing() { return false; }, // the demo never sends anything
-    setScreenshotCopy() {},
+    setScreenshots() {}, onShot() {}, shotCorner: async (on = true) => on,
     version: async () => "0.1.0",
     share: shareDemo(demo),
     chooseFiles: async () => (demo ? ["~/Movies/Goa trip.mov", "~/Pictures/Sunset.jpg"] : []),
@@ -357,7 +393,7 @@ function browserBridge(): Bridge {
     copy(text) { navigator.clipboard?.writeText(text).catch(() => {}); },
     onDrag(cb) { addEventListener("dragover", (e: DragEvent) => { e.preventDefault(); cb([e.clientX, e.clientY]); }); addEventListener("dragleave", (e: DragEvent) => { if (!e.relatedTarget) cb(null); }); addEventListener("drop", () => setTimeout(() => cb(null))); },
     onDrop(cb) { addEventListener("drop", (e: DragEvent) => { e.preventDefault(); cb([...(e.dataTransfer?.files ?? [])].map((f) => f.name), [e.clientX, e.clientY]); }); },
-    reveal() {}, open() {},
+    reveal() {}, open() {}, shelf: shelfDemo(),
   };
 }
 
@@ -389,7 +425,7 @@ function tauriBridge(): Bridge {
       info: () => call("hook_info"),
       test: () => call("hook_test"),
     },
-    uses: { onUse: (f) => { import("@tauri-apps/api/event").then(({ listen }) => listen<AgentUse>("isle://agent-use", (e) => f(e.payload))); }, codex: () => call("codex_use") },
+    uses: { onUse: (f) => { import("@tauri-apps/api/event").then(({ listen }) => listen<AgentUse>("isle://agent-use", (e) => f(e.payload))); }, claude: () => call("claude_use"), codex: () => call("codex_use") },
     tools: {
       onCall: (f) => { import("@tauri-apps/api/event").then(({ listen }) => listen<Visit>("isle://tool", (e) => f(e.payload))); },
       onGone: (f) => { import("@tauri-apps/api/event").then(({ listen }) => listen<string>("isle://tool-gone", (e) => f(e.payload))); },
@@ -441,7 +477,9 @@ function tauriBridge(): Bridge {
     updateNow: () => call<void>("update_now"),
     setAutoUpdate(on) { call("set_auto_update", { on }).catch(() => {}); },
     usagePing: (id) => call<boolean>("usage_ping", { id }).catch(() => false),
-    setScreenshotCopy(on) { call("set_screenshot_copy", { on }).catch(() => {}); },
+    setScreenshots(copy, show) { call("set_screenshots", { copy, show }).catch(() => {}); },
+    onShot(cb) { import("@tauri-apps/api/event").then(({ listen }) => listen<string>("isle://shot", (e) => cb(e.payload))); },
+    shotCorner: (on) => call<boolean>("shot_corner", { on: on ?? null }).catch(() => true),
     version: () => call<string>("app_version").catch(() => ""),
     share: {
       view: () => call<ShareView>("share_view"), onView(cb) { import("@tauri-apps/api/event").then(({ listen }) => listen<ShareView>("isle://share", (e) => cb(e.payload))); },
@@ -479,6 +517,20 @@ function tauriBridge(): Bridge {
     copy(text) { call("copy_text", { text }).catch(() => {}); },
     onDrag(cb) { import("@tauri-apps/api/event").then(({ listen }) => listen<[number, number] | null>("isle://drag", (e) => cb(e.payload))); },
     onDrop(cb) { import("@tauri-apps/api/event").then(({ listen }) => listen<{ paths: string[]; at: [number, number] }>("isle://drop", (e) => cb(e.payload.paths, e.payload.at))); },
+    shelf: {
+      look: (paths) => call<Look[]>("shelf_look", { paths }).catch(() => []),
+      thumb: (path, side) => call<{ url: string; shows: boolean } | null>("shelf_thumb", { path, side }).catch(() => null),
+      picture: (path) => call<ArrayBuffer>("shelf_picture", { path }).catch((e) => { throw new Error(String(e)); }),
+      keep: (name, data, beside) => call<string>("shelf_keep", { name, data, beside: beside ?? null }).catch((e) => { throw new Error(String(e)); }),
+      carry: (paths) => call<void>("shelf_carry", { paths }),
+      onCarried(cb) { import("@tauri-apps/api/event").then(({ listen }) => listen<boolean>("isle://carried", (e) => cb(e.payload))); },
+      selected: () => call<string[]>("shelf_selected").catch(() => []),
+      make: (what, paths) => call<string[]>("shelf_make", { what, paths }).catch((e) => { throw new Error(String(e)); }),
+      flickSend: (action, paths) => call<number | null>("flick_send", { action, paths }).catch((e) => { throw new Error(String(e)); }),
+      flickWeb: (paths) => call<string>("flick_web", { paths }).catch((e) => { throw new Error(String(e)); }),
+      flickStop(id) { call("flick_stop", { id }).catch(() => {}); },
+      onFlick(cb) { import("@tauri-apps/api/event").then(({ listen }) => listen<{ id: number; paths: string[]; over: boolean }>("isle://flick", (e) => cb(e.payload))); },
+    },
     reveal(path) { call("reveal", { path }).catch(() => {}); },
     open(path) { call("open_path", { path }).catch(() => {}); },
   };

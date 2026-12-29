@@ -1,0 +1,59 @@
+/* The shelf: each file as a picture of itself, and what can be done with it in one line below. */
+.shelfwrap { gap: 12px; }
+.sh-top { display: flex; align-items: baseline; gap: 10px; font-size: 13px; color: var(--ink); min-width: 0; }
+.sh-top b { font-weight: 600; letter-spacing: -.01em; white-space: nowrap; }
+.sh-top .wlink { margin-left: auto; }
+.sh-acts { display: grid; gap: 6px; }
+.sh-line { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; } .sh-line .lead { color: var(--ink); background: var(--t2); }
+.shelfwrap .shelf { grid-template-columns: repeat(auto-fill, minmax(90px, 1fr)); gap: 8px; padding: 2px; margin: -2px; max-height: 250px; }
+.xl .shelfwrap .shelf { grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); max-height: 320px; }
+.sh-tile { padding: 8px 8px 9px; gap: 7px; align-content: start; justify-items: stretch; cursor: grab; user-select: none; -webkit-user-select: none; }
+.sh-tile:hover { transform: none; }
+/* one file alone: its picture, and its whole name beside it */
+.shelfwrap .shelf.one { grid-template-columns: 1fr; } .one .sh-tile { display: flex; align-items: center; gap: 12px; padding: 9px 12px 9px 9px; } .one .sh-pic { flex: none; width: 84px; height: 56px; } .one .sh-pic img { max-height: 56px; } .one .sh-name { flex: 1; text-align: left; gap: 2px; } .one .sh-name b { font-size: 12.5px; } .one .sh-name small { font-size: 11.5px; } .one .sh-tile .fact { position: static; background: none; }
+.sh-tile.sel { background: color-mix(in srgb, var(--accent) 24%, var(--t1)); box-shadow: inset 0 0 0 1.5px var(--accent); }
+.sh-tile.gone { opacity: .45; }
+.sh-pic { display: grid; place-items: center; height: 66px; min-width: 0; border-radius: 9px; overflow: hidden; background: color-mix(in srgb, hsl(var(--h, 210) 70% 60%) 16%, var(--t1)); color: hsl(var(--h, 210) 70% 78%); }
+.sh-pic i { font: 700 11px var(--font); font-style: normal; letter-spacing: .03em; }
+.sh-pic.on { background: none; border-radius: 0; overflow: visible; }
+.sh-pic img { display: block; max-width: 100%; max-height: 66px; border-radius: 5px; object-fit: contain; pointer-events: none; }
+.sh-pic.new img { animation: sh-in .22s var(--ease); }
+.sh-pic:not(.icon) img { box-shadow: 0 0 0 .5px rgba(255,255,255,.16), 0 2px 7px rgba(0,0,0,.28); }
+.sh-pic.icon img { max-height: 54px; border-radius: 0; }
+@keyframes sh-in { from { opacity: 0; } }
+.sh-name { display: grid; gap: 1px; min-width: 0; text-align: center; }
+.sh-name b { font-size: 11.5px; font-weight: 550; color: var(--ink); } .sh-name small { font-size: 10.5px; color: var(--ink2); }
+.sh-name :is(b, small) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sh-tile .fact { position: absolute; inset: 5px 5px auto auto; gap: 1px; padding: 2px; border-radius: 9px; background: color-mix(in srgb, var(--bg, #000) 82%, transparent); }
+.sh-tile .fact .ibtn { width: 20px; height: 20px; } .sh-tile .fact svg { width: 11px; height: 11px; }
+.sh-tile:not(:hover, :focus-within) .fact { pointer-events: none; }
+/* nothing on it yet */
+.shelfwrap .dropzone { min-height: 146px; }
+.sh-empty { display: grid; justify-items: center; padding: 14px 16px 10px; }
+.sh-empty b { margin-top: 8px; color: var(--ink); font-size: 13.5px; font-weight: 600; letter-spacing: -.01em; }
+.sh-empty .wlink { margin: 6px 0 0; }
+/* files held over it: what is there steps back, and one line says what letting go does */
+.shelfwrap > :not(.dropveil) { transition: opacity .18s var(--ease); } .shelfwrap.over:has(.dropveil) > :not(.dropveil) { opacity: .16; }
+.dropveil { position: absolute; inset: 0; display: grid; place-content: center; justify-items: center; gap: 8px; opacity: 0; transform: translateY(4px); pointer-events: none; transition: opacity .18s var(--ease), transform .18s var(--ease); color: var(--ink); } .dropveil b { font-size: 13.5px; font-weight: 600; letter-spacing: -.01em; }
+.shelfwrap.over .dropveil { opacity: 1; transform: none; }
+.dropveil svg, .sh-empty svg { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 1.4; stroke-linecap: round; stroke-linejoin: round; }
+.shelfwrap .dropzone { transition: background .18s var(--ease); } .shelfwrap.over .dropzone { background: var(--t2); } .sh-empty svg { color: var(--ink2); transition: color .18s, transform .18s var(--ease); } .shelfwrap.over .sh-empty svg { color: var(--ink); transform: translateY(2px); } .sh-empty .wlink { transition: opacity .18s; } .shelfwrap.over .sh-empty .wlink { opacity: 0; }
+.shelfmini :is(.mdrop, .sh-few) { transition: opacity .18s, background .18s; } .shelfmini.over .mdrop { background: var(--t2); color: var(--ink); } .shelfmini.over .sh-few { opacity: .35; }
+@media (prefers-reduced-motion: reduce) { .dropveil, .shelfwrap.over .sh-empty svg { transform: none; } }
+/* work going on */
+.sh-jobs { display: grid; gap: 6px; } .sh-jobs:empty { display: none; }
+.sh-job { position: relative; display: flex; align-items: center; gap: 8px; height: 32px; padding: 0 5px 0 12px; border-radius: 12px; background: var(--t1); font-size: 12px; overflow: hidden; }
+.sh-job b { color: var(--ink); font-weight: 600; white-space: nowrap; } .sh-job span { flex: 1; min-width: 0; color: var(--ink2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sh-job[data-s=bad] { height: auto; min-height: 32px; padding-block: 5px; } .sh-job[data-s=bad] span { white-space: normal; } .sh-job[data-s=bad] b { color: var(--danger); }
+.sh-job .wlink { margin: 0; white-space: nowrap; } .sh-job .ibtn { width: 22px; height: 22px; } .sh-job .ibtn svg { width: 11px; height: 11px; }
+.sh-job > i { position: absolute; left: 0; bottom: 0; width: 100%; height: 2px; background: var(--accent); transform: scaleX(.3); transform-origin: left; animation: sh-run 1.1s ease-in-out infinite alternate; }
+@keyframes sh-run { to { transform: translateX(70%) scaleX(.3); } } @media (prefers-reduced-motion: reduce) { .sh-job > i { animation: none; } }
+/* on another screen */
+.sh-few { display: grid; grid-template-columns: repeat(auto-fill, minmax(62px, 1fr)); gap: 8px 6px; overflow: auto; scrollbar-width: none; min-height: 0; align-content: start; }
+.sh-few-i { display: grid; gap: 4px; min-width: 0; padding: 4px 3px; border-radius: 10px; cursor: grab; user-select: none; -webkit-user-select: none; } .sh-few-i:hover { background: var(--t2); }
+.sh-few .sh-pic { height: 46px; } .sh-few .sh-pic img { max-height: 46px; } .sh-few .sh-pic i { font-size: 9.5px; }
+.sh-few small { font-size: 10px; color: var(--ink2); text-align: center; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.carrying :is(.sh-tile, .sh-few-i) { cursor: grabbing; }
+html:is([data-theme=harbour], [data-theme=pixel]) :is(.sh-pic, .sh-pic img, .sh-job, .sh-few-i, .sh-tile .fact) { border-radius: 0; }
+html[data-theme=harbour] .shelf .tile.sh-tile.sel { background: color-mix(in srgb, var(--accent) 42%, var(--t1)); box-shadow: inset 0 0 0 2px var(--ink); }
+@media (prefers-reduced-motion: reduce) { .sh-pic img { animation: none; } }

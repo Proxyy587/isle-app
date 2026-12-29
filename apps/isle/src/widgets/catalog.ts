@@ -58,7 +58,8 @@ export const CATALOG: CatalogEntry[] = [
   e("focus", "Focus", "time", "focus", "#5E5CE6", "s", "s", "What is counting now"),
 
   e("clipboard", "Clipboard", "capture", "clipboard", "#0A84FF", "smlf", "m", "Everything you copied", { page: true, width: 500, words: ["copy", "paste", "history"] }),
-  e("shelf", "Shelf", "capture", "shelf", "#30B0C7", "smlf", "m", "Files you set aside", { page: true, words: ["files", "drop"] }),
+  e("shelf", "Shelf", "capture", "shelf", "#30B0C7", "smlf", "m", "Keep files at hand, convert them, drag them out", { page: true, width: 460, words: ["files", "drop", "convert"] }),
+  e("shot", "Beautify", "capture", "wand", "#FF375F", "sf", "s", "Backgrounds, corners and arrows for a screenshot", { page: true, width: 600, words: ["screenshot", "picture", "image", "background", "frame", "arrow", "annotate", "blur", "shot"] }),
   e("share", "Share", "capture", "share", "#34C759", "smlf", "m", "Scan, and files cross to or from your phone", { page: true, width: 560, words: ["qr", "send", "phone", "transfer", "files", "receive", "airdrop", "code", "pair", "upload"] }),
   e("tasks", "Tasks", "capture", "tasks", "#FF9500", "sml", "s", "A short list", { words: ["todo", "reminders"] }),
   e("notes", "Notepad", "capture", "notes", "#FFCC00", "sml", "s", "Plain text, always here", { words: ["notes", "text"] }),

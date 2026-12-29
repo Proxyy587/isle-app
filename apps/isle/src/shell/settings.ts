@@ -160,6 +160,12 @@ export interface Settings {
   pagesSeen: string[];
   /** macOS: a new screenshot is copied to the clipboard by itself. */
   screenshotCopy: boolean;
+  /** How long a new screenshot stays in the closed notch, in seconds; "0" never shows it. */
+  shotStay: "0" | "2" | "5" | "10";
+  /** What pressing it does. */
+  shotPress: "beautify" | "clipboard" | "shelf" | "open";
+  /** macOS: its own picture in the corner. The system keeps this one; Settings asks for it when it opens. */
+  shotCorner: boolean;
   /** Smart paste: its shortcuts are taken. */
   paste: boolean;
   /** Who picks the copy: the person's AI model, or rules on this computer. Empty: not asked yet. */
@@ -299,6 +305,9 @@ export const DEFAULTS: Settings = {
   icons: "isle",
   pagesSeen: [],
   screenshotCopy: true,
+  shotStay: "2",
+  shotPress: "beautify",
+  shotCorner: true,
   paste: true,
   pasteBy: "",
   clipboardMax: 50,

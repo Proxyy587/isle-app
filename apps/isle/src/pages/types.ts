@@ -7,7 +7,7 @@ export interface Glance {
   image?: string;
   /** Beside the camera on the right: a number or a word or two ("62%", "in 5 min"). */
   value?: string;
-  /** Words need both sides: `label` goes next to the icon, and `sub` (or `value`) stands across from it. */
+  /** Words stand in a line below the camera, never beside it: `label` first, `sub` (or `value`) across from it. */
   label?: string;
   sub?: string;
   /** The whole thing in words, for the header of the open island. */
@@ -15,6 +15,10 @@ export interface Glance {
   tone?: "ok" | "warn";
   /** How long it stays; 1600 when left out. */
   ms?: number;
+  /** Stays until it is pressed, the island is opened by hand, or endGlance; `ms` is then only for the header. Others may cover it for a moment. */
+  stay?: boolean;
+  /** Answers, as buttons under the words. While there are any, the pointer does not open the island. */
+  acts?: { label: string; run: () => void }[];
   /** Pressing it does this instead of opening the island. */
   press?: () => void;
   /** Also say it in the header while the island is open. */
@@ -35,6 +39,7 @@ export interface PageCtx {
   expanded(): boolean;
   onExpand(cb: (on: boolean) => void): () => void;
   glance?(g: Glance): void;
+  endGlance?(id: string): void;
   /** A short confirmation in the header ("Copied"). */
   toast(text: string): void;
   /** Say whether the page has more to show when extended; with nothing more, the expand button hides. */

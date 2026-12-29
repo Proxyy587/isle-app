@@ -1,6 +1,9 @@
 // Everything Isle can do when asked, in one table: the notch itself, and the computer around it. The instant router and
 // the model use the same names, and every call is checked here before it runs, whoever made it. Changes to the notch can
 // always be undone; anything that cannot be taken back asks first (`risk`).
+import { kindOf } from "../flick/moves";
+import { convert, lookFor, use, type Said as FileSaid } from "../flick/spoken";
+import { shelfPicked } from "../pages/shelf";
 import { bridge } from "../platform/bridge";
 import type { AssistLink, Sheet, Spot } from "../platform/assist";
 import { applyPack } from "../pages/packs";
@@ -188,6 +191,8 @@ const INTENTS: Record<string, [string, string]> = {
 };
 const EDITS = new Set(["theme", "task.add", "note.add"]);
 
+/** What became of files, as an answer; "it" is the new one from then on. */
+function filesSaid(r: FileSaid): Done { if (r.paths[0]) made = { asked: r.paths[0], path: r.paths[0] }; return r.ok ? ok(r.text, { outside: true, ...(r.paths.length ? { data: r.paths.join("\n") } : {}), ...(r.show ? { show: r.show } : {}) }) : no(r.text); }
 export const TOOLS: Record<string, Tool> = {
   ...Object.fromEntries(Object.entries(INTENTS).map(([t, [args, about]]) => [t, {
     args, about, edits: EDITS.has(t),
@@ -282,7 +287,7 @@ export const TOOLS: Record<string, Tool> = {
   deepwork: { args: '{"minutes":50,"on":true}', about: "a focus block: a timer, and the notch only speaks up for meetings, reminders and an empty battery", run(a) {
     if (a.on === false) { setCalm(0); timerControl.reset(); return ok("Quiet time is over"); } const n = Math.min(480, Math.max(5, Math.round(num(a.minutes) ?? 50))); timerControl.start(n * 60); setCalm(Date.now() + n * 60_000); return ok(`Quiet for ${n} minutes`);
   } },
-  convert: { args: '{"n":100,"from":"USD","to":"INR"}', about: "money, at today's rate", async run(a) { const q: Ask | null = money(`${num(a.n) ?? 1} ${str(a.from, 24)} in ${str(a.to, 24)}`); if (!q) return no("I have no rate for that currency"); const t = await exchange(q); return t ? ok(t, { say: t, data: t }) : no("Could not get today’s rates"); } },
+  money: { args: '{"n":100,"from":"USD","to":"INR"}', about: "money, at today's rate", async run(a) { const q: Ask | null = money(`${num(a.n) ?? 1} ${str(a.from, 24)} in ${str(a.to, 24)}`); if (!q) return no("I have no rate for that currency"); const t = await exchange(q); return t ? ok(t, { say: t, data: t }) : no("Could not get today’s rates"); } },
   "weather.in": { args: '{"place":"Mumbai"}', about: "the weather there now", async run(a, { stage }) { const p = str(a.place, 60); if (!p) return no("Where?"); try { const t = await weatherIn(p, stage.settings.hour12); return t ? ok(t, { say: t, data: t }) : no(`I do not know where ${short(p, 30)} is`); } catch (e) { return fail(e, "Could not get the weather"); } } },
   "event.add": { args: '{"title":"Lunch with Sam","start":"2026-01-31T13:00","minutes":60}', about: "put it into their calendar. It asks them first by itself", risk: (a) => { const t = when(a.start); return str(a.title) && t ? { q: `Add “${short(str(a.title, 200), 50)}” ${dayAt(t)} to your calendar?`, yes: "Add it", no: "No" } : null; }, async run(a, { link }) {
     const t = when(a.start), title = cap(str(a.title, 200)), mins = Math.min(1440, Math.max(5, num(a.minutes) ?? 60)); if (!t || !title) return no("When is it, and what is it called?");
@@ -316,9 +321,14 @@ export const TOOLS: Record<string, Tool> = {
   } },
   "file.image": { args: '{"path":"selected","do":"compress|convert|resize","to":"jpg|png|webp|heic","width":1600,"kb":500}', about: "a smaller or different copy of an image; the first one stays. path: a file, or selected for what they have selected in the file manager, copied or saved last. to, width and kb are optional", async run(a, { link }) {
     const how = { to: norm(str(a.to)).replace("jpeg", "jpg"), width: Math.round(num(a.width) ?? 0), kb: Math.round(num(a.kb) ?? 0) }; if (how.to && !/^(?:jpg|png|webp|heic)$/.test(how.to)) return no("An image can become a jpg, png, webp or heic");
-    try { const l = await link.files.image(str(a.path, 600) || "selected", how), was = l.reduce((n, x) => n + x.was, 0), now = l.reduce((n, x) => n + x.now, 0), one = l[0]!; made = { asked: one.path, path: one.path };
+    try { const from = str(a.path, 600) || "selected", picked = /^(?:selected|this)$/.test(from) ? shelfPicked().filter((p) => /^(?:image|photo)$/.test(kindOf(p))) : [], l = picked.length ? (await Promise.all(picked.map((p) => link.files.image(p, how)))).flat() : await link.files.image(from, how), was = l.reduce((n, x) => n + x.was, 0), now = l.reduce((n, x) => n + x.now, 0), one = l[0]!; made = { asked: one.path, path: one.path };
       const text = l.length === 1 ? `${tail(one.path)}: ${size(was)} to ${size(now)}` : `${l.length} images: ${size(was)} to ${size(now)}`; return ok(text, { say: `${l.length === 1 ? "Done" : `${l.length} images done`}: ${size(was)} is now ${size(now)}`, data: l.map((x) => `${x.path} (${size(x.was)} before, ${size(x.now)} now)`).join("\n") }); } catch (e) { return fail(e, "Could not change the image"); }
   } },
+  convert: { args: '{"to":"pdf","path":"this"}', about: "turn files into another kind, or to: small, merge, split, zip, unzip, sign, remove background. path: a file, a list, or this for what is on the shelf or selected. Isle does images and zips itself; the rest opens in Flick, their toolbox app or its website, and they save it there", async run(a) {
+    const to = str(a.to, 40); if (!to) return no("Into what?"); return filesSaid(await convert(to, a.path ?? "this"));
+  } },
+  "tool.find": { args: '{"for":"trim a video"}', about: "which tools of Flick, their toolbox app, fit", deep: true, async run(a) { const l = await lookFor(str(a.for, 120)); return ok(`Found ${l.length}`, { data: l.join("\n") || "none" }); } },
+  "tool.run": { args: '{"tool":"video-trimmer","files":"this"}', about: "open one of them with files; look it up with tool.find first. They finish it there", deep: true, async run(a) { return filesSaid(await use(str(a.tool, 60), a.files)); } },
   "file.find": { args: '{"name":"resume"}', about: "find files and folders by words in their name", deep: true, async run(a, { link }) { const n = str(a.name, 120); if (!n) return no("Which file?"); const l = await link.files.find(n).catch(() => []); return l.length ? ok(`Found ${l.length}`, { data: l.map(item).join("\n"), outside: true }) : ok("Found nothing", { data: "no file with that in its name" }); } },
   "file.list": { args: '{"in":"Downloads"}', about: "what is in a folder, newest first", deep: true, async run(a, { link }) { try { const l = await link.files.list(str(a.in, 300) || "Downloads"); return ok("Looked in the folder", { data: l.map(item).join("\n") || "empty", outside: true }); } catch (e) { return fail(e, "Could not open the folder"); } } },
   "file.read": { args: '{"path":"~/Documents/a.pdf"}', about: "the text in a file, also of PDF and Word files", deep: true, async run(a, { link }) { try { const t = await link.files.read(str(a.path, 600)); return ok(`Read ${tail(str(a.path, 600))}`, { data: t || "empty", outside: true }); } catch (e) { return fail(e, "Could not read it"); } } },

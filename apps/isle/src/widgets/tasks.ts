@@ -3,8 +3,10 @@ import { register } from "./registry";
 import { esc, holdWhileTyping } from "../shell/ui";
 import { icons } from "../shell/icons";
 import { reminder, sayWhen } from "../day/when";
+import { later } from "../day/waiting";
+import { setTasks } from "../day/store";
 
-export interface Task { id: number; text: string; done: boolean; /** The day it is for, "2026-12-28". */ day?: string; /** What it belongs to: "Physics exam". */ of?: string; /** When to say so, in ms: then it is a reminder. */ at?: number; /** It has been said. */ told?: boolean; doneAt?: number }
+export interface Task { id: number; text: string; done: boolean; /** The day it is for, "2026-12-28". */ day?: string; /** What it belongs to: "Physics exam". */ of?: string; /** When to say so, in ms: then it is a reminder. */ at?: number; /** It has been said. */ told?: boolean; /** And looked at, so the notch no longer shows it. */ seen?: boolean; doneAt?: number }
 
 const DAY = /^\d{4}-\d{2}-\d{2}$/, WEEK = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 /** "Today", "Tomorrow", "Thu", "14 Jan", and whether it is over. */
@@ -48,7 +50,7 @@ register({
     const due = (at: number) => `<em class="tkd tnum${at < Date.now() ? " late" : ""}">${esc(sayWhen(at, Date.now(), ctx.settings.hour12).replace(" at ", " "))}</em>`;
     const when = (day: string) => { const w = dayWord(day); return `<em class="tkd${w.late ? " late" : ""}">${w.text}</em>`; };
     const edge = () => list.classList.toggle("more", list.scrollHeight - list.clientHeight - list.scrollTop > 4);
-    const row = (t: Task) => `<div class="tk${t.done ? " done" : ""}" data-id="${t.id}"><button class="tkb" role="checkbox" aria-checked="${t.done}" title="${esc(t.of ? `${t.of}: ${t.text}` : t.text)}"><i>${CHECK}</i><span><s>${esc(t.text)}</s></span>${t.at ? due(t.at) : t.day ? when(t.day) : ""}</button><button class="tkx" data-x title="Remove" aria-label="Remove task">${icons.x}</button></div>`;
+    const row = (t: Task) => `<div class="tk${t.done ? " done" : ""}" data-id="${t.id}"><button class="tkb" role="checkbox" aria-checked="${t.done}" title="${esc(t.of ? `${t.of}: ${t.text}` : t.text)}"><i>${CHECK}</i><span><s>${esc(t.text)}</s></span>${t.at ? due(t.at) : t.day ? when(t.day) : ""}</button>${t.told && !t.done ? `<button class="tkz" data-later title="Remind me again in 10 minutes">In 10 min</button>` : ""}<button class="tkx" data-x title="Remove" aria-label="Remove task">${icons.x}</button></div>`;
     // Rows that moved glide to their new place.
     const draw = (animate = false) => {
       const was = new Map([...list.querySelectorAll<HTMLElement>(".tk")].map((r) => [r.dataset.id, r.offsetTop]));
@@ -65,6 +67,7 @@ register({
       const r = (e.target as HTMLElement).closest<HTMLElement>(".tk"); if (!r) return;
       const t = tasks.find((x) => x.id === Number(r.dataset.id)); if (!t) return;
       if ((e.target as HTMLElement).closest("[data-x]")) { tasks = tasks.filter((x) => x !== t); commit(); draw(true); return; }
+      if ((e.target as HTMLElement).closest("[data-later]")) { setTasks(later(tasks, t.id, Date.now())); ctx.haptic("tick"); return; }
       t.done = !t.done; t.doneAt = t.done ? Date.now() : undefined; commit(); ctx.haptic("snap"); count();
       r.classList.toggle("done", t.done); r.querySelector(".tkb")!.setAttribute("aria-checked", String(t.done));
       clearTimeout(timer); timer = setTimeout(() => draw(true), 700) as unknown as number; // let the strike finish before it moves

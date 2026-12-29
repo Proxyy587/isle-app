@@ -14,13 +14,13 @@ test("things about the day need no model", () => {
     ["remind me to call mum at 7", ["remind"]], ["Hey Isle, remind me to call mum and dad at 7", ["remind"]], ["at 5, remind me to leave", ["remind"]], ["remind me to buy milk", ["task.add"]],
     ["when my battery hits 30%, tell me to plug in", ["rule.add"]], ["when my AirPods connect play music", ["rule.add"]], ["every weekday at 9, open Slack and Notes", ["rule.add"]], ["delete the battery rule", ["rule.drop"]],
     ["brief me", ["brief"]], ["good morning", ["brief"]], ["what's my day", ["brief"]], ["recap my day", ["brief"]], ["start deep work", ["deepwork"]], ["focus session for 25 minutes", ["deepwork"]], ["stop deep work", ["deepwork"]],
-    ["100 usd to inr", ["convert"]], ["how much is fifty euros in dollars", ["convert"]], ["$20 in pounds", ["convert"]], ["5 miles in km", ["answer"]], ["weather in Mumbai", ["weather.in"]], ["what's the weather in New York", ["weather.in"]],
+    ["100 usd to inr", ["money"]], ["how much is fifty euros in dollars", ["money"]], ["$20 in pounds", ["money"]], ["5 miles in km", ["answer"]], ["weather in Mumbai", ["weather.in"]], ["what's the weather in New York", ["weather.in"]],
     ["put lunch with Sam on Thursday at 1", ["event.add"]], ["run my morning shortcut", ["shortcut.run"]], ["coffee shops near me", ["search"]], ["snap left and 100 usd to inr", null],
     // as before
     ["what is on today", null], ["what is today", ["answer"]], ["open notes", ["app"]], ["what's the weather", ["open"]], ["weather in Mumbai tomorrow", null], ["remind me to call mum and tell Sam", null], ["when is my meeting", null], ["set a timer for 5 minutes", ["timer.start"]],
   ] as [string, string[] | null][]) expect([s, t(s)]).toEqual([s, want]);
 });
-test("every command they lead to exists", () => { for (const n of ["remind", "rule.add", "rule.drop", "brief", "deepwork", "convert", "weather.in", "event.add", "shortcut.run", "clipboard.list"]) expect([n, n in TOOLS]).toEqual([n, true]); });
+test("every command they lead to exists", () => { for (const n of ["remind", "rule.add", "rule.drop", "brief", "deepwork", "money", "weather.in", "event.add", "shortcut.run", "clipboard.list"]) expect([n, n in TOOLS]).toEqual([n, true]); });
 test("a rule only keeps what may happen unseen", () => {
   const r = (s: string) => { const x = ruleOf(s, k.apps); return typeof x === "string" ? "no" : (x.steps?.map((c) => c.t) ?? x.say); };
   expect(r("every weekday at 9 open Slack and Notes")).toEqual(["app", "app"]); expect(r("when I connect my headphones set the volume to 30")).toEqual(["volume.set"]); expect(r("when I unplug, tell me to save")).toBe("Save");

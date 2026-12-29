@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test";
+import { later, looked, waiting, words } from "./waiting";
 import { eventOf, reminder, sayWhen, splitWhen } from "./when";
 import { convert, money, parseRates } from "./money";
 import { due, hits, low, parseRule, type Rule, type Seen } from "./rules";
@@ -71,4 +72,14 @@ describe("the day", () => {
   const tasks = [{ id: 1, text: "Call mum", done: false, at: at(29, 19) }, { id: 2, text: "Pay rent", done: false, day: "2026-12-29" }, { id: 3, text: "Old thing", done: false, day: "2026-12-20" }, { id: 4, text: "Laundry", done: true, doneAt: at(29, 10) }, { id: 5, text: "Someday", done: false }];
   test("in words", () => { const d = today([ev("Design sync", at(29, 15), at(29, 16)), ev("Past", at(29, 9), at(29, 10)), ev("Tomorrow", at(30, 9), at(30, 10))], tasks, now); expect(brief(d, now, true, "It is 9 degrees.")).toBe("Good afternoon. Design sync at 3 PM. Reminders: Call mum at 7 PM. To do today: Pay rent. Still open: Old thing. It is 9 degrees."); expect(short(d)).toBe("1 event"); expect(recap(d, 3)).toBe("You finished Laundry. 2 things are still open. Design sync is still to come. You copied 3 things."); });
   test("an empty day", () => { const d = today([], [], now); expect(brief(d, now, true)).toBe("Good afternoon. Nothing is planned today."); expect(brief(today(null, [], now), now, true)).toContain("cannot see your calendar"); expect(short(d)).toBeNull(); });
+});
+
+describe("a reminder waits until somebody looks", () => {
+  const l = [{ id: 1, text: "Call Sam", done: false, at: 5, told: true }, { id: 2, text: "Later", done: false, at: 9e15 }, { id: 3, text: "Milk", done: false }];
+  test("only what was said and not looked at or done", () => {
+    expect(waiting(l).map((t) => t.id)).toEqual([1]); expect(words(waiting(l))).toBe("Call Sam");
+    expect(waiting(looked(l))).toEqual([]); expect(waiting(l.map((t) => ({ ...t, done: true })))).toEqual([]);
+    expect(looked(l)[1]!.seen).toBeUndefined(); // one still to come is not used up
+  });
+  test("ten minutes later it is new again", () => { const n = later(looked(l), 1, 1000)[0]!; expect(n.at).toBe(601_000); expect(n.told).toBeUndefined(); expect(waiting([{ ...n, told: true }]).length).toBe(1); });
 });

@@ -35,7 +35,7 @@ export { settingSpecs, settingsIndex } from "./settings-rows";
 /** A mouse with its right button lit. */
 const MOUSE = '<svg class="rcm" viewBox="0 0 24 24" aria-hidden="true"><path class="on" d="M12 3h1a5 5 0 0 1 5 5v2h-6Z"/><rect x="6" y="3" width="12" height="18" rx="6"/><path d="M12 3v7M6 10h12"/></svg>';
 /** Rows only a Mac can keep to. */
-const MAC_ONLY = new Set<string>(["volumeGlance", "brightnessGlance", "powerGlance", "deviceGlance", "calendarGlance", "calendarLead", "notchW", "notchH", "hideFull"]);
+const MAC_ONLY = new Set<string>(["volumeGlance", "brightnessGlance", "powerGlance", "deviceGlance", "calendarGlance", "calendarLead", "notchW", "notchH", "hideFull", "shotCorner"]);
 /** The usual places, then each screen by name when there is more than one. A chosen screen that is unplugged stays in the list. */
 const displayOpts = (opts: readonly (readonly [string, string])[], now: string, here: Display[]) => {
   const l = opts.filter(([k]) => k !== "builtin" || now === k || here.some((d) => d.builtin)), more = here.length > 1 ? here.map((d) => [d.id, d.name] as const) : [];
@@ -217,7 +217,7 @@ export const settingsPage: Page = {
       const g = GROUPS.find((x) => x.id === group) ?? GROUPS[0]!, back = undoReset?.id === g.id;
       panel.innerHTML = `<header class="shd"><div><h3>${g.name}</h3><p>${g.about}</p></div>${back ? `<button class="chip sm" data-unreset>Undo reset</button>` : fresh(g) ? `<button class="chip sm" data-resetgroup>Reset</button>` : ""}</header>${g.id === "look" ? clickCard() : ""}${g.cards.map((c) => cardHtml(c)).join("")}${more(g.id)}`;
     };
-    bridge.capabilities().then((c) => { hasHaptics = c.haptics; hasHotkey = !c.docked; hasTaskbar = c.taskbar; hasNotices = c.notifications; hasShots = c.screenshots; isMac = c.glyphs === "symbols" || !bridge.native; draw(); }).catch(() => {});
+    bridge.capabilities().then((c) => { hasHaptics = c.haptics; hasHotkey = !c.docked; hasTaskbar = c.taskbar; hasNotices = c.notifications; hasShots = c.screenshots; isMac = c.glyphs === "symbols" || !bridge.native; draw(); if (isMac && bridge.native) void bridge.shotCorner().then((on) => { if (on !== ctx.settings.shotCorner) { ctx.update({ shotCorner: on }); draw(); } }); }).catch(() => {});
     bridge.displays().then((l) => { screensHere = l; draw(); }).catch(() => {});
     /** Only when the group is looked at: finding the tools and asking local servers is not free. */
     const look = (again = true): Promise<void> => { const found = bridge.assist.providers().then((p) => { brains = p; if (group === "voice") draw(); if (again && p.some((x) => x.id === "opencode" && x.ready && !x.models.length)) setTimeout(() => { if (group === "voice" && panel.isConnected) void look(false); }, 2500); }).catch(() => { brains = []; draw(); }); void permits(); void bridge.assist.ear.state().then((e) => { ear = e; if (group === "voice" && panel.isConnected) draw(); }).catch(() => {}); void bridge.assist.natural.state().then((n) => { own = n; if (group === "voice") draw(); }).catch(() => {}); return found; };
@@ -235,8 +235,8 @@ export const settingsPage: Page = {
     find.addEventListener("focus", () => { if (!find.dataset.held) { find.dataset.held = "1"; holdWhileTyping(find, ctx.hold); } });
     find.addEventListener("keydown", (e) => { if (e.key === "Escape" && find.value) { e.stopPropagation(); find.value = query = ""; draw(); } });
     /** Settings the native side keeps too. */
-    const tell = (k: string, on: boolean) => { if (k === "agentScan") setScanning(on); if (k === "autoUpdate") bridge.setAutoUpdate(on); if (k === "screenshotCopy") bridge.setScreenshotCopy(on); if (k === "downloadGlance") bridge.setDownloads(on); if (k === "paste") bridge.paste.keys(on, false); };
-    const put = (d: Partial<Settings>) => { ctx.update(d); for (const [k, v] of Object.entries(d)) if (typeof v === "boolean") tell(k, v); ctx.haptic("snap"); draw(); };
+    const tell = (k: string, on: boolean) => { if (k === "agentScan") setScanning(on); if (k === "autoUpdate") bridge.setAutoUpdate(on); if (k === "shotCorner") void bridge.shotCorner(on); if (k === "downloadGlance") bridge.setDownloads(on); if (k === "paste") bridge.paste.keys(on, false); };
+    const put = (d: Partial<Settings>) => { ctx.update(d); for (const [k, v] of Object.entries(d)) if (typeof v === "boolean") tell(k, v); if ("screenshotCopy" in d || "shotStay" in d) bridge.setScreenshots(ctx.settings.screenshotCopy, ctx.settings.shotStay !== "0"); ctx.haptic("snap"); draw(); };
     /** A switch or slider keeps its own animation, so only the Reset button is drawn again. */
     const resetChip = () => { const hd = panel.querySelector(".shd"), g = GROUPS.find((x) => x.id === group); if (!hd || !g || query) return; undoReset = null; const on = !!fresh(g), b = hd.querySelector("button"); if (b && (!on || b.dataset.unreset !== undefined)) b.remove(); if (on && !hd.querySelector("button")) hd.insertAdjacentHTML("beforeend", `<button class="chip sm" data-resetgroup>Reset</button>`); };
     // A day under the pointer, or under the keyboard, is read out above the bars.
