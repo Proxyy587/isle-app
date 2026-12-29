@@ -379,8 +379,8 @@ export class Island {
     const art = this.liveArt ? `<img class="cthumb" alt="" src="${this.liveArt}">` : `<span class="cthumb ph"></span>`;
     const eq = `<span class="bars${bars ? " on" : ""}"><s></s><s></s><s></s><s></s></span>`;
     this.compactEl.classList.toggle("out", !kind);
-    if (!kind) return; // what was there fades where it stands while the sides close over it
-    this.compactEl.classList.toggle("below", this.below);
+    if (!kind) { this.compactEl.inert = true; return; } // what was there fades where it stands while the sides close over it
+    this.compactEl.classList.toggle("below", this.below); this.compactEl.inert = false;
     if (this.below) {
       const g = this.glanced!, pic = g.image ? `<img class="cthumb" alt="" src="${esc(g.image)}">` : `<span class="cglyph gl${g.tone ? ` ${g.tone}` : ""}">${glyph(g.icon)}</span>`, side = g.value ?? (g.label ? g.sub : "");
       const html = `<div class="cfall"><div class="cline">${pic}<b>${esc(g.label ?? g.sub ?? "")}</b>${side ? `<span class="tnum${g.tone === "warn" ? " warn" : ""}">${esc(side)}</span>` : ""}</div>${g.acts?.length ? `<div class="cacts">${g.acts.map((a, i) => `<button type="button" data-act="${i}">${esc(a.label)}</button>`).join("")}</div>` : ""}</div>`;
