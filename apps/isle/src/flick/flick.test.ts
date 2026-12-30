@@ -1,5 +1,6 @@
 import { expect, mock, test } from "bun:test";
-const s = {} as import("../platform/bridge").ShelfLink; const opened: string[] = []; mock.module("../platform/bridge", () => ({ bridge: { shelf: s, open: (u: string) => opened.push(u) } }));
+const s = {} as import("../platform/bridge").ShelfLink; const opened: string[] = []; const g = globalThis as any; g.location ??= { search: "" }; g.window ??= Object.assign(new EventTarget(), { matchMedia: () => ({ matches: false, addEventListener() {} }) }); const real = await import("../platform/bridge");
+mock.module("../platform/bridge", () => ({ ...real, bridge: { ...real.bridge, shelf: s, open: (u: string) => opened.push(u) } })); // the rest stays: other test files get this one too
 import { actionFor, find, loadList, POPULAR, tool } from "./find";
 import { moveNamed, movesFor, type Move } from "./moves";
 

@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 import type { Sight, Turn } from "../platform/assist";
 const g = globalThis as unknown as Record<string, unknown>;
-g.location ??= { search: "" }; g.localStorage ??= { getItem: () => null, setItem() {}, removeItem() {} }; g.window ??= Object.assign(new EventTarget(), { matchMedia: () => ({ matches: false, addEventListener() {} }) });
+g.location ??= { search: "" }; const kept = new Map<string, string>(); g.localStorage ??= { getItem: (k: string) => kept.get(k) ?? null, setItem: (k: string, v: string) => { kept.set(k, v); }, removeItem: (k: string) => { kept.delete(k); } }; // it stays for the test files after this one g.window ??= Object.assign(new EventTarget(), { matchMedia: () => ({ matches: false, addEventListener() {} }) });
 g.document ??= { documentElement: { dataset: {}, style: { setProperty() {} } }, querySelectorAll: () => [], createElement: () => ({ style: {}, dataset: {}, classList: { add() {}, toggle() {} } }), addEventListener() {} }; g.addEventListener ??= () => {}; g.matchMedia ??= () => ({ matches: false, addEventListener() {} });
 const { Lift, Looks, shorten, tooLong } = await import("./steps");
 const see = (names: string[], changed = true, more: Partial<Sight> = {}): Sight => ({ app: "Notes", title: "List", selection: "", image: "p1", width: 100, height: 80, changed, elements: names.map((name, i) => ({ n: i + 1, role: i % 2 ? "text" : "button", name, at: [1, 2] as [number, number] })), ...more });
