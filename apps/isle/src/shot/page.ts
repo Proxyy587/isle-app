@@ -77,7 +77,7 @@ function page(el: HTMLElement, ctx: PageCtx): () => void {
   if (!ctx.preview) {
     drop = (paths) => { const p = paths.find((x) => /\.(?:png|jpe?g|webp|gif|bmp|heic|tiff?)$/i.test(x)); if (p) void openShot({ path: p }).catch(say); return !!p; };
     const last = !shot.asked() && !shot.newest() ? clipItems().filter((i) => i.img).sort((a, b) => b.at - a.at)[0]?.img : undefined;
-    void (last ? openShot({ url: fullOf(last) }) : openNewest()).catch(say);
+    void (last ? openShot(fullOf(last)) : openNewest()).catch(say);
   }
   const off = shot.on(() => { if (shot.get() !== had) build(); }), offX = ctx.onExpand(paint), see = new ResizeObserver(paint); build(); see.observe(el);
   return () => { off(); offX(); see.disconnect(); drop = null; cancelAnimationFrame(frameId); el.removeEventListener("click", click); el.removeEventListener("input", slide); el.removeEventListener("pointerdown", down); el.removeEventListener("pointermove", move); el.removeEventListener("pointerup", up); el.removeEventListener("pointercancel", up); window.removeEventListener("keydown", key, true); };

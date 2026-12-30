@@ -48,6 +48,7 @@ Format: `- **Area:** what you can do now.` Use Added / Changed / Fixed. No inter
 - **Tidier edges:** questions from agents and from Skipper line up with the widgets above them.
 
 ### Fixed
+- **Lighter over the day:** Isle used to hold on to memory for every picture you copied until it was restarted. Now it lets go of it, and a new copy no longer writes your whole clipboard history again.
 - **Timers and alarms make a sound.** Until now they only showed. An alarm rings until you move the mouse or press a key, for a minute at most. Turn sound off in Settings, Your day.
 - **Notices in the closed notch** are no longer cut off after a word or two.
 - **Two music apps open (Mac):** Isle shows and controls the one that is playing, not a paused Spotify.

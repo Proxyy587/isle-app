@@ -336,24 +336,16 @@ struct ClipEvent {
 
 #[derive(Serialize, Clone)]
 struct ClipImage {
-    /// PNG, base64.
-    png: String,
     /// It is a screenshot: only that is announced in the notch.
     shot: bool,
 }
 
-/// Standard base64, written here so images need no new dependency.
-fn base64(data: &[u8]) -> String {
-    const T: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
-    let mut out = String::with_capacity(data.len() / 3 * 4 + 4);
-    for c in data.chunks(3) {
-        let n = (c[0] as u32) << 16 | (*c.get(1).unwrap_or(&0) as u32) << 8 | *c.get(2).unwrap_or(&0) as u32;
-        out.push(T[(n >> 18) as usize & 63] as char);
-        out.push(T[(n >> 12) as usize & 63] as char);
-        out.push(if c.len() > 1 { T[(n >> 6) as usize & 63] as char } else { '=' });
-        out.push(if c.len() > 2 { T[n as usize & 63] as char } else { '=' });
-    }
-    out
+/// The picture that was just copied, until the page has fetched it.
+static COPIED: Mutex<Option<Vec<u8>>> = Mutex::new(None);
+/// It goes over as bytes. Inside the event it would be megabytes of script, and the page's engine never gives that memory back.
+#[tauri::command]
+fn clip_picture() -> Result<tauri::ipc::Response, String> {
+    COPIED.lock().unwrap().take().map(tauri::ipc::Response::new).ok_or_else(|| "No copied picture".into())
 }
 
 /// Watches the clipboard. On Mac a cheap change counter decides when to read; elsewhere the text is compared at 2 Hz.
@@ -378,7 +370,8 @@ fn spawn_clipboard(app: AppHandle) {
                 // No text: maybe an image (a screenshot). Only when the change counter told us something was copied.
                 if !first && now.is_some() {
                     if let Some(png) = platform::clipboard_png() {
-                        let _ = app.emit("isle://clipimage", ClipImage { png: base64(&png), shot: platform::clipboard_is_shot() });
+                        *COPIED.lock().unwrap() = Some(png);
+                        let _ = app.emit("isle://clipimage", ClipImage { shot: platform::clipboard_is_shot() });
                     }
                 }
                 first = false;
@@ -772,7 +765,7 @@ pub fn run() {
             rx: 0,
             tx: 0,
         }))
-        .invoke_handler(tauri::generate_handler![shelf::shelf_look, shelf::shelf_thumb, shelf::shelf_carry, shelf::shelf_selected, shelf::shelf_make, web::flick_web, shelf::flick_send, shelf::flick_stop, assist::paste_field, assist::paste_put, assist::paste_keys, feedback::feedback_picture, feedback::feedback_send, assist::speech_settings, assist::control_private_spot, assist::control_private_fill, calendar, displays, set_placement, tool_answer, capabilities, symbols, hook_test, set_hit_rect, watch_outside, media, media_command, taskbar_lyrics, lyrics, weather, places, usage_ping, stats, clean::memory_apps, battery, notch, belayd_send, belayd_connected, ask_answer, hook_info, claude_use, codex_use, shot_corner, shelf::shelf_picture, shelf::shelf_keep, agent_scan, haptic, beat_listen, mic_active, set_screenshots, in_use, notifications, volume, set_volume, glass, share_view, share_invite, share_close, share_enter, share_send, share_answer, share_stop, share_clear, share_forget, share_ask, choose_files, quit, copy_text, reveal, open_path, updater::set_auto_update, updater::update_now, updater::check_update, updater::restart, updater::app_version, assist::speech_support, assist::speech_start, assist::speech_stop, assist::speech_cancel, assist::say, assist::control_apps, assist::control_front, assist::control_open_app, assist::control_quit_app, assist::control_open_url, assist::control_keys, assist::control_type, assist::control_erase, assist::control_scroll, assist::control_read, assist::control_act, assist::control_allowed, assist::control_see, assist::control_point, assist::control_under, assist::control_focus, assist::control_watch, assist::control_rest, assist::control_seats, assist::control_locked, assist::control_tidy, assist::control_menu, assist::control_sit, assist::control_leave, assist::control_sight, assist::control_untouched, assist::control_window, assist::control_access, assist::control_arrive, assist::control_computer, assist::control_wake, assist::saying, ear::ear_state, ear::ear_get, ear::ear_get_stop, ear::ear_remove, natural::natural_state, natural::natural_get, natural::natural_get_stop, natural::natural_remove, natural::natural_say, natural::natural_stop, assist::hand_show, assist::hand_say, assist::hand_brisk, assist::hand_draw, assist::hand_wipe, assist::on_call, assist::control_board, hand::hand_ready, files::file_write, files::file_sheet, files::file_image, clean::clean_scan, clean::clean_run, clean::clean_trash, files::file_pdf, files::file_find, files::file_list, files::file_read, files::file_move, files::file_trash, files::folder_make, files::file_open, assist::projects, assist::agent_start, assist::voice_escape, brain::brain_providers, brain::brain_set_key, brain::brain_warm, brain::brain_ask, brain::brain_cancel, brain::brain_usage, brain::brain_usage_clear, brain::brain_transcribe, brain::links::links_all, brain::links::link_add, brain::links::link_set, brain::links::link_remove, brain::links::link_check, brain::links::link_call, thismac::disk, keep_awake, keep_awake_status, memos::memo_save, memos::memo_list, memos::memo_read, memos::memo_delete, disk_free, pick_colour, rates, calendar_add, shortcuts, run_shortcut, set_downloads])
+        .invoke_handler(tauri::generate_handler![clip_picture, shelf::shelf_look, shelf::shelf_thumb, shelf::shelf_carry, shelf::shelf_selected, shelf::shelf_make, web::flick_web, shelf::flick_send, shelf::flick_stop, assist::paste_field, assist::paste_put, assist::paste_keys, feedback::feedback_picture, feedback::feedback_send, assist::speech_settings, assist::control_private_spot, assist::control_private_fill, calendar, displays, set_placement, tool_answer, capabilities, symbols, hook_test, set_hit_rect, watch_outside, media, media_command, taskbar_lyrics, lyrics, weather, places, usage_ping, stats, clean::memory_apps, battery, notch, belayd_send, belayd_connected, ask_answer, hook_info, claude_use, codex_use, shot_corner, shelf::shelf_picture, shelf::shelf_keep, agent_scan, haptic, beat_listen, mic_active, set_screenshots, in_use, notifications, volume, set_volume, glass, share_view, share_invite, share_close, share_enter, share_send, share_answer, share_stop, share_clear, share_forget, share_ask, choose_files, quit, copy_text, reveal, open_path, updater::set_auto_update, updater::update_now, updater::check_update, updater::restart, updater::app_version, assist::speech_support, assist::speech_start, assist::speech_stop, assist::speech_cancel, assist::say, assist::control_apps, assist::control_front, assist::control_open_app, assist::control_quit_app, assist::control_open_url, assist::control_keys, assist::control_type, assist::control_erase, assist::control_scroll, assist::control_read, assist::control_act, assist::control_allowed, assist::control_see, assist::control_point, assist::control_under, assist::control_focus, assist::control_watch, assist::control_rest, assist::control_seats, assist::control_locked, assist::control_tidy, assist::control_menu, assist::control_sit, assist::control_leave, assist::control_sight, assist::control_untouched, assist::control_window, assist::control_access, assist::control_arrive, assist::control_computer, assist::control_wake, assist::saying, ear::ear_state, ear::ear_get, ear::ear_get_stop, ear::ear_remove, natural::natural_state, natural::natural_get, natural::natural_get_stop, natural::natural_remove, natural::natural_say, natural::natural_stop, assist::hand_show, assist::hand_say, assist::hand_brisk, assist::hand_draw, assist::hand_wipe, assist::on_call, assist::control_board, hand::hand_ready, files::file_write, files::file_sheet, files::file_image, clean::clean_scan, clean::clean_run, clean::clean_trash, files::file_pdf, files::file_find, files::file_list, files::file_read, files::file_move, files::file_trash, files::folder_make, files::file_open, assist::projects, assist::agent_start, assist::voice_escape, brain::brain_providers, brain::brain_set_key, brain::brain_warm, brain::brain_ask, brain::brain_cancel, brain::brain_usage, brain::brain_usage_clear, brain::brain_transcribe, brain::links::links_all, brain::links::link_add, brain::links::link_set, brain::links::link_remove, brain::links::link_check, brain::links::link_call, thismac::disk, keep_awake, keep_awake_status, memos::memo_save, memos::memo_list, memos::memo_read, memos::memo_delete, disk_free, pick_colour, rates, calendar_add, shortcuts, run_shortcut, set_downloads])
         .setup(|app| {
             platform::prepare_app(app.handle());
             if let Ok(d) = app.path().app_data_dir() { shelf::start(d); }
