@@ -268,11 +268,13 @@ pub fn clipboard_change_token() -> Option<i64> {
 /// Password managers mark what they copy as concealed or transient; those never enter history.
 pub fn clipboard_is_private() -> bool {
     use objc2_app_kit::NSPasteboard;
-    let pb = NSPasteboard::generalPasteboard();
-    let Some(types) = pb.types() else { return false };
-    types.iter().any(|t| {
-        let t = t.to_string();
-        t == "org.nspasteboard.ConcealedType" || t == "org.nspasteboard.TransientType" || t == "com.agilebits.onepassword"
+    objc2::rc::autoreleasepool(|_| {
+        let pb = NSPasteboard::generalPasteboard();
+        let Some(types) = pb.types() else { return false };
+        types.iter().any(|t| {
+            let t = t.to_string();
+            t == "org.nspasteboard.ConcealedType" || t == "org.nspasteboard.TransientType" || t == "com.agilebits.onepassword"
+        })
     })
 }
 
@@ -362,7 +364,7 @@ pub fn lend(what: Lent) -> Result<i64, String> {
     })
 }
 /// What is on the clipboard was there before a paste of Isle's: the history has seen it.
-pub fn clipboard_handed_back() -> bool { objc2_app_kit::NSPasteboard::generalPasteboard().changeCount() as i64 == HANDED_BACK.load(std::sync::atomic::Ordering::Relaxed) }
+pub fn clipboard_handed_back() -> bool { clipboard_change_token().unwrap_or(0) == HANDED_BACK.load(std::sync::atomic::Ordering::Relaxed) }
 fn hand_back(mine: i64) {
     objc2::rc::autoreleasepool(|_| unsafe {
         let mut lent = LENT.lock().unwrap_or_else(|e| e.into_inner());
@@ -395,10 +397,13 @@ fn bare_picture(types: &[String]) -> bool {
 /// screenshot of a large display passes 12 MB easily.
 pub fn clipboard_png() -> Option<Vec<u8>> {
     use objc2_app_kit::{NSPasteboard, NSPasteboardTypePNG};
-    let pb = NSPasteboard::generalPasteboard();
-    let data = unsafe { pb.dataForType(NSPasteboardTypePNG) }.or_else(|| pb.types()?.iter().find(|t| t.to_string() == "public.jpeg").and_then(|t| pb.dataForType(&t)))?;
-    let bytes = data.to_vec();
-    (!bytes.is_empty() && bytes.len() < 32 * 1024 * 1024).then_some(bytes)
+    // Without the pool every copied picture would stay in memory until Isle quits: this runs on a thread that never ends.
+    objc2::rc::autoreleasepool(|_| {
+        let pb = NSPasteboard::generalPasteboard();
+        let data = unsafe { pb.dataForType(NSPasteboardTypePNG) }.or_else(|| pb.types()?.iter().find(|t| t.to_string() == "public.jpeg").and_then(|t| pb.dataForType(&t)))?;
+        let bytes = data.to_vec();
+        (!bytes.is_empty() && bytes.len() < 32 * 1024 * 1024).then_some(bytes)
+    })
 }
 
 pub fn reveal(path: &str) {

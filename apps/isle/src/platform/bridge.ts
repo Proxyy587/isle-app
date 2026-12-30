@@ -243,7 +243,7 @@ export interface Bridge {
   /** A new text item was copied anywhere on the system (never password-manager items). */
   onClipboard(cb: (text: string) => void): void;
   /** A picture was copied (Mac and Windows), as a data URL. `shot`: it is a screenshot. */
-  onClipboardImage(cb: (dataUrl: string, shot: boolean) => void): void;
+  onClipboardImage(cb: (picture: Blob, shot: boolean) => void): void;
   copy(text: string): void;
   /** Files are being dragged over the island (where the pointer is, in the page), or no longer; or were dropped on it. */
   onDrag(cb: (at: [number, number] | null) => void): void;
@@ -387,8 +387,8 @@ function browserBridge(): Bridge {
       if (demo) setTimeout(() => cb("https://example.com/launch-notes"), 800);
     },
     onClipboardImage(cb) {
-      document.addEventListener("paste", (e) => { const f = [...(e.clipboardData?.files ?? [])].find((x) => x.type.startsWith("image/")); if (f) { const r = new FileReader(); r.onload = () => cb(String(r.result), false); r.readAsDataURL(f); } });
-      if (demo) setTimeout(() => { const c = document.createElement("canvas"); c.width = 480; c.height = 300; const g = c.getContext("2d")!; const gr = g.createLinearGradient(0, 0, 480, 300); gr.addColorStop(0, "#f2994a"); gr.addColorStop(1, "#5b2aa6"); g.fillStyle = gr; g.fillRect(0, 0, 480, 300); g.fillStyle = "rgba(255,255,255,.85)"; g.beginPath(); g.arc(340, 90, 38, 0, 7); g.fill(); g.fillStyle = "rgba(0,0,0,.35)"; g.beginPath(); g.moveTo(0, 300); g.lineTo(150, 150); g.lineTo(300, 300); g.fill(); cb(c.toDataURL("image/png"), false); }, 1200);
+      document.addEventListener("paste", (e) => { const f = [...(e.clipboardData?.files ?? [])].find((x) => x.type.startsWith("image/")); if (f) cb(f, false); });
+      if (demo) setTimeout(() => { const c = document.createElement("canvas"); c.width = 480; c.height = 300; const g = c.getContext("2d")!; const gr = g.createLinearGradient(0, 0, 480, 300); gr.addColorStop(0, "#f2994a"); gr.addColorStop(1, "#5b2aa6"); g.fillStyle = gr; g.fillRect(0, 0, 480, 300); g.fillStyle = "rgba(255,255,255,.85)"; g.beginPath(); g.arc(340, 90, 38, 0, 7); g.fill(); g.fillStyle = "rgba(0,0,0,.35)"; g.beginPath(); g.moveTo(0, 300); g.lineTo(150, 150); g.lineTo(300, 300); g.fill(); c.toBlob((b) => { if (b) cb(b, false); }); }, 1200);
     },
     copy(text) { navigator.clipboard?.writeText(text).catch(() => {}); },
     onDrag(cb) { addEventListener("dragover", (e: DragEvent) => { e.preventDefault(); cb([e.clientX, e.clientY]); }); addEventListener("dragleave", (e: DragEvent) => { if (!e.relatedTarget) cb(null); }); addEventListener("drop", () => setTimeout(() => cb(null))); },
@@ -512,7 +512,7 @@ function tauriBridge(): Bridge {
     haptic(kind) { call("haptic", { kind }).catch(() => {}); },
     notch: () => call<Notch>("notch").catch(() => ({ has: false, width: 0, height: 0 })),
     onNotch(cb) { import("@tauri-apps/api/event").then(({ listen }) => listen<Notch>("isle://notch", (e) => cb(e.payload))); },
-    onClipboardImage(cb) { import("@tauri-apps/api/event").then(({ listen }) => listen<{ png: string; shot: boolean }>("isle://clipimage", (e) => cb(`data:image/png;base64,${e.payload.png}`, e.payload.shot))); },
+    onClipboardImage(cb) { import("@tauri-apps/api/event").then(({ listen }) => listen<{ shot: boolean }>("isle://clipimage", (e) => { void call<ArrayBuffer>("clip_picture").then((b) => cb(new Blob([b], { type: "image/png" }), e.payload.shot), () => {}); })); }, // gone already: another copy came right after it
     onClipboard(cb) { import("@tauri-apps/api/event").then(({ listen }) => listen<{ text: string }>("isle://clipboard", (e) => cb(e.payload.text))); },
     copy(text) { call("copy_text", { text }).catch(() => {}); },
     onDrag(cb) { import("@tauri-apps/api/event").then(({ listen }) => listen<[number, number] | null>("isle://drag", (e) => cb(e.payload))); },

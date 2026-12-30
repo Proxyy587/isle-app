@@ -5,7 +5,7 @@ import type { Pic } from "./draw";
 import { ownColours, type Mark } from "./look";
 
 /** Where a picture comes from: a file, or one that was copied. */
-export interface From { path?: string; url?: string }
+export interface From { path?: string; url?: string; blob?: Blob }
 let cur: Pic | null = null, latest: From | null = null, fresh = false, turn = 0;
 export const marks: Mark[] = [];
 const subs = new Set<() => void>(), tell = () => subs.forEach((f) => f());
@@ -14,7 +14,7 @@ export const shot = { get: () => cur, newest: () => latest, /** One was asked fo
 export function setNewest(f: From) { latest = f; fresh = true; tell(); }
 
 async function read(f: From): Promise<{ src: CanvasImageSource; w: number; h: number }> {
-  if (f.path) { const b = new Blob([await bridge.shelf.picture(f.path)]); const i = await createImageBitmap(b); return { src: i, w: i.width, h: i.height }; }
+  if (f.path || f.blob) { const b = f.blob ?? new Blob([await bridge.shelf.picture(f.path!)]); const i = await createImageBitmap(b); return { src: i, w: i.width, h: i.height }; }
   const i = new Image(); i.src = f.url!; await i.decode(); return { src: i, w: i.naturalWidth, h: i.naturalHeight };
 }
 export async function openShot(f: From): Promise<void> {

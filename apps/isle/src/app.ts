@@ -48,7 +48,7 @@ screens.start(settings.pages, !embed); // the demo on the website always starts 
 const island = new Island(stage, settings, settingsPage);
 (window as unknown as { isle: Island }).isle = island;
 
-startClipboard({ max: settings.clipboardMax, keepMs: settings.clipboardKeepHours * 3600_000 }, (t) => island.toast(t), (src, url) => { if (Date.now() - shotAt < 5000) return; setNewest({ url }); island.screenshot(src); });
+startClipboard({ max: settings.clipboardMax, keepMs: settings.clipboardKeepHours * 3600_000 }, (t) => island.toast(t), (src, blob) => { if (Date.now() - shotAt < 5000) return; setNewest({ blob }); island.screenshot(src); });
 // On a Mac the file says it first; the copy that follows is the same picture.
 let shotAt = 0;
 bridge.onShot((path) => { shotAt = Date.now(); setNewest({ path }); void bridge.shelf.thumb(path, 256).then((t) => { if (t) island.screenshot(t.url); }); });
