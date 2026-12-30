@@ -2,7 +2,7 @@ import { expect, test } from "bun:test";
 import type { Known } from "../voice/instant";
 
 const g = globalThis as unknown as Record<string, unknown>;
-g.location ??= { search: "" }; g.localStorage ??= { getItem: () => null, setItem() {}, removeItem() {} };
+g.location ??= { search: "" }; const kept = new Map<string, string>(); g.localStorage ??= { getItem: (k: string) => kept.get(k) ?? null, setItem: (k: string, v: string) => { kept.set(k, v); }, removeItem: (k: string) => { kept.delete(k); } }; // it stays for the test files after this one
 g.window ??= Object.assign(new EventTarget(), { matchMedia: () => ({ matches: false, addEventListener() {} }) });
 g.document ??= { documentElement: { dataset: {}, style: { setProperty() {} } }, querySelectorAll: () => [], createElement: () => ({ style: {}, dataset: {}, classList: { add() {}, toggle() {} } }), addEventListener() {} };
 const { instant } = await import("../voice/instant"), { TOOLS } = await import("../voice/tools"), { ruleOf } = await import("./make");
