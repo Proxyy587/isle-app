@@ -13,7 +13,7 @@
   --paper:#fbfcfe;--card:#eef2f9;--ink:#0b1033;--ink2:#4a5170;--ink3:#666d8a;--line:#dde3ef;--sea:#2f62c4;--deep:#24397c;--panel:var(--card);--foot:var(--card);
   --morning:#ffdccf;--day:#c9e4f6;--evening:#ffe3ab;--night:#c5d0f0;--mist:#dfe6f2;--leaf:#cfe8dc;
   --amber:#a85a00;--green:#1c8a45;
-  --name:"Geist Pixel",ui-monospace,Menlo,monospace;--font:"Geist",ui-sans-serif,-apple-system,"SF Pro Text","Segoe UI",system-ui,sans-serif;--mono:"Geist Mono",ui-monospace,Menlo,monospace;
+  --name:"Geist Pixel",ui-monospace,Menlo,monospace;--font:var(--geist),ui-sans-serif,-apple-system,"SF Pro Text","Segoe UI",system-ui,sans-serif;--mono:var(--geist-mono),ui-monospace,Menlo,monospace;
   --ease:cubic-bezier(.22,.7,.2,1);
   --spring:linear(0,.009,.035 2.1%,.141 4.4%,.723 12.9%,.938 16.7%,1.017 19.4%,1.067 22.6%,1.077 25.4%,1.063 30.2%,1.003 41.2%,.996 50.3%,1);
   --gap:clamp(88px,9.4vw,136px);--bar:68px;--ear:10px;--r:16px;--r-l:32px;color-scheme:light;
