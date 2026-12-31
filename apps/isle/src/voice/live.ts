@@ -9,9 +9,9 @@ const HALF = /[\s,.]*\b(?:new|next|full|question|exclamation|open|close|left|rig
 const MESSY = /\bscratch that\b|\bi mean\b|\b(?:no|wait|sorry|actually),? (?:no|wait|sorry|actually|not|make (?:it|that)|i meant|by|at|on|in|to|for|the)\b|\bfirst(?:ly)?\b.*\bsecond(?:ly)?\b|\bnumber one\b.*\b(?:number )?two\b|\bbullet point\b|\b(?:all caps|in quotes|quote unquote)\b/is;
 export const messy = (t: string) => MESSY.test(t);
 
-/** What of the words so far can be typed already. */
-export function ready(firm: string, capitals: boolean, write = tidy): string {
-  let t = firm.trim(); if (!/[.?!…]["”’)]*$/.test(t)) t = t.replace(/\s*\S+$/, ""); // the last word may be half a word
+/** What of the words so far can be typed already. `more`: others follow, so the last of these is whole. */
+export function ready(firm: string, capitals: boolean, write = tidy, more = false): string {
+  let t = firm.trim(); if (!more && !/[.?!…]["”’)]*$/.test(t)) t = t.replace(/\s*\S+$/, ""); // the last word may be half a word
   t = t.replace(HALF, ""); return t ? write(t, capitals) : "";
 }
 

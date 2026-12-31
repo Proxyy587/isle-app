@@ -29,7 +29,7 @@ const TAIL: Duration = Duration::from_millis(70);
 const LAST_WAIT: Duration = Duration::from_millis(680);
 /// With the better ear: people let go of the key while the last word is still in the air, so it listens until they are
 /// quiet, this long at least and at most. What that takes, the ear wins back.
-const RING: (Duration, Duration) = (Duration::from_millis(100), Duration::from_millis(420));
+const RING: (Duration, Duration) = (Duration::from_millis(60), Duration::from_millis(420));
 /// Nobody talks to a notch this long: closes a microphone that was forgotten open.
 const LONGEST: Duration = Duration::from_secs(600);
 
@@ -229,7 +229,7 @@ extern "C" fn sharp_said(tag: u64, kind: i32, words: *const c_char) {
             _ => {
                 s.words.now = words;
                 let all = s.words.all();
-                if kind == 1 { s.shown = all.clone(); (s.emit)(SpeechEvent::Partial { text: all, firm: s.firm.clone() }); }
+                if kind == 1 && s.eared.is_none() { s.shown = all.clone(); (s.emit)(SpeechEvent::Partial { text: all, firm: s.firm.clone(), whole: false }); }
                 (kind == 2).then_some(None)
             }
         }
@@ -314,8 +314,10 @@ struct Session {
     stopping: bool,
     /// The locale of the newer engine, or None when the earlier one listens.
     sharp: Option<String>,
-    /// The better ear listens too: its words count, those of the system are shown meanwhile.
+    /// The better ear listens too: its words count, those of the system are shown until it has some.
     ear: bool,
+    /// When it last had words.
+    eared: Option<Instant>,
     best: Option<String>,
     /// The system's engine has said its last word.
     last: bool,
@@ -379,7 +381,7 @@ fn heard(id: u64, leg: u32, said: Option<(String, bool, bool)>, error: Option<(S
             let all = s.words.all();
             if all != s.shown && !(is_final && s.stopping) {
                 s.shown = all.clone();
-                (s.emit)(SpeechEvent::Partial { text: all, firm: String::new() });
+                (s.emit)(SpeechEvent::Partial { text: all, firm: String::new(), whole: false });
             }
         }
         if !last {
@@ -614,6 +616,7 @@ fn attend(feed: &Feed, why: Why) -> Option<String> {
     let (rate, sound) = {
         let mut t = lock(&feed.take);
         let t = t.as_mut()?;
+        if why == Why::End && t.heard_all() { return Some(t.text(&t.now.1)); }
         // Nothing new since the last time.
         if !t.news() && (t.now.0 > 0 || t.long() < 0.2 || why != Why::End) {
             let now = t.now.1.clone();
@@ -633,17 +636,38 @@ fn attend(feed: &Feed, why: Why) -> Option<String> {
     Some(t.text(&words))
 }
 
-/// While somebody speaks: at every pause, what they have said so far is there in its best wording.
-fn follow(id: u64, feed: Arc<Feed>, emit: Emit) {
-    let mut told = String::new();
+/// How often it glances at what is being said. Beside its own voice there is less hurry, and somebody else may be talking.
+const GLANCE: (Duration, Duration) = (Duration::from_millis(210), Duration::from_millis(420));
+
+/// A glance while they are still speaking: the words so far, those that will stay, and whether that was all of it.
+fn glance(feed: &Feed) -> Option<(String, String, bool)> {
+    let _one = lock(&feed.ear);
+    let (rate, sound, calm) = { let mut t = lock(&feed.take); let t = t.as_mut()?; let calm = t.glance(); (t.rate, t.sound().to_vec(), calm) };
+    let words = ear::hear(&sound, rate)?;
+    let mut t = lock(&feed.take);
+    let t = t.as_mut()?;
+    t.now = (sound.len(), words.clone());
+    let sure = t.agree(&words);
+    // More may have come in meanwhile: then this was not all.
+    let calm = calm && t.heard_all();
+    Some((t.text(&words), t.text(if calm { &words } else { &sure }), calm))
+}
+
+/// While somebody speaks: what they have said so far, several times a second, and at every pause in its best wording.
+fn follow(id: u64, feed: Arc<Feed>, emit: Emit, over: bool) {
+    let (mut told, mut looked, mut every) = ((String::new(), String::new(), false), Instant::now(), if over { GLANCE.1 } else { GLANCE.0 });
     loop {
-        std::thread::sleep(Duration::from_millis(90));
+        std::thread::sleep(Duration::from_millis(30));
         if !lock(&LIVE).as_ref().is_some_and(|s| s.id == id && !s.stopping) { return; }
-        let (long, pause) = match lock(&feed.take).as_ref() { Some(t) => (t.long() >= LONG, t.news() && t.quiet() >= ear::PAUSE), None => continue };
-        if !(long || pause) || !ear::awake() { continue; }
-        let Some(firm) = attend(&feed, if long { Why::Long } else { Why::Pause }) else { continue };
-        let text = { let live = lock(&LIVE); let Some(s) = live.as_ref().filter(|s| s.id == id && !s.stopping) else { return }; s.shown.clone() };
-        if !firm.is_empty() && firm != told { told = firm.clone(); emit(SpeechEvent::Partial { text: if text.is_empty() { firm.clone() } else { text }, firm }); }
+        let (long, pause, stirs) = match lock(&feed.take).as_ref() { Some(t) => (t.long() >= LONG, t.news() && t.quiet() >= ear::PAUSE, t.stirs()), None => continue };
+        if !(long || pause || (stirs && looked.elapsed() >= every)) || !ear::awake() { continue; }
+        looked = Instant::now();
+        let new = if long || pause { attend(&feed, if long { Why::Long } else { Why::Pause }).map(|w| (w.clone(), w, true)) } else { glance(&feed) };
+        // A slow Mac gets fewer glances, so listening never takes more than a third of its time.
+        if !(long || pause) { every = (looked.elapsed() * 3).max(if over { GLANCE.1 } else { GLANCE.0 }); }
+        let Some((text, firm, whole)) = new.filter(|n| !n.0.is_empty()) else { continue };
+        { let mut live = lock(&LIVE); let Some(s) = live.as_mut().filter(|s| s.id == id && !s.stopping) else { return }; s.eared = Some(Instant::now()); s.shown = text.clone(); }
+        if (&told.0, &told.1, told.2) != (&text, &firm, whole) { told = (text.clone(), firm.clone(), whole); emit(SpeechEvent::Partial { text, firm, whole }); }
     }
 }
 
@@ -880,7 +904,7 @@ pub fn support() -> SpeechSupport {
 fn begin(emit: Emit, vocab: &[String], over: bool) -> u64 {
     finish(0, true, None); // whatever was still running says its last word before anything of the new session
     let id = NEXT.fetch_add(1, Ordering::SeqCst);
-    let s = Session { id, emit, vocab: vocab.to_vec(), over, feed: Arc::default(), mic: None, settled: false, recogniser: None, on_device: true, task: None, leg: 0, leg_from: Instant::now(), short_legs: 0, reopened: 0, words: Words::default(), other: String::new(), firm: String::new(), shown: String::new(), stopping: false, sharp: None, ear: false, best: None, last: false };
+    let s = Session { id, emit, vocab: vocab.to_vec(), over, feed: Arc::default(), mic: None, settled: false, recogniser: None, on_device: true, task: None, leg: 0, leg_from: Instant::now(), short_legs: 0, reopened: 0, words: Words::default(), other: String::new(), firm: String::new(), shown: String::new(), stopping: false, sharp: None, ear: false, eared: None, best: None, last: false };
     let old = lock(&LIVE).replace(s);
     ID.store(id, Ordering::SeqCst);
     drop(old);
@@ -945,7 +969,7 @@ unsafe fn open(id: u64, lang: &str) -> Result<(), String> {
         m.close();
         return Ok(());
     }
-    if lock(&LIVE).as_ref().is_some_and(|s| s.id == id && s.ear) { let (feed, emit) = (feed.clone(), emit.clone()); std::thread::spawn(move || follow(id, feed, emit)); }
+    if lock(&LIVE).as_ref().is_some_and(|s| s.id == id && s.ear) { let (feed, emit) = (feed.clone(), emit.clone()); std::thread::spawn(move || follow(id, feed, emit, over)); }
     if sharp {
         reopen(id); // does nothing unless the device changed while it was opening
         return Ok(());
@@ -994,6 +1018,12 @@ pub fn stop() {
         };
         // Pressed and released before the microphone was open.
         if wait(until - Duration::from_millis(250), |s| s.settled) {
+            // Everything has been heard already, in the quiet after the last word: there is nothing left to wait for.
+            let known = ears.then(|| lock(&LIVE).as_ref().filter(|s| s.id == id).map(|s| s.feed.clone())).flatten().and_then(|f| lock(&f.take).as_ref().filter(|t| t.heard_all()).map(|t| t.text(&t.now.1))).filter(|w| !w.is_empty());
+            if known.is_some() {
+                if let Some(s) = lock(&LIVE).as_mut().filter(|s| s.id == id) { s.best = known; }
+                return finish(id, true, None);
+            }
             if ears {
                 let (from, feed) = (Instant::now(), lock(&LIVE).as_ref().filter(|s| s.id == id).map(|s| s.feed.clone()));
                 std::thread::sleep(RING.0);
@@ -1007,6 +1037,16 @@ pub fn stop() {
                     None => (None, None),
                 }
             };
+            // The better ear needs no closed microphone, only the sound: its words go out first. A noise is no word.
+            let said = feed.as_ref().filter(|_| ears && ear::awake()).and_then(|f| attend(f, Why::End)).filter(|w| !w.is_empty());
+            if said.is_some() {
+                let left = { let mut live = lock(&LIVE); match live.as_mut().filter(|s| s.id == id) {
+                    Some(s) => { if !s.words.all().is_empty() || lock(&s.feed.take).as_ref().is_some_and(|t| t.voiced) { s.best = said; } s.mic = mic; None }
+                    None => mic,
+                } };
+                if let Some(m) = left { m.close(); }
+                return finish(id, true, None);
+            }
             // `heard` ends the session as soon as the last words arrive; closing the microphone need not hold it up.
             if let Some(f) = &feed {
                 f.end();
@@ -1142,8 +1182,8 @@ mod tests {
         assert_eq!(hear(&[("今日は。", true), ("元気です", false)]), "今日は。元気です");
     }
 
-    /// Needs the model. Recordings (16 bit, one channel, 32000) as if they were spoken, twice as fast, with what is typed on the way:
-    /// `ISLE_EAR_WAV=a.wav,b.wav cargo test --lib speech::tests::listens -- --ignored --nocapture`
+    /// Needs the model. Recordings (16 bit, one channel, 32000) as if they were being spoken, with the words as they come and how
+    /// long after the end of the sound they were whole: `ISLE_EAR_WAV=a.wav,b.wav cargo test --lib speech::tests::listens -- --ignored --nocapture`
     #[test]
     #[ignore]
     fn listens() {
@@ -1151,23 +1191,32 @@ mod tests {
         for f in std::env::var("ISLE_EAR_WAV").unwrap().split(',') {
             let b = std::fs::read(f).unwrap();
             let x: Vec<f32> = b[44..].chunks_exact(2).map(|c| i16::from_le_bytes([c[0], c[1]]) as f32 / 32768.0).collect();
-            let feed = Feed::default();
+            let voice = x.iter().rposition(|v| v.abs() > 0.02).unwrap_or(0) as f64 / 32000.0;
+            let log: Arc<Mutex<Vec<(f64, String, String)>>> = Arc::default();
+            let from = Instant::now();
+            let id = { let l = log.clone(); begin(Arc::new(move |e| match e {
+                SpeechEvent::Partial { text, firm, .. } => lock(&l).push((from.elapsed().as_secs_f64(), text, firm)),
+                SpeechEvent::Final { text, .. } => lock(&l).push((from.elapsed().as_secs_f64(), format!("FINAL {text}"), String::new())),
+                _ => {}
+            }), &[], false) };
+            let feed = { let mut l = lock(&LIVE); let s = l.as_mut().unwrap(); (s.ear, s.settled) = (true, true); s.feed.clone() };
             retake(&feed, 32000.0);
-            let mut told = String::new();
-            let (done, feed) = (&AtomicBool::new(false), &feed);
-            std::thread::scope(|sc| {
-                sc.spawn(move || { for c in x.chunks(960) { lock(&feed.take).as_mut().unwrap().push(c); std::thread::sleep(Duration::from_millis(14)); } done.store(true, Ordering::SeqCst); });
-                while !done.load(Ordering::SeqCst) {
-                    std::thread::sleep(Duration::from_millis(45));
-                    let (long, pause) = { let t = lock(&feed.take); let t = t.as_ref().unwrap(); (t.long() >= LONG, t.news() && t.quiet() >= ear::PAUSE) };
-                    if !(long || pause) { continue; }
-                    let firm = attend(feed, if long { Why::Long } else { Why::Pause }).unwrap();
-                    if firm != told { println!("  … {firm}"); told = firm; }
-                }
-            });
-            let t = Instant::now();
-            println!("{} | {:?} | {}", f.rsplit('/').next().unwrap(), t.elapsed(), attend(feed, Why::End).unwrap());
-            println!("  last look {:?}", t.elapsed());
+            { let l = lock(&log).len(); assert_eq!(l, 0); }
+            let emit = lock(&LIVE).as_ref().unwrap().emit.clone();
+            { let feed = feed.clone(); std::thread::spawn(move || follow(id, feed, emit, false)); }
+            let start = from.elapsed().as_secs_f64();
+            for (i, c) in x.chunks(960).chain(std::iter::repeat_n(&[0.0002f32; 960][..], 14)).enumerate() {
+                if let Some(t) = lock(&feed.take).as_mut() { t.push(c); }
+                std::thread::sleep((from + Duration::from_secs_f64(start + (i + 1) as f64 * 0.03)).saturating_duration_since(Instant::now()));
+            }
+            let up = from.elapsed().as_secs_f64();
+            stop();
+            while lock(&LIVE).is_some() { std::thread::sleep(Duration::from_millis(1)); }
+            let l = lock(&log);
+            println!("\n{}, voice ends at {voice:.2}", f.rsplit('/').next().unwrap());
+            for (t, a, b) in l.iter() { println!("  {:5.2} {a}   [{b}]", t - start); }
+            let last = l.last().unwrap(); let whole = l.iter().find(|e| last.1.trim_start_matches("FINAL ") == e.1).map(|e| e.0 - start - voice);
+            println!("  whole after {whole:?} s, final {:.0} ms after the key", (last.0 - up) * 1000.0);
         }
     }
 

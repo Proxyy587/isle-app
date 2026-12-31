@@ -20,12 +20,16 @@ test("harmless things run as soon as the next one begins, or after a short silen
   expect(early("open notes and scroll")).toBe("app Notes"); expect(early("open calendar and")).toBe("app Calendar"); expect(early("open calendar")).toBe("app Calendar later");
   expect(early("turn it down and open notes")).toBe("volume.step -12"); expect(early("search for cats and open notes")).toBe("search cats google"); expect(early("scroll down")).toBe(null); expect(early("turn it up")).toBe(null); expect(early("search for cats")).toBe(null);
 });
+test("Isle's own things run as soon as the next one has begun, not before", () => {
+  expect(early("set a timer for ten minutes and open notes")).toBe("timer.start 600"); expect(early("set a timer for ten minutes")).toBe(null); expect(early("set a timer for ten minutes and")).toBe(null); expect(early("next song and open notes")).toBe("music next");
+  expect(early("dark mode and open notes")).toBe("computer dark"); expect(early("lock my mac and open notes")).toBe(null); expect(early("switch to normal mode and open notes")).toBe(null);
+});
 test("a name that often goes on gets more time", () => { expect(soon("open google", k, false)!.wait).toBeGreaterThan(soon("open calendar", k, false)!.wait); });
 test("a site waits to hear whether something is to be searched there", () => {
   expect(early("open youtube and")).toBe(null); expect(early("open youtube and search for")).toBe(null); expect(early("open youtube and tell me a joke")).toBe("url https://www.youtube.com");
 });
 test("never early: what sends, types, closes, plays, asks or depends on something", () => {
-  for (const s of ["type hello and open notes", "send it and open notes", "close the tab and open notes", "click send and open notes", "press enter and open notes", "quit notes and open safari", "play some jazz and open notes", "next song and open notes", "remind me to call mom and open notes", "add milk to my tasks and open notes",
+  for (const s of ["type hello and open notes", "send it and open notes", "close the tab and open notes", "click send and open notes", "press enter and open notes", "quit notes and open safari", "play some jazz and open notes", "remind me to call mom and open notes", "add milk to my tasks and open notes",
     "don't open notes and", "open notes and don't", "open notes no wait", "open notes if it rains", "when it ends open notes and", "actually open notes and", "how do i open notes and", "open notes and stop"]) expect(early(s)).toBe(null);
   expect(early("new tab and open notes")).toBe("keys cmd+t 1"); expect(early("new tab and open notes", true)).toBe(null); // the held key would mix with it
 });

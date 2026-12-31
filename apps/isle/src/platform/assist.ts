@@ -8,7 +8,7 @@ import { speaker, type Natural } from "./natural";
 import { demoLinks, nativeLinks, type Links } from "./links";
 
 export interface SpeechSupport { available: boolean; onDevice: boolean; /** Can hear without sending the sound anywhere: all of it, or on Windows a fixed list of words. */ here?: boolean; sharp?: boolean; permission: "granted" | "denied" | "ask"; hint: string }
-export type SpeechEvent = { t: "ready"; clean?: boolean } | { t: "partial"; text: string; /** The beginning of it that will hardly change any more. */ firm?: string } | { t: "final"; text: string; other?: string } | { t: "level"; level: number } | { t: "error"; text: string };
+export type SpeechEvent = { t: "ready"; clean?: boolean } | { t: "partial"; text: string; /** The beginning of it that will hardly change any more. */ firm?: string; /** All that was said is in it, last word included. */ whole?: boolean } | { t: "final"; text: string; other?: string } | { t: "level"; level: number } | { t: "error"; text: string };
 export interface ScreenItem { n: number; role: string; name: string; value?: string; at?: [number, number] }
 export interface ScreenRead { app: string; title: string; selection: string; elements: ScreenItem[] }
 /** One look at the app in front: its numbered list, and the name of a picture when Isle may take one. */

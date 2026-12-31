@@ -26,7 +26,8 @@ pub enum SpeechEvent {
     Ready { clean: bool },
     /// Everything heard so far (whole text, not a delta).
     /// `firm`: the beginning of it that will hardly change any more, in its best wording. Good enough to be typed already.
-    Partial { text: String, #[serde(skip_serializing_if = "String::is_empty")] firm: String },
+    /// `whole`: it was heard into the silence after the last word, so nothing of what was said is missing.
+    Partial { text: String, #[serde(skip_serializing_if = "String::is_empty")] firm: String, #[serde(skip_serializing_if = "std::ops::Not::not")] whole: bool },
     /// `other`: the same words as a second engine heard them, or empty.
     Final { text: String, #[serde(skip_serializing_if = "String::is_empty")] other: String },
     /// 0..1, about 20 times a second.

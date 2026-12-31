@@ -83,7 +83,23 @@ export function computer(s: string, said: string, now = new Date()): Call[] | nu
   if (/^(?:(?:what s|whats|what is|how s|hows|how is) the weather(?: (?:like|today|now|outside|like today))?|show(?: me)? the weather|weather)$/.test(s)) return one("open", { page: "weather" });
   if (/^(?:what s|whats|what is|show(?: me)? what s) (?:on )?(?:my )?(?:calendar|agenda|schedule)(?: (?:for )?today)?$/.test(s)) return one("open", { page: "calendar" });
   if (/^(?:what did i (?:last )?copy(?: last)?|show(?: me)? what i copied)$/.test(s)) return one("open", { page: "clipboard" });
+  const c = clock(s, now); if (c) return one("answer", { text: c });
   const n = sum(said); return n ? one("answer", { text: n }) : null;
+}
+
+/** Cities whose zone has another name, or that people shorten. */
+const ZONES: Record<string, string> = { "san francisco": "America/Los_Angeles", sf: "America/Los_Angeles", california: "America/Los_Angeles", seattle: "America/Los_Angeles", la: "America/Los_Angeles", nyc: "America/New_York", boston: "America/New_York", miami: "America/New_York", washington: "America/New_York", texas: "America/Chicago", austin: "America/Chicago", india: "Asia/Kolkata", delhi: "Asia/Kolkata", "new delhi": "Asia/Kolkata", mumbai: "Asia/Kolkata", bangalore: "Asia/Kolkata", bengaluru: "Asia/Kolkata", kolkata: "Asia/Kolkata", chennai: "Asia/Kolkata", japan: "Asia/Tokyo", osaka: "Asia/Tokyo", china: "Asia/Shanghai", beijing: "Asia/Shanghai", uk: "Europe/London", england: "Europe/London", germany: "Europe/Berlin", munich: "Europe/Berlin", france: "Europe/Paris", spain: "Europe/Madrid", barcelona: "Europe/Madrid", italy: "Europe/Rome", milan: "Europe/Rome", korea: "Asia/Seoul", melbourne: "Australia/Melbourne", "abu dhabi": "Asia/Dubai" };
+const DAYS: Record<string, [number, number]> = { christmas: [12, 25], "christmas eve": [12, 24], "new year": [1, 1], "new years": [1, 1], "new year s": [1, 1], "new year s day": [1, 1], "new year s eve": [12, 31], halloween: [10, 31], "valentine s day": [2, 14], valentines: [2, 14] };
+/** The time somewhere else, and how long until a day everybody knows. */
+export function clock(s: string, now = new Date()): string | null {
+  let m = s.match(/^(?:what s |whats |what is |tell me )?(?:the )?(?:current )?time (?:is it )?in (.+?)(?: (?:now|right now))?$/) ?? s.match(/^what time is it (?:now )?in (.+?)(?: (?:now|right now))?$/);
+  if (m) {
+    const c = m[1]!.replace(/^the /, ""), zone = ZONES[c] ?? Intl.supportedValuesOf("timeZone").find((z) => z.split("/").pop()!.replace(/_/g, " ").toLowerCase() === c); if (!zone) return null;
+    return `${now.toLocaleTimeString("en", { timeZone: zone, hour: "numeric", minute: "2-digit" })}, ${now.toLocaleDateString("en", { timeZone: zone, weekday: "long" })}`;
+  }
+  m = s.match(/^how (?:many days|long) (?:is it |are (?:there )?|are left )?(?:left )?(?:until|till|til|to|before) (.+)$/); const d = m && DAYS[m[1]!]; if (!d) return null;
+  const day = new Date(now.getFullYear(), now.getMonth(), now.getDate()); let to = new Date(now.getFullYear(), d[0] - 1, d[1]); if (to < day) to = new Date(now.getFullYear() + 1, d[0] - 1, d[1]);
+  const n = Math.round((to.getTime() - day.getTime()) / 864e5); return n === 0 ? "It is today" : n === 1 ? "1 day, so tomorrow" : `${n} days`;
 }
 
 const UNITS: Record<string, [string, number]> = {}; const unit = (kind: string, by: number, ...names: string[]) => { for (const x of names) UNITS[x] = [kind, by]; };

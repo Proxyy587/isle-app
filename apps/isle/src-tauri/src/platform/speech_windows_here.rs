@@ -86,7 +86,7 @@ unsafe fn hear(app: &AppHandle, engine: &ISpObjectToken, rx: &Receiver<Msg>) -> 
             fresh = true;
         }
         if finish.is_some() { continue; }
-        if fresh { say(SpeechEvent::Partial { text: heard.text(), firm: heard.firm() }); }
+        if fresh { say(SpeechEvent::Partial { text: heard.text(), firm: heard.firm(), whole: false }); }
         if let Some(m) = meter.as_ref().filter(|_| last_level.elapsed() >= Duration::from_millis(48)) {
             last_level = Instant::now();
             if let Ok(p) = m.GetPeakValue() { say(SpeechEvent::Level { level: p.clamp(0.0, 1.0).sqrt() }); }

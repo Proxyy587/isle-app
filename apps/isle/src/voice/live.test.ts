@@ -4,7 +4,7 @@ import { Typist, messy, patch, ready } from "./live";
 
 test("what can be typed already: never half a word, never half of a spoken mark", () => {
   expect(ready("Hey Sam, I will be ab", true)).toBe("Hey Sam, I will be"); expect(ready("so um I think that", true)).toBe("So I think"); expect(ready("That is all.", true)).toBe("That is all.");
-  expect(ready("Thanks a lot new line", true)).toBe("Thanks a lot"); expect(ready("See you then. Press enter.", true)).toBe("See you then"); expect(ready("Hi", true)).toBe(""); expect(ready("ls dash la now", false)).toBe("ls dash la");
+  expect(ready("Thanks a lot new line", true)).toBe("Thanks a lot"); expect(ready("See you then. Press enter.", true)).toBe("See you then"); expect(ready("Hi", true)).toBe(""); expect(ready("ls dash la now", false)).toBe("ls dash la"); expect(ready("Hey Sam, I will be", true, undefined, true)).toBe("Hey Sam, I will be");
 });
 test("from what stands there to what should", () => {
   expect(patch("", "Hello", 40)).toEqual({ back: "", add: "Hello" }); expect(patch("Hello wor", "Hello world", 40)).toEqual({ back: "", add: "ld" }); expect(patch("I like lofi", "I like lo-fi beats.", 40)).toEqual({ back: "fi", add: "-fi beats." });

@@ -120,3 +120,8 @@ describe("validating what a model returns", () => {
     expect(validateIntent("timer.start")).toBeNull();
   });
 });
+test("a length after \"for\" is no label, and nobody is woken up in the evening", () => {
+  expect(matchCommand("set a timer for ten minutes")).toEqual({ t: "timer.start", seconds: 600 }); expect(matchCommand("set a timer for ten minutes for the pasta")).toEqual({ t: "timer.start", seconds: 600 }); expect(matchCommand("timer for twenty five minutes")).toEqual({ t: "timer.start", seconds: 1500 });
+  const noon = new Date(2026, 0, 5, 14, 0); expect(matchCommand("wake me up at seven", noon)).toEqual({ t: "alarm.set", time: "07:00" }); expect(matchCommand("wake me up at seven pm", noon)).toEqual({ t: "alarm.set", time: "19:00" });
+  expect(matchCommand("turn off the music")).toEqual({ t: "music", cmd: "pause" }); expect(matchCommand("mute my mac")).toEqual({ t: "volume.mute", muted: true });
+});

@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { computer, sum } from "./computer";
+import { clock, computer, sum } from "./computer";
 import { norm } from "./names";
 const go = (t: string) => computer(norm(t), t, new Date(2026, 11, 26, 9, 0))?.map((c) => `${c.t} ${Object.values(c.a).join(" ")}`.trim()).join("; ") ?? null;
 
@@ -20,4 +20,8 @@ test("sums and measures", () => {
   const all: [string, string | null][] = [["what is 15 percent of 240", "36"], ["what's 15% of 80?", "12"], ["how much is twelve times twelve", "144"], ["2 plus 3 times 4", "14"], ["1,200 divided by 5", "240"], ["what is 10 - 4", "6"], ["how many kilometers is 5 miles", "8.05 kilometers"], ["convert 100 fahrenheit to celsius", "37.78 °C"], ["70 kg in pounds", "154.3 pounds"], ["how many minutes in a day", "1,440 minutes"],
     ["what is 5 divided by 0", null], ["convert 20 dollars to rupees", null], ["what is love", null], ["10 kg in miles", null], ["call 98765 43210", null], ["what is 7", null]];
   for (const [t, want] of all) expect([t, sum(t)]).toEqual([t, want]);
+});
+test("the time elsewhere, and how long until a day", () => {
+  const now = new Date(Date.UTC(2026, 11, 20, 9, 0)); expect(clock("what s the time in tokyo", now)).toBe("6:00 PM, Sunday"); expect(clock("what time is it in san francisco", now)).toBe("1:00 AM, Sunday"); expect(clock("what s the time in narnia", now)).toBe(null);
+  expect(clock("how many days until christmas", new Date(2026, 11, 20))).toBe("5 days"); expect(clock("how long until christmas", new Date(2026, 11, 26))).toBe("364 days"); expect(clock("how many days until the launch", now)).toBe(null);
 });
