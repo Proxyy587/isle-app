@@ -57,16 +57,17 @@ export function SiteProvider({ children }: { children: ReactNode }) {
 }
 
 /** Download for this visitor's system + chevron that opens the other-downloads dialog. */
-export function SplitButton() {
+/** The download for this computer; the arrow beside it opens the others. */
+export function SplitButton({ children }: { children?: ReactNode }) {
   const { openDownload, macClicked } = useSite();
   const release = useRelease();
   const [p, setP] = useState<Platform>("mac");
   useEffect(() => setP(detect()), []);
   const url = release ? release.url[p] : undefined;
   return (
-    <div className="split">
+    <div className="split"><span className="duo">
       <a className="btn" href={url ?? RELEASES} {...(url ? { download: true, onClick: macClicked } : { target: "_blank", rel: "noopener noreferrer" })}><span className="bi">{p === "win" ? icons.win : p === "linux" ? icons.lin : icons.mac}</span>Download for {LABEL[p].replace(" (Intel)", "")}</a>
-      <button className="btn ghost" aria-haspopup="dialog" onClick={openDownload}>All downloads</button>
+      <button className="btn" aria-haspopup="dialog" aria-label="All downloads" onClick={openDownload}><svg viewBox="0 0 16 16" aria-hidden="true"><path d="m4 6.500 4 4 4-4" /></svg></button></span>{children}
     </div>
   );
 }
