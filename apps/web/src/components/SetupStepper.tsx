@@ -4,6 +4,7 @@ import Link from "next/link";
 import { icons } from "@/components/Icons";
 import { APP, sendAll } from "@/lib/config";
 import { detect } from "@/lib/release";
+import { Installer } from "./Downloads";
 import { Harbour } from "./Harbour";
 
 type Os = "mac" | "win" | "linux";
@@ -20,39 +21,21 @@ const MEET: Record<Os, [string, string]> = {
   linux: ["A small black capsule floats at the top of your screen. Point at it and it opens. Move away and it closes.", "There is no notch, so Isle makes its own."],
 };
 
-const FILE: Record<Os, [string, string]> = { mac: ["macOS", "Isle_2.0.0_aarch64.dmg"], win: ["Windows", "Isle_2.0.0_x64-setup.exe"], linux: ["Linux", "Isle_2.0.0_amd64.AppImage"] };
+const FILE: Record<Os, [string, string]> = { mac: ["macOS", "Isle_aarch64.dmg"], win: ["Windows", "Isle_x64-setup.exe"], linux: ["Linux", "Isle_amd64.AppImage"] };
 const Glyph = ({ os }: { os: Os }) => os === "mac" ? icons.mac : os === "win" ? icons.win : icons.lin;
 
-/** Small pictorial scenes for steps 1 and 2, pure CSS and SVG. */
+/** What steps 1 and 2 look like. */
 function Scene({ step, os }: { step: number; os: Os }) {
   const [name, file] = FILE[os];
   if (step === 0) return (
     <div className="sxa">
-      <div className="sxa-split"><span className="sxa-glyph"><Glyph os={os} /></span><b>Download for {name}</b><i className="sxa-caret" aria-hidden>{icons.chev}</i></div>
+      <div className="sxa-split"><span className="sxa-glyph"><Glyph os={os} /></span><b>Download for {name}</b></div>
       <div className="sxa-file"><div className="sxa-fi">{os === "mac" ? "DMG" : os === "win" ? "EXE" : "APP"}</div>
         <div className="sxa-fm"><span>{file}</span><small>8 MB</small><div className="sxa-bar"><i /></div></div>
         <svg className="sxa-ok" viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" strokeWidth="2.500" strokeLinecap="round" strokeLinejoin="round" aria-hidden><circle cx="12" cy="12" r="10" strokeWidth="1.800"/><path d="M7.500 12.500l3 3 6-6.500"/></svg>
       </div>
     </div>);
-  if (os === "mac") return (
-    <div className="sxa sxa-row">
-      <div className="sxa-win"><div className="sxa-tl"><i /><i /><i /></div>
-        <div className="sxa-drag"><div className="sxa-app"><img src="/assets/icon.png" alt="" /><small>Isle</small></div>
-          <svg viewBox="0 0 60 20" width="60" height="20" aria-hidden><path d="M2 10h52m-8-7l8 7-8 7" fill="none" stroke="#889" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"/></svg>
-          <div className="sxa-folder"><svg viewBox="0 0 48 40" width="48" height="40" aria-hidden><path d="M2 8a4 4 0 014-4h12l4 5h20a4 4 0 014 4v21a4 4 0 01-4 4H6a4 4 0 01-4-4z" fill="#5b9cf6"/></svg><small>Applications</small></div></div></div>
-      <div className="ctxmenu sxa-menu"><div>Get Info</div><div>Move to Trash</div><hr /><div className="sel">Open</div></div>
-    </div>);
-  if (os === "win") return (
-    <div className="sxa">
-      <div className="sxa-dlg"><div className="sxa-dh">Isle Setup</div><div className="sxa-db"><span>Installing Isle...</span><div className="sxa-bar"><i /></div></div></div>
-      <div className="sxa-ss"><b>Windows protected your PC</b><span>Microsoft Defender SmartScreen prevented an unrecognized app from starting.</span>
-        <div><u>More info</u><em>Run anyway</em></div></div>
-    </div>);
-  return (
-    <div className="sxa">
-      <div className="sxa-term"><div className="sxa-tl"><i /><i /><i /></div>
-        <pre><span>$ </span>chmod +x Isle*.AppImage{"\n"}<span>$ </span>./Isle*.AppImage<b className="sxa-cur" /></pre></div>
-    </div>);
+  return <Installer os={os} />;
 }
 
 /** One calm checklist next to a live copy of the app. Pick a stop and the app on the right jumps to the matching page. */
@@ -93,7 +76,7 @@ export function SetupStepper() {
         </ol>
       </div>
       <div className="sx-stage">
-        <Harbour rock={0.2} sun={0.86} boat={0.66} />
+        <Harbour rock={0.2} sun={0.86} boat={0.66} hour={page ? undefined : 18.9} />
         <div className="sx-art" style={{ opacity: page ? 0 : 1 }}>{!page && <Scene key={`${cur}${os}`} step={cur} os={os} />}</div>
         {page && <iframe id="st-f" key={os} data-isle title="Isle, running live with sample data" src={`${APP}?demo&embed&fill&${os === "mac" ? "notch" : "docked"}&theme=harbour&page=${first.current}`} />}
       </div>

@@ -10,8 +10,8 @@ const Ctx = React.createContext<{ open: boolean; toggle: () => void; id: string 
 
 export function Accordion({ children, className }: { children: React.ReactNode; className?: string }) { return <div className={className}>{children}</div>; }
 
-export function AccordionItem({ children, className }: { children: React.ReactNode; className?: string }) {
-  const [open, setOpen] = React.useState(false);
+export function AccordionItem({ children, className, first = false }: { children: React.ReactNode; className?: string; /** open from the start */ first?: boolean }) {
+  const [open, setOpen] = React.useState(first);
   const id = React.useId();
   return (
     <Ctx.Provider value={{ open, toggle: () => setOpen((o) => !o), id }}>
