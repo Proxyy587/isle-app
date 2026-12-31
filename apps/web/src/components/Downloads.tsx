@@ -55,7 +55,7 @@ export function Installer({ os }: { os: Sys }) {
   if (os === "mac") return (
     <div className="mw" key="mac"><div className="mw-bar"><i /><i /><i /><span>Isle</span></div>
       <div className="mw-in"><img src="/assets/installer.webp" width={760} height={480} alt="The Mac installer window: drag Isle to Applications" />
-        <span className="mw-app"><img src="/assets/icon-256.webp" width={128} height={128} alt="" />Isle</span>
+        <span className="mw-app"><img src="/assets/icon-256.webp" width={128} height={128} alt="" /><b>Isle</b></span>
         <span className="mw-dir"><svg viewBox="0 0 128 128" aria-hidden="true"><path d="M8 34a10 10 0 0 1 10-10h28a10 10 0 0 1 7 3l8 8h49a10 10 0 0 1 10 10v54a10 10 0 0 1-10 10H18a10 10 0 0 1-10-10z" fill="#4fb0ea" /><path d="M8 48h112v51a10 10 0 0 1-10 10H18a10 10 0 0 1-10-10z" fill="#7cccf6" /><path d="M64 60 47 92M64 60l17 32M52 83h24" fill="none" stroke="#3a97d3" strokeWidth="6" strokeLinecap="round" /></svg>Applications</span><Pointer className="in" /></div></div>);
   if (os === "win") return (
     <div className="ww" key="win"><div className="ww-bar"><img src="/assets/icon-256.webp" width={18} height={18} alt="" />Isle Setup<span aria-hidden="true">&#x2013;&ensp;&#x25A1;&ensp;&#x2715;</span></div>
