@@ -54,9 +54,9 @@ function Remind() {
     <Island show={t ? "ring" : "shut"} w={t ? 270 : 170}>{t ? <div className="rings"><i className="bi">{icons.bell}</i><h4>Call Sam</h4><div className="i-keys"><span className={`i-key${t === 2 ? " hit" : ""}`}>Done</span><span className="i-key dim">In 10 min</span></div></div> : <div className="mini shut" />}</Island>
     <div className="big-time">{t ? "5:00" : "4:59"}</div></Card>;
 }
-const WHERE = ["Mac with a notch", "Windows", "Linux", "Any screen"];
+const WHERE = ["MacBook", "Windows", "Linux"];
 function Anywhere() {
-  const [ref, t] = useBeat<HTMLLIElement>([2400, 2000, 2000, 2000], 1);
+  const [ref, t] = useBeat<HTMLLIElement>([2400, 2400, 2400], 1);
   return <li ref={ref} className="card w6 pages any"><div><h3>no notch? it floats.</h3><p>on Windows, Linux and any other screen, Isle is a small black capsule at the top. point at it and it opens.</p>
     <ul>{WHERE.map((w, k) => <li key={w} className={k === t ? "on" : ""}>{w}</li>)}</ul></div>
     <div className="scene" aria-hidden="true"><Land small light="dusk" x="66%" /><Island show={t ? "cap" : "notch"} w={t ? 270 : 230} float={t > 0}><div className="mini"><i className="disc" /><span>{t ? "Midnight Run" : ""}</span><i className="eq"><b /><b /><b /><b /></i></div></Island></div></li>;

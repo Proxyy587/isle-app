@@ -32,7 +32,7 @@ export default function Home() {
         <Talk />
         <Day />
         <Tools />
-        <section><div className="wrap"><div className="two"><h2>on your screen in a minute.</h2></div><ol className="steps">{STEPS.map(([h, p], i) => <li key={h}><b>{i + 1}</b><h3>{h}</h3><p>{p}</p></li>)}</ol></div></section>
+        <section><div className="wrap"><div className="two"><h2>on your screen in a minute.</h2><p>you do this once. after that, it updates itself.</p></div><ol className="steps">{STEPS.map(([h, p], i) => <li key={h}><b>{i + 1}</b><h3>{h}</h3><p>{p}</p></li>)}</ol></div></section>
         <section id="faq"><div className="wrap ask-all"><div className="ask-head"><h2>questions.</h2><p>something else? <FeedbackLink>ask us</FeedbackLink></p></div><Faq items={FAQ} /></div></section>
         <GetIsle />
       </main>
