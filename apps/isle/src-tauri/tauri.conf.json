@@ -53,21 +53,27 @@
     "category": "Utility",
     "shortDescription": "A notch for macOS, Windows and Linux",
     "linux": {},
+    "windows": {
+      "nsis": {
+        "sidebarImage": "nsis/sidebar.bmp",
+        "headerImage": "nsis/header.bmp"
+      }
+    },
     "macOS": {
       "minimumSystemVersion": "10.15",
       "dmg": {
         "background": "dmg/background.tiff",
         "windowSize": {
-          "width": 660,
-          "height": 428
+          "width": 760,
+          "height": 508
         },
         "appPosition": {
-          "x": 180,
-          "y": 182
+          "x": 230,
+          "y": 200
         },
         "applicationFolderPosition": {
-          "x": 480,
-          "y": 182
+          "x": 530,
+          "y": 200
         }
       }
     }
