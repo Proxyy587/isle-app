@@ -42,7 +42,7 @@ export function Feedback({ open, onOpenChange, kind, setKind }: { open: boolean;
             <div className="fbf-done" role="status">{icons.check}<h3>Thank you</h3><DialogDescription>{mailed ? "We read everything, and will write if we have an answer." : "We read everything."}</DialogDescription><DialogClose asChild><Button size="sm">Close</Button></DialogClose></div>
           ) : (<>
             <DialogDescription className="fbf-lead">It goes straight to the people who make Isle.</DialogDescription>
-            <div className="fbf-kinds" role="radiogroup" aria-label="What is it about?">
+            <div className="pills fbf-kinds" role="radiogroup" aria-label="What is it about?">
               {KINDS.map((k, i) => <button key={k.id} type="button" role="radio" aria-checked={k.id === kind} tabIndex={k.id === kind ? 0 : -1} disabled={busy} onClick={() => setKind(k.id)} onKeyDown={(e) => pick(e, i)}>{k.name}</button>)}
             </div>
             <div className={`fbf-box${over ? " over" : ""}`}>

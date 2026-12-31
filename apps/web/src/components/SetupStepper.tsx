@@ -16,8 +16,8 @@ const OPEN: Record<Os, string> = {
 };
 const MEET: Record<Os, [string, string]> = {
   mac: ["Hover the notch to open Isle, or press Control Option Space. Hover away and it tucks itself back.", "Isle has no Dock icon and no window. Quit it from the menu bar."],
-  win: ["Point at the top centre of your screen and the island drops down. Move away and it goes.", "There is no notch, so Isle uses the middle of the top edge."],
-  linux: ["Point at the top centre of your screen and the island drops down. Move away and it goes.", "There is no notch, so Isle uses the middle of the top edge."],
+  win: ["A small black capsule floats at the top of your screen. Point at it and it opens. Move away and it closes.", "There is no notch, so Isle makes its own."],
+  linux: ["A small black capsule floats at the top of your screen. Point at it and it opens. Move away and it closes.", "There is no notch, so Isle makes its own."],
 };
 
 const FILE: Record<Os, [string, string]> = { mac: ["macOS", "Isle_2.0.0_aarch64.dmg"], win: ["Windows", "Isle_2.0.0_x64-setup.exe"], linux: ["Linux", "Isle_2.0.0_amd64.AppImage"] };
@@ -75,8 +75,8 @@ export function SetupStepper() {
   return (
     <div className="sx">
       <div className="sx-list">
-        <div className="sx-os" role="tablist" aria-label="Your system">
-          {OSES.map(([k, l]) => <button key={k} role="tab" aria-selected={os === k} className={os === k ? "on" : ""} onClick={() => setOs(k)}><span className="bi" style={{ display: "inline-flex", verticalAlign: "-3px", marginRight: 6 }}>{k === "mac" ? icons.mac : k === "win" ? icons.win : icons.lin}</span>{l}</button>)}
+        <div className="pills sx-os" role="tablist" aria-label="Your system">
+          {OSES.map(([k, l]) => <button key={k} role="tab" aria-selected={os === k} className={os === k ? "on" : ""} onClick={() => setOs(k)}><span className="bi">{k === "mac" ? icons.mac : k === "win" ? icons.win : icons.lin}</span>{l}</button>)}
         </div>
         <ol>
           {steps.map((s, i) => (
