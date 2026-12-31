@@ -15,7 +15,8 @@
 @media(max-width:1239px){
   .hero{width:calc(100% - 24px);margin:var(--bar) auto 0;border-radius:var(--r-l);min-height:min(calc(100svh - var(--bar) - 12px),900px)}
 }
-@media(max-width:1099px){.hero{min-height:0;padding-bottom:min(330px,54vw)}.hero-say{margin:0 auto}}
+@media(min-width:960px) and (max-width:1239px){.hero-say{padding-top:22px}.hero{padding-bottom:160px}}
+@media(max-width:959px){.hero{min-height:0;padding-bottom:min(330px,54vw)}.hero-say{margin:0 auto}}
 @media(max-width:700px){.hero{border-radius:26px;padding-inline:14px;min-height:0}.live{margin-inline:-8px}.hero-say{margin:0}}
 
 /* what it is in one breath, with small islands among the words */
