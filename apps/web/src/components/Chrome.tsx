@@ -7,7 +7,7 @@ import { Bar } from "./Bar";
 
 const LINKS = [["Features", "/#features"], ["Voice", "/#voice"], ["Setup", "/setup"], ["Changelog", "/changelog"]] as const;
 
-const Logo = () => <Link className="logo" href="/" aria-label="Isle home"><img src="/assets/logo.webp" alt="" width="30" height="30" />isle</Link>;
+const Logo = () => <Link className="logo" href="/" aria-label="Isle home"><img src="/assets/logo.webp" alt="" width="30" height="30" />Isle</Link>;
 
 /** One quiet bar, the same on every page: the name, the pages in the middle, the download. */
 export function Nav({ current }: { current?: string }) {

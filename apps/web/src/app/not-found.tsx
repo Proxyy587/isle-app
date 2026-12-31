@@ -5,7 +5,7 @@ import { icons } from "@/components/Icons";
 
 export const metadata: Metadata = { title: "Page not found", robots: { index: false, follow: false } };
 
-const GO: [string, string, string][] = [["/", "Home", "What Isle does, running live."], ["/download/", "Download", "Mac, Windows and Linux."], ["/setup/", "Setup", "Five steps from download to your first agent."], ["/pricing/", "Pricing", "Free, with every feature."]];
+const GO: [string, string, string][] = [["/", "Home", "What Isle does, running live."], ["/download/", "Download", "Mac, Windows and Linux."], ["/setup/", "Setup", "Five steps, on every system."], ["/pricing/", "Pricing", "Free, with every feature."]];
 
 export default function NotFound() {
   return (

@@ -37,7 +37,7 @@ iframe{border:0;background:transparent;color-scheme:normal}
 :root{--page:calc(min(100%,1216px) - 2*var(--pad))}
 .wrap{max-width:1216px;margin:0 auto;padding-inline:var(--pad)}
 h1,h2,h3{text-wrap:balance}
-h1,h2,h3,h4{font-family:var(--head);font-weight:600;letter-spacing:-.018em}h1,h2{text-transform:lowercase}
+h1,h2,h3,h4{font-family:var(--head);font-weight:600;letter-spacing:-.018em}
 h1{font-size:clamp(52px,7.4vw,96px);line-height:.98;letter-spacing:-.04em}
 h2{font-size:clamp(38px,4.7vw,60px);line-height:1.04;letter-spacing:-.034em}
 h3{font-size:20px;line-height:1.3;letter-spacing:-.02em}
@@ -54,12 +54,9 @@ section{padding-top:var(--gap)}
 section[id]{scroll-margin-top:calc(var(--bar) + 44px - var(--gap))}#get{scroll-margin-top:0}
 .head{display:grid;justify-items:center;gap:20px;text-align:center;margin-bottom:var(--under)}
 .head h2{max-width:16ch}.head>p,.hero-line,.phead p{text-wrap:balance}.head>p{color:var(--ink2);max-width:33em;font-size:18px}
-.split-2{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.5fr);gap:32px clamp(32px,6vw,96px);align-items:start}
-.split-2 h2{max-width:12ch}.split-2 .fine{margin-top:20px}
-@media(max-width:860px){.split-2{grid-template-columns:1fr}}
 
 /* buttons: one flat shape */
-.btn{display:inline-flex;align-items:center;justify-content:center;gap:9px;height:54px;padding:0 26px;border:0;border-radius:999px;white-space:nowrap;background:var(--btn);color:var(--btn-ink);font:600 17px/1 var(--font);text-decoration:none;text-transform:lowercase}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:9px;height:54px;padding:0 26px;border:0;border-radius:999px;white-space:nowrap;background:var(--btn);color:var(--btn-ink);font:600 17px/1 var(--font);text-decoration:none}
 .btn:hover{background:var(--btn-hi)}
 .btn.sm{height:42px;padding:0 20px;font-size:15px}
 .btn.ghost{background:var(--card);color:var(--ink)}.btn.ghost:hover{background:var(--line)}.plats .btn.ghost{background:var(--sheet)}
@@ -93,7 +90,6 @@ section[id]{scroll-margin-top:calc(var(--bar) + 44px - var(--gap))}#get{scroll-m
 .nav .logo{justify-self:start}.nav-end{display:flex;align-items:center}
 .links{display:flex}
 .links :is(a,button){font-size:15px;font-weight:500;letter-spacing:-.01em;color:var(--ink2);text-decoration:none;padding:8px 12px;border-radius:99px;white-space:nowrap;transition:color .2s}.links :is(a,button):hover,.links a[aria-current]{color:var(--ink)}
-.links :is(a,button),.foot h3{text-transform:lowercase}
 .nav .menu{display:none}
 @media(max-width:760px){
   .nav>nav{grid-template:56px/1fr auto auto;row-gap:0}.nav .links{display:none}
@@ -111,7 +107,7 @@ section[id]{scroll-margin-top:calc(var(--bar) + 44px - var(--gap))}#get{scroll-m
 @keyframes dlg{from{opacity:0;transform:translateY(10px) scale(.98)}}@keyframes fade{from{opacity:0}}
 .dlg-in{padding:26px}
 .dlg-head{display:flex;justify-content:space-between;align-items:center;margin-bottom:18px}
-.dlg-head h3{font:600 32px/1.05 var(--head);letter-spacing:-.025em;text-transform:lowercase}
+.dlg-head h3{font:600 32px/1.05 var(--head);letter-spacing:-.025em}
 .dlg.small p{color:var(--ink2);margin-bottom:22px}.dlg-actions{display:flex;gap:8px;flex-wrap:wrap}
 .x{width:36px;height:36px;border-radius:50%;background:var(--card);display:grid;place-items:center}.x:hover{background:var(--line)}
 .plats{display:grid;gap:8px}.plats li{display:grid;grid-template-columns:auto 1fr auto;gap:16px;align-items:center;padding:14px 14px 14px 18px;border-radius:var(--r);background:var(--card)}
@@ -119,22 +115,25 @@ section[id]{scroll-margin-top:calc(var(--bar) + 44px - var(--gap))}#get{scroll-m
 .plats b{display:block;font-weight:600}.plats div span{color:var(--ink2);font-size:14px;display:block;line-height:1.35}
 .dlg-all{display:block;margin-top:16px;font-size:15px}
 
-/* questions */
-.qa{border-top:1px solid var(--line)}.qa:last-child{border-bottom:1px solid var(--line)}
-.qa .q{width:100%;display:flex;justify-content:space-between;align-items:center;gap:24px;padding:clamp(20px,1.8vw,24px) 0;font:600 clamp(19px,1.6vw,22px)/1.3 var(--head);letter-spacing:-.012em}
-.qa .q::after{content:"";flex:none;width:11px;height:11px;margin-right:6px;border-right:2px solid;border-bottom:2px solid;transform:translateY(-2px) rotate(45deg);transition:transform .35s var(--ease)}
-.qa.open .q::after{transform:translateY(2px) rotate(225deg)}
+/* questions: a soft card each, with a plus that turns into a cross */
+.faq{display:grid;gap:10px;max-width:860px;margin-inline:auto}
+.qa{border-radius:22px;background:var(--card)}
+.qa .q{width:100%;display:flex;justify-content:space-between;align-items:center;gap:24px;padding:22px 26px;border-radius:22px;font:600 clamp(18px,1.6vw,21px)/1.3 var(--head);letter-spacing:-.012em}
+.qa .q::after{content:"";flex:none;width:18px;height:18px;background:linear-gradient(currentColor,currentColor) center/100% 2px no-repeat,linear-gradient(currentColor,currentColor) center/2px 100% no-repeat;transition:rotate .35s var(--ease)}
+.qa.open .q::after{rotate:45deg}
 .ans{display:grid;grid-template-rows:0fr;visibility:hidden;transition:grid-template-rows .38s var(--ease),visibility .38s}
 .qa.open .ans{grid-template-rows:1fr;visibility:visible}
-.ans>div{overflow:hidden;min-height:0}.ans p{color:var(--ink2);padding-bottom:30px;max-width:34em;font-size:17px;line-height:1.6}
+.ans>div{overflow:hidden;min-height:0}.ans p{color:var(--ink2);padding:0 26px 26px;max-width:40em;font-size:17px;line-height:1.6}
 
-/* closing call: the island */
+/* the end of the page: the shore. The lighthouse is 421 dots from the left of the picture, the hill beside it 52 up */
 .get{padding-top:var(--gap)}
-.get-sea{position:relative;isolation:isolate;overflow:hidden;width:var(--page);margin:0 auto var(--gap);border-radius:var(--r-l);min-height:clamp(560px,52vw,680px);display:flex;flex-direction:column;align-items:center;padding:clamp(48px,5vw,68px) 20px 0;text-align:center;color:#10131f}
-.get-sea{container-type:inline-size}.get-sea .land{--y:42;--x:min(0px,calc(86cqw - 421*var(--u)))}
-@media(max-width:860px){.get-sea{min-height:660px}}@media(max-width:560px){.get-sea .land{--u:2px}}
-.get-sea h2{margin-top:20px;font-size:clamp(42px,8vw,104px);line-height:.98;letter-spacing:-.042em}
-.get-sea p{margin:16px 0 26px;max-width:26em;font-size:18px;color:#10131f}.get-sea .btn.ghost{background:#fff;color:#10131f}.get-sea .btn:not(.ghost){background:#10131f;color:#fff}
+.shore{container-type:inline-size;position:relative;isolation:isolate;overflow:hidden;width:var(--page);height:clamp(520px,50vw,620px);margin:0 auto var(--gap);border-radius:var(--r-l);color:#fff}
+.shore .land{--y:42;--x:min(0px,calc(84cqw - 421*var(--u)))}
+/* the moon would be behind the words: a patch of its own sky lies over it */
+.shore .land::after{content:"";position:absolute;left:calc(var(--x) + 192*var(--u));bottom:calc(136*var(--u));width:calc(27*var(--u));height:calc(27*var(--u));border-radius:50%;background:#4d6fbb}
+.shore-say{position:relative;max-width:34em;padding:clamp(28px,5vw,64px)}.shore-say h2{font-size:clamp(46px,7.4vw,96px);line-height:.98;letter-spacing:-.042em}.shore-say p{margin:18px 0 28px;max-width:21em;font-size:clamp(18px,1.6vw,20px)}.shore .split{justify-content:flex-start}.shore .btn:not(.ghost){background:#fff;color:#10131f}.shore .btn.ghost{background:#2b3f86;color:#fff}
+.onhill{position:absolute;left:calc(min(421*var(--u),84cqw) - 62*var(--u));bottom:calc(43*var(--u))}
+@media(max-width:860px){.shore{height:680px}}@media(max-width:560px){.shore{--u:2px;height:640px}}
 
 /* feedback: the dialog */
 .fbf-add:focus-visible{outline:3px solid var(--ink);outline-offset:-5px}

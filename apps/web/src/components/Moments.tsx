@@ -19,7 +19,7 @@ function Music() {
 
 const Meetings = () => <><Top icon={icons.cal} name="Your day" end={<time>10:41</time>} />
   <div className="i-lead"><div><h4>Design review</h4><p>Starts in 4 minutes</p></div><span className="i-key">Join</span></div>
-  <ul className="i-rows"><li><time>1:00</time>Lunch with Sam</li><li><time>3:30</time>Team call</li><li><time>5:00</time>Send the invoice</li></ul></>;
+  <ul className="i-rows"><li><time>1:00</time>Lunch with Noor</li><li><time>3:30</time>Team call</li><li><time>5:00</time>Send the invoice</li></ul></>;
 
 function Timers() {
   const [s, setS] = useState(1472); useEffect(() => { if (still()) return; const id = setInterval(() => setS((x) => (x > 1 ? x - 1 : 1500)), 1000); return () => clearInterval(id); }, []);
@@ -46,7 +46,7 @@ const Voice = () => { const said = { q: [["Turn these photos into one PDF", "Mad
   return <Heard said={said} t={t} />; };
 
 const Morning = () => <><Top icon={icons.cal} name="Your day" end={<span className="i-dim">Good morning</span>} />
-  <ul className="i-rows big"><li><time>9:30</time>Standup<span className="i-key">Join</span></li><li><time>1:00</time>Lunch with Sam</li><li><i className="box" />Send the invoice<em>Today</em></li></ul></>;
+  <ul className="i-rows big"><li><time>9:30</time>Standup<span className="i-key">Join</span></li><li><time>1:00</time>Lunch with Noor</li><li><i className="box" />Send the invoice<em>Today</em></li></ul></>;
 const Night = () => <Heard said={{ q: [["Wake me up at seven.", "Alarm at 7:00 AM"]] }} t={99} />;
 
 export const MOMENTS = {

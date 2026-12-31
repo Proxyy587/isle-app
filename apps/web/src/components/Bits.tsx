@@ -1,7 +1,7 @@
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "./ui/accordion";
 
 export function Faq({ items }: { items: [string, string][] }) {
-  return <Accordion>{items.map(([q, a], k) => <AccordionItem key={q} first={!k}><AccordionTrigger>{q}</AccordionTrigger><AccordionContent>{a}</AccordionContent></AccordionItem>)}</Accordion>;
+  return <Accordion className="faq">{items.map(([q, a], k) => <AccordionItem key={q} first={!k}><AccordionTrigger>{q}</AccordionTrigger><AccordionContent>{a}</AccordionContent></AccordionItem>)}</Accordion>;
 }
 
 export const Ruled = ({ items }: { items: [string, string][] }) => (
