@@ -6,6 +6,8 @@ Format: `- **Area:** what you can do now.` Use Added / Changed / Fixed. No inter
 
 ## Unreleased
 
+## 2.0.5 - 2026-12-31
+
 ### Added
 - **Skipper:** the voice mode has a new name and a tab of its own. Type what you want or press the microphone. “Hey Skipper” works, and so does “Hey Isle”.
 - **Help with something big:** say “I have a physics exam on Friday” and Skipper first asks what it needs to know, such as the syllabus and what you find hard. Then it writes your notes as a PDF and makes a to-do list with a day for each part. The same goes for a trip, an interview or a deadline.
@@ -23,11 +25,11 @@ Format: `- **Area:** what you can do now.` Use Added / Changed / Fixed. No inter
 - **Always open on one screen:** choose what you see each time you open Isle, or just the music player. Settings, Opening.
 - **Smart paste:** press ⌥V in any text field and Isle finds which of your last copies belongs there, and pastes it. When it is not sure, a short list opens in the notch: press 1 to 6, or click. ⌥⇧V does the same for pictures. On Windows it is Ctrl+Alt+P. Your AI model can help choose, or nothing leaves your computer: you decide the first time. What looks like a password, key or card number is never sent. Settings, Clipboard.
 - **Send feedback:** tell us about an idea or a problem from Isle itself, with up to four pictures and an email if you want an answer. There is a button for it at the top of the island, a section in Settings, and is in the search, the tray menu and on the website.
-- **Reminders:** say or type “remind me to call Sam at 5” and Isle tells you at 5, with a sound. It drops down from the notch with Done and In 10 min, stays until you answer, and rings again if you miss it. Seconds work too: “in 30 seconds”. A reminder you missed while the computer was off comes when it is back.
-- **Rules:** “when my battery hits 30%, tell me to plug in”, “every weekday at 9, open Slack and Notes”, “when my AirPods connect, play music”. The new Rules widget lists them, each with a switch. A rule never sends, deletes or closes anything.
+- **Reminders:** say or type “remind me to water the plants at 6” and Isle tells you at 6, with a sound. It drops down from the notch with Done and In 10 min, stays until you answer, and rings again if you miss it. Seconds work too: “in 30 seconds”. A reminder you missed while the computer was off comes when it is back.
+- **Rules:** “when my battery drops to 25%, say it is charger time”, “every weekday at 9, open Slack and Notes”, “when my headphones connect, open Spotify”. The new Rules widget lists them, each with a switch. A rule never sends, deletes or closes anything.
 - **Your day:** a widget with your meetings, reminders and tasks in one line of time. “Brief me” reads it out, “recap my day” says what you got done, and the first time you use your computer in the morning it says in a few words what is ahead.
 - **Deep work:** “deep work for 50 minutes” starts the focus timer and keeps notices away until it is over. Reminders and alarms still come through.
-- **Ask without a model:** “100 dollars in rupees”, “weather in Mumbai”, “put lunch with Sam on Thursday at 1” and “run my morning shortcut” (Mac) work at once, with no AI model chosen.
+- **Ask without a model:** “fifty euros in dollars”, “weather in Lisbon”, “put a haircut on Friday at 3” and “run my bedtime shortcut” (Mac) work at once, with no AI model chosen.
 - **Finished downloads:** a notice when a download is done, with one click to show the file. Turn it on in Settings, Your day.
 - **To-dos with days:** tasks can have a day, and the next one comes first.
 
