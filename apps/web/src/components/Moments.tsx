@@ -12,14 +12,14 @@ function Music() {
   const [n, setN] = useState(1);
   useEffect(() => { if (still()) return; const id = setInterval(() => setN((x) => (x + 1) % LINES.length), 2600); return () => clearInterval(id); }, []);
   return <><Top icon={icons.music} name="Now playing" end={<Bars />} />
-    <div className="i-song"><div className="i-art"><Land light="dusk" px={2} x="74%" /></div>
+    <div className="i-song"><div className="i-art"><Land light="dusk" small x="71%" /></div>
       <div><h4>Midnight Run</h4><p>North Pier</p><div className="i-lyr" aria-hidden="true"><div style={{ translate: `0 ${-n * 30}px` }}>{LINES.map((l, k) => <span key={l} className={k === n ? "on" : ""}>{l}</span>)}</div></div></div></div>
     <div className="i-bar"><i /></div></>;
 }
 
 const Meetings = () => <><Top icon={icons.cal} name="Your day" end={<time>10:41</time>} />
   <div className="i-lead"><div><h4>Design review</h4><p>Starts in 4 minutes</p></div><span className="i-key">Join</span></div>
-  <ul className="i-rows"><li><time>1:00</time>Lunch with Sam</li><li><time>3:30</time>Team call</li></ul></>;
+  <ul className="i-rows"><li><time>1:00</time>Lunch with Sam</li><li><time>3:30</time>Team call</li><li><time>5:00</time>Send the invoice</li></ul></>;
 
 function Timers() {
   const [s, setS] = useState(1472); useEffect(() => { if (still()) return; const id = setInterval(() => setS((x) => (x > 1 ? x - 1 : 1500)), 1000); return () => clearInterval(id); }, []);
