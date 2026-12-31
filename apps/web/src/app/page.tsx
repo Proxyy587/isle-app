@@ -1,11 +1,11 @@
-import { Bento, Talk } from "@/components/Bento";
+import { Bento } from "@/components/Bento";
 import { Footer, Nav } from "@/components/Chrome";
 import { Faq } from "@/components/Bits";
 import { Day } from "@/components/Day";
 import { FeedbackLink } from "@/components/Feedback";
 import { GetIsle } from "@/components/GetIsle";
 import { Hero } from "@/components/Hero";
-import { Say } from "@/components/Say";
+import { Voice } from "@/components/Voice";
 
 const FAQ: [string, string][] = [
   ["How do I open it?", "Hover the notch, or on a Mac press Control Option Space. Click away or press Escape to close it."],
@@ -18,23 +18,20 @@ const FAQ: [string, string][] = [
   ["Is it really free?", "Yes. It is open source, with no account and no locked features, and it updates itself."],
 ];
 
-const STEPS: [string, string][] = [["download it", "one file for Mac, Windows or Linux. no account, no email."], ["let it in", "your computer asks once whether you trust it. say yes."], ["point at the notch", "or at the top of the screen. that is all there is to learn."]];
-
 export default function Home() {
   return (
-    <div className="low">
+    <>
       <Nav />
       <main id="top">
         <Hero />
-        <Say />
+        <p className="with wrap">Works with <b>Spotify</b>, <b>Apple Music</b>, <b>Google Meet</b>, <b>Zoom</b>, <b>Teams</b>, <b>Claude Code</b>, <b>Codex</b> and <b>Gemini CLI</b>.</p>
         <Bento />
-        <Talk />
+        <Voice />
         <Day />
-        <section><div className="wrap"><div className="two"><h2>on your screen in a minute.</h2></div><ol className="steps">{STEPS.map(([h, p], i) => <li key={h}><b>0{i + 1}</b><h3>{h}</h3><p>{p}</p></li>)}</ol></div></section>
-        <section id="faq"><div className="wrap ask-all"><div className="ask-head"><h2>questions.</h2><p>something else? <FeedbackLink>ask us</FeedbackLink></p></div><Faq items={FAQ} /></div></section>
+        <section id="faq"><div className="wrap faq"><h2 className="loud">Fair questions.</h2><Faq items={FAQ} /><p>Something else? <FeedbackLink>Ask us</FeedbackLink></p></div></section>
         <GetIsle />
       </main>
       <Footer />
-    </div>
+    </>
   );
 }

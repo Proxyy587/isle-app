@@ -1,5 +1,5 @@
-<!doctype html><!-- Isle's landscape: a small green island with a lighthouse, drawn from nothing by this page. Our own; no photo in it.
-     render(2200, 1320, 0 | 1 | 2) in the console gives day, dusk or night as a PNG; public/assets/land holds them as WebP, whole and at half size (-s). -->
+<!doctype html><!-- Isle's landscape: a small green island in the sea, drawn from nothing by this page. Our own; no photo in it.
+     render(1920, 1080, 0 | 1 | 2) in the console gives day, dusk or night as a PNG; pixels.py turns the three into dots. -->
 <canvas id=c></canvas><script id=f type=x>#version 300 es
 precision highp float; out vec4 o; uniform vec2 R, off; uniform float light; // 0 day, 1 dusk, 2 night
 float h1(vec3 p){p=fract(p*.3183099+.1);p*=17.;return fract(p.x*p.y*p.z*(p.x+p.y+p.z));}
@@ -26,16 +26,16 @@ vec4 clouds(vec3 ro,vec3 rd,float jit,int steps){if(rd.y<.012)return vec4(0,0,0,
  for(int i=0;i<140;i++){if(i>=steps||T<.015)break;vec3 p=ro+rd*(a+(float(i)+jit)*ds);float d=dens(p,6);if(d>.002){float s=0.;for(int k=1;k<6;k++)s+=dens(p+SUN*float(k)*62.,4);float sh=exp(-s*1.05)*.86+exp(-s*.22)*.2;float h=(p.y-LO)/(HI-LO);
    vec3 amb=light<.5?mix(vec3(.50,.60,.76),vec3(.86,.92,1.),h):light<1.5?mix(vec3(.34,.22,.40),vec3(.56,.36,.50),h):mix(vec3(.018,.03,.075),vec3(.05,.075,.16),h);
    vec3 c=amb*.78+SC*sh*ph*(light<.5?.72:light<1.5?1.05:.9);float e=exp(-d*ds*.0125);L+=T*(1.-e)*c;T*=e;}}
- float far=smoothstep(3500.,17000.,a);L=mix(L,hor*(1.-T),far*.85);return vec4(L,T);}
+ float up=smoothstep(.36,.15,rd.y);L*=up;T=mix(1.,T,up);float far=smoothstep(3500.,17000.,a);L=mix(L,hor*(1.-T),far*.85);return vec4(L,T);}
 // the land: a low green island with a sandy foot, and a lighthouse on it
 float hill(vec2 p,int n){vec2 q=p-vec2(62.,235.);float r=length(q*vec2(.62,1.));float m=exp(-r*r/(2.*38.*38.))*25.;vec2 q2=p-vec2(118.,246.);m+=exp(-dot(q2*vec2(.5,1.),q2*vec2(.5,1.))/(2.*30.*30.))*15.;vec2 q3=p-vec2(8.,232.);m+=exp(-dot(q3*vec2(.55,1.),q3*vec2(.55,1.))/(2.*24.*24.))*7.;
  return m-4.2+(fbm(vec3(p*.045,1.),n)-.5)*8.5*smoothstep(1.,14.,m)+(n>5?(fbm(vec3(p*.6,4.),3)-.5)*.55:0.);}
 vec2 LP=vec2(76.,228.);
 float house(vec3 p,out int id){float g=hill(LP,4);vec3 q=p-vec3(LP.x,g,LP.y);float r=mix(2.5,1.65,clamp(q.y/19.,0.,1.));float d=max(length(q.xz)-r,abs(q.y-9.)-10.);id=1;float w=max(length(q.xz)-2.5,abs(q.y-19.3)-.35);if(w<d){d=w;id=2;}w=max(length(q.xz)-1.25,abs(q.y-21.)-1.5);if(w<d){d=w;id=3;}w=max(length(q.xz)-mix(1.9,.1,clamp((q.y-22.5)/1.9,0.,1.)),abs(q.y-23.4)-.95);if(w<d){d=w;id=2;}
- vec3 b=q-vec3(-9.,1.6,1.);vec3 bb=abs(b)-vec3(4.2,2.6,2.8);w=length(max(bb,0.))+min(max(bb.x,max(bb.y,bb.z)),0.);if(w<d){d=w;id=4;}
+ d=1e3;vec3 b=q-vec3(-9.,1.6,1.);vec3 bb=abs(b)-vec3(4.2,2.6,2.8);w=length(max(bb,0.))+min(max(bb.x,max(bb.y,bb.z)),0.);if(w<d){d=w;id=4;}
  vec3 rf=b-vec3(0.,2.5,0.);w=max(max(abs(rf.x)-4.7,-rf.y),dot(vec2(abs(rf.z),rf.y),normalize(vec2(.75,1.)))-1.95);if(w<d){d=w;id=2;}return d;}
 float wave(vec2 p,float far){float s=0.;s+=(fbm(vec3(p*vec2(.035,.07),light),4)-.5)*1.5;s+=(fbm(vec3(p*vec2(.16,.30),5.),4)-.5)*.42;s+=(fbm(vec3(p*vec2(.75,1.3),8.),3)-.5)*.10;return s*far;}
-vec3 shade(vec2 px){vec2 u=(px-.5*R)/R.y;vec3 ro=vec3(0.,11.,0.),rd=normalize(vec3(u.x*1.05,u.y*1.05+.205,1.));float j=h1(vec3(px,3.));vec3 col;
+vec3 shade(vec2 px){vec2 u=(px-.5*R)/R.y;vec3 ro=vec3(-30.,11.,0.),rd=normalize(vec3(u.x*1.65,u.y*1.65+.48,1.));float j=h1(vec3(px,3.));vec3 col;
  // land and house
  float t=120.;bool hit=false;int id=0;if(rd.y<.2){for(int i=0;i<420;i++){vec3 p=ro+rd*t;int k;float hs=house(p,k),a=p.y-hill(p.xz,4);float d=min(hs,a*.55);if(d<.012*t*.02){hit=true;id=hs<a*.55?k:0;break;}t+=max(d*.75,.02);if(t>420.)break;}}
  float ts=rd.y<0.?-ro.y/rd.y:1e9;vec3 fogc=mix(hor,sky(normalize(vec3(rd.x,.02,rd.z))),.5);
@@ -44,7 +44,7 @@ vec3 shade(vec2 px){vec2 u=(px-.5*R)/R.y;vec3 ro=vec3(0.,11.,0.),rd=normalize(ve
     float bush=smoothstep(.52,.62,fbm(vec3(p.xz*.30,7.),5))*(1.-sand);alb=mix(alb,vec3(.045,.10,.025),bush*.85);}
   else if(id==1||id==4){alb=vec3(.86,.84,.79);if(id==1){float y=p.y-hill(LP,4);if((y>4.8&&y<9.3)||(y>13.4&&y<17.3))alb=vec3(.70,.13,.09);}}else if(id==2)alb=id==2?vec3(.42,.10,.07):alb;else alb=light>.5?vec3(1.):vec3(.35,.45,.5);
   float sh=1.;for(int i=1;i<26;i++){vec3 q=p+n*.12+SUN*float(i*i)*.09;int k;float d=min(house(q,k),q.y-hill(q.xz,4));sh=min(sh,clamp(.5+d*5./(1.+float(i)*.35),0.,1.));}
-  vec3 amb=mix(hor,zen,.45)*(light<.5?.95:light<1.5?.8:1.15);col=alb*(SC*1.5*max(dot(n,SUN),0.)*sh+amb*(.55+.45*n.y)+vec3(.10,.09,.05)*(light<.5?1.:0.));if(id==3&&light>.5)col=vec3(1.6,1.25,.7);
+  vec3 amb=(light>.5&&light<1.5?vec3(.62,.60,.78):mix(hor,zen,.45))*(light<.5?.95:light<1.5?1.25:1.15);col=alb*(SC*1.5*max(dot(n,SUN),0.)*sh+amb*(.55+.45*n.y)+vec3(.10,.09,.05)*(light<.5?1.:0.));if(id==3&&light>.5)col=vec3(1.6,1.25,.7);
   col=mix(col,fogc,1.-exp(-t*(light<.5?.00085:.0011)));}
  else if(ts<1e8){vec3 p=ro+rd*ts;float e=.02+ts*.0011;float at=1./(1.+ts*.004);vec2 g=vec2(wave(p.xz+vec2(e,0.),1.)-wave(p.xz-vec2(e,0.),1.),wave(p.xz+vec2(0.,e),1.)-wave(p.xz-vec2(0.,e),1.))/(2.*e);vec3 n=normalize(vec3(-g.x*at,1.,-g.y*at));vec3 rr=reflect(rd,n);rr.y=abs(rr.y)+.01;rr=normalize(rr);
   float F=.02+.98*pow(1.-max(dot(n,-rd),0.),5.);F*=.82;vec3 rc=sky(rr);vec4 cl=clouds(p,rr,j,26);rc=rc*cl.a+cl.rgb;

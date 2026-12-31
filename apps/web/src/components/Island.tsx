@@ -1,5 +1,6 @@
 "use client";
 import { useEffect, useRef, useState, type ReactNode } from "react";
+import { Islander } from "./Islander";
 
 export const still = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
 
@@ -29,7 +30,7 @@ export function Heard({ said, t }: { said: Said; t: number }) {
   const did = said.q.filter((_, k) => { const next = words.findIndex((x) => x.k > k); return t >= (next < 0 ? words.length + 1 : next + 2); });
   return (
     <div className="heard">
-      <div className="i-top"><span className="orb" /><Bars off={!on} /></div>
+      <Islander who="skipper" px={2} />
       <p className={on ? "" : "sent"}>{words.map((x, k) => <span key={k} className={k < t ? "in" : ""}>{x.w} </span>)}</p>
       <ul>{said.q.map(([, d], k) => <li key={d} className={k < did.length ? "in" : ""}><Tick />{d}</li>)}</ul>
     </div>
