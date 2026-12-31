@@ -1,13 +1,13 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
-import { Harbour, still } from "./Harbour";
+import { still } from "./Harbour";
 
 /* What you say, piece by piece, and what each piece did. The wording is the app's own (apps/isle/src/voice/tools.ts). A sample: nothing is recorded or run. */
 const SAID: { name: string; q: [string, string][]; say: string }[] = [
-  { name: "Three things in one breath", q: [["Open Notes,", "Opened Notes"], ["set a timer for ten minutes", "Timer for 10 minutes"], ["and turn the volume down.", "Volume 38%"]], say: "Done." },
+  { name: "Three things", q: [["Open Notes,", "Opened Notes"], ["set a timer for ten minutes", "Timer for 10 minutes"], ["and turn the volume down.", "Volume 38%"]], say: "Done." },
   { name: "A reminder", q: [["Remind me to call Sam at five.", "At 5:00 PM: Call Sam"]], say: "Done." },
-  { name: "A rule for later", q: [["When my battery hits thirty percent, tell me to plug in.", "From now on: When my battery hits 30%, tell me to plug in"]], say: "Done." },
-  { name: "Work for a coding agent", q: [["Ask Claude to fix the login page in my shop.", "Claude is working in shop"]], say: "It has the task, in your terminal." },
+  { name: "A rule", q: [["When my battery hits thirty percent, tell me to plug in.", "From now on: When my battery hits 30%, tell me to plug in"]], say: "Done." },
+  { name: "Coding", q: [["Ask Claude to fix the login page in my shop.", "Claude is working in shop"]], say: "It has the task, in your terminal." },
 ];
 
 export function Voice() {
@@ -21,22 +21,21 @@ export function Voice() {
   useEffect(() => { if (t >= end) return; const id = setTimeout(() => setT(t + 1), t === 0 ? 350 : t < words.length ? 190 : 280); return () => clearTimeout(id); }, [t, end, words.length]);
   const pick = (k: number) => { setI(k); setT(still() ? 99 : 0); };
   return (
-    <section id="voice"><div className="wrap ask">
-      <div className="ask-pic"><Harbour rock={0.86} sun={0.13} boat={0.3} hour={11} />
-        <div className="say" style={{ height: h }}>
-          <div className="say-in" ref={body}>
-            <div className="say-top" aria-hidden="true"><span className="orb" /><span className={`say-wave${hearing ? "" : " off"}`}><i /><i /><i /><i /></span></div>
-            <p className={`say-q${hearing ? "" : " sent"}`}>{t ? words.slice(0, t).map((x, k) => <span key={`${i}-${k}`}>{x.w} </span>) : "Listening"}</p>
-            {did.length > 0 && <ul>{did.map(([, d]) => <li key={d}>{d}</li>)}</ul>}
-            {t >= end && <p className="say-a">{m.say}</p>}
+    <section id="voice"><div className="wrap">
+      <div className="head"><h2>It starts before you finish.</h2><p>Hold <kbd>Control</kbd> <kbd>Option</kbd> <kbd>V</kbd> and say what you want. The first part is done while you are still on the second.</p></div>
+      <div className="show">
+        <div className="pills" role="group" aria-label="Watch a request">{SAID.map((x, k) => <button key={x.name} type="button" aria-pressed={k === i} onClick={() => pick(k)}>{x.name}</button>)}</div>
+        <div className="panel low">
+          <div className="say" style={{ height: h }}>
+            <div className="say-in" ref={body}>
+              <div className="say-top" aria-hidden="true"><span className="orb" /><span className={`say-wave${hearing ? "" : " off"}`}><i /><i /><i /><i /></span></div>
+              <p className={`say-q${hearing ? "" : " sent"}`}>{t ? words.slice(0, t).map((x, k) => <span key={`${i}-${k}`}>{x.w} </span>) : "Listening"}</p>
+              {did.length > 0 && <ul>{did.map(([, d]) => <li key={d}>{d}</li>)}</ul>}
+              {t >= end && <p className="say-a">{m.say}</p>}
+            </div>
           </div>
         </div>
-      </div>
-      <div className="ask-say">
-        <h2>It starts before you finish.</h2>
-        <p>Hold <kbd>Control</kbd> <kbd>Option</kbd> <kbd>V</kbd> and talk. Simple things happen while you are still speaking. Bigger jobs go on in your apps: Isle opens, clicks and types until they are finished, asks before it sends, pays or deletes, and Escape stops it.</p>
-        <ul aria-label="Watch a request">{SAID.map((x, k) => <li key={x.name}><button type="button" aria-pressed={k === i} onClick={() => pick(k)}><span>{x.name}</span><i className="playing" aria-hidden="true" /></button></li>)}</ul>
-        <div className="write"><h3>And it types for you</h3><p>Hold <kbd>Control</kbd> <kbd>Option</kbd> <kbd>D</kbd> in any app. Your words appear as you say them, with the commas in the right place.</p></div>
+        <p className="show-line">It writes for you too. Hold <kbd>Control</kbd> <kbd>Option</kbd> <kbd>D</kbd> in any app and talk.</p>
       </div>
     </div></section>
   );
