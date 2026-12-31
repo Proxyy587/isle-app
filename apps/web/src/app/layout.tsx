@@ -1,5 +1,5 @@
 import type { Metadata, Viewport } from "next";
-import { Geist, Geist_Mono } from "next/font/google";
+import { Gabarito, Geist, Geist_Mono } from "next/font/google";
 import { SiteProvider } from "@/components/Site";
 import { SITE } from "@/lib/config";
 import "./globals.css";
@@ -7,6 +7,7 @@ import "./landing.css";
 
 // Fetched when the site is built and served with it: nothing is asked of Google while somebody reads.
 const sans = Geist({ subsets: ["latin"], weight: ["400", "500", "600"], variable: "--geist" });
+const head = Gabarito({ subsets: ["latin"], weight: ["600"], variable: "--gabarito" });
 const mono = Geist_Mono({ subsets: ["latin"], weight: ["400", "500"], variable: "--geist-mono", preload: false });
 
 export const metadata: Metadata = {
@@ -37,7 +38,7 @@ const JSON_LD = {
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="en" className={`${sans.variable} ${mono.variable}`}>
+    <html lang="en" className={`${sans.variable} ${head.variable} ${mono.variable}`}>
       <body>
         <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(JSON_LD) }} />
         <SiteProvider>{children}</SiteProvider></body>

@@ -19,7 +19,7 @@ export class Scene {
   readonly hz: number; readonly cliff: Float32Array; private v: Float32Array; private hills: Float32Array; private near: Float32Array;
   /** Size of things: 1 for a scene 150 pixels wide. */
   readonly u: number; readonly lx: number; private ly = 0;
-  constructor(readonly w: number, readonly h: number, /** how far across the lighthouse stands, 0 to 1 */ rock: number, /** and the sun or moon, and the boat */ private sunAt: number, private boatAt: number, /** words stand in the sky: it is one flat colour, and everything else stays low or beside them */ private words = false) {
+  constructor(readonly w: number, readonly h: number, /** how far across the lighthouse stands, 0 to 1 */ rock: number, /** and the sun or moon, and the boat */ public sunAt: number, public boatAt: number, /** words stand in the sky: it is one flat colour, and everything else stays low or beside them */ private words = false) {
     this.px = new Uint8Array(w * h); this.v = new Float32Array(w * h);
     const open = h, slim = w < 310, u = (this.u = words ? (slim ? Math.min(1.35, w / 150) : Math.min(w / (w < 430 ? 200 : 160), open / 116)) : Math.min(w / 150, open / 96));
     this.hz = Math.round(words ? (slim ? open - 24 * u : open * 0.83) : open * 0.68); const hz = this.hz;
