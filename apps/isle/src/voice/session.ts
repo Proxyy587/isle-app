@@ -129,7 +129,7 @@ const HUSH_MS = 330;
 /** A pause this long ends dictation that was started by a tap. */
 const PAUSE_MS = 3000;
 /** With an engine whose words are typed at every pause nobody waits for the end, so there is time to think. */
-const THINK_MS = 8000;
+const THINK_MS = 6000;
 const CHAT = /^(?:whatsapp|messages|telegram|signal|discord|slack|messenger|wechat)\b/i;
 /** "Type what I say": from here on the words go where the cursor is. */
 const DICTATE = /^(?:(?:start|begin|take|turn on|switch to)\s+)?(?:dictat(?:e|ing|ion))(?: mode| for me| here| now)?[\s.!]*$|^(?:start |begin )?(?:typ(?:e|ing)|writ(?:e|ing))(?: down)? (?:what|everything|whatever) i(?:'m| am)? (?:say|saying|speak|speaking|tell you|dictate)(?: now| here)?[\s.!]*$/i;
@@ -519,12 +519,15 @@ export class VoiceSession implements Lender {
       if (this.support && !this.support.onDevice) { this.halt(); this.again = true; this.view = { ...this.view, k: "done", heard: "" }; void this.begin(true, false); return; }
     }
     if (e.t === "partial") {
-      if (this.view.dictate && e.firm) this.typeAlong(e.firm);
+      this.whole = !!e.whole; if (this.view.dictate && e.firm) this.typeAlong(e.firm, this.whole || tokens(e.text).length > tokens(e.firm).length);
       // The same words, only written better: that is no new sign of life, so the silence goes on counting.
       if (e.text !== this.view.heard && this.view.heard && sameWords(e.text, this.view.heard)) { this.put({ heard: e.text }); if (!this.released) this.quiet(true); }
       else if (e.text !== this.view.heard) { this.partialAt = performance.now(); clearTimeout(this.restT); clearTimeout(this.dozeT); this.put({ heard: e.text, rest: false, ...(this.answer ? {} : { say: "", acts: this.led.done.length ? this.view.acts : [], ok: true }) }); this.reflex(); if (!this.released || !this.support?.sharp) this.lean(); if (this.released) this.early(); else this.quiet(); } }
     else if (e.t === "final") { clearTimeout(this.quietT); clearTimeout(this.endT); this.released = false; void this.heard(e.text || this.view.heard, e.other); }
   }
+  /** The recogniser has heard everything up to the silence, last word included. From then on silence is counted from the voice, not from when the words arrived. */
+  private whole = false;
+  private since0() { return this.whole && this.voiceAt ? Math.min(this.partialAt, this.voiceAt + 60) : this.partialAt; }
   /** The words so far, without its name and without what has been done already. */
   private words(heard = this.view.heard) { const t = stripWake(heard).rest.trim() || heard.trim(); return this.led.done.length ? left(t, this.led.done, this.known()).rest : t; }
   /** Does what is clear and harmless while they go on speaking. */
@@ -532,7 +535,7 @@ export class VoiceSession implements Lender {
     clearTimeout(this.ledT); const l = this.led, v = this.view, s = this.stage.settings;
     if (!s.voiceEarly || s.voiceGuide || l.busy || l.stuck || l.done.length >= 6 || v.k !== "listening" || v.dictate || !v.heard || this.doze || this.answer || this.job || this.swarm || this.recording || this.call || this.visiting) return;
     const n = soon(this.words(), this.known(), !v.handsFree); if (!n) return;
-    if (n.wait) { const now = performance.now(), more = Math.max(n.wait - (now - this.partialAt), HUSH_MS - (now - this.voiceAt)); if (more > 0) { this.ledT = setTimeout(() => this.reflex(), more + 5) as unknown as number; return; } }
+    if (n.wait) { const now = performance.now(), more = Math.max(n.wait - (now - this.since0()), (this.whole ? 0 : HUSH_MS) - (now - this.voiceAt)); if (more > 0) { this.ledT = setTimeout(() => this.reflex(), more + 5) as unknown as number; return; } }
     const run = this.run; l.busy = this.act(n, l, run).catch(() => { l.stuck = true; }).finally(() => { l.busy = null; if (this.led === l && run === this.run) { this.lean(); this.reflex(); } });
   }
   private async act(n: Begun, l: Ledger, run: number) {
@@ -554,14 +557,14 @@ export class VoiceSession implements Lender {
     clearTimeout(this.leanT); if (!this.may()) return; const said = this.words(); if (this.early1 && !sameWords(this.early1.said, said)) this.unlean();
     // It will be about the screen: the model for that starts up while they are still speaking.
     if (!this.readied && aboutScreen(said, !this.turns.length) && this.stage.settings.voiceScreen) { this.readied = true; void this.pick(this.who(said)).then((p) => { if (p && !this.early1) this.link.warm(p.id, p.model, this.jobs()); }).catch(() => {}); }
-    if (this.stage.settings.voiceAhead) this.leanT = setTimeout(() => this.guess(), LEAN_MS) as unknown as number;
+    if (this.stage.settings.voiceAhead) this.leanT = setTimeout(() => this.guess(), this.whole ? 40 : LEAN_MS) as unknown as number;
   }
   private unlean() { clearTimeout(this.leanT); const e = this.early1; if (!e) return; this.early1 = null; e.off = true; if (e.sent) this.link.cancel(e.id); }
   /** Ask the model now. What it answers waits until the request is over and turns out to be the same (`think`). */
   private guess(over = false) {
     if (!this.may() || this.early1 || (this.theirs && !over)) return; // a syllabus is told with pauses in it
     if (this.led.busy) { this.leanT = setTimeout(() => this.guess(over), 60) as unknown as number; return; } const all = this.words(), begun = this.stage.settings.voiceGuide ? { first: [], rest: all } : lead(all, this.known()), said = begun.rest, loud = performance.now() - this.voiceAt;
-    if (!over && loud < HUSH_MS) { this.leanT = setTimeout(() => this.guess(), HUSH_MS + 20 - loud) as unknown as number; return; } // still speaking, the words are late
+    const hush = this.whole ? (closed(said) ? 230 : 380) : HUSH_MS; if (!over && loud < hush) { this.leanT = setTimeout(() => this.guess(), hush + 20 - loud) as unknown as number; return; } // still speaking, the words are late
     // Every wrong guess has cost something: two are enough, and one when it means that a running model has to start again.
     if (this.tries >= (this.turns.length && this.stage.settings.voiceBrain === "claude" ? 1 : 2) || !(over ? tokens(said).length >= 3 : ripe(said)) || HALT.test(said) || QUIET.test(said) || BYE.test(said) || DICTATE.test(said) || instant(all, this.known())) return;
     this.part = this.partly(stripWake(this.view.heard).rest, [...this.led.done, ...begun.first]); this.moved = OPENS.test([...this.led.done, ...begun.first].pop()?.call.t ?? ""); this.tries++; this.forget(); const e: Early<Plan> = { id: `a${this.run}-${Math.random().toString(36).slice(2, 8)}`, said, events: [], sent: false, off: false, plan: Promise.resolve(null) }; this.early1 = e;
@@ -577,13 +580,13 @@ export class VoiceSession implements Lender {
   private quiet(on = false) {
     clearTimeout(this.quietT); const v = this.view; if (v.k !== "listening" || !v.handsFree) return; const fast = this.mode !== "normal", from = performance.now();
     // Short when the words are a clear command or a whole sentence, long when they break off in the middle of one.
-    const ms = !v.heard ? (this.theirs ? ANSWER_MS : 9000) : this.theirs && !v.dictate && !this.answer && tokens(v.heard).length > 1 ? SPELL_MS : v.dictate ? (this.support?.sharp ? THINK_MS : PAUSE_MS) : this.sure(v.heard) ? (fast ? 400 : 550) : closed(v.heard) ? (fast ? 600 : 850) : hangs(v.heard) ? (fast ? 1250 : 1600) : fast ? 700 : 1000;
+    const ms = !v.heard ? (this.theirs ? ANSWER_MS : 9000) : this.theirs && !v.dictate && !this.answer && tokens(v.heard).length > 1 ? SPELL_MS : v.dictate ? (this.support?.sharp ? THINK_MS : PAUSE_MS) : this.sure(v.heard) ? (this.whole ? 480 : fast ? 400 : 550) : closed(v.heard) ? (fast ? 600 : 850) : hangs(v.heard) ? (fast ? 1250 : 1600) : fast ? 700 : 1000;
     const end = () => {
       // The words can lag behind the voice: while somebody is still talking it is not over, unless the noise goes on without words.
       const still = performance.now() - this.voiceAt; if (this.view.heard && still < Math.min(ms, 800) && performance.now() - from < 4500) { this.quietT = setTimeout(end, Math.min(ms, 800) - still + 20) as unknown as number; return; }
       if (this.view.heard || this.recording) this.commit(); else this.nothing();
     };
-    this.quietT = setTimeout(end, on && v.heard ? Math.max(0, ms - (from - this.partialAt)) : ms) as unknown as number;
+    this.quietT = setTimeout(end, on && v.heard ? Math.max(0, ms - (from - this.since0())) : this.whole ? Math.max(0, ms - (from - this.since0())) : ms) as unknown as number;
   }
   private sure(text: string) { if (this.answer) return false; const t = this.led.done.length ? this.words(text) : stripWake(text).rest; return (!t && !!this.led.done.length) || QUIET.test(t) || BYE.test(t) || DICTATE.test(t) || muting(t) !== null || !!instant(t, this.known()); }
   /** The key is up. In fast mode a clear command that has been steady for a moment runs now, without waiting for the last word on it. */
@@ -1166,12 +1169,12 @@ export class VoiceSession implements Lender {
   /** Words that follow a recent dictation start with a space, as if typed in one go. */
   private hand() { return new Typist({ write: (t) => write(this.link, t), erase: (t) => this.link.erase(t) }, this.gap()); }
   private gap() { const t = this.typed; return t && performance.now() - t.at < 20_000 && !/\s$/.test(t.text) ? " " : ""; }
-  private typeAlong(firm: string) {
+  private typeAlong(firm: string, more = false) {
     const s = this.stage.settings, v = this.view; if (!this.typing || v.k !== "listening" || this.swarm) return;
     // An engine without punctuation leaves that to the model, which needs all of it. And while the key is held, only a Mac keeps it apart from what is typed.
     if (!this.support?.sharp && (s.voicePolish || !v.handsFree)) return;
     if (s.voicePolish && messy(firm)) return; // they changed their mind: what is there stays until the end, then it is put right
-    (this.typist ??= this.hand()).along(ready(firm, !this.plainApp, this.pen()));
+    (this.typist ??= this.hand()).along(ready(firm, !this.plainApp, this.pen(), more));
   }
   /** The typing hand is taken away. What it has written stays, and can still be taken back. */
   private unhand() { const t = this.typist; if (!t) return; this.typist = null; t.stop(); if (t.text) this.typed = { len: [...t.text].length, at: performance.now(), text: t.text }; }

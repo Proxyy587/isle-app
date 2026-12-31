@@ -57,10 +57,13 @@ export function left(text: string, done: Early[], k: Known): { rest: string; kep
 const CALM = new Set(["app", "url", "open", "volume.set", "volume.mute"]);
 /** Only when it is clear that nothing more belongs to it. */
 const ONCE = new Set(["scroll", "volume.step", "search"]);
+/** Isle's own things, easy to put right: as soon as the next thing has begun, so nothing more can belong to them. */
+const OWN = new Set(["timer.start", "timer.pause", "timer.add", "stopwatch", "theme", "set", "pack", "music", "file.open", "volume.step", "ask", "answer"]);
+const LOOKS = new Set(["dark", "light", "bright", "brighter", "dimmer", "desktop", "windows", "win.left", "win.right", "win.top", "win.bottom", "win.max", "win.full", "win.center", "settings"]);
 /** Keys that only look around. */
 const KEYS = new Set(["cmd+t", "ctrl+tab", "ctrl+shift+tab", "cmd+=", "cmd+-", "cmd+shift+t"]);
 /** Silence after which the last thing said counts as finished, and longer where a name often goes on ("Google" Docs). */
-export const CLEAR_MS = 320, GROWS_MS = 750, SITE_MS = 520;
+export const CLEAR_MS = 280, GROWS_MS = 620, SITE_MS = 420;
 function wait(text: string, c: Call, k: Known): number {
   const n = norm(text), names = [...Object.keys(SITES), ...k.apps.map(norm)];
   if (names.some((x) => { const i = x.lastIndexOf(" "); return i > 0 && n.endsWith(` ${x.slice(0, i)}`); }) || names.some((x) => { const first = n.split(" ").pop()!; return x !== first && x.startsWith(first) && first.length > 2; })) return GROWS_MS;
@@ -72,6 +75,9 @@ export function soon(rest: string, k: Known, held: boolean): { text: string; cal
   if (!rest || GUARD.test(rest) || /^\W*mute\W*$/i.test(rest)) return null; const [a, b] = cut(rest); if (!a) return null; // "mute" may still become "mute yourself"
   const all = instant(a.text, k), c = all?.length === 1 ? all[0]! : null; if (!c) return null;
   const calm = CALM.has(c.t) || (c.t === "music" && c.a.cmd === "pause"), once = ONCE.has(c.t) || (c.t === "keys" && !held && KEYS.has(String(c.a.combo)));
+  // The voice's own switches wait: they could end the very sentence that is being said.
+  const own = (OWN.has(c.t) && !/^voice/.test(String(c.a.key ?? ""))) || (c.t === "computer" && LOOKS.has(String(c.a.do)));
+  if (own && !calm && !once) return b && a.shut === "next" ? { text: a.text, call: c, wait: 0 } : null;
   if (!calm && !once) return null;
   // "Open YouTube and search for": that is one page, not two.
   if (siteOf(c) && a.shut && (!b || SEEK.test(b.text) || !/\s/.test(b.text))) return null;

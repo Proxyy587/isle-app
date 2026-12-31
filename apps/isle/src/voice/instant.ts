@@ -142,7 +142,8 @@ function single(raw: string, k: Known, now: Date): Call[] | null {
   if ((m = said.match(/^play\s+(.+?)\s+on\s+(spotify|youtube|apple music)$/i))) return one("play", { q: m[1]!, on: norm(m[2]!) === "apple music" ? "music" : norm(m[2]!) });
   if ((m = said.match(/^(?:play|put on)\s+(?:some\s+|the song\s+|me\s+)?(.{2,80})$/i)) && MUSIC.test(said) && !/^(?:it|this|that|something|the (?:first|next|last))\b/i.test(m[1]!)) return one("play", { q: m[1]! });
 
-  if ((m = s.match(/^(?:quit|exit) (?:the )?(.+)$/))) { const app = findApp(k.apps, m[1]!); if (app) return one("app.quit", { name: app }); }
+  if ((m = s.match(/^(?:get|bring|pull|put) (?:me )?(?:the |my )?(.+?) (?:up|open|on (?:the |my )?screen)$/))) { const app = findApp(k.apps, m[1]!); if (app) return one("app", { name: app }); }
+  if ((m = s.match(/^(?:quit|exit|close) (?:the )?(.+)$/))) { const app = findApp(k.apps, m[1]!); if (app) return one("app.quit", { name: app }); }
   if (k.prev?.t === "app") { const app = findApp(k.apps, s); if (app) return one("app", { name: app }); } // "open Notes and Calendar"
   // Opening: a screen by its name, an app by its exact name, a widget, a site
   if ((m = said.match(/^(?:open|launch|start|show(?: me)?|go(?: over)? to|switch(?: over)? to|bring up|(?:take|get) me to|pull up|fire up|head(?: over)? to|visit)\s+(?:up\s+)?(.+)$/i))) {

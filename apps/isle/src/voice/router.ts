@@ -84,7 +84,8 @@ export function matchCommand(text: string, now = new Date()): Intent | null {
   if (m?.[1]) return BIG.test(m[1]) ? null : { t: "note.add", text: cap(tidy(m[1])) };
 
   // Timer
-  const timed = w.length > 1 && /\b(?:timer|countdown)\b/.test(s.replace(LABEL, "")) ? s.replace(LABEL, "") : s, tw = timed.split(" ");
+  // "For ten minutes" is a length and not what it is for, so the numbers are read first.
+  const timed = w.length > 1 && /\b(?:timer|countdown)\b/.test(n.replace(LABEL, "")) ? n.replace(LABEL, "") : s, tw = timed.split(" ");
   if (/\b(?:timer|countdown)\b/.test(s)) {
     if (/\b(?:how much|how long|time left|remaining|what s left)\b/.test(s)) return all(w, LEFT) ? { t: "ask", what: "timer" } : null;
     if (!all(numberize(tw), TIMER)) return null;
@@ -110,18 +111,21 @@ export function matchCommand(text: string, now = new Date()): Intent | null {
     if (!all(numberize(w), ALARM)) return null;
     if (has(/\b(?:off|cancel|stop|disable|delete|clear|remove)\b/) && !has(/\b(?:at|for)\s+\d/)) return { t: "alarm.off" };
     const time = parseClock(raw.replace(/^.*?\b(?:alarm|wake me(?: up)?)\b/i, ""), now) ?? parseClock(raw, now);
-    return time ? { t: "alarm.set", time } : null;
+    // Nobody is woken up at seven in the evening unless they say so.
+    const h = time ? Number(time.slice(0, 2)) : 0, plain = !/\b(?:am|pm|a m|p m|noon|midnight|evening|afternoon|tonight|night|\d{2}:\d{2})\b/.test(n);
+    return time ? { t: "alarm.set", time: /\bwake me\b/.test(s) && plain && h >= 16 ? `${String(h - 12).padStart(2, "0")}${time.slice(2)}` : time } : null;
   }
 
   // Music
   if (/^(?:please\s+)?(?:play|resume|continue)(?:\s+(?:the\s+)?(?:music|song|track|playback|it|something))?$/.test(s)) return { t: "music", cmd: "play" };
   if (/^(?:please\s+)?(?:pause|stop)(?:\s+(?:the\s+)?(?:music|song|track|playback|it|playing))?$/.test(s)) return { t: "music", cmd: "pause" };
+  if (/^(?:(?:turn|shut|switch)\s+(?:off\s+(?:the\s+|my\s+)?(?:music|song|track)|(?:the\s+|my\s+)?(?:music|song|track)\s+off)|(?:kill|cut)\s+the\s+music|(?:no\s+more\s+music|music off))$/.test(s)) return { t: "music", cmd: "pause" };
   if (/^(?:next|skip)(?:\s+(?:this\s+|the\s+)?(?:song|track))?$/.test(s) || /^(?:play\s+)?(?:the\s+)?next (?:song|track)$/.test(s)) return { t: "music", cmd: "next" };
   if (/^(?:previous|prev|last|go back)(?:\s+(?:song|track))?$/.test(s) || /^(?:play\s+)?(?:the\s+)?(?:previous|last) (?:song|track)$/.test(s)) return { t: "music", cmd: "prev" };
 
   // Volume
-  if (/^(?:please\s+)?(?:un ?mute|unmute)(?:\s+(?:the\s+)?(?:sound|volume|audio|it))?$/.test(s)) return { t: "volume.mute", muted: false };
-  if (/^(?:please\s+)?mute(?:\s+(?:the\s+)?(?:sound|volume|audio|it|everything))?$/.test(s)) return { t: "volume.mute", muted: true };
+  if (/^(?:please\s+)?(?:un ?mute|unmute|(?:turn\s+)?(?:the\s+)?sound (?:back )?on)(?:\s+(?:(?:the|my)\s+)?(?:sound|volume|audio|it|mac|macbook|computer|pc|laptop|speakers?))?$/.test(s)) return { t: "volume.mute", muted: false };
+  if (/^(?:please\s+)?(?:mute|(?:turn\s+)?(?:the\s+)?sound off|silence)(?:\s+(?:(?:the|my)\s+)?(?:sound|volume|audio|it|everything|mac|macbook|computer|pc|laptop|speakers?))?$/.test(s)) return { t: "volume.mute", muted: true };
   m = n.match(/\bvolume\b.*?\b(?:to|at)\s+(\d{1,3})\b/) ?? n.match(/\b(?:set|make)\b.*?\bvolume\b.*?\b(\d{1,3})\b/);
   if (m && has(/\bvolume\b/)) return { t: "volume.set", level: Math.min(100, Number(m[1])) };
   if (/^(?:please\s+)?(?:turn\s+(?:the\s+)?(?:volume\s+|it\s+|sound\s+)?up|volume up|louder|raise the volume|increase the volume)$/.test(s)) return { t: "volume.step", delta: 12 };

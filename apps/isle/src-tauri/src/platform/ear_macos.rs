@@ -69,6 +69,8 @@ pub fn hear(x: &[f32], rate: f64) -> Option<String> {
 const STEP: f64 = 0.03;
 /// So much quiet after words is a pause: what has been said so far can be heard as a whole.
 pub const PAUSE: f64 = 0.55;
+/// So much quiet, and the last word is whole.
+pub const HUSH: f64 = 0.18;
 
 /// What has come in and is not finished yet, with how loud it was. Pure bookkeeping, tested without a microphone.
 #[derive(Default)]
@@ -87,6 +89,11 @@ pub struct Take {
     pub voiced: bool,
     /// What was made of the first so many samples the last time it was listened to.
     pub now: (usize, String),
+    /// Steps with a voice in them since the last glance, and whether that glance came after the voice had stopped.
+    lately: usize,
+    calm: bool,
+    /// What the glance before made of it: words that come out the same twice will stay.
+    before: String,
 }
 impl Take {
     pub fn new(rate: f64) -> Take { Take { rate, room: -60.0, ..Take::default() } }
@@ -101,7 +108,7 @@ impl Take {
             self.room += (db - self.room) * if db < self.room { 0.3 } else { 0.004 };
             self.loud.push(db);
             // A click of the key is loud too, but short.
-            if db > (self.room + 9.0).max(-58.0) { self.fresh += 1; self.last = self.loud.len(); }
+            if db > (self.room + 9.0).max(-58.0) { self.fresh += 1; self.lately += 1; self.calm = false; self.last = self.loud.len(); }
         }
     }
     /// Seconds since somebody last spoke.
@@ -110,10 +117,25 @@ impl Take {
     /// Somebody said something that has not been listened to yet.
     pub fn news(&self) -> bool { self.fresh >= 5 }
     pub fn seen(&mut self) { self.voiced |= self.news(); self.fresh = 0; }
+    /// Is a glance worth it: a few more syllables, or the voice has just stopped and its last word is whole now.
+    pub fn stirs(&self) -> bool { !self.calm && (self.voiced || self.news()) && (self.lately >= 4 || self.quiet() >= HUSH) }
+    /// Begins one. True when nobody is speaking any more, so what it hears is everything.
+    pub fn glance(&mut self) -> bool { self.voiced |= self.news(); self.lately = 0; self.calm = self.quiet() >= HUSH; self.calm }
+    /// All that was said has been heard already, by a glance into the quiet after it.
+    pub fn heard_all(&self) -> bool { self.calm && self.now.0 > 0 }
+    /// A new version of the words still open. Gives how many of them have come out the same twice, the newest never.
+    pub fn agree(&mut self, words: &str) -> String {
+        let bare = |w: &str| w.chars().filter(|c| c.is_alphanumeric()).flat_map(char::to_lowercase).collect::<String>();
+        let all: Vec<&str> = words.split_whitespace().collect();
+        let n = all.iter().zip(self.before.split_whitespace()).take_while(|(a, b)| bare(a) == bare(b)).count().min(all.len().saturating_sub(1));
+        let sure = all[..n].join(" ");
+        self.before = words.into();
+        sure
+    }
     /// What is left has to be listened to again: it was heard together with what has just been let go of.
     pub fn touch(&mut self) { if self.last > 0 { self.fresh = self.fresh.max(5); } }
     /// Another device, with nothing of the earlier one left.
-    pub fn renew(&mut self, rate: f64) { self.rate = rate; self.sound.clear(); self.loud.clear(); (self.fresh, self.last) = (0, 0); }
+    pub fn renew(&mut self, rate: f64) { self.rate = rate; self.sound.clear(); self.loud.clear(); (self.fresh, self.last, self.lately) = (0, 0, 0); self.calm = false; self.before.clear(); }
     pub fn sound(&self) -> &[f32] { &self.sound }
     /// Where to cut something long: the quietest place between 9 seconds and the last half.
     pub fn seam(&self) -> usize {
@@ -130,6 +152,7 @@ impl Take {
         self.loud.drain(..k.min(self.loud.len()));
         self.last = self.last.saturating_sub(k);
         self.now = Default::default();
+        self.before.clear();
     }
     /// Everything so far, with `now` for what is still open.
     pub fn text(&self, now: &str) -> String { self.done.iter().map(String::as_str).chain([now]).filter(|t| !t.is_empty()).collect::<Vec<_>>().join(" ") }
@@ -161,6 +184,22 @@ mod tests {
         assert!((11.0..11.4).contains(&(at as f64 / 16000.0)), "{}", at as f64 / 16000.0);
         t.settle(at, "one"); assert_eq!(t.sound().len(), all - at);
         assert_eq!(t.text("two"), "one two"); assert_eq!(t.text(""), "one");
+    }
+    #[test]
+    fn a_glance_while_they_speak_and_one_when_they_stop() {
+        let mut t = Take::new(16000.0);
+        tone(&mut t, 0.5, 0.001); assert!(!t.stirs());
+        tone(&mut t, 0.4, 0.1); assert!(t.stirs() && !t.glance() && !t.stirs() && !t.heard_all());
+        tone(&mut t, 0.06, 0.1); assert!(!t.stirs(), "a syllable is not worth it yet"); assert!(!t.glance());
+        tone(&mut t, 0.25, 0.001); assert!(t.stirs() && t.glance()); t.now = (1, "one".into());
+        assert!(t.heard_all() && !t.stirs() && t.news(), "the pause still gets its own look");
+        tone(&mut t, 0.1, 0.1); assert!(!t.heard_all(), "they went on");
+    }
+    #[test]
+    fn words_that_came_out_the_same_twice_stay() {
+        let mut t = Take::new(16000.0);
+        assert_eq!(t.agree("Open"), ""); assert_eq!(t.agree("Open the no."), "Open"); assert_eq!(t.agree("Open the notes app"), "Open the"); assert_eq!(t.agree("Open the notes app"), "Open the notes");
+        t.settle(0, "x"); assert_eq!(t.agree("Open the notes"), "", "a new stretch begins from nothing");
     }
     #[test]
     fn languages() { assert!(speaks("en-IN") && speaks("de") && speaks("PT-br") && !speaks("hi-IN") && !speaks("ja") && !speaks("")); }
