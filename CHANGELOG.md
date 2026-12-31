@@ -36,6 +36,7 @@ Format: `- **Area:** what you can do now.` Use Added / Changed / Fixed. No inter
 - **Dictation keeps up with you:** the words appear in the app you are in while you speak, about a quarter of a second behind your voice.
 - **More at once, without a model:** the time in another city, how many days until a date, closing an app, and “wake me up at seven”.
 - **No notch, a capsule:** on a screen without a camera notch Isle is a small black capsule at the top, on Mac, Windows and Linux. It grows a little when you come near.
+- **Installers:** on a Mac, a new window that shows what to do: drag Isle across, open it, point at the top of your screen. The Windows installer has pictures to match.
 - **Buttons:** one raised, softly lit pill everywhere.
 - **A new look for widgets:** deeper cards, large thin numbers and more room, in every theme.
 - **New icons:** drawn for Isle, with a soft fill, the same on Mac, Windows and Linux. Prefer your system’s? Settings, Layout, Icons.
