@@ -81,7 +81,7 @@ const ALL: Group[] = [
   { id: "layout", name: "Layout", tint: "#30D158", icon: "panel", about: "Shape and size of the island", cards: [
     { title: "Arrangement", rows: [
       { k: "layout", label: "Layout", kind: "choice", opts: LAYOUTS.map((l) => [l.id, l.name] as [string, string]), hint: "Island: tabs float under it. Command: tabs in the middle and search on top. Desk: tabs down the side" },
-      { k: "shape", label: "Shape", kind: "choice", opts: [["auto", "Auto"], ["notch", "Notch"], ["pill", "Pill"], ["flush", "Flush"]], hint: "Notch merges with the camera housing" },
+      { k: "shape", label: "Shape", kind: "choice", opts: [["auto", "Auto"], ["notch", "Notch"], ["pill", "Capsule"], ["flush", "Flush"]], hint: "Notch merges with the camera housing" },
       { k: "outline", label: "Outline", kind: "choice", opts: [["off", "Off"], ["soft", "Soft"], ["accent", "Accent"]], hint: "A thin edge, so it stands out on dark windows", find: "border edge contrast" },
       { k: "icons", label: "Icons", kind: "choice", opts: [["isle", "Isle"], ["system", ON.win ? "Windows" : "macOS"]], when: () => !ON.linux, hint: "Isle’s own, or the ones your system uses", find: "symbols glyphs icon style" },
       { k: "dockLabels", label: "Names in the dock", kind: "choice", opts: [["active", "Open tab"], ["all", "All"], ["none", "None"]], find: "tabs labels" },
@@ -115,7 +115,7 @@ const ALL: Group[] = [
       { k: "pinned", label: "Keep open", kind: "switch", hint: "Stays open until you unpin or press Esc", find: "pin" },
     ] },
     { title: "While closed", rows: [
-      { k: "idleState", label: "When idle", kind: "choice", opts: [["sliver", "Line"], ["activity", "Live only"], ["hidden", "Hidden"]], hint: "What shows when nothing is happening" },
+      { k: "idleState", label: "When idle", kind: "choice", opts: [["sliver", "Capsule"], ["activity", "Live only"], ["hidden", "Hidden"]], hint: "What shows when nothing is happening" },
       { k: "timerPill", label: "Show a running timer", kind: "switch" },
     ] },
     { title: "Motion", rows: [

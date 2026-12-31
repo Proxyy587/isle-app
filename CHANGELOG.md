@@ -32,6 +32,11 @@ Format: `- **Area:** what you can do now.` Use Added / Changed / Fixed. No inter
 - **To-dos with days:** tasks can have a day, and the next one comes first.
 
 ### Changed
+- **Skipper starts while you are still talking:** say “open Notes, set a timer for ten minutes and turn the volume down” and Notes is open before you reach the end. On Macs with Apple silicon and the better hearing installed, your words also show up as you say them, and there is no wait after you let go of the key.
+- **Dictation keeps up with you:** the words appear in the app you are in while you speak, about a quarter of a second behind your voice.
+- **More at once, without a model:** the time in another city, how many days until a date, closing an app, and “wake me up at seven”.
+- **No notch, a capsule:** on a screen without a camera notch Isle is a small black capsule at the top, on Mac, Windows and Linux. It grows a little when you come near.
+- **Buttons:** one raised, softly lit pill everywhere.
 - **A new look for widgets:** deeper cards, large thin numbers and more room, in every theme.
 - **New icons:** drawn for Isle, with a soft fill, the same on Mac, Windows and Linux. Prefer your system’s? Settings, Layout, Icons.
 - **Command layout:** the tabs are in the middle. Without a camera notch they share one row with the date and the buttons; with one they sit right below it.
@@ -48,6 +53,7 @@ Format: `- **Area:** what you can do now.` Use Added / Changed / Fixed. No inter
 - **Tidier edges:** questions from agents and from Skipper line up with the widgets above them.
 
 ### Fixed
+- **“Set a timer for ten minutes”:** no longer names the timer “ten minutes”.
 - **Lighter over the day:** Isle used to hold on to memory for every picture you copied until it was restarted. Now it lets go of it, and a new copy no longer writes your whole clipboard history again.
 - **Timers and alarms make a sound.** Until now they only showed. An alarm rings until you move the mouse or press a key, for a minute at most. Turn sound off in Settings, Your day.
 - **Notices in the closed notch** are no longer cut off after a word or two.
