@@ -23,7 +23,7 @@ export function Hero() {
   const at = Math.max(0, PEEK.findIndex(([k]) => k === on));
   return (
     <section className="hero"><div className="wrap">
-      <h1>hello, <span className="nb"><img src="/assets/icon-256.webp" width={256} height={256} alt="" />isle</span></h1>
+      <h1>hello, <span className="nb"><img src="/assets/logo.webp" width={414} height={414} alt="" />isle</span></h1>
       <p className="lead">a small island in your notch. your {tag(0)} {tag(1)} {tag(2)} {tag(3)} and {tag(4)} are one glance away. for the rest, just say it.</p>
       <SplitButton />
       <p className="fine">free and open source, for Mac, Windows and Linux</p>

@@ -13,5 +13,5 @@ export function Bar({ children }: { children: ReactNode }) {
     if (!open) return; const shut = (e: Event) => { if (!(e instanceof KeyboardEvent) || e.key === "Escape") setOpen(false); };
     addEventListener("keydown", shut); addEventListener("scroll", shut, { passive: true }); return () => { removeEventListener("keydown", shut); removeEventListener("scroll", shut); };
   }, [open]);
-  return <header className={`nav${up || open ? " up" : ""}${open ? " open" : ""}`}><nav aria-label="Main" onClick={(e) => { if ((e.target as Element).closest("a")) setOpen(false); }}>{children}<button className="menu" type="button" aria-label="Menu" aria-expanded={open} onClick={() => setOpen(!open)}><i /><i /></button></nav></header>;
+  return <header className={`nav${up || open ? " up" : ""}${open ? " open" : ""}`}><nav aria-label="Main" onClick={(e) => { if ((e.target as Element).closest("a, .links button")) setOpen(false); }}>{children}<button className="menu" type="button" aria-label="Menu" aria-expanded={open} onClick={() => setOpen(!open)}><i /><i /></button></nav></header>;
 }
