@@ -1,12 +1,13 @@
 import type { Metadata, Viewport } from "next";
-import { Geist_Mono, Inter } from "next/font/google";
+import { Funnel_Display, Funnel_Sans, Geist_Mono } from "next/font/google";
 import { SiteProvider } from "@/components/Site";
 import { SITE } from "@/lib/config";
 import "./globals.css";
 import "./landing.css";
 
 // Fetched when the site is built and served with it: nothing is asked of Google while somebody reads.
-const sans = Inter({ subsets: ["latin"], variable: "--inter" });
+const sans = Funnel_Sans({ subsets: ["latin"], variable: "--funnel" });
+const head = Funnel_Display({ subsets: ["latin"], variable: "--funnel-display" });
 const mono = Geist_Mono({ subsets: ["latin"], weight: ["400", "500"], variable: "--geist-mono", preload: false });
 
 export const metadata: Metadata = {
@@ -25,7 +26,7 @@ export const metadata: Metadata = {
   openGraph: { type: "website", siteName: "Isle", url: "/", locale: "en_US", title: "Isle: the notch, finally doing something", description: "Talk to your notch and it does the work. Music, timers, clipboard and your coding agents live there too. Free for Mac, Windows and Linux.", images: [{ url: "/assets/og.png", width: 1200, height: 630, alt: "Isle, a black island at the top of the screen." }] },
   twitter: { card: "summary_large_image", title: "Isle: the notch, finally doing something", description: "A quiet control surface in the notch. Free and open source for Mac, Windows and Linux.", images: ["/assets/og.png"] },
 };
-export const viewport: Viewport = { themeColor: "#fbfcfe", width: "device-width", initialScale: 1, viewportFit: "cover" };
+export const viewport: Viewport = { themeColor: "#000000", width: "device-width", initialScale: 1, viewportFit: "cover" };
 
 const JSON_LD = {
   "@context": "https://schema.org",
@@ -37,7 +38,7 @@ const JSON_LD = {
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="en" className={`${sans.variable} ${mono.variable}`}>
+    <html lang="en" className={`${sans.variable} ${head.variable} ${mono.variable}`}>
       <body>
         <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(JSON_LD) }} />
         <SiteProvider>{children}</SiteProvider></body>

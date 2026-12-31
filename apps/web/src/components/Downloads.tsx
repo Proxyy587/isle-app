@@ -75,10 +75,10 @@ export function GetIt() {
       <div className="pills" role="tablist" aria-label="Your system">{COMMANDS.map(([k, n]) => <button key={k} role="tab" type="button" aria-selected={os === k} onClick={() => { setOs(k); setCopied(false); }}><i className="bi">{k === "mac" ? icons.mac : k === "win" ? icons.win : icons.lin}</i>{n}</button>)}</div>
       <div className="gi-get"><a className="btn big" {...link(os)}><i className="bi">{icons.down}</i>Download for {name}</a>
           <p>{r && r.size[os] ? `${mb(r.size[os])}, version ${r.version}. ` : ""}{os === "mac" ? <>For Apple silicon. <a {...link("mac-intel")}>On an Intel Mac?</a></> : os === "win" ? "For Windows 10 and 11." : "An AppImage, for most distributions."}</p></div>
-      <div className="gi"><Land light={os === "mac" ? "dusk" : os === "win" ? "day" : "night"} eager />
+      <div className="gi"><Land light={os === "mac" ? "dusk" : os === "win" ? "day" : "night"} x="72%" shore />
         <Installer os={os} />
       </div>
-      <ol className="steps">{f.steps.map(([t, p], k) => <li key={os + t}><b>0{k + 1}</b><h3>{t}</h3><p>{p}</p></li>)}</ol>
+      <ol className="steps">{f.steps.map(([t, p], k) => <li key={os + t}><b>{k + 1}</b><h3>{t}</h3><p>{p}</p></li>)}</ol>
       <section className="qi" aria-labelledby="qi-h">
         <div><h2 id="qi-h">Or one line.</h2><p>{f.ask}</p></div>
         <div className="qi-cmd"><code>{cmd}</code><Button size="sm" onClick={copy}>{copied ? "Copied" : "Copy"}</Button></div>

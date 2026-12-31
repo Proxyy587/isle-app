@@ -76,7 +76,7 @@ export function SetupStepper() {
         </ol>
       </div>
       <div className="sx-stage">
-        <Land light={page ? "day" : "dusk"} />
+        <Land light={page ? "day" : "dusk"} x="72%" shore />
         <div className="sx-art" style={{ opacity: page ? 0 : 1 }}>{!page && <Scene key={`${cur}${os}`} step={cur} os={os} />}</div>
         {page && <iframe id="st-f" key={os} data-isle title="Isle, running live with sample data" src={`${APP}?demo&embed&fill&${os === "mac" ? "notch" : "docked"}&theme=harbour&page=${first.current}`} />}
       </div>

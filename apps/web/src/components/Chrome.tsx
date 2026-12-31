@@ -3,22 +3,22 @@ import { COFFEE_URL, GH } from "@/lib/config";
 import { Badges } from "./Badges";
 import { FeedbackLink } from "./Feedback";
 import { icons } from "./Icons";
-import { Bar } from "./Bar";
+import { Notch } from "./Notch";
 
-const LINKS = [["Features", "/#features"], ["Voice", "/#voice"], ["Setup", "/setup"], ["Changelog", "/changelog"], ["Questions", "/#faq"]] as const;
+const LINKS = [["Features", "/#features"], ["Voice", "/#voice"], ["Setup", "/setup"], ["Questions", "/#faq"]] as const;
 
-const Logo = () => <Link className="logo" href="/" aria-label="Isle home"><img src="/assets/icon.png" alt="" width="34" height="34" />isle</Link>;
+const Logo = () => <Link className="logo" href="/" aria-label="Isle home"><img src="/assets/icon.png" alt="" width="34" height="34" />Isle</Link>;
 
-/** One quiet bar, the same on every page: the name, the pages in the middle, the download. */
+/** The same on every page: the name, the pages, the download, all in the notch. */
 export function Nav({ current }: { current?: string }) {
   return (
-    <Bar>
+    <Notch>
       <Logo />
       <div className="links">
         {LINKS.map(([n, h]) => <Link key={n} href={h} aria-current={n === current ? "page" : undefined}>{n}</Link>)}
       </div>
       <div className="nav-end"><Link className="btn sm" href="/download">Download</Link></div>
-    </Bar>
+    </Notch>
   );
 }
 
