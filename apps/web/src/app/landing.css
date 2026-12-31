@@ -13,9 +13,9 @@
 .hero-say>p:not(.fine){margin:clamp(16px,2.2svh,24px) 0 clamp(22px,3svh,32px);max-width:33em;font-size:clamp(17px,1.4vw,20px);line-height:1.5;color:rgb(255 255 255/.9);text-wrap:balance}
 .hero .fine{margin-top:16px;color:rgb(255 255 255/.82)}
 @media(max-width:1239px){
-  .hero{width:calc(100% - 24px);margin:var(--bar) auto 0;border-radius:var(--r-l);min-height:0;padding-bottom:min(330px,54vw)}
-  .hero-say{margin:0 auto}
+  .hero{width:calc(100% - 24px);margin:var(--bar) auto 0;border-radius:var(--r-l);min-height:min(calc(100svh - var(--bar) - 12px),900px)}
 }
+@media(max-width:1099px){.hero{min-height:0;padding-bottom:min(330px,54vw)}.hero-say{margin:0 auto}}
 @media(max-width:700px){.hero{border-radius:26px;padding-inline:14px;min-height:0}.live{margin-inline:-8px}.hero-say{margin:0}}
 
 /* what it is in one breath, with small islands among the words */

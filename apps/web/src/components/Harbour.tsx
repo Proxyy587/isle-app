@@ -23,7 +23,7 @@ export function Harbour({ rock, sun, boat, hour, words }: { rock: number; sun: n
     const cv = ref.current!, g = cv.getContext("2d"); if (!g) return; let s: Scene | null = null, img: ImageData | null = null;
     return play(cv, 6, (t) => {
       const w = Math.round(cv.clientWidth / DOT), h = Math.round(cv.clientHeight / DOT); if (w < 40 || h < 40) return;
-      if (!s || !img || s.w !== w || s.h !== h) { cv.width = w; cv.height = h; const small = w < 170; s = new Scene(w, h, small ? (rock > 0.5 ? 0.8 : 0.3) : rock, small ? (sun > 0.5 ? 0.85 : 0.15) : sun, boat, words); img = g.createImageData(w, h); }
+      if (!s || !img || s.w !== w || s.h !== h) { cv.width = w; cv.height = h; const small = w < 170; s = new Scene(w, h, small ? (rock > 0.5 ? 0.8 : 0.3) : words && w >= 356 && w < 430 ? 0.89 : rock, small ? (sun > 0.5 ? 0.85 : 0.15) : sun, boat, words); img = g.createImageData(w, h); }
       const at = hour ?? hourNow(), light = lightAt(SUN, at), p = paletteAt(light);
       paint(s.draw({ t, hour: at, ...SUN, light, snow: 0 }), p, img.data); g.putImageData(img, 0, 0);
     });

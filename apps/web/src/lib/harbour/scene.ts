@@ -21,7 +21,7 @@ export class Scene {
   readonly u: number; readonly lx: number; private ly = 0;
   constructor(readonly w: number, readonly h: number, /** how far across the lighthouse stands, 0 to 1 */ rock: number, /** and the sun or moon, and the boat */ private sunAt: number, private boatAt: number, /** words stand in the sky: it is one flat colour, and everything else stays low or beside them */ private words = false) {
     this.px = new Uint8Array(w * h); this.v = new Float32Array(w * h);
-    const open = h, slim = w < 408, u = (this.u = words ? (slim ? Math.min(1.35, w / 150) : Math.min(w / 160, open / 116)) : Math.min(w / 150, open / 96));
+    const open = h, slim = w < 356, u = (this.u = words ? (slim ? Math.min(1.35, w / 150) : Math.min(w / (w < 430 ? 200 : 160), open / 116)) : Math.min(w / 150, open / 96));
     this.hz = Math.round(words ? (slim ? open - 24 * u : open * 0.83) : open * 0.68); const hz = this.hz;
     this.hills = Float32Array.from({ length: w }, (_, x) => hz - u * (words ? 1 - ease(0.16, 0.3, Math.min(x, w - x) / w) : 1) * (6 + 17 * fbm(x / (34 * u), 3) * (0.25 + 0.75 * ease(w * 0.18, w * 0.46, x) * (1 - ease(w * 0.5, w * 0.72, x))) + 3 * noise(x / (7 * u), 8)));
     this.near = Float32Array.from({ length: w }, (_, x) => hz - u * (12 * ease(w * 0.8, w, x) * (0.75 + 0.5 * noise(x / (9 * u), 20)) - 1.5));
@@ -38,7 +38,7 @@ export class Scene {
   /** Where the sun or the moon is. */
   private body(s: Shot) {
     const day = s.hour >= s.rise - 0.5 && s.hour <= s.set + 0.5, k = day ? (s.hour - s.rise) / (s.set - s.rise) : (((s.hour - s.set + 24) % 24) / (24 - s.set + s.rise));
-    return { day, x: this.w * (this.sunAt + (k - 0.5) * 0.08), y: this.hz - 4 * this.u + (day ? 26 * this.u * Math.max(ease(s.set, s.set + 0.5, s.hour), 1 - ease(s.rise - 0.5, s.rise, s.hour)) : 0) - Math.sin(Math.PI * Math.min(1.04, Math.max(-0.04, k))) * (this.words ? (this.w < 408 ? 26 : 40) * this.u : this.hz * (day ? 0.52 : 0.5)), r: this.u * (day ? 9 + 3 * (s.light.dawn + s.light.dusk) : 7.4) };
+    return { day, x: this.w * (this.sunAt + (k - 0.5) * 0.08), y: this.hz - 4 * this.u + (day ? 26 * this.u * Math.max(ease(s.set, s.set + 0.5, s.hour), 1 - ease(s.rise - 0.5, s.rise, s.hour)) : 0) - Math.sin(Math.PI * Math.min(1.04, Math.max(-0.04, k))) * (this.words ? (this.w < 356 ? 26 : 40) * this.u : this.hz * (day ? 0.52 : 0.5)), r: this.u * (day ? 9 + 3 * (s.light.dawn + s.light.dusk) : 7.4) };
   }
 
   draw(s: Shot): Uint8Array {
@@ -56,7 +56,7 @@ export class Scene {
       v[o] = c;
     }
     if (l.night > 0.3 && fine > 0.2) for (let i = 0; i < 70; i++) {
-      const x = hash(i, 1) * w, y = hash(i, 2) * hz * 0.86, on = Math.sin(t * (0.6 + hash(i, 3) * 1.6) + i * 2.1); if (hash(i, 4) > fine * l.night || on < -0.55 || (this.words && (y < 26 || Math.abs(x / w - 0.5) < (w < 408 ? 0.5 : 0.31)))) continue;
+      const x = hash(i, 1) * w, y = hash(i, 2) * hz * 0.86, on = Math.sin(t * (0.6 + hash(i, 3) * 1.6) + i * 2.1); if (hash(i, 4) > fine * l.night || on < -0.55 || (this.words && (y < 26 || Math.abs(x / w - 0.5) < (w < 356 ? 0.5 : 0.31)))) continue;
       this.set(x, y, i % 9 ? (i % 3 ? 2 : 3) : 3); if (i % 9 === 0 && on > 0.25) { this.set(x - 1, y, 2); this.set(x + 1, y, 2); this.set(x, y - 1, 2); this.set(x, y + 1, 2); }
     }
     if (fine > 0.12) this.disc(b.x, b.y, b.r, b.day);
