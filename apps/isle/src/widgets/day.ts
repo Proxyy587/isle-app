@@ -24,7 +24,7 @@ register({
         ...d.reminders.map((t) => ({ at: t.at!, html: `<div class="dy-r${t.at! < Date.now() ? " late" : ""}"><time class="tnum">${clock(t.at!, h12)}</time><button class="dy-c" role="checkbox" aria-checked="false" aria-label="Done: ${esc(t.text)}" data-done="${t.id}">${glyph("check")}</button><span title="${esc(t.text)}">${esc(t.text)}</span></div>` })),
       ].sort((a, b) => a.at - b.at);
       const any = [...d.tasks, ...d.late].map((t) => `<div class="dy-r"><time>${t.day && d.late.includes(t) ? "Late" : "Today"}</time><button class="dy-c" role="checkbox" aria-checked="false" aria-label="Done: ${esc(t.text)}" data-done="${t.id}">${glyph("check")}</button><span title="${esc(t.text)}">${esc(t.text)}</span></div>`);
-      const all = [...rows.map((r) => r.html), ...any]; list.innerHTML = all.length ? all.slice(0, size === "l" ? 12 : 4).join("") : `<span class="w-empty">Nothing left today. Say “remind me to call Sam at 5”.</span>`;
+      const all = [...rows.map((r) => r.html), ...any]; list.innerHTML = all.length ? all.slice(0, size === "l" ? 12 : 4).join("") : `<span class="w-empty">Nothing left today. Say “remind me to water the plants at 6”.</span>`;
     };
     el.addEventListener("click", (e) => {
       if (ctx.preview) return; const t = e.target as HTMLElement, id = t.closest<HTMLElement>("[data-done]")?.dataset.done, j = t.closest<HTMLElement>("[data-join]")?.dataset.join;
@@ -40,9 +40,9 @@ register({
   id: "rules",
   mount(el, ctx) {
     el.classList.add("rl");
-    el.innerHTML = `<div class="w-top"><span class="w-head">Rules</span></div><div class="w-body rl-l" data-l></div><label class="tadd">${icons.plus}<input placeholder="When my battery hits 30%, tell me to plug in" aria-label="Add a rule" maxlength="200"></label><p class="rl-e" role="status" hidden></p>`;
+    el.innerHTML = `<div class="w-top"><span class="w-head">Rules</span></div><div class="w-body rl-l" data-l></div><label class="tadd">${icons.plus}<input placeholder="When my battery drops to 25%, say it is charger time" aria-label="Add a rule" maxlength="200"></label><p class="rl-e" role="status" hidden></p>`;
     const list = el.querySelector<HTMLElement>("[data-l]")!, input = el.querySelector("input")!, err = el.querySelector<HTMLElement>(".rl-e")!;
-    const TRY = ["When my AirPods connect, play music", "Every weekday at 9, open Slack", "When I unplug, tell me to save my work"];
+    const TRY = ["When my headphones connect, open Spotify", "Every weekday at 9, open Slack", "When I unplug, tell me to save my work"];
     const draw = () => { const l = rules(); list.innerHTML = l.length ? l.map((r) => `<div class="rl-r${r.off ? " off" : ""}" data-id="${r.id}"><span title="${esc(r.words)}">${esc(r.words)}</span><button class="tkx" data-x title="Remove" aria-label="Remove rule">${icons.x}</button><button class="sw" role="switch" aria-checked="${!r.off}" aria-label="${esc(r.words)}" data-sw></button></div>`).join("") : TRY.map((t) => `<button class="rl-t" data-try>${esc(t)}</button>`).join(""); };
     const add = (text: string) => { const r = ruleOf(text); err.hidden = typeof r !== "string"; if (typeof r === "string") { err.textContent = r; return false; } if (!addRule(r)) { err.hidden = false; err.textContent = "That is as many rules as fit. Remove one first."; return false; } ctx.haptic("tick"); return true; };
     el.addEventListener("click", (e) => {
