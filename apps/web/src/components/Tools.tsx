@@ -4,12 +4,12 @@ import { Play } from "./Play";
 import { ART, type Art } from "@/lib/tool-art";
 
 const TOOLS: [string, string, string][] = [
-  ["timer", "Timer", "Counts down in the notch. A stopwatch and an alarm are with it."], ["awake", "Keep awake", "Your computer stays on while you need it to."], ["prompter", "Prompter", "Your script scrolls by, right under the camera."],
-  ["readycheck", "Ready check", "A look at your camera and microphone before the call."], ["colour", "Colour", "Take any colour from the screen and copy it."], ["memo", "Voice memo", "Say it before you forget it."],
-  ["notes", "Notepad", "One page that is always at hand."], ["tasks", "Tasks", "A short list for the day."], ["transform", "Transform", "Tidies or converts the text you copied, in one tap."],
-  ["generate", "Generate", "Passwords, IDs, filler text and the time as a number."], ["clipboard", "Clipboard", "Everything you copied, ready to search."], ["lyrics", "Now playing", "Play, skip and see the cover."],
-  ["metronome", "Metronome", "Keeps the beat."], ["tuner", "Tuner", "Listens to a string and tells you which way to turn."], ["thismac", "This Mac", "How your computer is doing."],
-  ["agents", "Agents", "Which coding agents are at work, and which need you."], ["shelf", "Shelf", "Drop files on it, pick them up where you need them."],
+  ["timer", "timer", "counts down in the notch. a stopwatch and an alarm are with it."], ["awake", "keep awake", "your computer stays on while you need it to."], ["prompter", "prompter", "your script scrolls by, right under the camera."],
+  ["readycheck", "ready check", "a look at your camera and microphone before the call."], ["colour", "colour", "take any colour from the screen and copy it."], ["memo", "voice memo", "say it before you forget it."],
+  ["notes", "notepad", "one page that is always at hand."], ["tasks", "tasks", "a short list for the day."], ["transform", "transform", "tidies or converts the text you copied, in one tap."],
+  ["generate", "generate", "passwords, IDs, filler text and the time as a number."], ["clipboard", "clipboard", "everything you copied, ready to search."], ["lyrics", "now playing", "play, skip and see the cover."],
+  ["metronome", "metronome", "keeps the beat."], ["tuner", "tuner", "listens to a string and tells you which way to turn."], ["thismac", "this Mac", "how your computer is doing."],
+  ["agents", "agents", "which coding agents are at work, and which need you."], ["shelf", "shelf", "drop files on it, pick them up where you need them."],
 ];
 /** One colour of a drawing as a single path, a run of dots at a time. */
 const path = (a: Art, c: string) => a.map((r, y) => [...r.matchAll(new RegExp(`${c}+`, "g"))].map((m) => `M${m.index} ${y}h${m[0].length}v1h-${m[0].length}z`).join("")).join("");
@@ -21,7 +21,7 @@ export function Tools() {
   return (
     <section id="tools"><div className="wrap">
       <Play />
-      <div className="tools-head"><h2>{TOOLS.length} small tools.</h2><p aria-live="polite">{said ? said[2] : "One search finds them all. Point at one to see what it does."}</p></div>
+      <div className="tools-head"><h2>{TOOLS.length} small tools.</h2><p aria-live="polite">{said ? said[2] : "one search finds them all. point at one to see what it does."}</p></div>
       <ul className="tools" onPointerLeave={() => setOn(null)}>{TOOLS.map(([id, name, does]) => { const [a, b] = ART[id]!, w = Math.max(...a.map((r) => r.length)), h = a.length; return (
         <li key={id}><button type="button" className={on === id ? "on" : ""} aria-label={`${name}: ${does}`} onPointerEnter={() => setOn(id)} onFocus={() => setOn(id)} onClick={() => setOn(id)}>
           <svg viewBox={`0 0 ${w} ${h}`} width={w * 4} height={h * 4} className={b ? "both" : ""} shapeRendering="crispEdges" aria-hidden="true"><Drawing art={a} />{b && <Drawing art={b} />}</svg><span>{name}</span></button></li>); })}</ul>

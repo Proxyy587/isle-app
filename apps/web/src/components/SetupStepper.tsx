@@ -29,7 +29,7 @@ function Scene({ step, os }: { step: number; os: Os }) {
   const [name, file] = FILE[os];
   if (step === 0) return (
     <div className="sxa">
-      <div className="sxa-split"><span className="sxa-glyph"><Glyph os={os} /></span><b>Download for {name}</b></div>
+      <div className="sxa-split"><span className="sxa-glyph"><Glyph os={os} /></span><b>download for {name}</b></div>
       <div className="sxa-file"><div className="sxa-fi">{os === "mac" ? "DMG" : os === "win" ? "EXE" : "APP"}</div>
         <div className="sxa-fm"><span>{file}</span><small>8 MB</small><div className="sxa-bar"><i /></div></div>
         <svg className="sxa-ok" viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" strokeWidth="2.500" strokeLinecap="round" strokeLinejoin="round" aria-hidden><circle cx="12" cy="12" r="10" strokeWidth="1.800"/><path d="M7.500 12.500l3 3 6-6.500"/></svg>

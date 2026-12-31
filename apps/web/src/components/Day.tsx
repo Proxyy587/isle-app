@@ -5,8 +5,8 @@ import { Land } from "./Land";
 import { Showing, type Moment } from "./Moments";
 
 const STOPS: { h: number; what: Moment; title: string; text: string }[] = [
-  { h: 8.5, what: "morning", title: "Morning", text: "What is ahead, before the first coffee." }, { h: 13, what: "agents", title: "Afternoon", text: "Code gets written while you do something else." },
-  { h: 18.75, what: "music", title: "Evening", text: "The song that is on, and its words." }, { h: 22.5, what: "night", title: "Night", text: "Say it from bed, with the lamp off." },
+  { h: 8.5, what: "morning", title: "morning", text: "what is ahead, before the first coffee." }, { h: 13, what: "agents", title: "afternoon", text: "code gets written while you do something else." },
+  { h: 18.75, what: "music", title: "evening", text: "the song that is on, and its words." }, { h: 22.5, what: "night", title: "night", text: "say it from bed." },
 ];
 const last = STOPS.length - 1, ease = (a: number, b: number, v: number) => { const k = Math.min(1, Math.max(0, (v - a) / (b - a))); return k * k * (3 - 2 * k); };
 /** Scrolling is the clock: it rests at each stop and runs between them. */

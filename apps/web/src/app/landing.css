@@ -1,21 +1,39 @@
-/* The landing page: a sentence over the sea, acting cards, Skipper at night, a game and tools, one day, questions, the shore. */
-.hero{padding-top:clamp(28px,4.6vw,60px);text-align:center}.hero .wrap{display:grid;grid-template-columns:minmax(0,1fr);justify-items:center}
-.hero h1{max-width:9.4em;font-size:clamp(50px,8.6vw,112px);line-height:.98;letter-spacing:-.045em}
-.lead{margin:clamp(18px,2vw,26px) 0 clamp(24px,2.4vw,32px);max-width:33em;font-size:clamp(17px,1.55vw,20px);line-height:1.55;color:var(--ink2);text-wrap:balance}
+/* The landing page: a name over a landscape, one sentence, a sheet over the sea, cards that act, Skipper at night, three screens, one day, a game and tools, questions, the shore. */
+.hero{padding-top:clamp(20px,3.4vw,44px);text-align:center}.hero .wrap{display:grid;grid-template-columns:minmax(0,1fr);justify-items:center}
+.runs{display:flex;align-items:center;gap:16px;height:36px;margin-bottom:clamp(20px,2.6vw,34px);padding:0 18px;border-radius:99px;background:var(--card);font-size:15px;color:var(--ink2)}.runs b{display:inline-flex;align-items:center;gap:7px;font-weight:500;color:var(--ink)}.runs svg{width:15px;height:15px}
+.hero h1{font-size:clamp(64px,11vw,140px);line-height:.98;letter-spacing:-.045em}.nb{white-space:nowrap}
+.hero h1 img{display:inline-block;width:.74em;height:.74em;margin:0 .16em 0 .04em;vertical-align:-.07em}
+.lead{margin:clamp(20px,2.2vw,30px) 0 clamp(24px,2.4vw,32px);max-width:35em;font-size:clamp(17px,1.55vw,20px);line-height:1.95;color:var(--ink2);text-wrap:balance}
+.tag{--t:22px;display:inline-flex;align-items:center;gap:7px;height:34px;margin:0 1px;padding:0 12px 0 6px;border-radius:99px;background:var(--card);color:var(--ink);font-size:.88em;font-weight:600;line-height:1;white-space:nowrap;vertical-align:middle;position:relative;top:-1px;transition:background .2s,color .2s}.tag:hover{background:var(--line)}.tag[aria-pressed=true]{background:var(--btn);color:var(--btn-ink)}
 .hero .fine{margin-top:16px;color:var(--ink3)}
-.scene.tall{width:100%;height:clamp(560px,55vw,660px);margin-top:clamp(32px,4vw,52px);border-radius:var(--r-l)}.scene.tall>.land{--y:42}
+.scene.tall{--lamp:min(421*var(--u),80cqw);width:100%;height:clamp(540px,52vw,620px);margin-top:clamp(32px,4vw,52px);border-radius:var(--r-l)}.scene.tall>.land{--y:42;--x:min(0px,calc(80cqw - 421*var(--u)))}
+.hero .with{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px 22px;width:100%;max-width:none;margin-top:28px;padding-inline:6px;color:var(--ink3);font-size:16px}.with b{color:var(--ink);font-weight:600}
+@media(max-width:1000px){.hero .with{justify-content:center}.with span{width:100%}}
+@media(max-width:560px){.lead{line-height:2.05}.scene.tall{--u:2px;height:540px}.runs{gap:12px;padding:0 14px;font-size:14px}}
+
+/* one sentence, read out by the scrolling: Say.tsx */
+.aloud{--t:.86em;max-width:19.5em;font:600 clamp(32px,4.7vw,60px)/1.18 var(--head);letter-spacing:-.036em;text-wrap:pretty}.aloud .tile{vertical-align:-.13em;margin:0 .04em}.aloud .skipper{display:inline-block;margin-inline:.1em .04em;vertical-align:-.16em}.aloud.live span{color:color-mix(in srgb,var(--ink) 26%,var(--paper));transition:color .35s}.aloud.live span :is(.tile,.skipper){opacity:.4;transition:opacity .35s}.aloud.live .in{color:var(--ink)}.aloud.live .in :is(.tile,.skipper){opacity:1}
+
+/* a headline with its sentence beside it */
+.two{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,.7fr);gap:16px 48px;align-items:end;margin-bottom:var(--under)}.two h2{max-width:11em}.two p{padding-bottom:.35em;color:var(--ink2);font-size:18px}
+@media(max-width:760px){.two{grid-template-columns:minmax(0,1fr)}}
+
+/* six small things on a sheet over the sea: Board in Bento.tsx */
+.scene.onsea{padding:clamp(28px,5vw,64px) clamp(14px,5vw,64px) clamp(130px,15vw,190px);border-radius:var(--r-l)}.onsea>.land{--y:42}
+.sheet-up{padding:clamp(26px,4vw,52px);border-radius:var(--r-l);background:var(--paper);color:var(--ink)}.sheet-up>p{margin:10px 0 clamp(26px,3.4vw,42px);color:var(--ink2);font-size:18px}
+.sheet-up ul{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:clamp(22px,2.8vw,34px) clamp(28px,5vw,64px)}.sheet-up li{--t:40px;display:flex;gap:16px}.sheet-up h3{font-size:19px;letter-spacing:-.022em}.sheet-up li p{margin-top:4px;color:var(--ink2);font-size:16px}
+@media(max-width:700px){.sheet-up ul{grid-template-columns:minmax(0,1fr)}}
+
 /* a dock at the foot of a landscape, and Skipper standing on what is on: Dock.tsx */
 .dock{--t:32px;position:absolute;left:50%;bottom:clamp(12px,2vw,24px);translate:-50% 0;display:grid;grid-template-columns:repeat(var(--n),minmax(0,1fr));width:min(720px,100cqw - 24px);padding:7px;border-radius:26px;background:#fff;color:#10131f}
 .dock button{display:flex;align-items:center;justify-content:center;gap:10px;min-width:0;height:54px;border-radius:20px;font-size:16px;font-weight:600;letter-spacing:-.01em;white-space:nowrap;color:#10131f;transition:background .3s}.dock button:hover{background:#f3f5f9}.dock [aria-pressed=true],.dock [aria-pressed=true]:hover{background:#e4eaf3}
 .stand{position:absolute;left:calc(7px + (100% - 14px)*(var(--i) + .5)/var(--n));bottom:100%;margin-left:calc(-11*var(--u));transition:left .55s var(--ease)}
 @container (max-width:640px){.dock{--t:30px;border-radius:24px}.dock button{flex-direction:column;gap:6px;height:70px;border-radius:18px;font-size:13px}.stand{--u:2px}}
-.with{margin-top:clamp(32px,4vw,52px);max-width:38em;color:var(--ink3);font-size:clamp(17px,1.5vw,20px);text-wrap:balance}.with b{color:var(--ink);font-weight:600}
-@media(max-width:560px){.scene.tall{height:600px}}
 
 /* the island: Island.tsx */
 .isl{--ear:14px;--isl-r:34px;position:relative;width:min(var(--w),100cqw - 40px);margin-inline:auto;color:#fff;text-align:left;font-size:17px;line-height:1.4;transition:width .6s var(--spring),height .6s var(--spring),translate .6s var(--spring)}
 .isl-clip{display:grid;justify-content:center;height:100%;overflow:hidden;background:#000;border-radius:0 0 var(--isl-r) var(--isl-r);transition:border-radius .5s var(--ease)}
-.isl-in{box-sizing:border-box;align-self:start;width:min(var(--w),100cqw - 40px);animation:isl .5s .08s var(--ease) backwards}
+.isl-in{box-sizing:border-box;align-self:start;width:min(var(--w),100cqw - 40px)}.isl-in.new{animation:isl .5s .08s var(--ease) backwards}
 @keyframes isl{from{opacity:0;transform:translateY(-8px)}}
 .isl::before,.isl::after{content:"";position:absolute;top:0;width:var(--ear);height:var(--ear);background:radial-gradient(circle at var(--ex) 100%,transparent calc(var(--ear) - .5px),#000 var(--ear));transition:opacity .15s}
 .isl::before{right:calc(100% - .5px);--ex:0%}.isl::after{left:calc(100% - .5px);--ex:100%}
@@ -58,13 +76,13 @@
 .tick{flex:none;width:22px;height:22px}.tick circle{fill:#30d158}.tick path{fill:none;stroke:#00250b;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}
 
 @container (max-width:400px){.i-song{gap:14px}.i-art{width:88px;height:88px;border-radius:20px}}
-/* the notch hangs from the card's own edge, and does one thing: Bento.tsx */
-.acts{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:clamp(36px,4vw,56px) 20px}.act{grid-column:span 5}.act.wide{grid-column:span 7}
-.act .scene{height:360px;border-radius:var(--r-l)}.act h3{margin:22px 6px 0;font-size:24px;letter-spacing:-.028em}.act p{margin:6px 6px 0;max-width:31em;color:var(--ink2);font-size:17px}.act .isl p{margin:0;color:#a3a3aa}
-.act .isl-in{padding:16px 20px 22px}.act .isl-in:has(.mini){padding:0 14px}
-@media(max-width:760px){.act,.act.wide{grid-column:1/-1}.act .scene{height:330px}}
-.also{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:32px 40px;margin-top:clamp(48px,5.4vw,76px);padding-inline:6px}.also dt{font:600 18px/1.3 var(--head);letter-spacing:-.02em}.also dd{margin:5px 0 0;color:var(--ink2);font-size:16px}
-@media(max-width:900px){.also{grid-template-columns:repeat(2,minmax(0,1fr))}}@media(max-width:560px){.also{grid-template-columns:minmax(0,1fr);gap:22px}}
+/* what it is about, and below that the notch acting it out: Bento.tsx */
+.acts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}.act{display:flex;flex-direction:column;padding:12px;border-radius:var(--r-l);background:var(--card)}
+.act h3{margin:16px 16px 0;font-size:23px;letter-spacing:-.028em}.act>p{margin:6px 16px 22px;max-width:29em;color:var(--ink2);font-size:17px}.act .scene{height:340px;margin-top:auto;border-radius:var(--r)}
+.act .isl-in{padding:16px 20px 22px}.isl .isl-in:has(.mini){padding:0 14px}
+@media(max-width:760px){.acts{grid-template-columns:minmax(0,1fr)}}
+.screens{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:36px 16px}.screens .scene{height:280px;border-radius:var(--r-l)}.screens h3{margin:20px 6px 0;font-size:21px;letter-spacing:-.025em}.screens li>p{margin:5px 6px 12px;max-width:24em;color:var(--ink2);font-size:17px}.screens a{margin-inline:6px;font-weight:600;text-decoration:none}.screens a:hover{color:var(--sea)}.screens .mini em{margin-left:auto;font-style:normal;font-variant-numeric:tabular-nums;color:#a3a3aa}
+@media(max-width:860px){.screens{grid-template-columns:minmax(0,1fr)}}
 .card{border-radius:var(--r-l);background:var(--card)}
 .mini{display:flex;align-items:center;gap:11px;height:52px;font-size:16px;font-weight:560;white-space:nowrap}.mini>:last-child:not(span){margin-left:auto}.mini.shut{height:34px}.mini .bot{width:30px;height:30px;border-radius:10px}.mini .bot svg{width:19px;height:19px}.mini .tick{width:20px;height:20px}
 .isl:has(.mini){--isl-r:22px}.isl.float:has(.mini){--isl-r:26px}
@@ -126,4 +144,6 @@
 .steps{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px;width:100%;text-align:left}.steps li{padding:28px;border-radius:var(--r-l);background:var(--card)}.steps li>b{font:400 40px/1 var(--dot);color:var(--orange)}.steps h3{margin-top:16px}.steps li p{margin-top:6px;color:var(--ink2);font-size:17px;line-height:1.5}
 @media(max-width:760px){.steps{grid-template-columns:minmax(0,1fr)}.steps h3{margin-top:12px}}
 
-.ask-us{margin-top:28px;text-align:center;color:var(--ink2);font-size:18px}.ask-us button{color:var(--ink);text-decoration:underline;text-underline-offset:.18em}
+/* questions, with Skipper beside them */
+.asks{display:grid;grid-template-columns:minmax(0,.72fr) minmax(0,1.28fr);gap:32px clamp(28px,5vw,72px);align-items:start}.asks .faq{max-width:none;margin:0;width:100%}.asks-l p{margin:16px 0 40px;color:var(--ink2);font-size:18px}.asks-l p button{color:var(--ink);text-decoration:underline;text-underline-offset:.18em}
+@media(max-width:860px){.asks{grid-template-columns:minmax(0,1fr)}.asks-l .skipper{display:none}.asks-l p{margin-bottom:0}}

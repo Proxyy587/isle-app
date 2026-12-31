@@ -6,9 +6,9 @@ export const still = () => matchMedia("(prefers-reduced-motion: reduce)").matche
 
 /** The black shape itself. It hangs from the upper edge of whatever it is in, or floats below it as a capsule, and takes the size of what it shows. */
 export function Island({ show, w, float, children }: { /** changes when it shows something else */ show: string; /** its width where there is room */ w: number; float?: boolean; children: ReactNode }) {
-  const [h, setH] = useState<number>(), body = useRef<HTMLDivElement>(null);
+  const [h, setH] = useState<number>(), body = useRef<HTMLDivElement>(null), first = useRef(show), moved = useRef(false); if (show !== first.current) moved.current = true;
   useEffect(() => { const ro = new ResizeObserver(() => setH(body.current?.offsetHeight)); ro.observe(body.current!); return () => ro.disconnect(); }, [show]);
-  return <div className={`isl${float ? " float" : ""}`} style={{ "--w": `${w}px`, height: h } as React.CSSProperties}><div className="isl-clip"><div className="isl-in" key={show} ref={body}>{children}</div></div></div>;
+  return <div className={`isl${float ? " float" : ""}`} style={{ "--w": `${w}px`, height: h } as React.CSSProperties}><div className="isl-clip"><div className={`isl-in${moved.current ? " new" : ""}`} key={show} ref={body}>{children}</div></div></div>;
 }
 
 /** A little story in steps, each as long as its number says, told only while it can be seen. `rest` is the step the page has without scripts, and for people who asked for less motion. */
