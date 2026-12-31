@@ -6,13 +6,13 @@
 /* Isle site system.
    A white page, one tight typeface, soft cards, and one landscape in dots (Land.tsx): a small green island in the sea. Wherever the
    app is shown it hangs from the top of that landscape, the way it hangs from the top of a screen.
-   - Everything is flat: no shadow, no glow, no outline, no glass. A thing stands out by its colour alone.
+   - Everything is flat: no shadow, no glow, no outline, and no glass but the header. A thing stands out by its colour alone.
    - Funnel Display for headlines, Funnel Sans for the rest, Geist Pixel for clocks, Geist Mono for commands.
    - Skipper (Skipper.tsx) is the one character. */
 @font-face{font-family:"Geist Pixel";src:url(/assets/fonts/geist-pixel-square.woff2) format("woff2");font-display:swap}
 :root{
   --paper:#fff;--card:#f1f4f8;--ink:#10131f;--ink2:#505668;--ink3:#666c7e;--line:#e1e6ee;--sea:#1f6fd6;--panel:var(--card);--foot:var(--card);--sheet:#fff;
-  --btn:#10131f;--btn-hi:#2b3042;--btn-ink:#fff;--bar-up:#e4eaf2;
+  --btn:#10131f;--btn-hi:#2b3042;--btn-ink:#fff;--bar-up:rgb(217 227 241/.72);--bar-open:rgb(226 234 245/.93);
   --amber:#a85a00;--green:#1c8a45;--orange:#ff8a1f;
   --font:var(--funnel),ui-sans-serif,-apple-system,"Segoe UI",system-ui,sans-serif;--head:var(--funnel-display),var(--font);--dot:"Geist Pixel",var(--head);--mono:var(--geist-mono),ui-monospace,Menlo,monospace;
   --ease:cubic-bezier(.22,.7,.2,1);
@@ -21,7 +21,7 @@
 }
 @media(prefers-color-scheme:dark){:root{
   --paper:#0f1117;--card:#1a1d27;--ink:#f3f5fb;--ink2:#a8aec0;--ink3:#868c9f;--line:#292d3a;--sea:#7fb4ff;--foot:#151821;--sheet:#2a2f3d;
-  --btn:#fff;--btn-hi:#dbe2f0;--btn-ink:#10131f;--bar-up:#282d3b;
+  --btn:#fff;--btn-hi:#dbe2f0;--btn-ink:#10131f;--bar-up:rgb(38 43 57/.62);--bar-open:rgb(38 43 57/.92);
   --amber:#ffb454;--green:#4ad07a;color-scheme:dark}}
 *{box-sizing:border-box;margin:0}
 html{overflow-x:clip;scroll-behavior:smooth;-webkit-text-size-adjust:100%}
@@ -85,10 +85,11 @@ section[id]{scroll-margin-top:calc(var(--bar) + 44px - var(--gap))}#get{scroll-m
 /* the logo is black: on a dark page it gets the thin light edge a Mac gives its dark apps */
 @media(prefers-color-scheme:dark){.logo img,.hero h1 img{filter:drop-shadow(0 0 .7px rgb(255 255 255/.85))}}
 
-/* header: as wide as the page, so nothing shows beside it. It gets a colour of its own once the page moves */
+/* header: as wide as the page at the top. Once the page moves it draws together into a pill that blurs what is behind it: the one piece of glass here */
 .nav{position:sticky;top:0;z-index:50;height:var(--bar);padding-top:12px;pointer-events:none}
-.nav>nav{pointer-events:auto;display:grid;grid-template-columns:1fr auto auto;align-items:center;gap:8px;min-height:56px;width:calc(var(--page) + 20px);margin:0 auto;padding:0 7px 0 10px;border-radius:28px;transition:background .3s}
-.nav.up>nav{background:var(--bar-up)}
+.nav>nav{pointer-events:auto;display:grid;grid-template-columns:1fr auto auto;align-items:center;gap:8px;min-height:56px;width:calc(var(--page) + 20px);margin:0 auto;padding:0 7px 0 10px;border-radius:28px;max-width:1140px;transition:max-width .5s var(--ease),background .3s}
+.nav.up>nav{max-width:840px;background:var(--bar-up);-webkit-backdrop-filter:blur(20px) saturate(1.7);backdrop-filter:blur(20px) saturate(1.7)}.nav.up .links :is(a,button){color:var(--ink)}.nav.up .links :is(a,button):hover{color:var(--sea)}
+.nav.open>nav{background:var(--bar-open)}
 .nav .logo{justify-self:start}.nav-end{display:flex;align-items:center}
 .links{display:flex}
 .links :is(a,button){font-size:15px;font-weight:500;letter-spacing:-.01em;color:var(--ink2);text-decoration:none;padding:8px 12px;border-radius:99px;white-space:nowrap;transition:color .2s}.links :is(a,button):hover,.links a[aria-current]{color:var(--ink)}
