@@ -1,16 +1,7 @@
-import { Version } from "./Downloads";
-import { Harbour } from "./Harbour";
+import { Land } from "./Land";
 import { SplitButton } from "./Site";
 
-/** The closing call: the harbour at night. Also ends the setup page. */
+/** The closing call: the island itself, and the button. Also ends the setup page. */
 export function GetIsle() {
-  return (
-    <section id="get" className="get">
-      <div className="get-sea"><Harbour rock={0.84} sun={0.14} boat={0.3} hour={21.5} words />
-        <h2>Put an island on your screen.</h2>
-        <p className="fine">Free for Mac, Windows and Linux. <Version />.</p>
-        <SplitButton />
-      </div>
-    </section>
-  );
+  return <section id="get" className="get"><div className="get-sea"><Land /><img className="get-icon" src="/assets/icon-256.webp" width={256} height={256} alt="" loading="lazy" /><h2>get your island.</h2><p>free, and it takes a minute. then point at your notch.</p><SplitButton /></div></section>;
 }

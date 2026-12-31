@@ -5,7 +5,7 @@ import { FeedbackLink } from "./Feedback";
 import { icons } from "./Icons";
 import { Bar } from "./Bar";
 
-const LINKS = [["Features", "/#features"], ["Voice", "/#voice"], ["Changelog", "/changelog"], ["Setup", "/setup"]] as const;
+const LINKS = [["Features", "/#features"], ["Voice", "/#voice"], ["Setup", "/setup"], ["Changelog", "/changelog"], ["Questions", "/#faq"]] as const;
 
 const Logo = () => <Link className="logo" href="/" aria-label="Isle home"><img src="/assets/icon.png" alt="" width="34" height="34" />isle</Link>;
 
