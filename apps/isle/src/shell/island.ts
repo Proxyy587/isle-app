@@ -46,7 +46,8 @@ import { hue, mark } from "../widgets/agents/view";
 
 const HEAD_H = 34;
 const COMPACT_H = 34;
-const SLIVER = { w: 96, h: 4 };
+/** A screen without a notch: at rest it is a small capsule, which grows a little when the pointer comes near. */
+const SLIVER = { w: 92, h: 10 }, NEAR = { w: 132, h: 24 };
 const EAR = 22, WING = 56, WING_MAX = 84, /** A notice in words may take more, so that nobody has to guess the end of it. */ WORDS_MAX = 172, SIDE = 150, BELOW_W = 248;
 /** Things people do not think of asking, one at a time. */
 const TRY = ["play chess until you win", "what is on my screen", "email Priya that I am late", "make a one page resume as a PDF", "set a timer for ten minutes", "add lyrics to this screen", "ask Claude to fix the login page", "find my last invoice"];
@@ -417,7 +418,7 @@ export class Island {
   // ---- notch layout (docs/isle/architecture.md; mirrors Belay's NotchBand) ----
   private shape(): "notch" | "pill" | "flush" {
     const s = this.settings.shape;
-    if (s === "auto") return this.notch.has ? "notch" : this.docked ? "flush" : "pill";
+    if (s === "auto") return this.notch.has ? "notch" : "pill";
     if (s === "notch" && !this.notch.has) return "pill";
     return s;
   }
@@ -967,7 +968,7 @@ export class Island {
     if (this.fall && this.below) { const s = this.shape() === "notch" ? 1 : this.settings.scale; return { w: this.fall.w * s, h: this.fall.h * s }; }
     if (this.shape() === "notch") { const n = this.closedNotch; return { w: n.width + (this.pill() ? 2 * this.wing : 0), h: n.height }; }
     if (this.pill()) return { w: this.snug * this.settings.scale, h: COMPACT_H * this.settings.scale };
-    if (this.settings.idleState === "sliver") return this.peek ? { w: SLIVER.w * 1.35, h: SLIVER.h + 2 } : SLIVER;
+    if (this.settings.idleState === "sliver") return this.peek ? NEAR : SLIVER;
     return { w: 0, h: 0 };
   }
 
