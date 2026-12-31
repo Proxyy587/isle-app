@@ -5,7 +5,7 @@ import { icons } from "@/components/Icons";
 import { APP, sendAll } from "@/lib/config";
 import { detect } from "@/lib/release";
 import { Installer } from "./Downloads";
-import { Harbour } from "./Harbour";
+import { Land } from "./Land";
 
 type Os = "mac" | "win" | "linux";
 const OSES: [Os, string][] = [["mac", "macOS"], ["win", "Windows"], ["linux", "Linux"]];
@@ -76,7 +76,7 @@ export function SetupStepper() {
         </ol>
       </div>
       <div className="sx-stage">
-        <Harbour rock={0.2} sun={0.86} boat={0.66} hour={page ? undefined : 18.9} />
+        <Land light={page ? "day" : "dusk"} />
         <div className="sx-art" style={{ opacity: page ? 0 : 1 }}>{!page && <Scene key={`${cur}${os}`} step={cur} os={os} />}</div>
         {page && <iframe id="st-f" key={os} data-isle title="Isle, running live with sample data" src={`${APP}?demo&embed&fill&${os === "mac" ? "notch" : "docked"}&theme=harbour&page=${first.current}`} />}
       </div>

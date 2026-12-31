@@ -1,6 +1,7 @@
 "use client";
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { still } from "./Harbour";
+
+export const still = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
 
 /** The black shape itself. It hangs from the upper edge of whatever it is in, or floats below it as a capsule, and takes the size of what it shows. */
 export function Island({ show, w, float, children }: { /** changes when it shows something else */ show: string; /** its width where there is room */ w: number; float?: boolean; children: ReactNode }) {
