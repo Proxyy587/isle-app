@@ -1,6 +1,5 @@
-/** Isle's landscape in dots (scripts/island.html, scripts/pixels.py). A dot is always a whole number of pixels, so it stays sharp.
-    `auto` is day, or night for people whose computer is dark. With `shore`, the beach lies along the bottom for the islanders to stand on. */
-export type Light = "day" | "dusk" | "night" | "auto" | "late";
-export function Land({ light = "day", px, x, shore }: { light?: Light; /** how large a dot is */ px?: number; /** which part is seen: 0% is open sea, 72% the lighthouse */ x?: string; shore?: boolean }) {
-  return <div className={`land ${light}${shore ? " shore" : ""}`} aria-hidden="true" style={{ ...(px && { "--u": `${px}px` }), ...(x && { "--x": x }) } as React.CSSProperties} />;
+/** Isle's landscape, behind every island on the site, drawn in dots: scripts/island.html, then scripts/pixels.py. A dot is a whole number of pixels, so it stays sharp. */
+export type Light = "day" | "dusk" | "night";
+export function Land({ light = "day", small = false, x }: { light?: Light; /** for a card */ small?: boolean; /** which part is seen: 0% is open sea, 100% is right of the lighthouse */ x?: string }) {
+  return <div className={`land ${light}${small ? " small" : ""}`} aria-hidden="true" style={x ? ({ "--x": x } as React.CSSProperties) : undefined} />;
 }

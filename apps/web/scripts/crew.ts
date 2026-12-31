@@ -154,7 +154,7 @@ function png(w: number, h: number, px: Uint8Array) {
 }
 if (import.meta.main) {
   const out = process.argv[2] ?? new URL("../public/assets/crew/", import.meta.url).pathname; mkdirSync(out, { recursive: true });
-  for (const [name, { lid, art }] of Object.entries(CREW)) {
+  for (const [name, { lid, art }] of Object.entries(CREW).filter(([n]) => n === "skipper")) { // the only one the site shows
     const rows = art.trim().split("\n"), w = Math.max(...rows.map((r) => r.length)), h = rows.length, px = new Uint8Array(w * 2 * h * 4);
     rows.forEach((r, y) => [...r].forEach((ch, x) => { if (ch === ".") return; for (const f of [0, 1]) { const hex = C[f && ch === "e" ? (rows[y + 1]?.[x] === "e" ? lid : "k") : ch]!; px.set([1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16)).concat(255), (y * w * 2 + x + f * w) * 4); } }));
     writeFileSync(`${out}/${name}.png`, png(w * 2, h, px)); console.log(name, w, h);
