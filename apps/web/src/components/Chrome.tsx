@@ -5,9 +5,9 @@ import { FeedbackLink } from "./Feedback";
 import { icons } from "./Icons";
 import { Bar } from "./Bar";
 
-const LINKS = [["Features", "/#features"], ["Voice", "/#voice"], ["Setup", "/setup"], ["Changelog", "/changelog"], ["Questions", "/#faq"]] as const;
+const LINKS = [["Features", "/#features"], ["Voice", "/#voice"], ["Setup", "/setup"], ["Changelog", "/changelog"]] as const;
 
-const Logo = () => <Link className="logo" href="/" aria-label="Isle home"><img src="/assets/icon.png" alt="" width="34" height="34" />isle</Link>;
+const Logo = () => <Link className="logo" href="/" aria-label="Isle home"><img src="/assets/logo.webp" alt="" width="30" height="30" />isle</Link>;
 
 /** One quiet bar, the same on every page: the name, the pages in the middle, the download. */
 export function Nav({ current }: { current?: string }) {
@@ -16,6 +16,7 @@ export function Nav({ current }: { current?: string }) {
       <Logo />
       <div className="links">
         {LINKS.map(([n, h]) => <Link key={n} href={h} aria-current={n === current ? "page" : undefined}>{n}</Link>)}
+        <FeedbackLink />
       </div>
       <div className="nav-end"><Link className="btn sm" href="/download">Download</Link></div>
     </Bar>

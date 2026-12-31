@@ -12,7 +12,7 @@
 @font-face{font-family:"Geist Pixel";src:url(/assets/fonts/geist-pixel-square.woff2) format("woff2");font-display:swap}
 :root{
   --paper:#fff;--card:#f1f4f8;--ink:#10131f;--ink2:#505668;--ink3:#6f7587;--line:#e1e6ee;--sea:#1f6fd6;--panel:var(--card);--foot:var(--card);--sheet:#fff;
-  --btn:#10131f;--btn-hi:#2b3042;--btn-ink:#fff;
+  --btn:#10131f;--btn-hi:#2b3042;--btn-ink:#fff;--bar-up:#e4eaf2;
   --amber:#a85a00;--green:#1c8a45;--orange:#ff8a1f;
   --font:var(--funnel),ui-sans-serif,-apple-system,"Segoe UI",system-ui,sans-serif;--head:var(--funnel-display),var(--font);--dot:"Geist Pixel",var(--head);--mono:var(--geist-mono),ui-monospace,Menlo,monospace;
   --ease:cubic-bezier(.22,.7,.2,1);
@@ -21,7 +21,7 @@
 }
 @media(prefers-color-scheme:dark){:root{
   --paper:#0f1117;--card:#1a1d27;--ink:#f3f5fb;--ink2:#a8aec0;--ink3:#868c9f;--line:#292d3a;--sea:#7fb4ff;--foot:#151821;--sheet:#2a2f3d;
-  --btn:#fff;--btn-hi:#dbe2f0;--btn-ink:#10131f;
+  --btn:#fff;--btn-hi:#dbe2f0;--btn-ink:#10131f;--bar-up:#282d3b;
   --amber:#ffb454;--green:#4ad07a;color-scheme:dark}}
 *{box-sizing:border-box;margin:0}
 html{overflow-x:clip;scroll-behavior:smooth;-webkit-text-size-adjust:100%}
@@ -79,23 +79,24 @@ section[id]{scroll-margin-top:calc(var(--bar) + 44px - var(--gap))}#get{scroll-m
 .chip{display:inline-flex;align-items:center;gap:8px;height:34px;padding:0 14px;border-radius:99px;background:var(--card);color:var(--ink);font-size:14.5px;font-weight:500;white-space:nowrap}
 
 .logo{display:inline-flex;align-items:center;gap:10px;font:600 20px/1 var(--head);letter-spacing:-.025em;text-decoration:none}
-.logo img{width:32px;height:32px;border-radius:9px}
-@media(prefers-color-scheme:dark){.logo img,.hero h1 img{filter:invert(1)}}
+.logo img{width:29px;height:29px}
+/* the logo is black: on a dark page it gets the thin light edge a Mac gives its dark apps */
+@media(prefers-color-scheme:dark){.logo img,.hero h1 img{filter:drop-shadow(0 0 .7px rgb(255 255 255/.85))}}
 
 /* header: one white pill, wide at the top of the page, drawn together once it moves */
 .nav{position:sticky;top:0;z-index:50;height:var(--bar);padding:12px 16px 0;pointer-events:none}
 .nav>nav{pointer-events:auto;display:grid;grid-template-columns:1fr auto auto;align-items:center;gap:8px;min-height:52px;max-width:1112px;margin:0 auto;padding:0 6px 0 10px;border-radius:26px;transition:max-width .5s var(--ease),background .3s}
-.nav.up>nav{max-width:840px;background:var(--card)}
+.nav.up>nav{max-width:840px;background:var(--bar-up)}
 .nav .logo{justify-self:start}.nav-end{display:flex;align-items:center}
 .links{display:flex}
-.links a{font-size:15px;font-weight:500;letter-spacing:-.01em;color:var(--ink2);text-decoration:none;padding:8px 12px;border-radius:99px;white-space:nowrap;transition:color .2s}.links a:hover,.links a[aria-current]{color:var(--ink)}
-.links a,.nav .btn,.foot h3{text-transform:lowercase}
+.links :is(a,button){font-size:15px;font-weight:500;letter-spacing:-.01em;color:var(--ink2);text-decoration:none;padding:8px 12px;border-radius:99px;white-space:nowrap;transition:color .2s}.links :is(a,button):hover,.links a[aria-current]{color:var(--ink)}
+.links :is(a,button),.nav .btn,.foot h3{text-transform:lowercase}
 .nav .menu{display:none}
 @media(max-width:760px){
   .nav>nav{grid-template-columns:1fr auto auto;align-content:start}.nav .links{display:none}
   .nav .menu{position:relative;display:block;width:42px;height:42px;border-radius:99px}.nav .menu i{position:absolute;left:12px;width:18px;height:2px;border-radius:2px;background:currentColor;transition:translate .25s var(--ease),rotate .25s var(--ease)}
   .nav .menu i:first-child{top:16px}.nav .menu i:last-child{top:24px}.nav.open .menu i:first-child{translate:0 4px;rotate:45deg}.nav.open .menu i:last-child{translate:0 -4px;rotate:-45deg}
-  .nav.open>nav{padding-block:5px 10px}.nav.open .links{grid-row:2;grid-column:1/-1;display:grid;padding-top:8px}.nav.open .links a{padding:12px 8px;font-size:18px;color:var(--ink)}
+  .nav.open>nav{padding-block:5px 10px}.nav.open .links{grid-row:2;grid-column:1/-1;display:grid;padding-top:8px}.nav.open .links :is(a,button){padding:12px 8px;font-size:18px;color:var(--ink)}
 }
 
 @keyframes moodin{from{opacity:0;filter:blur(5px);transform:scale(.94)}}
