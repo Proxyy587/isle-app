@@ -2,8 +2,8 @@
 import { useEffect, useRef, useState } from "react";
 import { APP } from "@/lib/config";
 
-/** Points the real app needs around it, and how high it stands with its tabs on its first page. */
-const WIDE = 640, REST = 302;
+/** As wide as the page its picture was taken on, so both are the same size, and how high it stands with its tabs on its first page. */
+const WIDE = 860, REST = 302;
 
 /** The app is a page of its own and costs as much memory as one, so a picture of it stands here until somebody reaches for it
  *  (pointer, tap or keyboard). Then the real one takes its place, and it goes again once it is scrolled out of sight.
@@ -22,7 +22,7 @@ export function LiveApp() {
     const look = setInterval(() => {
       try {
         const w = frame.current?.contentWindow as (Window & { isle?: unknown }) | null | undefined, sheet = w?.document.querySelector<HTMLElement>(".sheet"); if (!w?.isle || !sheet) return;
-        clearInterval(look); show = setTimeout(() => setReady(true), 500); ro = new ResizeObserver(() => room(Math.max(REST, sheet.offsetHeight + 62))); ro.observe(sheet);
+        clearInterval(look); show = setTimeout(() => setReady(true), 500); ro = new ResizeObserver(() => room(Math.max(REST, sheet.getBoundingClientRect().height + 86))); ro.observe(sheet);
       } catch { /* not there yet */ }
     }, 100);
     const io = new IntersectionObserver((es) => { clearTimeout(away); if (!es[es.length - 1]!.isIntersecting) away = setTimeout(() => { setReady(false); setWant(false); }, 2000); }); io.observe(el);
