@@ -21,7 +21,7 @@ const hex = (s: string): Colour => [1, 3, 5].map((i) => parseInt(s.slice(i, i + 
 const pal = (...c: [string, string, string, string]) => c.map(hex) as Palette;
 const PALETTES = {
   night: pal("#090c2b", "#24397c", "#6f92cf", "#fff0c2"), dawn: pal("#2a2350", "#a94f8b", "#ff9c86", "#ffeacb"),
-  day: pal("#143459", "#2f7fcb", "#93d2ee", "#fffaec"), dusk: pal("#2c1238", "#b2375e", "#fb8a45", "#ffdf9a"),
+  day: pal("#143459", "#2873bd", "#93d2ee", "#fffaec"), dusk: pal("#2c1238", "#b2375e", "#fb8a45", "#ffdf9a"),
 };
 const blend = (l: [Palette, number][]): Palette => { const sum = l.reduce((n, [, w]) => n + w, 0) || 1; return [0, 1, 2, 3].map((i) => [0, 1, 2].map((c) => l.reduce((n, [p, w]) => n + p[i as 0][c as 0] * w, 0) / sum)) as unknown as Palette; };
 export const paletteAt = (l: Light): Palette => blend([[PALETTES.night, l.night], [PALETTES.dawn, l.dawn], [PALETTES.day, l.day], [PALETTES.dusk, l.dusk]]);

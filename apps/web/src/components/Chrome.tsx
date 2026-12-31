@@ -3,23 +3,27 @@ import { COFFEE_URL, GH } from "@/lib/config";
 import { Badges } from "./Badges";
 import { FeedbackBand, FeedbackLink } from "./Feedback";
 import { icons } from "./Icons";
+import { Tighten } from "./Tighten";
 
 const LINKS = [["Voice", "/#voice"], ["Features", "/#features"], ["Changelog", "/changelog"], ["Setup", "/setup"]] as const;
 
 const Logo = () => <Link className="logo" href="/" aria-label="Isle home"><img src="/assets/icon.png" alt="" width="34" height="34" />isle</Link>;
 
-export function Nav({ current }: { current?: string }) {
+/** At the top of a page it is a menu bar, as wide as the screen. Once the page moves it draws together into an island.
+ *  `over`: it lies on the harbour of the front page, so it is white. */
+export function Nav({ current, over = false }: { current?: string; over?: boolean }) {
   return (
-    <>
-      <nav className="nav" aria-label="Main"><div className="wrap"><Logo />
-        <div className="links">
-          {LINKS.map(([n, h]) => <Link key={n} href={h} aria-current={n === current ? "page" : undefined}>{n}</Link>)}
-          <FeedbackLink className="say-it" />
-          <a className="ico" href={GH} aria-label="Isle on GitHub" target="_blank" rel="noopener noreferrer">{icons.github}</a>
-          <Link className="go" href="/download">Download</Link>
-        </div>
-      </div></nav>
-    </>
+    <Tighten over={over}>
+      <Logo />
+      <div className="links">
+        {LINKS.map(([n, h]) => <Link key={n} href={h} aria-current={n === current ? "page" : undefined}>{n}</Link>)}
+      </div>
+      <div className="nav-end">
+        <FeedbackLink className="say-it" />
+        <a className="ico" href={GH} aria-label="Isle on GitHub" target="_blank" rel="noopener noreferrer">{icons.github}</a>
+        <Link className="go" href="/download">Download</Link>
+      </div>
+    </Tighten>
   );
 }
 

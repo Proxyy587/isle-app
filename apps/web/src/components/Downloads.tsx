@@ -39,7 +39,7 @@ export function QuickInstall() {
     <section className="qi" aria-labelledby="qi-h">
       <h2 id="qi-h">Install with one line.</h2>
       <p>Skips the security warnings. Run it again any time to update.</p>
-      <div className="qi-tabs" role="tablist" aria-label="Your system">{COMMANDS.map(([k, name]) => <button key={k} role="tab" type="button" aria-selected={os === k} onClick={() => { setOs(k); setCopied(false); }}>{name}</button>)}</div>
+      <div className="pills qi-tabs" role="tablist" aria-label="Your system">{COMMANDS.map(([k, name]) => <button key={k} role="tab" type="button" aria-selected={os === k} onClick={() => { setOs(k); setCopied(false); }}>{name}</button>)}</div>
       <div className="qi-cmd"><code>{cmd}</code><Button size="sm" onClick={copy}>{copied ? "Copied" : "Copy"}</Button></div>
       <p className="qi-how">{how} <a href={`${HOST}/install.${os === "win" ? "ps1" : "sh"}`} target="_blank" rel="noopener noreferrer">Read the script first.</a></p>
     </section>
