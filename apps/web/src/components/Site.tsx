@@ -66,7 +66,7 @@ export function SplitButton() {
   return (
     <div className="split">
       <a className="btn" href={url ?? RELEASES} {...(url ? { download: true, onClick: macClicked } : { target: "_blank", rel: "noopener noreferrer" })}><span className="bi">{p === "win" ? icons.win : p === "linux" ? icons.lin : icons.mac}</span>Download for {LABEL[p].replace(" (Intel)", "")}</a>
-      <button className="btn ghost" aria-haspopup="dialog" onClick={openDownload}>all downloads</button>
+      <button className="btn ghost" aria-haspopup="dialog" onClick={openDownload}>All downloads</button>
     </div>
   );
 }
