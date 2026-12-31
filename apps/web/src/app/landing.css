@@ -3,8 +3,8 @@
 .hero h1{max-width:20ch}
 .hero-line{margin:clamp(14px,1.5vw,20px) 0 clamp(20px,2vw,28px);max-width:32em;font-size:clamp(17px,1.5vw,21px);line-height:1.45;color:var(--ink2)}
 .tags{flex-wrap:wrap;justify-content:center;margin:clamp(28px,3.4vw,48px) 0 clamp(14px,1.4vw,20px);border-radius:32px}
-@media(max-width:860px){.tags{max-width:460px}}
-@media(max-width:560px){.tags button{height:40px;padding:0 13px;font-size:15px;gap:6px}}
+@media(max-width:960px){.tags .bi{display:none}.tags button{padding:0 14px}}
+@media(max-width:660px){.tags{max-width:352px}.tags button{height:40px;padding:0 13px;font-size:15.5px}}
 .screen{container-type:inline-size;position:relative;isolation:isolate;overflow:hidden;width:100%;height:clamp(540px,50vw,640px);border-radius:var(--r-l);background:var(--c-sky)}
 .harbour{z-index:-1}
 @media(max-width:560px){.screen{width:calc(100% + 16px);height:520px}}
