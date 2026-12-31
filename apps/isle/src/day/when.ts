@@ -72,7 +72,7 @@ export function reminder(said: string, now: Date): { text: string; at: number } 
   if (!w) return null; const text = w.rest.replace(/^(?:to|that|about|for)\s+/i, "").replace(/^i (?:(?:need|have|want|ought) to|should|must|gotta)\s+/i, "").trim(); return text ? { text: cap(text).slice(0, 200), at: w.at } : null;
 }
 
-/** "Put lunch with Sam on Thursday at 1", "add a dentist appointment to my calendar tomorrow at 4pm". */
+/** "Put a haircut on Friday at 3", "add a dentist appointment to my calendar tomorrow at 4pm". */
 export function eventOf(said: string, now: Date): { title: string; at: number; minutes: number } | null {
   let t = said.trim().replace(/^(?:please|can you|could you)\s+/i, "").replace(/[\s.!?]+$/, "");
   const m = t.match(/^(put|add|schedule|book|create|make|set up)\s+(?:(?:an?|the|my)\s+)?(?:(?:new\s+)?(?:calendar\s+)?event\s+(?:for|called|named)?\s*)?(.+)$/i); if (!m) return null;

@@ -1,4 +1,4 @@
-// Rules: "when my battery hits 30%, tell me to plug in", "when my AirPods connect, play music", "every weekday at 9 open
+// Rules: "when my battery drops to 25%, say it is charger time", "when my headphones connect, open Spotify", "every weekday at 9 open
 // Slack". Said once, kept on this computer, done without a model. Pure: runner.ts watches and acts.
 import type { Call } from "../voice/lines";
 import type { SystemEvent } from "../platform/bridge";

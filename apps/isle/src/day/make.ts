@@ -5,7 +5,7 @@ import { routines } from "../voice/routines";
 
 /** The rule, or in plain words why not. `apps`: the names of the apps here, so that "open Slack" is understood. */
 export function ruleOf(said: string, apps: string[] = known): string | Omit<Rule, "id"> {
-  const p = parseRule(said); if (!p) return "Say when and what, such as “when my battery hits 30%, tell me to plug in”.";
+  const p = parseRule(said); if (!p) return "Say when and what, such as “when my battery drops to 25%, say it is charger time”.";
   if (p.say) return { when: p.when, say: p.say, words: p.words };
   const l = routines(), calls = instant(p.act!, { screens: [], current: "", apps, specs: [], routines: l })?.flatMap((c) => (c.t === "routine.run" ? l.find((r) => r.name === c.a.name)?.steps ?? [c] : [c]));
   if (!calls?.length) return `I don’t know how to “${p.act}” by myself. Try opening an app or a page, playing music, the volume, a timer, or “tell me …”.`;

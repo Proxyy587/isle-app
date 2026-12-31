@@ -37,7 +37,7 @@ describe("reminders", () => {
 });
 describe("events", () => {
   test("lunch and meetings", () => {
-    expect(eventOf("put lunch with Sam on Thursday at 1", now)).toEqual({ title: "Lunch with Sam", at: at(31, 13), minutes: 60 });
+    expect(eventOf("put a haircut on Thursday at 3", now)).toEqual({ title: "Haircut", at: at(31, 15), minutes: 60 });
     expect(eventOf("add a dentist appointment to my calendar tomorrow at 4pm for 30 minutes", now)).toEqual({ title: "Dentist appointment", at: at(30, 16), minutes: 30 });
     expect(eventOf("schedule design review tomorrow at 10", now)).toEqual({ title: "Design review", at: at(30, 10), minutes: 60 });
   });
@@ -54,9 +54,9 @@ describe("money", () => {
 describe("rules", () => {
   const p = (s: string) => { const x = parseRule(s); return x && [x.when, x.say ?? x.act]; };
   test("both halves, in either order, with and without a comma", () => {
-    const b = [{ on: "battery", below: 30 }, "Plug in"];
-    for (const s of ["when my battery hits 30%, tell me to plug in", "when my battery hits thirty percent tell me to plug in", "tell me to plug in when my battery drops below 30%"]) expect([s, p(s)]).toEqual([s, b] as never);
-    expect(p("when my AirPods connect, play music")).toEqual([{ on: "device", name: "airpods", in: true }, "play music"]);
+    const b = [{ on: "battery", below: 25 }, "It is charger time"];
+    for (const s of ["when my battery drops to 25%, say it is charger time", "when my battery hits twenty five percent tell me it is charger time", "tell me that it is charger time when my battery drops below 25%"]) expect([s, p(s)]).toEqual([s, b] as never);
+    expect(p("when my AirPods connect, open Spotify")).toEqual([{ on: "device", name: "airpods", in: true }, "open Spotify"]);
     expect(p("play music when I connect my headphones")).toEqual([{ on: "device", name: "headphones", in: true }, "play music"]);
     expect(p("every weekday at 9 am open Slack")).toEqual([{ on: "time", at: "09:00", days: [1, 2, 3, 4, 5] }, "open Slack"]);
     expect(p("open Slack every weekday at 9")).toEqual([{ on: "time", at: "09:00", days: [1, 2, 3, 4, 5] }, "open Slack"]);
