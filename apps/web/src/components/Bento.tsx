@@ -46,7 +46,7 @@ const BOARD: [string, string, string][] = [
 ];
 /** Six small things on a sheet, with the sea behind it. */
 export function Board() {
-  return <section id="features" className="wrap"><div className="scene onsea"><Land x="70%" /><div className="sheet-up"><h2>small things, handled.</h2><p>no window to open, and none to close.</p>
+  return <section id="features" className="wrap"><div className="scene onsea"><Land light="now" x="70%" /><div className="sheet-up"><h2>small things, handled.</h2><p>no window to open, and none to close.</p>
     <ul>{BOARD.map(([t, h, p]) => <li key={h}><Tile of={t} /><div><h3>{h}</h3><p>{p}</p></div></li>)}</ul></div></div></section>;
 }
 

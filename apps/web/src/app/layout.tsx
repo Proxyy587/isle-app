@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import { Funnel_Display, Funnel_Sans, Geist_Mono } from "next/font/google";
 import { SiteProvider } from "@/components/Site";
+import { THEME } from "@/components/Theme";
 import { SITE } from "@/lib/config";
 import { about } from "@/lib/seo";
 import "./globals.css";
@@ -35,8 +36,9 @@ const JSON_LD = {
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="en" className={`${sans.variable} ${head.variable} ${mono.variable}`}>
+    <html lang="en" suppressHydrationWarning className={`${sans.variable} ${head.variable} ${mono.variable}`}>
       <body>
+        <script dangerouslySetInnerHTML={{ __html: THEME }} />
         <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(JSON_LD) }} />
         <SiteProvider>{children}</SiteProvider></body>
     </html>
