@@ -1,8 +1,8 @@
-import type { Metadata } from "next";
+import { about } from "@/lib/seo";
 import { GH, UPDATED } from "@/lib/config";
 import { Footer, Nav } from "@/components/Chrome";
 
-export const metadata: Metadata = { title: "Terms", description: "The terms for using Isle and this website: provided as is, with no warranty.", alternates: { canonical: "/terms/" }, openGraph: { title: "Terms", description: "The terms for using Isle and this website: provided as is, with no warranty.", url: "/terms/" } };
+export const metadata = about({ title: "Terms | Isle", text: "The terms for using Isle and this website: provided as is, with no warranty.", path: "/terms/" });
 
 export default function Terms() {
   return (
