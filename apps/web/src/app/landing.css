@@ -7,6 +7,7 @@
 .tag{--t:22px;display:inline-flex;align-items:center;gap:7px;height:34px;margin:0 1px;padding:0 12px 0 6px;border-radius:99px;background:var(--card);color:var(--ink);font-size:.88em;font-weight:600;line-height:1;white-space:nowrap;vertical-align:middle;position:relative;top:-1px;transition:background .2s,color .2s}.tag:hover{background:var(--line)}.tag[aria-pressed=true]{background:var(--btn);color:var(--btn-ink)}
 .hero .fine{margin-top:16px;color:var(--ink3)}
 .scene.tall{--lamp:min(421*var(--u),80cqw);width:100%;height:clamp(540px,52vw,620px);margin-top:clamp(32px,4vw,52px);border-radius:var(--r-l)}.scene.tall>.land{--y:42;--x:min(0px,calc(80cqw - 421*var(--u)))}
+@media(max-width:1180px){.scene.tall{--u:2px;height:630px}}
 @media(max-width:560px){.lead{line-height:2.05}.scene.tall{--u:2px;height:540px}.runs{gap:12px;padding:0 14px;font-size:14px}}
 
 /* one sentence, read out by the scrolling: Say.tsx */
