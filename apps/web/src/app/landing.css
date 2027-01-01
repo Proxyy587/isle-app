@@ -1,4 +1,4 @@
-/* The landing page: a name over an island, one sentence, a sheet on the sea floor, cards that act, flags for the apps it knows, Skipper at night, three screens, one day, a game and tools, three steps, questions, the shore. */
+/* The landing page: a name over an island, one sentence, a sheet over the sea, cards that act, flags for the apps it knows, Skipper at night, three screens, one day, a game and tools, three steps, questions, the shore. */
 .hero{padding-top:clamp(20px,3.4vw,44px);text-align:center}.hero .wrap{display:grid;grid-template-columns:minmax(0,1fr);justify-items:center}
 .runs{display:flex;align-items:center;gap:16px;height:36px;margin-bottom:clamp(20px,2.6vw,34px);padding:0 18px;border-radius:99px;background:var(--card);font-size:15px;color:var(--ink2)}.runs b{display:inline-flex;align-items:center;gap:7px;font-weight:500;color:var(--ink)}.runs svg{width:15px;height:15px}
 .hero h1{font-size:clamp(64px,11vw,140px);line-height:.98;letter-spacing:-.045em}.nb{white-space:nowrap}
@@ -20,8 +20,8 @@
 @media(max-width:1160px){.ropes{flex-direction:column;width:100%;margin:0}.rope{--sag:30px;flex:none;height:128px}.flag{width:min(21vw,112px);height:80px;margin-left:calc(min(21vw,112px)/-2);font-size:clamp(13px,3.5vw,18px)}}
 
 /* three steps, each on a colour of its own: Start.tsx */
-.start{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px}.start li{display:flex;flex-direction:column;min-height:380px;padding:clamp(22px,2.4vw,30px);border-radius:var(--r-l);background:var(--a);color:#10131f}.start b{font:400 64px/.9 var(--dot);letter-spacing:-.04em}.start h3{margin-top:22px;font-size:24px;letter-spacing:-.03em}.start p{margin-top:6px;max-width:22em;font-size:17px;color:#2f3550}
-.start img{width:154px;height:auto;margin:auto 0 0 auto;image-rendering:pixelated}
+.start{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px}.start li{display:flex;flex-direction:column;min-height:380px;padding:clamp(20px,2vw,26px);border-radius:var(--r-l);background:var(--a);color:#10131f}.start b{font:400 64px/.9 var(--dot);letter-spacing:-.04em}.start h3{margin-top:22px;font-size:24px;letter-spacing:-.03em}.start p{margin-top:6px;max-width:22em;font-size:17px;color:#2f3550}
+.start .scene{height:190px;margin-top:auto}.start p{margin-bottom:24px}.start .scene>img{position:absolute;left:50%;top:50%;width:84px;height:84px;margin:-42px}.start .land{--y:62}.start .scene:has(.onhill){--u:2px;--lamp:72cqw}.start .scene:has(.onhill) .land{--x:calc(72cqw - 421*var(--u))}.start .onhill{bottom:calc(23*var(--u))}.start .ptr{left:52%;top:30%}
 @media(max-width:860px){.start{grid-template-columns:minmax(0,1fr)}.start li{min-height:300px}}
 
 @media(max-width:700px){.aloud .skipper{--u:1px}}
@@ -30,7 +30,7 @@
 @media(max-width:760px){.two{grid-template-columns:minmax(0,1fr)}}
 
 /* six small things on a sheet over the sea: Board in Bento.tsx */
-.scene.onsea{padding:clamp(28px,5vw,64px) clamp(14px,5vw,64px) clamp(130px,15vw,190px);border-radius:var(--r-l)}.onsea>.land{--y:0}
+.scene.onsea{padding:clamp(28px,5vw,64px) clamp(14px,5vw,64px) clamp(130px,15vw,190px);border-radius:var(--r-l)}.onsea>.land{--y:42}
 .sheet-up{padding:clamp(26px,4vw,52px);border-radius:var(--r-l);background:var(--paper);color:var(--ink)}.sheet-up>p{margin:10px 0 clamp(26px,3.4vw,42px);color:var(--ink2);font-size:18px}
 .sheet-up ul{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:clamp(22px,2.8vw,34px) clamp(28px,5vw,64px)}.sheet-up li{--t:40px;display:flex;gap:16px}.sheet-up h3{font-size:19px;letter-spacing:-.022em}.sheet-up li p{margin-top:4px;color:var(--ink2);font-size:16px}
 @media(max-width:700px){.sheet-up ul{grid-template-columns:minmax(0,1fr)}}
@@ -67,7 +67,7 @@
 .eq{display:flex;align-items:center;gap:3px;height:16px}.eq b{width:3px;height:100%;border-radius:2px;background:var(--orange);animation:level .7s ease-in-out infinite alternate}.eq b:nth-child(2){animation-delay:-.5s;animation-duration:.55s}.eq b:nth-child(3){animation-delay:-.2s;animation-duration:.8s}.eq b:nth-child(4){animation-delay:-.35s;animation-duration:.6s}
 .heard .eq{transition:opacity .3s}.heard .eq b{background:#fff}.eq.off{opacity:0}.eq.off b{animation-play-state:paused}
 @keyframes level{from{transform:scaleY(.35)}to{transform:scaleY(1.05)}}
-.i-art .land{--y:70;--x:68%}@container (max-width:400px){.i-art .land{--y:94;--x:-780px}}
+.i-art .land{--y:62;--x:68%}@container (max-width:400px){.i-art .land{--y:81;--x:-800px!important}}
 /* timer */
 .i-time{font-size:clamp(76px,20cqw,116px);line-height:.95;text-align:center;font-variant-numeric:tabular-nums}
 .i-ticks{display:flex;align-items:end;justify-content:space-between;height:34px;margin-top:18px}.i-ticks i{width:3px;height:16px;border-radius:2px;background:#8fd0ff}.i-ticks i:nth-child(10n+1){height:30px}.i-ticks .past{background:#333338}.i-ticks+.i-keys{justify-content:center}
@@ -111,7 +111,7 @@
 .big-time{position:absolute;inset:auto 0 18px;font:400 clamp(76px,8vw,98px)/1 var(--dot);letter-spacing:-.04em;font-variant-numeric:tabular-nums;color:#fff;text-align:center}
 /* screenshot */
 .shot{position:absolute;inset:76px 0 20px;display:grid;place-items:center}.shot>div{position:relative;width:min(300px,74%);aspect-ratio:1.55;padding:34px 22px;background:#fff;transition:border-radius .6s var(--ease),scale .6s var(--spring)}
-.shot::before{content:"";position:absolute;inset:0 26px;border-radius:26px;image-rendering:pixelated;background:url(/assets/land/dusk.png) 42% calc(100% + 20px)/1280px auto;opacity:0;scale:.92;transition:opacity .5s,scale .6s var(--spring)}
+.shot::before{content:"";position:absolute;inset:0 26px;border-radius:26px;image-rendering:pixelated;background:url(/assets/land/dusk.webp) 42% calc(100% + 20px)/1280px auto;opacity:0;scale:.92;transition:opacity .5s,scale .6s var(--spring)}
 .shot:not(.s0)::before{opacity:1;scale:1}.shot:not(.s0)>div{border-radius:16px;scale:.86}
 .shot i{position:absolute;top:12px;left:14px;width:9px;height:9px;border-radius:50%;background:#dfe3ec;box-shadow:14px 0 #dfe3ec,28px 0 #dfe3ec}.shot i+i{display:none}
 .shot b{display:block;width:62%;height:11px;margin-bottom:11px;border-radius:5px;background:#dfe3ec}.shot b:nth-of-type(1){width:44%;height:16px;background:#131316}.shot b:nth-of-type(3){width:38%;transition:filter .5s}.shot u{position:absolute;left:22px;bottom:18px;width:84px;height:28px;border-radius:9px;background:#2f8fe0}
@@ -123,7 +123,7 @@
 
 /* one day, with the page's scrolling for a clock: Day.tsx */
 .oneday{height:360vh}
-.day-view{container-type:inline-size;position:sticky;top:calc(var(--bar) + 10px);isolation:isolate;overflow:hidden;height:min(calc(100svh - var(--bar) - 24px),820px);width:var(--page);margin-inline:auto;border-radius:var(--r-l);background:#45b0ff;color:color-mix(in srgb,#fff clamp(0%,(var(--night,0) - .5)*9999%,100%),#10131f)}
+.day-view{container-type:inline-size;position:sticky;top:calc(var(--bar) + 10px);isolation:isolate;overflow:hidden;height:min(calc(100svh - var(--bar) - 24px),820px);width:var(--page);margin-inline:auto;border-radius:var(--r-l);background:#5b9bd8;color:color-mix(in srgb,#fff clamp(0%,(var(--night,0) - .5)*9999%,100%),#10131f)}
 .day-land{position:absolute;inset:0 -9%;z-index:-1;translate:calc((.5 - var(--p,0))*14%) 0}.day-land .land{--y:36;--x:min(0px,calc(89cqw - 421*var(--u)))}.day-land .land:nth-child(2){opacity:var(--dusk,0)}.day-land .land:nth-child(3){opacity:var(--night,0)}
 .day-say{position:absolute;inset:auto 0 clamp(178px,25svh,250px);display:grid;justify-items:center;text-align:center}
 .day-time{font:400 clamp(84px,min(15cqw,18svh),184px)/.9 var(--dot);letter-spacing:-.05em;font-variant-numeric:tabular-nums;translate:0 calc(var(--d,0)*-44px)}

@@ -26,7 +26,7 @@ export function Hero() {
       <p className="lead">a small island in your notch. your {tag(0)} {tag(1)} {tag(2)} {tag(3)} and {tag(4)} are one glance away. for the rest, just say it.</p>
       <SplitButton><a className="btn ghost" href="#features">see what it does</a></SplitButton>
       <p className="fine">free and open source. no account.</p>
-      <div className="scene tall" ref={scr}><Land /><Showing what={on} /><span className="onhill" aria-hidden="true"><Skipper /></span></div>
+      <div className="scene tall" ref={scr}><Land light="now" /><Showing what={on} /><span className="onhill" aria-hidden="true"><Skipper /></span></div>
     </div></section>
   );
 }

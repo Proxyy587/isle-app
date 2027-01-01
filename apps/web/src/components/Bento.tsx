@@ -34,7 +34,7 @@ function Drop() {
 }
 function Copy() {
   const [ref, t] = useBeat<HTMLLIElement>([900, 900, 500, 2800], 3);
-  return <Card of={ref} title="yesterday’s copy is still here" text="every copy is kept. press ⌥V in a text field, and Isle picks the one that fits." light="deep" x="100%">
+  return <Card of={ref} title="yesterday’s copy is still here" text="every copy is kept. press ⌥V in a text field, and Isle picks the one that fits." x="22%">
     <Island show={t > 2 ? "copied" : "shut"} w={t > 2 ? 280 : 170}>{t > 2 ? <div className="mini wide"><span>Gate B12, 18:40</span><Tick /></div> : <div className="mini shut" />}</Island>
     <div className="note"><p>Hi Noor, we land tonight. <mark className={t ? "on" : ""}>Gate B12, 18:40.</mark></p><div className="caps"><kbd className={t === 2 ? "hit" : ""}>⌘</kbd><kbd className={t === 2 ? "hit" : ""}>C</kbd></div></div></Card>;
 }
@@ -44,9 +44,9 @@ const BOARD: [string, string, string][] = [
   ["share", "across to your phone", "scan a code, and a file crosses over on your own network."], ["gauge", "what is left of your plan", "how much Claude Code and Codex you have left, and when it fills up again."],
   ["clean", "a tidy disk", "old caches, logs and installers. you see the list before anything goes."], ["paint", "make it yours", "nine themes, and packs for coding, study, making things or music."],
 ];
-/** Six small things on a sheet, with the sea floor and its small things behind it. */
+/** Six small things on a sheet, with the sea behind it. */
 export function Board() {
-  return <section id="features" className="wrap"><div className="scene onsea"><Land light="deep" x="50%" /><div className="sheet-up"><h2>small things, handled.</h2><p>no window to open, and none to close.</p>
+  return <section id="features" className="wrap"><div className="scene onsea"><Land light="now" x="70%" /><div className="sheet-up"><h2>small things, handled.</h2><p>no window to open, and none to close.</p>
     <ul>{BOARD.map(([t, h, p]) => <li key={h}><Tile of={t} /><div><h3>{h}</h3><p>{p}</p></div></li>)}</ul></div></div></section>;
 }
 
@@ -64,5 +64,5 @@ export function Screens() {
     ["on linux", "the same capsule, as an AppImage or a .deb.", "linux", "night", <Island key="l" show="l" w={250} float><Mini><i className="bot">{icons.agent}</i><span>Working</span><i className="spin" /></Mini></Island>],
   ];
   return <section><div className="wrap"><div className="two"><h2>notch or no notch.</h2><p>the same island on every computer you use.</p></div>
-    <ul className="screens">{at.map(([h, p, os, light, il]) => <li key={h}><div className="scene" aria-hidden="true"><Land small light={light} x={light === "day" ? "70%" : light === "dusk" ? "14%" : "46%"} />{il}</div><h3>{h}</h3><p>{p}</p><Link href={`/download#${os}`}>get it for {os} <span aria-hidden="true">→</span></Link></li>)}</ul></div></section>;
+    <ul className="screens">{at.map(([h, p, os, light, il]) => <li key={h}><div className="scene" aria-hidden="true"><Land small light={light} x={light === "day" ? "66%" : light === "dusk" ? "70%" : "66%"} />{il}</div><h3>{h}</h3><p>{p}</p><Link href={`/download#${os}`}>get it for {os} <span aria-hidden="true">→</span></Link></li>)}</ul></div></section>;
 }
