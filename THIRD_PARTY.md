@@ -1,6 +1,6 @@
 # Made by others
 
-These parts of Isle are not covered by [Isle's license](LICENSE). They keep their own.
+These parts of Isle are not covered by [Isle's license](LICENSE.md). They keep their own.
 
 | What | By | License |
 |---|---|---|

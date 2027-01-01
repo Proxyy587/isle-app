@@ -7,7 +7,7 @@
   <a href="https://github.com/wannabeOSS/isle/releases/latest"><img src="https://img.shields.io/github/v/release/wannabeOSS/isle?label=newest&color=1f8fff&style=flat-square" alt="The newest version"></a>
   <img src="https://img.shields.io/badge/mac_%C2%B7_windows_%C2%B7_linux-0f1117?style=flat-square" alt="For Mac, Windows and Linux">
   <img src="https://img.shields.io/badge/free-no_account-2aa35a?style=flat-square" alt="Free, with no account">
-  <a href="LICENSE"><img src="https://img.shields.io/badge/source--available-do_not_copy-f08a3c?style=flat-square" alt="Source-available: read it, do not copy it"></a>
+  <a href="LICENSE.md"><img src="https://img.shields.io/badge/source--available-do_not_copy-f08a3c?style=flat-square" alt="Source-available: read it, do not copy it"></a>
 </p>
 
 <p align="center">
@@ -74,7 +74,7 @@ cd apps/isle && bun install && bun run tauri dev
 
 ## License: look, but do not copy
 
-Isle is **source-available, not open source**. You may use it for free, read the code, and change it for yourself on your own computer. You may **not** share, publish or sell it, or put its code, design, artwork or texts in something that other people get, for money or for free. [The full license](LICENSE) has the details, and [these parts](THIRD_PARTY.md) were made by others.
+Isle is **source-available, not open source**. You may use it for free, read the code, and change it for yourself on your own computer. You may **not** share, publish or sell it, or put its code, design, artwork or texts in something that other people get, for money or for free. [The full license](LICENSE.md) has the details, and [these parts](THIRD_PARTY.md) were made by others.
 
 Want to do something it does not allow, or seen a copy? [Tell us](https://github.com/wannabeOSS/isle/issues).
 
