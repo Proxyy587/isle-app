@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { COFFEE_URL, GH } from "@/lib/config";
+import { COFFEE_URL, DOWNLOADS } from "@/lib/config";
 import { Badges } from "./Badges";
 import { FeedbackLink } from "./Feedback";
 import { icons } from "./Icons";
@@ -37,7 +37,7 @@ export function Footer({ coffee = false }: { coffee?: boolean }) {
           <Badges /></div>
         <div><h3>Product</h3><ul><li><Link href="/#features">Features</Link></li><li><Link href="/setup">Setup</Link></li><li><Link href="/changelog">Changelog</Link></li><li><Link href="/pricing">Pricing</Link></li><li><Link href="/#faq">Questions</Link></li></ul></div>
         <div><h3>Download</h3><ul><li><Link href="/download#mac">Mac</Link></li><li><Link href="/download#windows">Windows</Link></li><li><Link href="/download#linux">Linux</Link></li></ul></div>
-        <div><h3>Project</h3><ul><li><a href={GH} target="_blank" rel="noopener noreferrer">GitHub</a></li><li><FeedbackLink /></li><li><a href={COFFEE_URL} target="_blank" rel="noopener noreferrer">Buy me a coffee</a></li><li><Link href="/privacy">Privacy</Link></li><li><Link href="/terms">Terms</Link></li><li><Link href="/code-signing">Code signing policy</Link></li></ul></div>
+        <div><h3>Project</h3><ul><li><a href={DOWNLOADS} target="_blank" rel="noopener noreferrer">GitHub</a></li><li><FeedbackLink /></li><li><a href={COFFEE_URL} target="_blank" rel="noopener noreferrer">Buy me a coffee</a></li><li><Link href="/privacy">Privacy</Link></li><li><Link href="/terms">Terms</Link></li><li><Link href="/code-signing">Code signing policy</Link></li></ul></div>
       </div>
       <p className="legal">The demos on this site use sample data. Isle is not affiliated with Apple.</p>
     </div></footer>

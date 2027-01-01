@@ -1,7 +1,7 @@
 "use client";
 import { createContext, lazy, Suspense, useCallback, useContext, useEffect, useState, type ReactNode } from "react";
 import { usePathname } from "next/navigation";
-import { COFFEE_URL, GH, STATS } from "@/lib/config";
+import { COFFEE_URL, DOWNLOADS, STATS } from "@/lib/config";
 import { LABEL, RELEASES, detect, mb, useRelease, type Platform } from "@/lib/release";
 import type { Kind } from "@/lib/feedback";
 import { icons } from "./Icons";
