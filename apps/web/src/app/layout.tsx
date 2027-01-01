@@ -22,7 +22,7 @@ export const metadata: Metadata = {
   robots: { index: true, follow: true, googleBot: { index: true, follow: true, "max-image-preview": "large", "max-snippet": -1 } },
   manifest: "/manifest.webmanifest",
   formatDetection: { telephone: false, email: false, address: false },
-  icons: { icon: "/assets/icon.png", apple: "/assets/icon.png" },
+  icons: { icon: [{ url: "/favicon.ico", sizes: "48x48" }, { url: "/assets/icon-192.png", sizes: "192x192", type: "image/png" }], apple: { url: "/assets/apple-touch-icon.png", sizes: "180x180" } },
 };
 export const viewport: Viewport = { themeColor: [{ media: "(prefers-color-scheme: light)", color: "#ffffff" }, { media: "(prefers-color-scheme: dark)", color: "#0f1117" }], width: "device-width", initialScale: 1, viewportFit: "cover" };
 
@@ -30,7 +30,7 @@ const JSON_LD = {
   "@context": "https://schema.org",
   "@graph": [
     { "@type": "WebSite", "@id": `${SITE}/#site`, url: SITE, name: "Isle", description: "A small island in your notch, for Mac, Windows and Linux.", inLanguage: "en" },
-    { "@type": "SoftwareApplication", "@id": `${SITE}/#app`, name: "Isle", url: SITE, image: `${SITE}/assets/og.png`, description: "Your music, meetings, timers, files and AI agents, one glance away in the notch. For the rest, just say it. Free, with no account.", featureList: ["Music controls and lyrics", "Meetings and reminders", "Timers and deep work", "Clipboard history", "File shelf", "Status of coding agents", "Voice commands"], applicationCategory: "UtilitiesApplication", operatingSystem: "macOS, Windows, Linux", license: "https://opensource.org/license/mit", isAccessibleForFree: true, offers: { "@type": "Offer", price: "0", priceCurrency: "USD" }, downloadUrl: `${SITE}/download/`, codeRepository: "https://github.com/Proxyy587/isle-app" },
+    { "@type": "SoftwareApplication", "@id": `${SITE}/#app`, name: "Isle", url: SITE, image: `${SITE}/assets/share/home.png`, description: "Your music, meetings, timers, files and AI agents, one glance away in the notch. For the rest, just say it. Free, with no account.", featureList: ["Music controls and lyrics", "Meetings and reminders", "Timers and deep work", "Clipboard history", "File shelf", "Status of coding agents", "Voice commands"], applicationCategory: "UtilitiesApplication", operatingSystem: "macOS, Windows, Linux", license: "https://opensource.org/license/mit", isAccessibleForFree: true, offers: { "@type": "Offer", price: "0", priceCurrency: "USD" }, downloadUrl: `${SITE}/download/`, codeRepository: "https://github.com/Proxyy587/isle-app" },
   ],
 };
 

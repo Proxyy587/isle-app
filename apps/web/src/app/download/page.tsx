@@ -3,7 +3,7 @@ import { Footer, Nav } from "@/components/Chrome";
 import { GetIt, Platforms } from "@/components/Downloads";
 import type { ReactNode } from "react";
 
-export const metadata = about({ title: "Download Isle for Mac, Windows and Linux", text: "Get Isle for your Mac, Windows or Linux computer. It is free, needs no account and keeps itself up to date.", path: "/download/", pic: "og-download", alt: "A sunset over a small island, with the words: get your island" });
+export const metadata = about({ title: "Download Isle for Mac, Windows and Linux", text: "Get Isle for your Mac, Windows or Linux computer. It is free, needs no account and keeps itself up to date.", path: "/download/", pic: "download", alt: "A sunset over a small island, with the words: get your island" });
 
 const MORE: [string, ReactNode][] = [
   ["Updates", <>Isle checks for a new version in the background when you are online, downloads it, and tells you in the notch when it is ready. Press Restart, or it applies the next time you open Isle. Every update is signed, and Isle refuses one that is not. You can turn this off in Settings, About.</>],
