@@ -4,8 +4,8 @@
 @theme inline { --font-sans: var(--font); --color-ink: var(--ink); --color-paper: var(--paper); --ease-isle: cubic-bezier(.22,.7,.2,1); }
 
 /* Isle site system.
-   A white page, one tight typeface, soft cards, and one small world in large dots (scripts/world.ts): an island by day, at dusk, at
-   night, and the sea floor below it. Wherever the app is shown it hangs from the top of that world, the way it hangs from the top of a screen.
+   A white page, one tight typeface, soft cards, and one landscape in dots (Land.tsx): a small green island in the sea. Wherever the
+   app is shown it hangs from the top of that landscape, the way it hangs from the top of a screen.
    - Everything is flat: no shadow, no glow, no outline, and no glass but the header. A thing stands out by its colour alone.
    - Funnel Display for headlines, Funnel Sans for the rest, Geist Pixel for clocks, Geist Mono for commands.
    - Skipper (Skipper.tsx) is the one character. */
@@ -71,8 +71,8 @@ section[id]{scroll-margin-top:calc(var(--bar) + 44px - var(--gap))}#get{scroll-m
 /* the landscape, and a piece of screen with it */
 .land{position:absolute;inset:0;z-index:-1;pointer-events:none;image-rendering:pixelated;background:var(--sky) var(--img) repeat-x var(--x,56%) calc(100% + var(--y,13)*var(--u))/calc(640*var(--u)) auto}
 .land.small{--u:2px}
-.day{--sky:#0a84ff;--img:url(/assets/land/day.png)}.dusk{--sky:#4a46c6;--img:url(/assets/land/dusk.png)}.night{--sky:#0b1150;--img:url(/assets/land/night.png)}.open-sky{--sky:#0872e6;--img:url(/assets/land/open.png)}.deep{--sky:#5fe0ee;--img:url(/assets/land/deep.png)}
-.scene{container-type:inline-size;position:relative;isolation:isolate;overflow:hidden;border-radius:var(--r);background:#45b0ff}
+.day{--sky:#187ce7;--img:url(/assets/land/day.webp)}.dusk{--sky:#3f58c8;--img:url(/assets/land/dusk.webp)}.night{--sky:#09185b;--img:url(/assets/land/night.webp)}
+.scene{container-type:inline-size;position:relative;isolation:isolate;overflow:hidden;border-radius:var(--r);background:#5b9bd8}
 .skipper{flex:none;display:block;width:calc(22*var(--u));height:calc(26*var(--u));background:url(/assets/crew/skipper.png) 0 0/200% 100%;image-rendering:pixelated;animation:blink 5.2s steps(1) infinite}
 @keyframes blink{0%,100%{background-position:0 0}94%{background-position:100% 0}97%{background-position:0 0}}
 /* a small picture of a thing, and a word with one */
@@ -127,10 +127,10 @@ section[id]{scroll-margin-top:calc(var(--bar) + 44px - var(--gap))}#get{scroll-m
 .qa.open .ans{grid-template-rows:1fr;visibility:visible}
 .ans>div{overflow:hidden;min-height:0}.ans p{color:var(--ink2);padding:0 26px 26px;max-width:40em;font-size:17px;line-height:1.6}
 
-/* the end of the page: the island from side to side, with the page itself for clouds. The lighthouse is 421 from the left of the picture, the grass beside it 43 up */
+/* the end of the page: the island from side to side, fading in dot by dot (scripts/edge.py). The lighthouse is 421 dots from the left of the picture, the hill beside it 52 up */
 .onhill{position:absolute;left:calc(var(--lamp) - 62*var(--u));bottom:calc(43*var(--u))}
 .get{padding-top:var(--gap)}
-.shore{--e:calc(32*var(--u));--lamp:min(421*var(--u),76cqw);container-type:inline-size;position:relative;isolation:isolate;overflow:hidden;height:clamp(700px,62vw,820px);color:#fff;text-align:center;-webkit-mask:url(/assets/land/edge.png) 0 0/auto var(--e) repeat-x,linear-gradient(#000,#000) 0 var(--e)/100% 100% no-repeat;mask:url(/assets/land/edge.png) 0 0/auto var(--e) repeat-x,linear-gradient(#000,#000) 0 var(--e)/100% 100% no-repeat;image-rendering:pixelated}
+.shore{--e:calc(24*var(--u));--lamp:min(421*var(--u),76cqw);container-type:inline-size;position:relative;isolation:isolate;overflow:hidden;height:clamp(700px,62vw,820px);color:#fff;text-align:center;-webkit-mask:url(/assets/land/edge.png) 0 0/auto var(--e) repeat-x,linear-gradient(#000,#000) 0 var(--e)/100% 100% no-repeat;mask:url(/assets/land/edge.png) 0 0/auto var(--e) repeat-x,linear-gradient(#000,#000) 0 var(--e)/100% 100% no-repeat;image-rendering:pixelated}
 .foot-grid,.foot-grid button{text-transform:lowercase}
 .shore .land{--y:42;--x:min(0px,calc(76cqw - 421*var(--u)))}
 .shore-say{padding:calc(var(--e) + clamp(36px,5vw,72px)) var(--pad) 0}.shore-say h2{font-size:clamp(46px,8vw,104px);line-height:.98;letter-spacing:-.045em}.shore-say p{margin:18px 0 26px;font-size:clamp(18px,1.6vw,20px)}.shore .btn{background:#10131f;color:#fff}.shore .btn.ghost{background:#fff;color:#10131f}.shore .duo button.btn{box-shadow:inset 1px 0 #3a4052}
