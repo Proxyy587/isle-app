@@ -6,6 +6,8 @@ Format: `- **Area:** what you can do now.` Use Added / Changed / Fixed. No inter
 
 ## Unreleased
 
+## 2.0.9 - 2027-01-01
+
 ### Added
 - **Your phone stays connected:** scan once, and your phone and computer find each other again by themselves whenever they share a Wi-Fi or a hotspot, until you disconnect on either one.
 - **Receive with Isle closed on your phone:** turn on notifications once, and files, links and messages arrive by themselves, with a notification when they are there. Large files too. On iPhone, add Isle to your Home Screen first.
