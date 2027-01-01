@@ -1,4 +1,7 @@
-import type { CSSProperties } from "react";
+import type { CSSProperties, ReactNode } from "react";
+import { Island, Pointer } from "./Island";
+import { Land } from "./Land";
+import { Skipper } from "./Skipper";
 
 const ROPES: [string, string, string?][][] = [
   [["Spotify", "#3ddc84"], ["Apple Music", "#ff5a5f"], ["Google Meet", "#ffd23f"], ["Zoom", "#2f86ff", "#fff"]],
@@ -11,13 +14,13 @@ export function Flags() {
       {r.map(([name, a, on], i) => <li key={name} className="flag" style={{ "--k": (i + 0.5) / r.length, "--a": a, "--on": on } as CSSProperties}>{name}</li>)}</ul>)}</div></div></section>;
 }
 
-const STEPS: [string, string, string, string][] = [
-  ["bring it ashore", "download Isle and open it. there is no account to make.", "crate", "#ffe08a"],
-  ["point at the notch", "it opens when you come near, and closes when you leave.", "screen", "#b9e8ff"],
-  ["say something", "hold the voice key and ask for a song, a timer or a file.", "words", "#ff9d8a"],
+const STEPS: [string, string, string, ReactNode][] = [
+  ["bring it ashore", "download Isle and open it. there is no account to make.", "#ffe08a", <><Land small x="20%" /><img src="/assets/logo.webp" width={414} height={414} alt="" /></>],
+  ["point at the notch", "it opens when you come near, and closes when you leave.", "#b9e8ff", <><Land small x="66%" /><Island show="s" w={170}><div className="mini shut" /></Island><Pointer className="in" /></>],
+  ["say something", "hold the voice key and ask for a song, a timer or a file.", "#ff9d8a", <><Land small light="dusk" /><span className="onhill"><Skipper /></span></>],
 ];
 /** From nothing to talking to it. */
 export function Start() {
   return <section><div className="wrap"><div className="two"><h2>three steps to shore.</h2><p>from the download to the first hello.</p></div>
-    <ol className="start">{STEPS.map(([h, p, img, a], i) => <li key={h} style={{ "--a": a } as CSSProperties}><b aria-hidden="true">{i + 1}</b><h3>{h}</h3><p>{p}</p><img src={`/assets/land/${img}.png`} width={22} height={15} alt="" /></li>)}</ol></div></section>;
+    <ol className="start">{STEPS.map(([h, p, a, pic], i) => <li key={h} style={{ "--a": a } as CSSProperties}><b aria-hidden="true">{i + 1}</b><h3>{h}</h3><p>{p}</p><div className="scene" aria-hidden="true">{pic}</div></li>)}</ol></div></section>;
 }
