@@ -1,15 +1,10 @@
-import type { Metadata } from "next";
+import { about } from "@/lib/seo";
 import { Footer, Nav } from "@/components/Chrome";
 import { GH } from "@/lib/config";
 import { longDate, spans, type Release } from "@/lib/changelog";
 import { loadChangelog } from "@/lib/changelog-file";
 
-export const metadata: Metadata = {
-  title: "Changelog",
-  description: "What changed in Isle, release by release, newest first.",
-  alternates: { canonical: "/changelog/" },
-  openGraph: { title: "Isle changelog", description: "What changed in Isle, release by release.", url: "/changelog/" },
-};
+export const metadata = about({ title: "What is new in Isle", text: "Every release of Isle in plain words, newest first: new features, fixes and what got faster.", path: "/changelog/", pic: "og-changelog", alt: "The pixel island at night, with the words: what is new" });
 
 function Text({ s }: { s: string }) {
   return <>{spans(s).map((x, i) => x.t === "b" ? <strong key={i}>{x.v}</strong> : x.t === "code" ? <code key={i}>{x.v}</code> : <span key={i}>{x.v}</span>)}</>;

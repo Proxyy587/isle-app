@@ -1,5 +1,5 @@
 /** The public address of the site. Set NEXT_PUBLIC_SITE_URL when building for your real domain (no trailing slash). */
-export const SITE = (process.env.NEXT_PUBLIC_SITE_URL ?? "https://isleapp.site").replace(/\/$/, "");
+export const SITE = (process.env.NEXT_PUBLIC_SITE_URL ?? "https://www.isleapp.site").replace(/\/$/, "");
 export const UPDATED = "17 December 2026";
 export const GH = "https://github.com/Proxyy587/isle-app";
 

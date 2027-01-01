@@ -1,8 +1,8 @@
-import type { Metadata } from "next";
+import { about } from "@/lib/seo";
 import { GH, SITE } from "@/lib/config";
 import { Footer, Nav } from "@/components/Chrome";
 
-export const metadata: Metadata = { title: "Code signing policy", description: "How Isle's installers are built and signed, who can change and release the code, and how to uninstall.", alternates: { canonical: "/code-signing/" }, openGraph: { title: "Code signing policy", url: `${SITE}/code-signing/` } };
+export const metadata = about({ title: "Code signing policy | Isle", text: "How Isle's installers are built and signed, who can change and release the code, and how to uninstall.", path: "/code-signing/" });
 
 const Ext = ({ href, children }: { href: string; children: React.ReactNode }) => <a href={href} target="_blank" rel="noopener noreferrer">{children}</a>;
 

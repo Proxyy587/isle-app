@@ -1,4 +1,4 @@
-import type { Metadata } from "next";
+import { about } from "@/lib/seo";
 import Link from "next/link";
 import { GH } from "@/lib/config";
 import { Footer, Nav } from "@/components/Chrome";
@@ -8,7 +8,7 @@ import { SetupStepper } from "@/components/SetupStepper";
 import "./setup.css";
 import { icons, type IconName } from "@/components/Icons";
 
-export const metadata: Metadata = { title: "Setup: Isle in five minutes", description: "How to install Isle on a Mac, Windows or Linux and set up themes, pages and agents.", alternates: { canonical: "/setup/" }, openGraph: { title: "Setup: Isle in five minutes", description: "How to install Isle on a Mac, Windows or Linux and set up themes, pages and agents.", url: "/setup/" } };
+export const metadata = about({ title: "How to set up Isle on Mac, Windows and Linux", text: "Install Isle, open it from the notch, and say your first command. Then pick a theme, your pages and your coding agents.", path: "/setup/", pic: "og-setup", alt: "Three coloured cards with the words: isle in five minutes" });
 
 const LEARN: [IconName, string, string][] = [["clip", "Clipboard history", "Everything you copied, and what to pin."], ["timer", "Timers and alarms", "Start one and get back to work."], ["agent", "Agents in the island", "See who is working and who is waiting."], ["drop", "The shelf", "Park a file in the island and pick it up later."]];
 
