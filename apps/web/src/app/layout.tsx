@@ -22,7 +22,7 @@ export const metadata: Metadata = {
   robots: { index: true, follow: true, googleBot: { index: true, follow: true, "max-image-preview": "large", "max-snippet": -1 } },
   manifest: "/manifest.webmanifest",
   formatDetection: { telephone: false, email: false, address: false },
-  icons: { icon: [{ url: "/favicon.ico", sizes: "48x48" }, { url: "/assets/icon-192.png", sizes: "192x192", type: "image/png" }], apple: { url: "/assets/apple-touch-icon.png", sizes: "180x180" } },
+  icons: { icon: [{ url: "/favicon.ico", sizes: "16x16 32x32 48x48" }, { url: "/assets/icon-192.png", sizes: "192x192", type: "image/png" }], apple: { url: "/assets/apple-touch-icon.png", sizes: "180x180" } },
 };
 export const viewport: Viewport = { themeColor: [{ media: "(prefers-color-scheme: light)", color: "#ffffff" }, { media: "(prefers-color-scheme: dark)", color: "#0f1117" }], width: "device-width", initialScale: 1, viewportFit: "cover" };
 
