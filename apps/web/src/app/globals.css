@@ -81,8 +81,6 @@ section[id]{scroll-margin-top:calc(var(--bar) + 44px - var(--gap))}#get{scroll-m
 
 .logo{display:inline-flex;align-items:center;gap:10px;font:600 20px/1 var(--head);letter-spacing:-.025em;text-decoration:none}
 .logo img{width:29px;height:29px}
-/* the logo is black: on a dark page it gets the thin light edge a Mac gives its dark apps */
-:root[data-theme=dark] :is(.logo img,.hero h1 img){filter:drop-shadow(0 0 .7px rgb(255 255 255/.85))}
 
 /* header: as wide as the page at the top. Once the page moves it draws together into a pill that blurs what is behind it: the one piece of glass here */
 .nav{position:sticky;top:0;z-index:50;height:var(--bar);padding-top:12px;pointer-events:none}

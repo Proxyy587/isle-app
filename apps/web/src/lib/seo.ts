@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 
 /** Raise this when the share pictures change: apps remember a picture by its address, and only a new address makes them fetch it again. */
-const SHARE = 1;
+const SHARE = 2;
 /** What a page says about itself to search engines and in a shared link. Next does not add the site's picture to a page that has an `openGraph` of its own, so every page goes through here. */
 export function about({ title, text, path, pic = "home", alt = "A small island with a lighthouse under a black notch, with the words: hello, isle. Music, meetings, timers, files, AI agents" }: { title: string; text: string; path: string; /** public/assets/share/<pic>.png, drawn by scripts/share.mjs */ pic?: string; alt?: string }): Metadata {
   const images = [{ url: `/assets/share/${pic}.png?v=${SHARE}`, width: 1200, height: 630, alt, type: "image/png" }];
