@@ -21,3 +21,5 @@ bun run start     # serves ./out on :5173
 
 ## Feedback from the app
 `api/feedback.ts` is a small Vercel function beside the static site. It passes what people write in Isle on to a Discord channel. Set `DISCORD_FEEDBACK_WEBHOOK` in the Vercel project (Settings, Environment Variables, mark it Sensitive) and redeploy. To be tagged on each one, also set `DISCORD_FEEDBACK_USER_ID` to your Discord user id. Never put the address in the code: this repository is public, and whoever has it can post to the channel or delete the webhook. Without it the function answers 503 and the app says the feedback could not be delivered.
+
+Against spam: one person can send 3 messages in ten minutes and 10 a day, the same words arrive 3 times a day at most, and everybody together can send 30 an hour and 100 a day (`LIMITS` in `api/feedback.ts`). The counts are kept by the stats app (`apps/stats/src/lib/brake.ts`) as scrambled codes.

@@ -29,10 +29,10 @@ export async function shrink(f: Blob): Promise<string> {
 
 /** Sends it to this site's own function, which passes it on. Throws the words to show when it did not work. */
 export async function sendFeedback(n: { kind: Kind; text: string; email: string; pictures: string[] }) {
-  let status = 0;
-  try { status = (await fetch("/api/feedback/", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ ...n, os: "web", pictures: n.pictures.map((p) => p.slice(p.indexOf(",") + 1)) }), signal: AbortSignal.timeout(60_000) })).status; }
+  let status = 0, why = "";
+  try { const r = await fetch("/api/feedback/", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ ...n, os: "web", pictures: n.pictures.map((p) => p.slice(p.indexOf(",") + 1)) }), signal: AbortSignal.timeout(60_000) }); status = r.status; if (status === 429) why = ((await r.json().catch(() => ({}))) as { error?: string }).error ?? ""; }
   catch { throw "It could not be sent. Check your connection and try again"; }
-  if (status === 429) throw "That was a lot at once. Try again in a few minutes";
+  if (status === 429) throw why === "same" ? "We already have this one. Thank you" : why === "full" ? "A lot of feedback is coming in right now. Your words are still here, try again later" : "That is a lot of feedback. Your words are still here, try again later";
   if (status === 413) throw "The pictures are too large together. Remove one and try again";
   if (status !== 200) throw "It could not be delivered. Your words are still here, try again later";
 }

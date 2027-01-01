@@ -1,8 +1,11 @@
 // Feedback from the app and from this site, passed on to the team's Discord channel. The site itself is static files; this is the one piece that
 // runs on the server, because Isle's code is public and whoever has the webhook's address can post to it, or delete it.
 // The address is the environment variable DISCORD_FEEDBACK_WEBHOOK, and DISCORD_FEEDBACK_USER_ID may hold the Discord user id of
-// whoever wants to be tagged. Nothing is stored or logged here.
-export const LIMITS = { text: 2000, email: 200, pictures: 4, picture: 1_000_000, body: 4_400_000, sends: 5, everyMs: 10 * 60_000 };
+// whoever wants to be tagged. What people write is never stored or logged here.
+import { createHmac } from "node:crypto";
+
+const MIN = 60_000, HOUR = 60 * MIN, DAY = 24 * HOUR;
+export const LIMITS = { text: 2000, email: 200, pictures: 4, picture: 1_000_000, body: 4_400_000, sends: 3, everyMs: 10 * MIN, daily: 10, same: 3, allHour: 30, allDay: 100 };
 
 const KINDS: Record<string, [string, number]> = { idea: ["Idea", 0x5e8bff], problem: ["Problem", 0xff6a55], other: ["Something else", 0x9a9aa2] };
 const OS: Record<string, string> = { macos: "macOS", windows: "Windows", linux: "Linux" };
@@ -47,7 +50,35 @@ export function message(n: Note, ping = ""): FormData {
   return f;
 }
 
-/** Who sent how much lately: in memory only, so it is a brake and not a wall. */
+/** One sender. A home or phone with IPv6 has a whole range of addresses, so the range counts as one. */
+export function sender(h: Headers): string {
+  const ip = h.get("x-real-ip") ?? h.get("x-forwarded-for")?.split(",")[0]?.trim() ?? "?";
+  if (!ip.includes(":") || ip.includes(".")) return ip.slice(ip.lastIndexOf(":") + 1);
+  const [a = "", b] = ip.toLowerCase().split("::"), left = a ? a.split(":") : [], right = b ? b.split(":") : [];
+  const all = b === undefined ? left : [...left, ...Array(Math.max(0, 8 - left.length - right.length)).fill("0"), ...right];
+  return all.slice(0, 4).map((x) => x.replace(/^0+(?=.)/, "")).join(":");
+}
+
+/**
+ * The counts that last, shared by every copy of this function: the stats app keeps them (apps/stats, /api/brake). It gets scrambled
+ * codes, never an address or a word of the message, and forgets each when its time is over. The webhook's address is the secret they are
+ * made with, so nobody else can make them. Answers "" (go on), "often" (this person), "same" (this text) or "full" (everybody together).
+ * When the stats app does not answer, the count in memory below is what is left: feedback is not lost because of it.
+ */
+export async function used(secret: string, who: string, text: string): Promise<"" | "often" | "same" | "full"> {
+  const key = (k: string) => createHmac("sha256", secret).update(`feedback|${k}`).digest("hex"), words = text.toLowerCase().replace(/\s+/g, " ");
+  const hits: [string, number, number, "often" | "same" | "full"][] = [
+    [key(`few|${who}`), LIMITS.everyMs, LIMITS.sends, "often"], [key(`day|${who}`), DAY, LIMITS.daily, "often"], [key(`text|${words}`), DAY, LIMITS.same, "same"],
+    [key("all hour"), HOUR, LIMITS.allHour, "full"], [key("all day"), DAY, LIMITS.allDay, "full"],
+  ];
+  try {
+    const r = await fetch(`${process.env.FEEDBACK_BRAKE_URL ?? "https://stats.isleapp.site"}/api/brake`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ hits: hits.map((h) => h.slice(0, 3)) }), signal: AbortSignal.timeout(4000) });
+    if (!r.ok) throw r.status;
+    return hits[((await r.json()) as { over: number }).over]?.[3] ?? "";
+  } catch (e) { console.error("feedback: no shared count,", e instanceof Error ? e.name : e); return ""; }
+}
+
+/** The same for one person, in memory: quick, and still there when the shared count is not. */
 const recent = new Map<string, number[]>();
 export function tooMany(who: string, now = Date.now()): boolean {
   if (recent.size > 5000) for (const [k, l] of recent) if (now - l[l.length - 1]! > LIMITS.everyMs) recent.delete(k);
@@ -67,7 +98,10 @@ export async function POST(req: Request): Promise<Response> {
   let note: Note | null = null;
   try { const t = await req.text(); if (t.length > LIMITS.body) return say(413, "size"); note = read(JSON.parse(t)); } catch { /* not JSON */ }
   if (!note) return say(400, "form");
-  if (tooMany(req.headers.get("x-real-ip") ?? req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ?? "?")) return say(429, "often");
+  const who = sender(req.headers);
+  if (tooMany(who)) return say(429, "often");
+  const over = await used(hook, who, note.text);
+  if (over) return say(429, over);
   try {
     const r = await fetch(hook, { method: "POST", body: message(note, process.env.DISCORD_FEEDBACK_USER_ID), signal: AbortSignal.timeout(20_000) });
     return r.ok ? say(200) : say(502, "discord");
