@@ -82,7 +82,8 @@
     "updater": {
       "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDlBRUEwMzQ4NjY5RTE0OTEKUldTUkZKNW1TQVBxbXUrZkxGeTNqaDFZcTZDdGMvUzNydyt5VHAzWXN3eEVNcG1EcDk5WU1vRHQK",
       "endpoints": [
-        "https://github.com/Proxyy587/isle-app/releases/latest/download/latest.json"
+        "https://github.com/Proxyy587/isle-app/releases/latest/download/latest.json",
+        "https://github.com/wannabeOSS/isle/releases/latest/download/latest.json"
       ],
       "windows": {
         "installMode": "passive"

@@ -6,6 +6,14 @@ Format: `- **Area:** what you can do now.` Use Added / Changed / Fixed. No inter
 
 ## Unreleased
 
+## 2.0.7 - 2027-01-01
+
+### Fixed
+- **Updates:** Isle now has a second place to look for new versions, in case the first one does not answer.
+
+### Changed
+- **License:** Isle stays free to use, and its code is public to read, but it may no longer be copied, shared or sold. See the license.
+
 ## 2.0.6 - 2027-01-01
 
 ### Changed
