@@ -15,7 +15,8 @@
 #          they gave Isle (Accessibility, Screen Recording) when it updates. Changing it makes everyone allow Isle again.
 #  Windows Azure Trusted Signing: AZURE_TENANT_ID, AZURE_CLIENT_ID, AZURE_CLIENT_SECRET, plus repository variables
 #          TRUSTED_SIGNING_ENDPOINT (e.g. https://eus.codesigning.azure.net), TRUSTED_SIGNING_ACCOUNT, TRUSTED_SIGNING_PROFILE.
-# UNVERIFIED until it has run once.
+# Every release is then copied to the public repository wannabeOSS/isle, where the website and installed copies look. That needs the
+# secret RELEASES_TOKEN: a fine-grained token for wannabeOSS/isle with "Contents: read and write".
 name: release
 on:
   push:
@@ -198,3 +199,16 @@ jobs:
           latest=true
           [ "$(printf '%s\n%s\n' "${current#v}" "$V" | sort -V | tail -1)" = "$V" ] || latest=false
           gh api -X PATCH "repos/$GH_REPO/releases/$ID" -F draft=false -f make_latest="$latest" --jq .html_url
+
+  # The same files for everyone: this repository is private, so visitors and installed copies cannot read it.
+  share:
+    needs: [prepare, publish]
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Copy the release to the public downloads repository
+        env:
+          FROM: ${{ github.repository }}
+          FROM_TOKEN: ${{ github.token }}
+          TO_TOKEN: ${{ secrets.RELEASES_TOKEN }}
+        run: .github/scripts/share-release.sh "v${{ needs.prepare.outputs.version }}"

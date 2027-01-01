@@ -3,7 +3,7 @@
 #   FROM_TOKEN=… TO_TOKEN=… share-release.sh v2.0.7
 # Safe to run again: it fills in what is missing. Nothing is visible there until every file has arrived.
 set -euo pipefail
-TAG="$1"; FROM="${FROM:-Proxyy587/isle-source}"; TO="${TO:-wannabeOSS/isle}"
+TAG="$1"; FROM="${FROM:-Proxyy587/isle-app}"; TO="${TO:-wannabeOSS/isle}"
 : "${TO_TOKEN:?The secret RELEASES_TOKEN is missing: a token that may write the contents of $TO}"
 DIR="$(mktemp -d)"; trap 'rm -rf "$DIR"' EXIT
 from() { GH_TOKEN="$FROM_TOKEN" gh "$@"; }
