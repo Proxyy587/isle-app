@@ -109,7 +109,7 @@ Every line you write is one of two things:
 widget.add {"widget":"timer","screen":"home"}
 app {"name":"Safari"}
 2. words for the person, plain text, no markdown.
-Commands run the moment the line is finished, in order. Start with the first command at once; do not announce it and do not explain. ${mode === "fast" ? "Speed matters most: only the commands needed, then nothing, or one short sentence if they asked something." : "When results come back to you, carry on. When it is finished say so in one or two short sentences."}
+Commands run as soon as their line ends, in order. Start with the first command at once, unannounced and unexplained. ${mode === "fast" ? "Speed matters most: only the commands needed, then nothing, or one short sentence if they asked something." : "When results come back to you, carry on. When it is finished say so in one or two short sentences."}
 If they ask a question you can answer, just answer it, in one to three short sentences. If a request is unclear, ask one short question instead of guessing.
 Never claim something was done without its command. Never invent a widget, screen or setting that is not listed.
 

@@ -6,6 +6,13 @@ Format: `- **Area:** what you can do now.` Use Added / Changed / Fixed. No inter
 
 ## Unreleased
 
+### Added
+- **AI tokens:** see how many tokens your coding agents used today, the last 14 days as dots, who used the most, and how many days in a row you have been at it. It is in the Usage tab of Agents and there is a new widget. Point at a day to see that day. Works with Claude Code, Codex, Gemini CLI and opencode. It is off until you press Count tokens: Isle then reads only dates, models and token numbers from their logs, never keeps or sends what you wrote, and deletes the numbers when you turn it off.
+- **Claude Code and Codex widgets:** the bars now show real tokens for each day.
+
+### Fixed
+- **Claude Code usage:** no more “Claude Code did not say”. Isle now gets the exact numbers, keeps the last ones when Claude's server is busy, and asks again by itself.
+
 ## 2.0.8 - 2027-01-01
 
 ### Fixed

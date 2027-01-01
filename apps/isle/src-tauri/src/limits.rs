@@ -1,6 +1,6 @@
 //! How much of a coding agent's plan is used, told by the agent itself (docs/isle/agents-widget.md).
 //!
-//! Claude Code answers `/usage` without a model and without a token, so Isle simply asks it. It can also hand its status line
+//! Claude Code gives the numbers behind `/usage` without a model and without a token, so Isle simply asks it. It can also hand its status line
 //! command a few numbers after every answer: `isle --isle-status` is such a command, for who has set it up; it passes the
 //! numbers on to the running Isle and prints a short line. Codex answers the same question over its own
 //! `codex app-server`. Isle opens no file of either of them, and neither a word of a conversation nor a sign-in passes through here.
@@ -60,23 +60,45 @@ pub fn run_status(theirs: &[String]) {
     }
 }
 
-/// Claude Code, asked `/usage` the way somebody types it: the lines that begin with "Current" ("Current session: 22% used · resets
-/// 3:40am"), which the page reads. `None`: it is not installed. The rest of what it says stays here.
-pub fn claude() -> Result<Option<Vec<String>>, String> {
+/// A number Claude Code could not fetch this time, because its server was busy. The page keeps the last ones and asks again.
+pub const BUSY: &str = "busy";
+/// Claude Code, asked over stdin for the numbers behind `/usage`. An older one does not know the question and is asked `/usage`
+/// the way somebody types it. `None`: it is not installed. Costs nothing: no model is involved.
+pub fn claude() -> Result<Option<Value>, String> {
     let Some(p) = tools::find("claude") else { return Ok(None) };
-    let mut c = tools::command(&p, &tools::folder("cwd"));
-    c.args(["-p", "/usage", "--output-format", "json", "--tools", "", "--strict-mcp-config", "--setting-sources", "", "--no-session-persistence"]);
-    c.envs([("CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC", "1"), ("DISABLE_AUTOUPDATER", "1")]);
-    let (_own, i, o) = tools::spawn(c, true).map_err(|_| "Claude Code did not start".to_string())?; drop(i);
-    let (tx, rx) = std::sync::mpsc::channel(); std::thread::spawn(move || { let mut s = String::new(); let _ = o.take(1 << 20).read_to_string(&mut s); let _ = tx.send(s); });
-    claude_lines(&rx.recv_timeout(Duration::from_secs(30)).map_err(|_| "Claude Code did not answer".to_string())?).map(Some)
+    let run = |args: &[&str], say: &str, done: &mut dyn FnMut(&Value) -> bool| -> Result<Value, String> {
+        let mut c = tools::command(&p, &tools::folder("cwd"));
+        c.args(["-p", "--tools", "", "--strict-mcp-config", "--setting-sources", "", "--no-session-persistence"]).args(args);
+        c.envs([("CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC", "1"), ("DISABLE_AUTOUPDATER", "1")]);
+        let (_own, mut i, o) = tools::spawn(c, true).map_err(|_| "Claude Code did not start".to_string())?;
+        let _ = i.write_all(say.as_bytes()); let _ = i.flush(); let _open = (!say.is_empty()).then_some(i); // it stops when nobody can ask it any more
+        let (tx, rx) = std::sync::mpsc::channel(); std::thread::spawn(move || for l in BufReader::new(o).lines().map_while(Result::ok) { if let Ok(v) = serde_json::from_str::<Value>(&l) { if tx.send(v).is_err() { break; } } });
+        let end = Instant::now() + Duration::from_secs(25);
+        loop { let v = rx.recv_timeout(end.saturating_duration_since(Instant::now())).map_err(|_| BUSY.to_string())?; if done(&v) { return Ok(v); } }
+    };
+    let ask = format!("{}\n{}\n", json!({ "type": "control_request", "request_id": "0", "request": { "subtype": "initialize" } }), json!({ "type": "control_request", "request_id": "1", "request": { "subtype": "get_usage", "skip_behaviors": true } }));
+    let mut nobody = false; // the first answer says whether anybody is signed in
+    let new = run(&["--input-format", "stream-json", "--output-format", "stream-json", "--verbose"], &ask, &mut |v| { nobody |= v["response"]["response"]["account"]["tokenSource"] == "none"; v["response"]["request_id"] == "1" });
+    if let Ok(v) = new { if v["response"]["subtype"] == "success" { return claude_numbers(&v["response"]["response"]).map(Some).map_err(|e| if nobody { SIGNED_OUT.into() } else { e }); } }
+    claude_lines(&run(&["--output-format", "json", "/usage"], "", &mut |v| v["result"].is_string())?).map(|l| Some(json!({ "lines": l })))
 }
-fn claude_lines(raw: &str) -> Result<Vec<String>, String> {
-    let v = raw.lines().rev().find_map(|l| serde_json::from_str::<Value>(l).ok()).unwrap_or(Value::Null); let said = v["result"].as_str().unwrap_or("");
+fn claude_numbers(v: &Value) -> Result<Value, String> {
+    let r = &v["rate_limits"];
+    if !r.is_object() { return Err(if v["subscription_type"].is_null() { NO_PLAN } else { BUSY }.into()); }
+    let w = |mins: u32, x: &Value, name: Option<&str>| x["utilization"].as_f64().map(|used| json!({ "mins": mins, "used": used, "resets": x["resets_at"].as_str(), "name": name }));
+    let mut l: Vec<Value> = [w(300, &r["five_hour"], None), w(10080, &r["seven_day"], None), w(10080, &r["seven_day_opus"], Some("Opus")), w(10080, &r["seven_day_sonnet"], Some("Sonnet"))].into_iter().flatten().collect();
+    l.extend(r["model_scoped"].as_array().into_iter().flatten().take(4).filter_map(|m| w(10080, m, m["display_name"].as_str())));
+    if l.is_empty() { return Err(BUSY.into()); }
+    Ok(json!({ "agent": "claude", "plan": v["subscription_type"], "windows": l }))
+}
+const SIGNED_OUT: &str = "Claude Code is not signed in. Run \"claude\" in a terminal and sign in.";
+const NO_PLAN: &str = "Claude Code runs on a key here, so there is no plan to show.";
+fn claude_lines(v: &Value) -> Result<Vec<String>, String> {
+    let said = v["result"].as_str().unwrap_or("");
     let l: Vec<String> = said.lines().map(str::trim).filter(|l| l.starts_with("Current ") && l.contains('%')).take(6).map(|l| l.chars().take(140).collect()).collect();
     if !l.is_empty() { return Ok(l); }
     let low = said.to_lowercase();
-    Err(if low.contains("/login") || low.contains("not logged in") { "Claude Code is not signed in. Run \"claude\" in a terminal and sign in." } else if low.contains("api key") || low.contains("api usage") { "Claude Code runs on a key here, so there is no plan to show." } else { "Claude Code did not say. A newer version of it may." }.into())
+    Err(if low.contains("/login") || low.contains("not logged in") { SIGNED_OUT } else if low.contains("api key") || low.contains("api usage") { NO_PLAN } else { BUSY }.into())
 }
 
 /// Codex, asked over its own server on stdin and stdout. `None`: it is not installed. It signs in by itself, or says it is not signed in.
@@ -128,10 +150,18 @@ mod tests {
     }
     #[test]
     fn claude_says_its_usage() {
-        let raw = json!({ "result": "You are using your subscription\n\nCurrent session: 22% used · resets Dec 29 at 3:40am (Asia/Calcutta)\nCurrent week (all models): 66% used · resets Dec 30 at 7:30pm (Asia/Calcutta)\n\nLast 24h\n  93%  Start fresh" }).to_string();
-        let l = claude_lines(&raw).unwrap(); assert_eq!(l.len(), 2); assert!(l[1].starts_with("Current week (all models): 66%"));
-        assert!(claude_lines(r#"{"is_error":true,"result":"Not logged in · Please run /login"}"#).unwrap_err().contains("not signed in"));
-        assert!(claude_lines("").is_err());
+        let v = json!({ "result": "You are using your subscription\n\nCurrent session: 22% used · resets Dec 29 at 3:40am (Asia/Calcutta)\nCurrent week (all models): 66% used · resets Dec 30 at 7:30pm (Asia/Calcutta)\n\nLast 24h\n  93%  Start fresh" });
+        let l = claude_lines(&v).unwrap(); assert_eq!(l.len(), 2); assert!(l[1].starts_with("Current week (all models): 66%"));
+        assert!(claude_lines(&json!({ "is_error": true, "result": "Not logged in · Please run /login" })).unwrap_err().contains("not signed in"));
+        // Its server was busy: it names the plan and leaves the numbers out. That is a reason to ask again, not a fault.
+        assert_eq!(claude_lines(&json!({ "result": "You are currently using your subscription to power your Claude Code usage" })).unwrap_err(), BUSY);
+    }
+    #[test]
+    fn claude_gives_the_numbers_behind_it() {
+        let w = |used: u32| json!({ "utilization": used, "resets_at": "2027-01-01T12:10:00+00:00" });
+        let n = claude_numbers(&json!({ "subscription_type": "max", "rate_limits": { "five_hour": w(30), "seven_day": w(40), "seven_day_opus": null, "seven_day_sonnet": w(3), "model_scoped": [{ "display_name": "Fable", "utilization": 7, "resets_at": null }] } })).unwrap();
+        let l = n["windows"].as_array().unwrap(); assert_eq!((l.len(), l[0]["used"].as_f64(), l[2]["name"].as_str(), l[3]["name"].as_str(), l[3]["resets"].is_null()), (4, Some(30.0), Some("Sonnet"), Some("Fable"), true));
+        assert_eq!(claude_numbers(&json!({ "subscription_type": "pro", "rate_limits": null })).unwrap_err(), BUSY); assert_eq!(claude_numbers(&json!({ "subscription_type": null, "rate_limits": null })).unwrap_err(), NO_PLAN);
     }
     /// `cargo test live_usage -- --ignored --nocapture`: asks the Claude Code of this computer. It costs nothing.
     #[test]

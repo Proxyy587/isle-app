@@ -5,6 +5,7 @@ import { demoPaste, nativePaste } from "./paste";
 import { demoAssist, nativeAssist, type AssistLink } from "./assist";
 import { shareDemo } from "./share-demo";
 import { shelfDemo } from "./shelf-demo";
+import type { Tokens } from "../widgets/agents/tokens";
 import type { Reply, Visit } from "../voice/guest";
 import type { CleanReport } from "../widgets/cleanup/store";
 
@@ -14,6 +15,11 @@ const demoUses = (): Bridge["uses"] => {
   return {
     onUse: (f) => { setTimeout(() => f({ agent: "claude", session: "demo", model: "Opus", folder: "isle", cost: 6.4, context: 61, windows: [{ mins: 300, used: 28, resets: now + 2 * 3600 }, { mins: 10080, used: 41, resets: now + 4 * 86400 }], days: Object.fromEntries([3.1, 5.8, 0, 2.2, 7.9, 4.6].map((c, i) => [day(6 - i), c])) }), 300); },
     claude: async () => null,
+    tokens: async (starts) => {
+      const row = (who: string, model: string, all: number) => ({ who, model, all, again: Math.round(all * 0.91), answers: Math.round(all / 82_000) }), c = [8.2, 12.9, 0, 6.1, 15.4, 9.7, 18.3, 11.2, 4.4, 13.8, 21.6, 16.1, 9.9, 14.2], x = [2.1, 0, 0, 3.2, 1.4, 4.9, 2.2, 0, 1.1, 5.2, 3.8, 0, 2.9, 3.6], o = [0, 1.2, 0, 0, 0.7, 0, 0, 2.4, 0, 0, 1.1, 0.8, 0, 0.6];
+      return { days: starts.map((_, i) => { const k = i - (starts.length - 14), n = Math.max(0, k); return k < 0 ? [] : [row("claude", "claude-opus-5-6", Math.round(c[n]! * 1.0381e6)), row("codex", "gpt-6.1-sol", Math.round(x[n]! * 1.0173e6)), row("opencode", "big-pickle", Math.round(o[n]! * 1.0419e6))].filter((r) => r.all); }), last: { claude: Date.now() } };
+    },
+    forgetTokens: async () => {},
     codex: async () => ({ agent: "codex", plan: "plus", windows: [{ mins: 300, used: 84, resets: now + 40 * 60 }, { mins: 10080, used: 52, resets: now + 2 * 86400 }], days: Object.fromEntries([310_000, 0, 1_240_000, 860_000, 402_000, 1_620_000, 730_000].map((c, i) => [day(6 - i), c])) }),
   };
 };
@@ -111,8 +117,8 @@ export interface ShareLink {
 
 /** A coding agent asking permission, relayed by the hook that Isle itself hosts (docs/isle/approvals.md). */
 export interface AgentAsk { id: string; session: string; cwd: string; tool: string; summary: string }
-/** What an agent says about its own plan. `resets` is in seconds or milliseconds, whichever the agent uses. */
-export interface AgentUse { agent: string; session?: string; model?: string; folder?: string; cost?: number | null; context?: number | null; plan?: string | null; windows: { mins: number | null; used: number; resets: number | null; name?: string }[]; days?: Record<string, number> }
+/** What an agent says about its own plan. `resets` is in seconds or milliseconds, or an ISO date, whichever the agent uses. */
+export interface AgentUse { agent: string; session?: string; model?: string; folder?: string; cost?: number | null; context?: number | null; plan?: string | null; windows: { mins: number | null; used: number; resets: number | string | null; name?: string | null }[]; days?: Record<string, number> }
 export interface AskLink {
   onAsk(cb: (a: AgentAsk) => void): void;
   /** The question is over (answered, timed out, or answered in the terminal). */
@@ -137,7 +143,8 @@ export interface Bridge {
   assist: AssistLink;
   asks: AskLink;
   /** Claude Code tells after every answer; Codex is asked, and is `null` when it is not installed. */
-  uses: { onUse(cb: (u: AgentUse) => void): void; /** What Claude Code answers to `/usage`, a line for each limit. Null: not on this computer. */ claude(): Promise<string[] | null>; codex(): Promise<AgentUse | null> };
+  uses: { onUse(cb: (u: AgentUse) => void): void; /** Null: not on this computer. An older Claude Code answers in lines of text. Fails with "busy" when its server was. */ claude(): Promise<AgentUse | { lines: string[] } | null>; codex(): Promise<AgentUse | null>;
+    /** The tokens of the days that begin at `starts`. Only to be asked once the person has switched it on. */ tokens(starts: number[]): Promise<Tokens>; /** Deletes what was counted. */ forgetTokens(): Promise<void> };
   /** Calls from other agents that use Isle as a tool, or null where there are none. */
   tools: { onCall(f: (v: Visit) => void): void; onGone(f: (id: string) => void): void; answer(id: string, r: Reply): void } | null;
   /** Line transport to belayd (Belay's engine), when this shell can reach it. */
@@ -425,7 +432,7 @@ function tauriBridge(): Bridge {
       info: () => call("hook_info"),
       test: () => call("hook_test"),
     },
-    uses: { onUse: (f) => { import("@tauri-apps/api/event").then(({ listen }) => listen<AgentUse>("isle://agent-use", (e) => f(e.payload))); }, claude: () => call("claude_use"), codex: () => call("codex_use") },
+    uses: { onUse: (f) => { import("@tauri-apps/api/event").then(({ listen }) => listen<AgentUse>("isle://agent-use", (e) => f(e.payload))); }, claude: () => call("claude_use"), codex: () => call("codex_use"), tokens: (starts) => call("agent_tokens", { starts }), forgetTokens: () => call("agent_tokens_forget") },
     tools: {
       onCall: (f) => { import("@tauri-apps/api/event").then(({ listen }) => listen<Visit>("isle://tool", (e) => f(e.payload))); },
       onGone: (f) => { import("@tauri-apps/api/event").then(({ listen }) => listen<string>("isle://tool-gone", (e) => f(e.payload))); },

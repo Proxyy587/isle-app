@@ -103,6 +103,8 @@ export interface Settings {
   autoUpdate: boolean;
   /** Opt-in, off by default: once a day send a random install id, the version, the system and the chip (shell/ping.ts). Nothing else. */
   shareUsage: boolean;
+  /** Opt-in, off by default: add up the token numbers in the logs of the coding agents here (src-tauri/src/tokens.rs). They stay here. */
+  countTokens: boolean;
   scale: number;
   widthPct: number;
   theme: ThemeId;
@@ -277,6 +279,7 @@ export const DEFAULTS: Settings = {
   shareAsk: false,
   autoUpdate: true,
   shareUsage: false,
+  countTokens: false,
   theme: "midnight",
   layout: DEFAULT_LAYOUT,
   ...MID,

@@ -70,6 +70,7 @@ export const CATALOG: CatalogEntry[] = [
   e("agents", "Agents", "agents", "agents", "#AF52DE", "smlf", "m", "Who is running, who needs you", { page: true, words: ["claude", "codex", "approve"] }),
   e("claude", "Claude Code", "agents", "agents", "#D97757", "sml", "m", "How much of your Claude plan is left", { words: ["usage", "limit", "tokens", "plan", "anthropic", "cost"] }),
   e("codex", "Codex", "agents", "agents", "#10A37F", "sml", "m", "How much of your Codex plan is left", { words: ["usage", "limit", "tokens", "plan", "openai", "chatgpt"] }),
+  e("tokens", "AI tokens", "agents", "chart", "#5E5CE6", "sml", "m", "What your coding agents use, day by day", { words: ["usage", "tokens", "claude", "codex", "gemini", "opencode", "streak", "cost", "burn"] }),
   e("now", "Needs you", "agents", "alert", "#FF9F0A", "f", "f", "Agents waiting or just finished", { bare: true, auto: true, words: ["agents", "waiting"] }),
   e("today", "Agents today", "agents", "chart", "#AF52DE", "mf", "m", "Sessions today, in numbers", { words: ["usage", "tokens"] }),
 

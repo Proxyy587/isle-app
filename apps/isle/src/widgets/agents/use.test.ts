@@ -18,3 +18,7 @@ test("what Claude Code answers to /usage", () => {
   expect(u.limits.map((l) => [limitName(l), left(l, at)])).toEqual([["5 hours", 78], ["Week", 34], ["Opus", 95]]); expect(again(u.limits[0]!, at)).toBe("Resets in 4 h"); expect(new Date(u.limits[1]!.resets).getHours()).toBe(19);
   expect(clockTime("resets 7pm", at)).toBe(new Date(2026, 11, 29, 19).getTime()); expect(clockTime("resets Jan 2, 5am", at)).toBe(new Date(2027, 0, 2, 5).getTime()); expect(clockTime("resets soon", at)).toBeNull();
 });
+test("the numbers behind /usage come with a date and a name only where there is one", () => {
+  const u = take(undefined, { agent: "claude", windows: [{ mins: 10080, used: 40, resets: "2026-01-06T14:00:00+00:00", name: null }, { mins: 300, used: 30, resets: "2026-01-05T16:00:00+00:00" }, { mins: 10080, used: 7, resets: null, name: "Fable" }] }, now);
+  expect(u.limits.map((l) => [limitName(l), left(l, now)])).toEqual([["5 hours", 70], ["Week", 60], ["Fable", 93]]); expect(u.limits[1]!.resets).toBe(Date.parse("2026-01-06T14:00:00Z")); expect(u.limits[2]!.resets).toBe(0);
+});

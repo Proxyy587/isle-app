@@ -1,0 +1,35 @@
+/* AI tokens: a big number, two weeks of dots, and a dotted bar for each agent. Every dot is one cell of a mask, so a theme
+   changes the shape of all of them at once. */
+.tok { --rows: 11; --cell: 6px; --dot: radial-gradient(circle at 50% 50%, #000 1.9px, transparent 2.3px); display: flex; flex-direction: column; min-width: 0; }
+.tok-l { display: flex; flex-direction: column; flex: 1; min-width: 0; }
+.tok-h { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 16px; }
+.tok-row { display: inline-flex; align-items: center; gap: 6px; font-size: 11.5px; color: var(--ink2); white-space: nowrap; }
+.tok-fl { width: 9px; height: 11px; fill: var(--warm); } .tok-fl .in { fill: color-mix(in srgb, var(--warm) 35%, #fff); }
+.tok-n { display: flex; align-items: baseline; gap: 8px; margin-top: 3px; white-space: nowrap; } .tok-n b { font-size: 36px; font-weight: 400; letter-spacing: -.045em; line-height: 1.1; color: var(--ink); } .tok-n span { font-size: 12px; color: var(--ink2); }
+.tok-sub { margin: 1px 0 0; font-size: 11.5px; line-height: 1.45; color: var(--ink2); font-variant-numeric: tabular-nums; }
+.tok-c { display: grid; grid-template-columns: repeat(14, calc(var(--cell) * 3)); justify-content: space-between; height: calc(var(--cell) * var(--rows)); margin-top: auto; padding: 0; }
+.tok-c button { position: relative; display: block; width: 100%; height: 100%; padding: 0; outline: none; background: none; }
+.tok-c button::before, .tok-c i { content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 100%; background: var(--t2); -webkit-mask: var(--dot) 0 100% / var(--cell) var(--cell); mask: var(--dot) 0 100% / var(--cell) var(--cell); }
+.tok-c button::after { content: ""; position: absolute; inset: -4px -3px; }
+.tok-c i { --lit: max(1, round(var(--v) * var(--rows), 1)); height: calc(var(--cell) * var(--lit)); background: color-mix(in srgb, var(--ink) 52%, transparent); transition: background .12s; } .tok-c .now i { background: var(--accent); }
+.tok-c button:is([aria-current], :focus-visible) i { background: var(--ink); }
+.tok-x { display: flex; justify-content: space-between; margin-top: 5px; font-size: 10.5px; color: var(--ink3); }
+.tok-r { display: grid; align-content: start; gap: 9px; min-width: 0; } .tok-r .k-label { min-height: 16px; display: flex; align-items: center; }
+.tok-w { display: grid; grid-template-columns: auto 104px minmax(0, 1fr) 34px; align-items: center; gap: 5px 8px; font-size: 12.5px; } .tok-w b { color: var(--ink); display: flex; align-items: center; gap: 7px; font-weight: 500; min-width: 0; white-space: nowrap; } .tok-w em { order: 1; text-align: right; font-style: normal; color: var(--ink2); }
+.tok-w u { position: relative; display: block; height: var(--cell); --on: max(1, round(var(--p) * var(--of, 44), 1)); background: linear-gradient(90deg, var(--h) calc(var(--on) * 100% / var(--of, 44)), var(--t2) 0); -webkit-mask: var(--dot) 0 0 / calc(100% / var(--of, 44)) var(--cell); mask: var(--dot) 0 0 / calc(100% / var(--of, 44)) var(--cell); }
+.tok-ask { display: grid; gap: 6px; justify-items: start; } .tok-ask b { font-size: 13px; font-weight: 600; } .tok-ask span { font-size: 12px; line-height: 1.5; color: var(--ink2); text-wrap: pretty; max-width: 62ch; } .tok-ask .chip { margin-top: 4px; }
+/* as a widget */
+.tok[data-size=s] { --rows: 5; } .tok[data-size=m] { --rows: 7; } .tok[data-size=l] { --rows: 9; } .xl .tok[data-size=l] { --rows: 29; }
+.tok[data-size=s] .tok-n { flex-direction: column; gap: 0; } .tok[data-size=s] .tok-n b { font-size: 32px; } .tok[data-size=s] { --cell: 5px; --dot: radial-gradient(circle at 50% 50%, #000 1.5px, transparent 1.9px); } .tok[data-size=s] .tok-c { grid-template-columns: repeat(14, calc(var(--cell) * 2)); }
+.tok[data-size=l] { gap: 16px; } .tok[data-size=l] .tok-c { margin-top: 14px; } .tok[data-size=l] .tok-l { flex: none; }
+/* as a page */
+.tok[data-size=f] { display: grid; grid-template-columns: minmax(0, 1fr); gap: 18px; } .tok[data-size=f] .tok-n b { font-size: 42px; } .tok[data-size=f] .tok-c { margin-top: 14px; } 
+.xl .tok:is([data-size=l], [data-size=f]):has(.tok-r) { display: grid; grid-template-columns: minmax(0, 1.45fr) minmax(0, 1fr); gap: 34px; }
+.xl .tok-w { grid-template-columns: auto minmax(0, 1fr) auto; } .xl .tok-w em { order: 0; } .xl .tok-w u { grid-column: 1 / -1; }
+html[data-theme=harbour] .bslot .tok-h { padding-right: var(--pic, 0); } html[data-theme=harbour] .bslot.tok .tok-h { padding-right: var(--pic, 0); } html[data-theme=harbour] .xl .tok[data-size=l] .tok-h { padding-right: 0; }
+/* the plans under it: one line for each limit */
+.tok-plans .us { gap: 7px; } .tok-plans .us[data-size] .us-m small { display: none; } .agp-list:has(> .tok-plans) { max-height: 288px; gap: 0; } .xl .agp-list:has(> .tok-plans) { max-height: 300px; }
+.tok-plans { display: grid; gap: 14px 34px; margin-top: 8px; padding: 14px 0 4px; border-top: 1px solid var(--t2); } .xl .tok-plans { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+html:is([data-theme=pixel], [data-theme=harbour]) .tok { --dot: conic-gradient(from 270deg at 5px 5px, #000 90deg, transparent 0); } html:is([data-theme=pixel], [data-theme=harbour]) .tok[data-size=s] { --dot: conic-gradient(from 270deg at 4px 4px, #000 90deg, transparent 0); }
+html[data-theme=harbour] .tok-n b { font-family: var(--num); letter-spacing: 0; text-shadow: 2px 2px 0 var(--bg); -webkit-font-smoothing: none; font-size: 32px; } html[data-theme=harbour] .tok[data-size=f] .tok-n b { font-size: 36px; }
+.tok .tok-ask b { color: var(--ink); } html[data-theme=harbour] .bslot.tok .tok-ask, html[data-theme=harbour] .bslot .tok .tok-ask { padding-right: var(--pic, 0); }

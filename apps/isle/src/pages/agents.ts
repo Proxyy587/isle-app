@@ -2,7 +2,8 @@ import { agentStatus, answerAsk, canAnswer, subscribeAgents, visibleRows } from 
 import { agentRow, hue, KNOWN, mark } from "../widgets/agents/view";
 import { summary, type AgentRow } from "../widgets/agents/model";
 import { mountMini } from "../widgets/agents/widget";
-import { mountUse } from "../widgets/agents/usewidget";
+import { mountTokens } from "../widgets/agents/tokenview";
+import { mountPlan } from "../widgets/agents/usewidget";
 import { register } from "../widgets/registry";
 import { esc, subtabs } from "../shell/ui";
 import { compactNumber, todayCounts, todayRows } from "./agents-model";
@@ -13,7 +14,7 @@ import type { Page, PageCtx } from "./types";
 
 type F = "sessions" | "today" | "usage";
 
-/** Today's sessions as number cards. 7-day totals arrive from belayd when it runs; nothing is read from agent folders. */
+/** Today's sessions as number cards. 7-day totals arrive from belayd when it runs. */
 export function agentStats(all: AgentRow[]): string {
   const c = todayCounts(todayRows(all, new Date())), u = agentStatus().usage;
   const usage = u ? statCard({ label: `Tokens, ${u.days} d`, value: compactNumber(u.tokens) }) + statCard({ label: "Runs", value: String(u.runs) }) + statCard({ label: "Cost", value: u.costUsd === null ? "n/a" : `$${u.costUsd.toFixed(2)}` }) : "";
@@ -50,16 +51,17 @@ export const agents: Page = {
     const list = el.querySelector<HTMLElement>("[data-list]")!, sum = el.querySelector<HTMLElement>("[data-sum]")!, hook = el.querySelector<HTMLElement>("[data-hook]")!;
     const sg = subtabs([{ id: "sessions", label: "Sessions" }, { id: "today", label: "Today" }, { id: "usage", label: "Usage" }], filter, (id) => { filter = id as F; draw(); });
     el.querySelector("[data-seg]")!.append(sg.el);
-    // Every agent that can say how much of its plan is left, one below the other.
+    // What they used, day by day, and under it what is left of every plan.
     let use: (() => void)[] = [];
     const drawUse = () => {
       if (filter !== "usage") { use.forEach((f) => f()); use = []; return false; }
-      if (!use.length) { list.innerHTML = `<div class="us-tab"></div>`; for (const who of ["claude", "codex"] as const) { const d = document.createElement("div"); list.firstElementChild!.append(d); use.push(mountUse(d, ctx, who, "f")); } dispatchEvent(new Event(REMEASURE_EVENT)); }
+      if (!use.length) { list.innerHTML = `<div data-tokens></div><div class="tok-plans"></div>`; use.push(mountTokens(list.querySelector("[data-tokens]")!, ctx, "f")); for (const who of ["claude", "codex"] as const) { const d = document.createElement("div"); list.lastElementChild!.append(d); use.push(mountPlan(d, ctx, who)); } dispatchEvent(new Event(REMEASURE_EVENT)); }
       return true;
     };
     const draw = () => {
       const all = visibleRows(), s = summary(all);
       sum.innerHTML = all.length ? `<i class="live-dot${s.running + s.waiting ? " on" : ""}"></i>${s.waiting ? `${s.waiting} need${s.waiting === 1 ? "s" : ""} you` : s.running ? `${s.running} working` : `${all.length} idle`}` : "";
+      hook.hidden = hook.dataset.done !== "false" || filter === "usage";
       if (drawUse()) return;
       const shown = filter === "today" ? todayRows(all, new Date()) : all;
       if (shown.length) list.innerHTML = (filter === "today" ? agentStats(all) : "") + shown.map((r) => agentRow(r, open === r.key, canAnswer())).join("");
@@ -70,7 +72,7 @@ export const agents: Page = {
     const drawHook = async () => {
       const i = await bridge.asks.info(), key = i.connected ? "on" : i.listening ? "setup" : "none";
       if (key === hookKey) return; hookKey = key;
-      hook.hidden = key === "on"; // once Claude Code has asked through Isle there is nothing left to set up (Settings keeps both buttons)
+      hook.dataset.done = String(key === "on"); hook.hidden = key === "on" || filter === "usage"; // once Claude Code has asked through Isle there is nothing left to set up (Settings keeps both buttons)
       if (key === "none") hook.innerHTML = `<b>Isle can't take questions right now<span class="dim">Restart Isle to answer agents from here</span></b>`;
       if (key === "setup") hook.innerHTML = `<b>Answer Claude Code from here<span class="dim">Paste the setup into its settings once</span></b><span class="chips"><button class="chip sm" data-testhook>Try it</button><button class="chip sm pri" data-copyhook>Copy setup</button></span>`;
       dispatchEvent(new Event(REMEASURE_EVENT));

@@ -23,7 +23,7 @@ export const PACKS: Pack[] = [
   { id: "everyday", name: "Everyday", blurb: "Music, to-dos, clipboard, files and a timer", accent: "#2F7BF2", screens: defaultScreens() },
   { id: "builder", name: "Coding", blurb: "Your coding agents, what is left of their plans, and small developer tools", accent: "#30D158", screens: [
     screen("agents", "Agents", "agents", "agents:f"),
-    screen("home", "Usage", "chart", "now:f claude:m system:s codex:m time:s today:m timer:s"),
+    screen("home", "Usage", "chart", "now:f claude:m system:s codex:m time:s tokens:m timer:s"),
     skipper(), clipboard(),
     screen("tools", "Dev tools", "tools", "transform:s generate:s colour:s thismac:m awake:s cleanup:m audio:s"),
     screen("music", "Music", "music", "player:m lyrics:s tasks:m notes:s"),

@@ -234,6 +234,7 @@ const ALL: Group[] = [
     { title: "Updates and privacy", rows: [
       { k: "autoUpdate", label: "Update automatically", kind: "switch", hint: "New versions download in the background and the notch tells you when one is ready" },
       { k: "shareUsage", label: "Share anonymous usage", kind: "switch", hint: "Once a day, sends only a random id, the Isle version, your system and chip. Nothing about what you do. Off until you turn it on" },
+      { k: "countTokens", label: "Count tokens of coding agents", kind: "switch", hint: "Adds up the dates, models and token numbers in the logs of Claude Code, Codex and Gemini CLI, and asks opencode. Nothing you wrote is kept or sent. Turning it off deletes the numbers" },
     ] },
   ] },
   { id: "feedback", name: "Feedback", tint: "#FF6A55", icon: "message", about: "Tell the people who make Isle what you think", foot: true, cards: [] },
@@ -249,7 +250,7 @@ export function settingsIndex(): { group: string; groupName: string; label: stri
   return out;
 }
 /** Not by voice: a word misheard must not switch the listener off for good, or send anything anywhere. */
-const HANDS_ONLY = new Set<string>(["voice", "shareUsage", "autoUpdate"]);
+const HANDS_ONLY = new Set<string>(["voice", "shareUsage", "countTokens", "autoUpdate"]);
 /** The options as data, for voice: what can be changed by name, and to what. */
 export function settingSpecs(): Spec[] {
   const seen = new Set<string>();

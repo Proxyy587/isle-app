@@ -10,8 +10,8 @@ export type Book = Partial<Record<Who, Use>>;
 
 const KEEP = 60, HOURS = 36e5;
 export const isoDay = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
-/** Seconds or milliseconds, always given back in milliseconds. */
-const ms = (t: number | null) => (!t ? 0 : t < 1e11 ? t * 1000 : t);
+/** Seconds, milliseconds or a date, always given back in milliseconds. */
+const ms = (t: number | string | null) => (typeof t === "string" ? Date.parse(t) || 0 : !t ? 0 : t < 1e11 ? t * 1000 : t);
 
 const MONTHS = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"];
 /** "Dec 29 at 3:40am", "7pm": the next time it is that late on this computer. */

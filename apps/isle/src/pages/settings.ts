@@ -9,6 +9,7 @@ import { drop, keep, LONG, memos, MOST } from "../voice/memory";
 import { waits } from "../voice/session";
 import type { Access, Provider, SpeechSupport, UsedBook } from "../platform/assist";
 import { micFix, type MicPage } from "../voice/micfix";
+import { tokens } from "../widgets/agents/tokenstore";
 import { historyHtml, usageHtml, type Span } from "./usage";
 import { clearDiary, diary } from "../voice/diary";
 import { describe, dropRoutine, keepRoutine, LONG_NAME, LONG_WORDS, MOST_ROUTINES, routines } from "../voice/routines";
@@ -199,7 +200,7 @@ export const settingsPage: Page = {
       if (g.id === "packs" || g.id === "tabs") return null;
       const d: Partial<Settings> = g.id === "look" ? { ...presetPatch(DEFAULTS.theme) } : {}, out = d as Record<string, unknown>;
       for (const r of rowsOf(g)) if (!["brain", "access", "voice", "talk", "memory", "routines", "links"].includes(r.kind) && !(r.k in d)) { out[r.k] = DEFAULTS[r.k]; if (r.kind === "range") for (const a of r.also ?? []) out[a] = DEFAULTS[a]; }
-      for (const k of ["shareUsage", "autoUpdate"]) delete out[k];
+      for (const k of ["shareUsage", "countTokens", "autoUpdate"]) delete out[k];
       return Object.keys(out).some((k) => s[k] !== out[k]) ? d : null;
     };
 
@@ -262,7 +263,7 @@ export const settingsPage: Page = {
       const ch = t.closest<HTMLElement>("[data-v]");
       if (ch) { const k = (ch.parentElement as HTMLElement).dataset.choice!; ctx.update({ [k]: ch.dataset.v } as Partial<Settings>); ctx.haptic("tick"); draw(); return; }
       const sw = t.closest<HTMLElement>("[data-sw]");
-      if (sw) { const k = sw.dataset.sw!, on = sw.getAttribute("aria-checked") !== "true"; sw.setAttribute("aria-checked", String(on)); ctx.update({ [k]: on } as Partial<Settings>); tell(k, on); if (!query && (k === "voice" || k === "glowVoice" || k === "voiceSpeak" || k === "voiceCut" || k === "voiceScreen" || k === "voiceCursor" || k === "agentTools")) setTimeout(draw, 220); else resetChip(); return; }
+      if (sw) { const k = sw.dataset.sw!, on = sw.getAttribute("aria-checked") !== "true"; sw.setAttribute("aria-checked", String(on)); ctx.update({ [k]: on } as Partial<Settings>); if (k === "countTokens" && !on) tokens.forget().catch((e) => ctx.toast(String(e))); tell(k, on); if (!query && (k === "voice" || k === "glowVoice" || k === "voiceSpeak" || k === "voiceCut" || k === "voiceScreen" || k === "voiceCursor" || k === "agentTools")) setTimeout(draw, 220); else resetChip(); return; }
       const pk = t.closest<HTMLElement>("[data-pack]");
       if (pk) { const p = packById(pk.dataset.pack!); if (p) { applyPack(ctx, p); ctx.haptic("snap"); ctx.toast(`${p.name} pack`); draw(); } return; }
       if (t.closest("[data-undopack]")) { if (undoPack(ctx)) { ctx.toast("Pack undone"); draw(); } return; }
