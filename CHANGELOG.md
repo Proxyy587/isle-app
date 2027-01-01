@@ -6,6 +6,11 @@ Format: `- **Area:** what you can do now.` Use Added / Changed / Fixed. No inter
 
 ## Unreleased
 
+## 2.0.6 - 2027-01-01
+
+### Changed
+- **A new logo:** Isle is now a small sleepy island with a palm tree, in your Dock, your menu bar and on the website.
+
 ## 2.0.5 - 2026-12-31
 
 ### Added
