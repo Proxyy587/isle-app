@@ -9,7 +9,6 @@ import { Skipper } from "./Skipper";
 import { Tile } from "./Tile";
 
 const TAGS: [Moment, string, string][] = [["music", "music", "music"], ["meetings", "cal", "meetings"], ["timers", "clock", "timers"], ["files", "folder", "files"], ["agents", "agent", "AI agents"]];
-const KNOWS = ["Spotify", "Apple Music", "Google Meet", "Zoom", "Teams", "Claude Code", "Codex", "Gemini CLI"];
 
 /** The name, what it does in one breath, and the thing itself over the landscape. Every tag in the sentence opens that part of it. */
 export function Hero() {
@@ -28,7 +27,6 @@ export function Hero() {
       <SplitButton><a className="btn ghost" href="#features">see what it does</a></SplitButton>
       <p className="fine">free and open source. no account.</p>
       <div className="scene tall" ref={scr}><Land /><Showing what={on} /><span className="onhill" aria-hidden="true"><Skipper /></span></div>
-      <p className="with"><span>gets along with</span>{KNOWS.map((k) => <b key={k}>{k}</b>)}</p>
     </div></section>
   );
 }

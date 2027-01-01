@@ -1,8 +1,8 @@
-import type { Metadata } from "next";
+import { about } from "@/lib/seo";
 import { GH } from "@/lib/config";
 import { Footer, Nav } from "@/components/Chrome";
 
-export const metadata: Metadata = { title: "Privacy", description: "What Isle keeps on your computer, what it sends, and what this website does. In short: no account and no analytics.", alternates: { canonical: "/privacy/" }, openGraph: { title: "Privacy", description: "What Isle keeps on your computer, what it sends, and what this website does. In short: no account and no analytics.", url: "/privacy/" } };
+export const metadata = about({ title: "Privacy | Isle", text: "What Isle keeps on your computer, what it sends and when, and what this website does. There is no account.", path: "/privacy/" });
 
 export default function Privacy() {
   return (

@@ -1,9 +1,9 @@
-import type { Metadata } from "next";
+import { about } from "@/lib/seo";
 import { Footer, Nav } from "@/components/Chrome";
 import { Faq, Ruled } from "@/components/Bits";
 import { SplitButton } from "@/components/Site";
 
-export const metadata: Metadata = { title: "Pricing: Isle is free", description: "Isle is free and open source. Every feature, no account.", alternates: { canonical: "/pricing/" }, openGraph: { title: "Pricing: Isle is free", description: "Isle is free and open source. Every feature, no account.", url: "/pricing/" } };
+export const metadata = about({ title: "Isle is free, all of it", text: "Every feature, with no account and nothing locked. What Isle costs, and what your own AI plan may cost.", path: "/pricing/", pic: "og-pricing", alt: "A pixel sea floor with fish, and the words: free, all of it" });
 
 export default function Pricing() {
   return (
