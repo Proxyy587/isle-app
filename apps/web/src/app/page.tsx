@@ -2,6 +2,7 @@ import { Bento, Board, Screens } from "@/components/Bento";
 import { Footer, Nav } from "@/components/Chrome";
 import { Faq } from "@/components/Bits";
 import { Day } from "@/components/Day";
+import { Flags, Start } from "@/components/Start";
 import { FeedbackLink } from "@/components/Feedback";
 import { GetIsle } from "@/components/GetIsle";
 import { Hero } from "@/components/Hero";
@@ -21,19 +22,24 @@ const FAQ: [string, string][] = [
   ["Is it really free?", "Yes. It is open source, with no account and no locked features, and it updates itself."],
 ];
 
+const QA = { "@context": "https://schema.org", "@type": "FAQPage", mainEntity: FAQ.map(([name, text]) => ({ "@type": "Question", name, acceptedAnswer: { "@type": "Answer", text } })) };
+
 export default function Home() {
   return (
     <>
+      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(QA) }} />
       <Nav />
       <main id="top">
         <Hero />
         <Say />
         <Board />
         <Bento />
+        <Flags />
         <Talk />
         <Screens />
         <Day />
         <Tools />
+        <Start />
         <section id="faq"><div className="wrap asks"><div className="asks-l"><h2>fair questions.</h2><p>yours is not here? <FeedbackLink>write to us</FeedbackLink></p><Skipper px={7} /></div><Faq items={FAQ} /></div></section>
         <GetIsle />
       </main>

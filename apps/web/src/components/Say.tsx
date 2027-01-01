@@ -5,7 +5,7 @@ import { Skipper } from "./Skipper";
 import { Tile } from "./Tile";
 
 const w = (s: string) => s.split(" ");
-const TEXT: (string | ReactNode)[] = [...w("look up at the notch"), <><Skipper px={2} />,</>, ...w("and your day is there: the song"), <><Tile of="music" />,</>, ...w("the next meeting"), <><Tile of="cal" />,</>, ...w("the file you parked"), <><Tile of="folder" />.</>, ...w("look back at your work, and it is only a notch.")];
+const TEXT: (string | ReactNode)[] = [...w("look up at the notch"), <><Skipper />,</>, ...w("and your day is there: the song"), <><Tile of="music" />,</>, ...w("the next meeting"), <><Tile of="cal" />,</>, ...w("the file you parked"), <><Tile of="folder" />.</>, ...w("look back at your work, and it is only a notch.")];
 /** What it is like, in one sentence. Each word darkens as it comes up the screen. */
 export function Say() {
   const ref = useRef<HTMLParagraphElement>(null);
