@@ -8,17 +8,20 @@ These parts of Isle are not covered by [Isle's license](LICENSE). They keep thei
 | [Pocket TTS](https://huggingface.co/kyutai/pocket-tts), the natural voice (downloaded only if you ask for it) | Kyutai, with voices from the [VCTK corpus](https://datashare.ed.ac.uk/handle/10283/3443) | CC BY 4.0 |
 | [Pixelify Sans](https://github.com/eifetx/Pixelify-Sans), a font in the app | The Pixelify Sans Project Authors | SIL Open Font License 1.1 |
 | [Geist Pixel](https://github.com/vercel/geist-font), a font on the website | Vercel | SIL Open Font License 1.1 |
+| Logos of AI tools, from [LobeHub icons](https://github.com/lobehub/lobe-icons) | LobeHub | MIT License, below |
+| Logos of AI tools, from [Simple Icons](https://github.com/simple-icons/simple-icons) | the Simple Icons contributors | CC0 1.0 |
 | The libraries named in the `package.json`, `Cargo.toml` and lock files | their authors | each under its own license |
 
 Names and logos of other companies and products belong to their owners.
 
-## Code from contributors under the MIT License
+## The MIT License
 
-Parts of Isle were contributed before 1 January 2027 under this license, and their notice stays with them:
+It covers the LobeHub icons, and some code that other people gave to Isle before 1 January 2027. It does not cover the rest of Isle.
 
 ```
 MIT License
 
+Copyright (c) 2023 LobeHub
 Copyright (c) 2026 Isle contributors
 
 Permission is hereby granted, free of charge, to any person obtaining a copy

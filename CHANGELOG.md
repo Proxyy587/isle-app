@@ -6,7 +6,7 @@ Format: `- **Area:** what you can do now.` Use Added / Changed / Fixed. No inter
 
 ## Unreleased
 
-## 2.0.7 - 2027-01-01
+## 2.0.8 - 2027-01-01
 
 ### Fixed
 - **Updates:** Isle now has a second place to look for new versions, in case the first one does not answer.
