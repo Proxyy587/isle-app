@@ -70,7 +70,7 @@ async fn strangers_get_nothing() {
     b.look();
     until("told to go away", 10, || b.view().peers.is_empty()).await;
     assert!(link::meet(&b, near(&a), link::How::Link(vec![7; 16])).await.is_err() && link::meet(&b, near(&a), link::How::Code(1)).await.is_err());
-    assert!(a.greet(&hex(&[7; 16]), "x").is_none() && a.greet("", "x").is_none());
+    assert!(a.greet(&hex(&[7; 16]), "x", true, 2).is_none() && a.greet("", "x", true, 2).is_none());
     assert!(a.view().peers.is_empty());
 }
 
@@ -224,22 +224,128 @@ async fn speed() {
     }
 }
 
-/// A computer to point real browsers at. SHARE_SECS, SHARE_SEND (a file for every phone that comes), SHARE_OUT (where its links go).
+/// A computer to point real browsers at, told what to do line by line: `send <file>`, `text <words>`, `forget`, `invite`, `quit`.
+/// LIVE_DIR is its memory, so closing and starting it again is what closing and starting Isle is.
 #[tokio::test(flavor = "multi_thread")]
 #[ignore]
-async fn serve() {
-    let env = |k: &str| std::env::var(k).ok();
-    let a = pc(&env("SHARE_NAME").unwrap_or("Test Mac".into())).await;
-    let t = (a.invite(false).unwrap(), a.invite(true).unwrap());
-    std::fs::write(env("SHARE_OUT").unwrap(), format!("{}\n{}\n{}\n{}\n{}\n", t.0.url, t.1.url, a.port, a.dir.display(), t.0.code.unwrap_or_default())).unwrap();
-    let end = Instant::now() + Duration::from_secs(env("SHARE_SECS").and_then(|s| s.parse().ok()).unwrap_or(30));
-    let (mut sent, mut last) = (HashSet::new(), String::new());
-    while Instant::now() < end {
-        for p in a.view().peers.iter().filter(|p| p.online) { if sent.insert(p.id.clone()) { println!("here: {}", p.name); if let Some(f) = env("SHARE_SEND") { a.send(&p.id, f.split(',').map(String::from).collect()).await.unwrap(); } } }
-        let now = a.view().transfers.iter().map(|t| format!("{} {} {} {}/{} {:.0} MB/s {} {:?}", if t.incoming { "in" } else { "out" }, t.title, t.state, t.done, t.total, t.bps / 1e6, t.why, t.paths)).collect::<Vec<_>>().join(" | ");
+async fn live() {
+    let Ok(dir) = std::env::var("LIVE_DIR").map(PathBuf::from) else { return };
+    let a = Share::start_as(Some(std::env::var("LIVE_NAME").unwrap_or("Studio Mac".into())), std::env::var("SHARE_FIND").is_ok(), dir.join("data"), dir.join("got"), Arc::new(|_| {}), Arc::new(|_| {})).await.unwrap();
+    println!("port {}", a.port);
+    let (tx, mut lines) = mpsc::unbounded_channel::<String>(); let mut last = String::new();
+    std::thread::spawn(move || for l in std::io::stdin().lines() { let Ok(l) = l else { return }; if tx.send(l).is_err() { return; } });
+    loop {
+        if let Ok(l) = tokio::time::timeout(Duration::from_millis(60), lines.recv()).await {
+            let Some(l) = l else { return };
+            let (what, x) = l.split_once(' ').unwrap_or((&l, ""));
+            let who = a.view().peers.first().map(|p| p.id.clone()).unwrap_or_default();
+            match what {
+                "invite" => println!("url {}", a.invite(x == "own").unwrap().url), "close" => a.close(),
+                "send" => println!("sent {:?}", a.send(&who, x.split(',').map(String::from).collect()).await), "text" => println!("said {:?}", a.text(&who, x)),
+                "forget" => a.forget(&who), "stop" => { let id = a.view().transfers[0].id.clone(); a.stop(&id) } "clear" => a.clear(), _ => return,
+            }
+        }
+        let v = a.view();
+        let now = serde_json::to_string(&serde_json::json!({ "peers": v.peers.iter().map(|p| (p.name.clone(), p.online, p.kept, p.hold)).collect::<Vec<_>>(), "moves": v.transfers.iter().map(|t| format!("{} {} {}{} {}/{} {:.0} MB/s {}", if t.incoming { "in" } else { "out" }, t.text.as_deref().unwrap_or(&t.title), t.state, if t.paused { "(paused)" } else { "" }, t.done, t.total, t.bps / 1e6, t.why)).collect::<Vec<_>>() })).unwrap();
         if now != last { println!("{now}"); last = now; }
-        tokio::time::sleep(Duration::from_millis(150)).await;
     }
-    for t in a.view().transfers { for p in t.paths { let d = std::fs::read(&p).unwrap(); println!("got {} {} bytes, right: {}", p.rsplit('/').next().unwrap(), d.len(), d.iter().enumerate().all(|(i, b)| *b == ((i % 1_000_000) * 7) as u8)); } }
-    if env("SHARE_KEEP").is_some() { std::mem::forget(a); }
+}
+
+// ---- a phone that stays ----
+
+/// Isle closed and opened again: the same folder, a new start.
+async fn again(p: &Box_) -> Arc<Share> { Share::start_as(Some("a".into()), false, p.dir.join("data"), p.dir.join("got"), Arc::new(|_| {}), Arc::new(|_| {})).await.unwrap() }
+fn scanned(p: &Arc<Share>) -> String { hex(&unbase64(p.invite(false).unwrap().url.split_once('#').unwrap().1).unwrap()[3..19]) }
+/// A phone that is there; what the computer says to it comes out at the other end.
+fn there(p: &Arc<Share>, id: &str) -> (u64, mpsc::UnboundedReceiver<Msg>) { let (tx, rx) = mpsc::unbounded_channel(); (p.arrive(id, tx, Carrier::Page).unwrap(), rx) }
+async fn next(rx: &mut mpsc::UnboundedReceiver<Msg>) -> Msg { tokio::time::timeout(Duration::from_secs(5), rx.recv()).await.expect("a word").expect("still there") }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_phone_stays_connected_and_gets_what_was_sent_while_it_was_away() {
+    let a = pc("a").await;
+    if a.invite(false).is_err() { return }
+    let (id, token) = a.greet(&scanned(&a), "iPhone", true, 2).unwrap();
+    let Msg::Welcome { hashes, host, id: who, .. } = a.welcome(&id, token.clone()) else { panic!() };
+    assert!(hashes.len() > 30 && host.starts_with("isle-") && host.ends_with(".local") && who.len() == 16);
+    // It is five hundred metres away.
+    let f = put(&a.dir.join("out"), "x.txt", b"hello"); let gone = put(&a.dir.join("out"), "gone.txt", b"?");
+    a.text(&id, "https://example.com\nlook").unwrap(); a.send(&id, vec![f]).await.unwrap(); a.send(&id, vec![gone.clone()]).await.unwrap();
+    assert_eq!(state(&a), ["wait", "wait", "wait"]);
+    // Isle is closed and opened, and one of the files has gone.
+    std::fs::remove_file(gone).unwrap();
+    let b = again(&a).await;
+    until("looked through again", 10, || { let mut s = state(&b); s.sort(); s == ["failed", "wait", "wait"] }).await;
+    let v = b.view(); assert!(v.peers.len() == 1 && v.peers[0].kept && !v.peers[0].online && v.peers[0].name == "iPhone");
+    let t = v.transfers.iter().find(|t| t.text.is_some()).unwrap(); assert_eq!(t.title, "https://example.com");
+    // Days later it comes back with nothing but its token.
+    assert_eq!(b.greet(&token, "iPhone", true, 2).unwrap().0, id);
+    let (turn, mut rx) = there(&b, &id);
+    let Msg::Open { ids } = next(&mut rx).await else { panic!() }; assert_eq!(ids.len(), 2);
+    let Msg::Text { id: m, text, .. } = next(&mut rx).await else { panic!() }; assert_eq!(text, "https://example.com\nlook");
+    let Msg::Offer { id: o, files } = next(&mut rx).await else { panic!() }; assert_eq!((files[0].n.as_str(), files[0].s), ("x.txt", 5));
+    // It went away before it could say that they arrived: both come again, and only then are they over.
+    b.leave(&id, turn);
+    let (_, mut rx) = there(&b, &id);
+    assert!(matches!(next(&mut rx).await, Msg::Open { ids } if ids.len() == 2) && matches!(next(&mut rx).await, Msg::Text { .. }) && matches!(next(&mut rx).await, Msg::Offer { .. }));
+    b.hear(&id, Msg::Got { id: m }); b.hear(&id, Msg::Done { id: o });
+    let c = again(&a).await;
+    assert_eq!(state(&c), ["done", "done"], "what arrived is remembered, and not sent twice");
+    let (_, mut rx) = there(&c, &id); assert!(matches!(next(&mut rx).await, Msg::Open { ids } if ids.is_empty()));
+    // Nothing that opens the door is on the disk.
+    for f in ["devices.json", "queue.json"] { assert!(!std::fs::read_to_string(a.dir.join("data").join(f)).unwrap().contains(&token), "{f}"); }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn either_side_can_end_it_for_good() {
+    let a = pc("a").await;
+    if a.invite(false).is_err() { return }
+    let s = scanned(&a);
+    let (one, k1) = a.greet(&s, "Pixel", true, 2).unwrap(); let (two, k2) = a.greet(&s, "Pixel", true, 2).unwrap(); let (visit, k3) = a.greet(&s, "Pixel", false, 0).unwrap();
+    assert_eq!(a.view().peers.iter().map(|p| p.name.clone()).collect::<HashSet<_>>().len(), 3, "two of the same name can be told apart");
+    a.close();
+    // The computer, while the phone is not there to hear it.
+    a.text(&one, "hi").unwrap(); a.forget(&one);
+    assert!(a.greet(&k1, "Pixel", true, 2).is_none() || !a.secrets().is_empty());
+    assert!(a.by_token(&k1).is_none() && a.by_token(&k2).is_some());
+    // The phone.
+    let (_, mut rx) = there(&a, &two); let _ = next(&mut rx).await;
+    a.hear(&two, Msg::Forget);
+    assert!(a.by_token(&k2).is_none());
+    // One that only came to visit is not kept.
+    assert!(a.by_token(&k3).as_deref() == Some(visit.as_str()));
+    let b = again(&a).await; assert!(b.view().peers.is_empty() && b.by_token(&k3).is_none() && b.st().waiting.is_empty());
+    assert!(wanted(&a.dir.join("data")) == false);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_phone_can_pause_and_another_window_takes_over() {
+    let a = pc("a").await;
+    if a.invite(false).is_err() { return }
+    let (id, _) = a.greet(&scanned(&a), "iPhone", true, 2).unwrap();
+    let (_, mut rx) = there(&a, &id); let _ = next(&mut rx).await;
+    a.send(&id, vec![put(&a.dir.join("out"), "big", &noise(9_000_000, 3))]).await.unwrap();
+    let Msg::Offer { id: o, .. } = next(&mut rx).await else { panic!() };
+    a.hear(&id, Msg::Take { id: o.clone(), have: String::new() }); assert_eq!(state(&a), ["active"]);
+    let out = a.outgoing(&id, &o).unwrap(); let round = out.round.load(Ordering::Relaxed);
+    a.hear(&id, Msg::Pause { id: o.clone() });
+    assert!(state(&a) == ["wait"] && a.view().transfers[0].paused && out.round.load(Ordering::Relaxed) != round, "whoever carried it stops");
+    a.hear(&id, Msg::Take { id: o, have: "01".into() }); assert!(state(&a) == ["active"] && !a.view().transfers[0].paused);
+    a.hear(&id, Msg::Hold { on: true }); assert!(a.view().peers[0].hold);
+    // Opened a second time: the first window is told, and what it does afterwards no longer counts.
+    let (turn, mut rx2) = there(&a, &id);
+    assert!(matches!(next(&mut rx).await, Msg::Moved)); assert!(a.here(&id, turn));
+    // Words from the phone arrive once, however often they are said.
+    for _ in 0..2 { a.hear(&id, Msg::Text { id: "00000000000000cc".into(), text: "milk".into(), at: 0 }); }
+    assert_eq!(a.view().transfers.iter().filter(|t| t.incoming && t.text.as_deref() == Some("milk") && t.state == "done").count(), 1);
+    let mut got = 0; while let Ok(m) = rx2.try_recv() { if matches!(m, Msg::Got { .. }) { got += 1; } } assert_eq!(got, 2);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn computers_send_words_and_wait_for_each_other_too() {
+    let (a, b) = (pc("a").await, pc("b").await);
+    pair(&a, &b).await;
+    a.text(&b.ident.fp, "over there").unwrap();
+    until("arrived", 10, || state(&a) == ["done"] && state(&b) == ["done"]).await;
+    assert_eq!(b.view().transfers[0].text.as_deref(), Some("over there"));
+    assert!(a.text(&b.ident.fp, "  ").is_err() && a.text("nobody", "x").is_err() && a.text(&b.ident.fp, &"x".repeat(MAX_TEXT + 1)).is_err());
 }

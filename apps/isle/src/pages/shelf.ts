@@ -47,7 +47,7 @@ export const shelfThis = (): string[] => { const l = entries.filter((e) => chose
 export const shelfPicked = (): string[] => entries.filter((e) => chosen.has(e.path)).map((e) => e.path);
 /** Straight to the one device that is connected; otherwise Share opens with the files ready. */
 function sendOn(paths: string[], ctx: PageCtx) {
-  const on = share.online(); if (on.length === 1) { void send(on[0]!.id, paths); ctx.toast(`Sending to ${on[0]!.name}`); } else { share.setReady(paths); ctx.goto("w:share"); }
+  const on = share.online().length === 1 ? share.online() : share.to(); if (on.length === 1) { void send(on[0]!.id, paths); ctx.toast(on[0]!.online ? `Sending to ${on[0]!.name}` : `Goes when ${on[0]!.name} is near`); } else { share.setReady(paths); ctx.goto("w:share"); }
 }
 
 // ---- what they look like: asked once per file, a few at a time, only for what is on screen

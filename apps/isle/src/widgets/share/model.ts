@@ -1,5 +1,5 @@
 // Sharing files, the part without a screen: drawing the QR, and saying in words what is on its way.
-import type { ShareView, Transfer } from "../../platform/bridge";
+import type { SharePeer, ShareView, Transfer } from "../../platform/bridge";
 
 const f = (v: number) => (Math.round(v * 10) / 10).toString();
 /** Outline of the code. `soft`: dots that melt into each other and rounded corner marks; otherwise plain squares. */
@@ -36,13 +36,22 @@ export function says(t: Transfer): string {
   const who = t.incoming ? `from ${t.from}` : `to ${t.from}`;
   switch (t.state) {
     case "ask": return `${bytes(t.total)} ${who}`;
-    case "wait": return t.done ? `${bytes(t.done)} of ${bytes(t.total)}, waiting for ${t.from}` : `Waiting for ${t.from}`;
+    case "wait": return t.paused ? `Paused on ${t.from}${t.done ? ` at ${bytes(t.done)} of ${bytes(t.total)}` : ""}` : !t.incoming && !t.done ? `Goes when ${t.from} is near` : t.done ? `${bytes(t.done)} of ${bytes(t.total)}, waiting for ${t.from}` : `Waiting for ${t.from}`;
     case "active": return [`${bytes(t.done)} of ${bytes(t.total)}`, t.bps ? `${bytes(t.bps)}/s` : "", left(t.total - t.done, t.bps)].filter(Boolean).join(" · ") || who;
-    case "done": return `${bytes(t.total)} ${who}`;
+    case "done": return t.text != null ? `Message ${who}` : `${bytes(t.total)} ${who}`;
     case "failed": return t.why || "Did not arrive";
     case "stopped": return "Stopped";
   }
 }
+/** The line below the name of a device. `waiting`: how many things are on their way to it. */
+export function status(p: SharePeer, waiting: number): string {
+  const n = waiting ? ` · ${waiting} waiting` : "";
+  return p.hold ? `Receiving is paused${n}` : p.online ? "Connected" : p.kept ? (waiting ? `Away${n}` : "Not nearby") : "Page closed";
+}
+/** A message that is nothing but a link is opened, any other is copied. */
+export const isLink = (t: string) => /^https?:\/\/\S+$/i.test(t.trim());
+/** Who can be sent something: everybody who is here, and everybody who will come back. Who is here comes first. */
+export const reachable = (peers: SharePeer[]) => peers.filter((p) => p.online || p.kept).sort((a, b) => Number(b.online) - Number(a.online) || b.seen - a.seen);
 /** Everything that is moving, as one number for the closed notch. Null: nothing is. */
 export function moving(v: ShareView | null): { percent: number; incoming: boolean } | null {
   const on = v?.transfers.filter((t) => t.state === "active") ?? []; if (!on.length) return null;

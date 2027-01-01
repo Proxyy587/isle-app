@@ -93,8 +93,9 @@ export interface ShelfLink {
 }
 
 /** Sharing files with phones and other computers (src-tauri/src/share). `state`: "ask" waits for a yes, "wait" for the other side. */
-export interface SharePeer { id: string; name: string; phone: boolean; online: boolean }
-export interface Transfer { id: string; peer: string; from: string; phone: boolean; incoming: boolean; title: string; files: number; done: number; total: number; bps: number; state: "ask" | "wait" | "active" | "done" | "failed" | "stopped"; why: string; paths: string[]; at: number }
+/** `kept`: connected until somebody ends it, also while it is away. `hold`: the phone takes nothing for now. */
+export interface SharePeer { id: string; name: string; phone: boolean; online: boolean; kept: boolean; hold: boolean; seen: number }
+export interface Transfer { id: string; peer: string; from: string; phone: boolean; incoming: boolean; title: string; files: number; done: number; total: number; bps: number; state: "ask" | "wait" | "active" | "done" | "failed" | "stopped"; why: string; paths: string[]; at: number; /** Words or a link instead of files. */ text: string | null; /** Put on hold by the phone. */ paused: boolean }
 export interface ShareView { name: string; folder: string; ask: boolean; peers: SharePeer[]; transfers: Transfer[]; /** Changes when the QR or the code did. */ invite: number }
 /** `qr`: rows of 0 and 1. `own`: the phone opens the page from this computer, not from the website. */
 export interface ShareTicket { url: string; qr: string[]; code: string | null; addr: string; own: boolean }
@@ -107,7 +108,9 @@ export interface ShareLink {
   close(): void;
   /** A code from another computer, or the link behind its QR. Several computers showing one: `choose` has [id, name]. */
   enter(text: string, which?: string): Promise<{ peer: string | null; choose: [string, string][] }>;
+  /** To a device that is away it goes as soon as that is back, however long it takes. */
   send(peer: string, paths: string[]): Promise<void>;
+  text(peer: string, text: string): Promise<void>;
   answer(id: string, yes: boolean): void;
   stop(id: string): void;
   clear(): void;
@@ -491,7 +494,7 @@ function tauriBridge(): Bridge {
     share: {
       view: () => call<ShareView>("share_view"), onView(cb) { import("@tauri-apps/api/event").then(({ listen }) => listen<ShareView>("isle://share", (e) => cb(e.payload))); },
       invite: (own) => call<ShareTicket>("share_invite", { own }), close() { call("share_close").catch(() => {}); },
-      enter: (text, which) => call("share_enter", { text, which: which ?? null }), send: (peer, paths) => call<void>("share_send", { peer, paths }),
+      enter: (text, which) => call("share_enter", { text, which: which ?? null }), send: (peer, paths) => call<void>("share_send", { peer, paths }), text: (peer, text) => call<void>("share_text", { peer, text }),
       answer(id, yes) { call("share_answer", { id, yes }).catch(() => {}); }, stop(id) { call("share_stop", { id }).catch(() => {}); }, clear() { call("share_clear").catch(() => {}); },
       forget(id) { call("share_forget", { id }).catch(() => {}); }, ask(on) { call("share_ask", { on }).catch(() => {}); },
     },

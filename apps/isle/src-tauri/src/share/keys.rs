@@ -7,6 +7,7 @@ use rustls::crypto::{ring as provider, verify_tls12_signature, verify_tls13_sign
 use rustls::pki_types::{CertificateDer, PrivateKeyDer, PrivatePkcs8KeyDer, ServerName, UnixTime};
 use rustls::server::danger::{ClientCertVerified, ClientCertVerifier};
 use rustls::{DigitallySignedStruct, DistinguishedName, Error, SignatureScheme};
+use serde::{Deserialize, Serialize};
 use std::path::Path;
 use std::sync::Arc;
 use std::time::Duration;
@@ -41,7 +42,7 @@ impl Pair {
     }
 }
 /// Writes a file only this user can read, from its first byte on.
-fn private(p: &Path, data: &[u8]) -> std::io::Result<()> {
+pub(super) fn private(p: &Path, data: &[u8]) -> std::io::Result<()> {
     use std::io::Write;
     let _ = std::fs::remove_file(p);
     let mut o = std::fs::OpenOptions::new();
@@ -51,10 +52,12 @@ fn private(p: &Path, data: &[u8]) -> std::io::Result<()> {
     o.open(p)?.write_all(data)
 }
 /// Self-signed, valid from yesterday for `days`.
-fn sign(alg: &'static rcgen::SignatureAlgorithm, names: Vec<String>, days: u64) -> Result<Pair, String> {
+fn sign(alg: &'static rcgen::SignatureAlgorithm, names: Vec<String>, days: u64) -> Result<Pair, String> { sign_at(alg, names, super::now(), days) }
+/// The same, counted from a day that may still be ahead (`from`: seconds since 1970).
+fn sign_at(alg: &'static rcgen::SignatureAlgorithm, names: Vec<String>, from: u64, days: u64) -> Result<Pair, String> {
     let pair = rcgen::KeyPair::generate_for(alg).map_err(text)?;
     let mut p = rcgen::CertificateParams::new(names).map_err(text)?;
-    let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap_or_default();
+    let now = Duration::from_secs(from);
     p.not_before = rcgen::date_time_ymd(1970, 1, 1) + now.saturating_sub(Duration::from_secs(86_400));
     p.not_after = rcgen::date_time_ymd(1970, 1, 1) + now + Duration::from_secs((days - 1) * 86_400);
     p.distinguished_name.push(rcgen::DnType::CommonName, "Isle");
@@ -85,20 +88,42 @@ impl Identity {
 }
 pub fn name() -> ServerName<'static> { ServerName::try_from(NAME).unwrap() }
 
-/// What a phone's browser connects to: known by its hash, which the QR carries. Browsers only accept that for certificates
-/// that live less than two weeks, so a new one is made while Isle runs.
-pub struct Short { pub hash: [u8; 32], pub config: quinn::ServerConfig, made: std::time::Instant }
+/// How long one certificate is in use, and how many are ready ahead of time.
+const SPAN: u64 = 10 * 86_400;
+const AHEAD: u64 = 36;
+fn span() -> u64 { super::now() / SPAN }
+#[derive(Serialize, Deserialize, Clone)]
+struct Made { span: u64, cert: String, key: String }
+
+/// What a phone's browser connects to: known by its hash. Browsers only accept that for certificates that live less than two
+/// weeks, so a phone that is to stay connected must know the coming ones too. A year of them is made ahead, and a phone is
+/// told all their hashes each time it comes by. Only one that stays away for a whole year has to scan again.
+pub struct Short { pub hash: [u8; 32], /** The ones in use now and later. */ pub hashes: Vec<String>, pub config: quinn::ServerConfig, span: u64 }
 impl Short {
-    pub fn new() -> Result<Short, String> {
-        let p = sign(&rcgen::PKCS_ECDSA_P256_SHA256, vec!["isle.local".into()], 12)?;
+    pub fn load(dir: &Path) -> Result<Short, String> { Self::load_at(dir, span()) }
+    fn load_at(dir: &Path, now: u64) -> Result<Short, String> {
+        let at = dir.join("phone.certs");
+        let mut all: Vec<Made> = std::fs::read(&at).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default();
+        let had = all.len();
+        all.retain(|m| m.span >= now && m.span <= now + AHEAD);
+        let mut new = all.len() != had;
+        for s in now..=now + AHEAD {
+            if all.iter().any(|m| m.span == s) { continue; }
+            let p = sign_at(&rcgen::PKCS_ECDSA_P256_SHA256, vec!["isle.local".into()], s * SPAN, 13)?;
+            all.push(Made { span: s, cert: super::hex(&p.cert), key: super::hex(&p.key) }); new = true;
+        }
+        all.sort_by_key(|m| m.span);
+        if new { std::fs::create_dir_all(dir).map_err(text)?; private(&at, &serde_json::to_vec(&all).map_err(text)?).map_err(text)?; }
+        let hash = |m: &Made| -> Option<[u8; 32]> { digest::digest(&digest::SHA256, &super::unhex(&m.cert)?).as_ref().try_into().ok() };
+        let p = Pair { cert: super::unhex(&all[0].cert).ok_or("a broken certificate")?, key: super::unhex(&all[0].key).ok_or("a broken key")? };
         let (c, k) = p.der();
         let mut s = rustls::ServerConfig::builder_with_provider(crypto()).with_protocol_versions(&[&rustls::version::TLS13]).map_err(text)?.with_no_client_auth().with_single_cert(c, k).map_err(text)?;
         s.alpn_protocols = vec![super::h3::ALPN.to_vec()];
         let mut config = quinn::ServerConfig::with_crypto(Arc::new(quinn::crypto::rustls::QuicServerConfig::try_from(s).map_err(text)?));
         config.transport_config(transport());
-        Ok(Short { hash: digest::digest(&digest::SHA256, &p.cert).as_ref().try_into().unwrap(), config, made: std::time::Instant::now() })
+        Ok(Short { hash: hash(&all[0]).ok_or("a broken certificate")?, hashes: all.iter().filter_map(hash).map(|h| super::hex(&h)).collect(), config, span: now })
     }
-    pub fn old(&self) -> bool { self.made.elapsed() > Duration::from_secs(5 * 86_400) }
+    pub fn old(&self) -> bool { self.span != span() }
 }
 /// Wide windows, many streams, and a quick answer to "is the phone still there". A stream's own window is so wide that no
 /// piece ever uses an eighth of it, which is when quinn would send word that there is room for more: Safari hangs up when
@@ -137,4 +162,23 @@ impl ClientCertVerifier for Anyone {
     fn verify_tls12_signature(&self, m: &[u8], c: &CertificateDer<'_>, d: &DigitallySignedStruct) -> Result<HandshakeSignatureValid, Error> { verify_tls12_signature(m, c, d, &self.0) }
     fn verify_tls13_signature(&self, m: &[u8], c: &CertificateDer<'_>, d: &DigitallySignedStruct) -> Result<HandshakeSignatureValid, Error> { verify_tls13_signature(m, c, d, &self.0) }
     fn supported_verify_schemes(&self) -> Vec<SignatureScheme> { self.0.supported_schemes() }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn a_phone_that_comes_back_later_already_knows_the_certificate() {
+        let d = std::env::temp_dir().join(format!("isle-certs-{}", std::process::id())); let _ = std::fs::remove_dir_all(&d);
+        let now = span();
+        let first = Short::load_at(&d, now).unwrap();
+        assert_eq!(first.hashes.len() as u64, AHEAD + 1); assert_eq!(first.hashes[0], crate::share::hex(&first.hash));
+        // Started again the same day: nothing changes. Half a year on: one the phone was told about today.
+        assert_eq!(Short::load_at(&d, now).unwrap().hashes, first.hashes);
+        let later = Short::load_at(&d, now + 18).unwrap();
+        assert_eq!(later.hashes[0], first.hashes[18]); assert_eq!(later.hashes.len() as u64, AHEAD + 1); assert!(!first.hashes.contains(later.hashes.last().unwrap()));
+        #[cfg(unix)]
+        { use std::os::unix::fs::PermissionsExt; assert_eq!(std::fs::metadata(d.join("phone.certs")).unwrap().permissions().mode() & 0o77, 0); }
+        let _ = std::fs::remove_dir_all(d);
+    }
 }

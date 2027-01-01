@@ -1,210 +1,417 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; worker-src blob:; connect-src 'self' https:; img-src data: blob:; base-uri 'none'; form-action 'none'">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,interactive-widget=resizes-content">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; worker-src 'self' blob:; manifest-src 'self'; connect-src 'self' https:; img-src 'self' https://www.isleapp.site data: blob:; base-uri 'none'; form-action 'none'">
 <meta name="isle-share" content="1"><meta name="robots" content="noindex"><meta name="referrer" content="no-referrer">
-<meta name="theme-color" content="#f6f4ef" media="(prefers-color-scheme: light)"><meta name="theme-color" content="#0e0e10" media="(prefers-color-scheme: dark)">
+<meta name="theme-color" content="#f2f4f7" media="(prefers-color-scheme: light)"><meta name="theme-color" content="#0b0c0f" media="(prefers-color-scheme: dark)">
+<meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="Isle"><meta name="apple-mobile-web-app-status-bar-style" content="default">
+<link rel="apple-touch-icon" href="https://www.isleapp.site/s/icon-180.png"><link rel="icon" href="https://www.isleapp.site/s/icon-192.png">
 <title>Isle</title>
 <!-- The page a phone opens after scanning the code in Isle's notch. This one file is served by isleapp.site/s and by every
-computer running Isle. It holds no data, loads nothing else, and sends files only to the computer in the code. -->
+computer running Isle. It sends what it is given only to the computers it was connected to with such a code, straight over the
+local network. What it remembers (the computers, what came and went) stays on the phone. -->
 <style>
-:root{--bg:#f6f4ef;--card:#fff;--ink:#17171a;--soft:#6c6b70;--line:rgba(23,23,26,.09);--tint:#17171a;--on:#fff;--good:#1f8a50;--bad:#c0392b;--track:rgba(23,23,26,.08)}
-@media(prefers-color-scheme:dark){:root{--bg:#0e0e10;--card:#19191c;--ink:#f4f3f1;--soft:#9b9aa0;--line:rgba(255,255,255,.08);--tint:#f4f3f1;--on:#131315;--good:#58d190;--bad:#ff7b6e;--track:rgba(255,255,255,.1)}}
-*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
-html{height:100%}body{margin:0;min-height:100dvh;background:var(--bg);color:var(--ink);font:16px/1.4 -apple-system,BlinkMacSystemFont,"SF Pro Text",Roboto,system-ui,sans-serif;-webkit-font-smoothing:antialiased;display:flex;flex-direction:column;max-width:520px;margin:0 auto;padding:max(14px,env(safe-area-inset-top)) 18px max(18px,env(safe-area-inset-bottom))}
-header{display:flex;justify-content:center;padding:2px 0 22px}
-.isle{display:flex;align-items:center;gap:9px;height:38px;padding:0 17px;border-radius:99px;background:#000;color:#fff;font-size:14px;font-weight:560;letter-spacing:-.01em;max-width:100%;transition:padding .35s cubic-bezier(.3,1.3,.5,1)}
-.isle span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.isle i{width:8px;height:8px;border-radius:50%;background:#8b8a90;flex:none;transition:background .3s}.on .isle i{background:#58d190}.off .isle i{background:#ffb454}
-main{flex:1;display:flex;flex-direction:column;gap:12px}
-h1{font-size:26px;line-height:1.18;letter-spacing:-.025em;font-weight:660;margin:0;text-wrap:balance}p{margin:8px 0 0;color:var(--soft);text-wrap:pretty}
-.say{margin:auto 0;text-align:center;padding:12px 6px 60px}
-button,.btn{font:inherit;font-weight:600;color:var(--on);background:var(--tint);border:0;border-radius:99px;padding:14px 22px;min-height:50px;cursor:pointer;text-decoration:none;display:inline-flex;align-items:center;justify-content:center;gap:8px;transition:transform .12s,opacity .2s}button:active,.btn:active{transform:scale(.97)}
-.say .btn,.say button{margin-top:22px}
-button:focus-visible,.btn:focus-visible{outline:3px solid #3b82f6;outline-offset:2px}
-#pick{width:100%;border-radius:26px;padding:34px 20px;flex-direction:column;gap:5px;font-size:19px;letter-spacing:-.015em}
-#pick svg{width:30px;height:30px;margin-bottom:5px}#pick small{font-weight:450;font-size:14px;opacity:.68}
-#rows{display:grid;gap:9px}
-.row{background:var(--card);border-radius:19px;padding:13px 15px;box-shadow:0 0 0 1px var(--line);display:grid;grid-template-columns:1fr auto;gap:1px 12px;align-items:center;animation:in .35s cubic-bezier(.2,.9,.3,1)}
-@keyframes in{from{opacity:0;transform:translateY(8px)}}
-.row b{font-weight:580;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.row small{color:var(--soft);font-size:13.5px;font-variant-numeric:tabular-nums;grid-column:1}
-.row .end{grid-row:1/3;grid-column:2;display:flex;align-items:center;gap:8px}
-.row button,.row .btn{min-height:38px;padding:7px 16px;font-size:14.5px}.row .x{background:var(--track);color:var(--ink);padding:0;width:38px}
-.bar{grid-column:1/3;height:5px;border-radius:9px;background:var(--track);margin-top:10px;overflow:hidden}.bar i{display:block;height:100%;border-radius:9px;background:var(--tint);width:100%;transform-origin:left;transform:scaleX(0);transition:transform .2s linear}
-.good small{color:var(--good)}.bad small{color:var(--bad)}.good .bar,.bad .bar{display:none}
-.files{grid-column:1/3;display:grid;gap:7px;margin-top:9px;padding-top:10px;border-top:1px solid var(--line)}.files div{display:flex;gap:10px;align-items:center}.files span{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:14.5px}
-footer{padding-top:20px;text-align:center;font-size:13px;color:var(--soft)}
-[hidden]{display:none!important}
+:root{--bg:#f2f4f7;--card:#fff;--ink:#0e1116;--soft:#6a7180;--line:rgba(14,17,22,.08);--fill:rgba(14,17,22,.06);--tint:#0b74e5;--on:#fff;--good:#1b8a4b;--bad:#cf3b2e;--veil:rgba(242,244,247,.84);color-scheme:light}
+@media(prefers-color-scheme:dark){:root{--bg:#0b0c0f;--card:#1b1d22;--ink:#f3f5f8;--soft:#959caa;--line:rgba(255,255,255,.08);--fill:rgba(255,255,255,.1);--tint:#2e93ff;--good:#4fd18b;--bad:#ff7a6c;--veil:rgba(11,12,15,.82);color-scheme:dark}}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.38 -apple-system,BlinkMacSystemFont,"SF Pro Text",Roboto,system-ui,sans-serif;-webkit-font-smoothing:antialiased;height:100dvh;display:flex;flex-direction:column;overflow:hidden;overscroll-behavior:none;touch-action:manipulation}
+button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:pointer;-webkit-touch-callout:none;user-select:none;-webkit-user-select:none}button:active{opacity:.6}
+:focus-visible{outline:2.5px solid var(--tint);outline-offset:2px}[hidden]{display:none!important}svg{display:block}
+.i{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round;flex:none}
+/* top */
+#top{flex:none;display:grid;grid-template-columns:44px 1fr 44px;align-items:center;padding:max(6px,env(safe-area-inset-top)) max(8px,env(safe-area-inset-right)) 6px max(8px,env(safe-area-inset-left));background:var(--veil);backdrop-filter:blur(20px) saturate(1.6);-webkit-backdrop-filter:blur(20px) saturate(1.6);border-bottom:.5px solid var(--line);z-index:3}
+#top>.ro{width:44px;height:44px;display:grid;place-items:center;color:var(--tint);border-radius:50%}#hold{grid-column:1}#pc{grid-column:2;grid-row:1}#more{grid-column:3}#top>.ro.on{color:var(--on)}#top>.ro.on .i{background:var(--tint);border-radius:50%;width:34px;height:34px;padding:7px}
+#pc{justify-self:center;max-width:100%;display:grid;justify-items:center;padding:2px 12px;border-radius:14px}#pc b{display:flex;align-items:center;gap:3px;font-size:16.5px;font-weight:640;letter-spacing:-.012em;max-width:100%}#pc b span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}#pc b .i{width:14px;height:14px;color:var(--soft);stroke-width:2.4}
+#st{display:flex;align-items:center;gap:5px;font-size:12.5px;color:var(--soft)}#st i{width:7px;height:7px;border-radius:50%;background:var(--soft)}#st.on i{background:var(--good)}#st.try i{background:#e0a020;animation:beat 1s ease-in-out infinite alternate}@keyframes beat{to{opacity:.25}}
+/* what came and went */
+#list{flex:1;overflow-y:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;padding:12px max(12px,env(safe-area-inset-right)) 14px max(12px,env(safe-area-inset-left));display:flex;flex-direction:column;gap:3px}
+#list>:first-child:not(.hint),#list>.hint+:not(.hint){margin-top:auto}
+.day{align-self:center;font-size:12px;font-weight:550;color:var(--soft);padding:14px 0 6px}
+.it{max-width:min(84%,420px);align-self:flex-start;display:grid;justify-items:start;margin-bottom:7px}.it.up{align-self:flex-end;justify-items:end}.it.new{animation:in .32s cubic-bezier(.2,.9,.3,1)}@keyframes in{from{opacity:0;transform:translateY(10px) scale(.98)}}
+.bb{background:var(--card);border-radius:20px;border-bottom-left-radius:6px;box-shadow:0 0 0 .5px var(--line);min-width:0;max-width:100%;overflow:hidden;text-align:left}.up .bb{background:var(--tint);color:var(--on);border-radius:20px;border-bottom-right-radius:6px;box-shadow:none}
+.tx{padding:9px 14px 10px;white-space:pre-wrap;overflow-wrap:anywhere;user-select:text;-webkit-user-select:text}.tx a{color:var(--tint);text-underline-offset:2px}.up .tx a{color:inherit}
+.fl{display:grid;grid-template-columns:42px minmax(0,1fr) auto;gap:0 11px;align-items:center;padding:10px 12px 10px 10px;min-width:min(264px,72vw)}.fl b{display:block;font-weight:590;font-size:15.5px;letter-spacing:-.008em;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.fl small{display:block;font-size:13px;color:var(--soft);font-variant-numeric:tabular-nums}.up .fl small{color:inherit;opacity:.8}
+.ty{width:42px;height:42px;border-radius:11px;background:var(--fill);display:grid;place-items:center;font-size:11px;font-weight:700;letter-spacing:.02em;text-transform:uppercase;overflow:hidden}.up .ty{background:rgba(255,255,255,.2)}
+.im{position:relative;display:block;background:var(--fill)}.im img{display:block;max-width:min(260px,70vw);max-height:300px;min-width:130px;min-height:90px;object-fit:cover}.im+.fl{grid-template-columns:minmax(0,1fr) auto;padding-left:14px;min-width:0;max-width:min(260px,70vw)}.im+.fl .ty{display:none}
+.go{position:relative;width:38px;height:38px;border-radius:50%;display:grid;place-items:center;color:var(--tint);background:var(--fill)}.up .go{color:inherit;background:rgba(255,255,255,.18)}.go .i{width:17px;height:17px;stroke-width:2.3}.go svg.r{position:absolute;inset:0;width:38px;height:38px;transform:rotate(-90deg);fill:none;stroke:currentColor;stroke-width:3;stroke-linecap:round}.go .r circle{transition:stroke-dashoffset .25s linear}
+.ft{display:flex;gap:10px;align-items:center;font-size:12px;color:var(--soft);padding:3px 6px 0;min-height:19px}.ft.bad{color:var(--bad)}.ft button{color:var(--tint);font-weight:600;padding:4px 2px;margin:-4px 0}
+/* hints */
+.hint{align-self:stretch;max-width:460px;width:100%;margin-inline:auto;background:var(--card);border-radius:18px;padding:13px 14px;display:flex;align-items:center;gap:12px;margin-bottom:12px;box-shadow:0 0 0 .5px var(--line);text-align:left}.hint.top{position:sticky;top:0;z-index:2;box-shadow:0 0 0 .5px var(--line),0 8px 24px rgba(0,0,0,.1)}.hint .lg{width:44px;height:44px;border-radius:11px}.hint div{flex:1;min-width:0}.hint b{display:block;font-size:15px;font-weight:620}.hint span{display:block;color:var(--soft);font-size:13.5px;line-height:1.35}
+.pill{background:var(--tint);color:var(--on);font-weight:620;font-size:15px;border-radius:99px;padding:8px 15px;min-height:36px;white-space:nowrap}.pill.soft{background:var(--fill);color:var(--ink)}.x{color:var(--soft);padding:6px;margin:-6px}.x .i{width:16px;height:16px}
+.say{margin:auto;max-width:400px;text-align:center;padding:20px 22px;display:grid;justify-items:center}.say h1{font-size:25px;line-height:1.18;letter-spacing:-.022em;font-weight:680;margin:18px 0 0;text-wrap:balance}.say p{margin:8px 0 0;color:var(--soft);text-wrap:pretty}.say .big{margin-top:20px}.lg{width:86px;height:86px;border-radius:21px;overflow:hidden;flex:none}.say .lk{margin-top:16px;color:var(--soft);font-size:14px;text-decoration:underline;text-underline-offset:3px}
+.big{width:100%;min-height:52px;border-radius:15px;background:var(--tint);color:var(--on);font-weight:620;font-size:17px;display:flex;align-items:center;justify-content:center;gap:8px;text-decoration:none;padding:0 20px}
+/* what to send */
+#bar{flex:none;display:flex;align-items:flex-end;gap:8px;padding:8px max(10px,env(safe-area-inset-right)) max(8px,env(safe-area-inset-bottom)) max(10px,env(safe-area-inset-left));background:var(--veil);backdrop-filter:blur(20px);-webkit-backdrop-filter:blur(20px);border-top:.5px solid var(--line)}
+#add,#go{width:40px;height:40px;border-radius:50%;display:grid;place-items:center;flex:none}#add{background:var(--tint);color:var(--on)}#go{background:var(--tint);color:var(--on)}#go .i{width:20px;height:20px;stroke-width:2.4}
+#say{flex:1;min-width:0;font:inherit;font-size:16.5px;line-height:22px;color:inherit;background:var(--card);border:.5px solid var(--line);border-radius:20px;padding:8.5px 15px;resize:none;height:40px;max-height:140px;outline:none}#say::placeholder{color:var(--soft)}
+/* sheets */
+dialog{border:0;padding:0;margin:auto auto 0;width:100%;max-width:520px;max-height:88dvh;background:var(--bg);color:inherit;border-radius:24px 24px 0 0;overflow:auto;overscroll-behavior:contain}dialog:focus{outline:none}dialog[open]{animation:up .34s cubic-bezier(.2,.9,.25,1)}@keyframes up{from{transform:translateY(100%)}}dialog::backdrop{background:rgba(0,0,0,.42)}
+.sh{padding:8px 16px max(22px,env(safe-area-inset-bottom));display:grid;gap:18px}.sh::before{content:"";width:38px;height:5px;border-radius:9px;background:var(--fill);justify-self:center;margin-bottom:-8px}.sh h2{font-size:20px;letter-spacing:-.018em;font-weight:680;margin:0}.sh h3{font-size:13px;font-weight:550;color:var(--soft);margin:0 0 7px 14px}.sh p{margin:7px 14px 0;color:var(--soft);font-size:13.5px}
+.gp{background:var(--card);border-radius:16px;overflow:hidden}.gp>*{width:100%;min-height:52px;display:flex;align-items:center;gap:12px;padding:9px 14px;text-align:left;text-decoration:none;color:inherit}.gp>*+*{border-top:.5px solid var(--line)}.gp .m{flex:1;min-width:0}.gp .m b{display:block;font-weight:560;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.gp .m small{display:block;color:var(--soft);font-size:13px}.gp .i{color:var(--tint)}.gp .red,.gp .red .i{color:var(--bad)}.gp input[type=text]{flex:1;min-width:0;font:inherit;font-size:16px;color:var(--soft);background:none;border:0;text-align:right;outline:none}
+.gp .n{background:var(--tint);color:var(--on);border-radius:99px;font-size:12.5px;font-weight:650;min-width:21px;height:21px;padding:0 6px;display:grid;place-items:center}
+.sw{width:50px;height:30px;border-radius:99px;background:var(--fill);position:relative;flex:none;transition:background .2s}.sw::after{content:"";position:absolute;left:2px;top:2px;width:26px;height:26px;border-radius:50%;background:#fff;box-shadow:0 1px 4px rgba(0,0,0,.25);transition:transform .22s cubic-bezier(.3,1.3,.5,1)}[aria-checked=true] .sw{background:#30b65c}[aria-checked=true] .sw::after{transform:translateX(20px)}
+ol{margin:0;padding:0;list-style:none;display:grid;gap:14px}ol li{display:flex;gap:13px;align-items:center;font-size:16px}ol .i{color:var(--tint);width:26px;height:26px}
+#toast{position:fixed;left:50%;bottom:calc(84px + env(safe-area-inset-bottom));transform:translate(-50%,16px);opacity:0;background:var(--ink);color:var(--bg);border-radius:20px;padding:10px 17px;font-size:14.5px;font-weight:550;pointer-events:none;transition:.22s;z-index:9;width:max-content;max-width:min(88vw,420px);text-align:center;line-height:1.3}#toast.on{opacity:1;transform:translate(-50%,0)}
+body.drop #list{outline:3px dashed var(--tint);outline-offset:-10px;border-radius:24px}
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 </style></head><body>
-<header><div class="isle" role="status" aria-live="polite"><i></i><span id="st">Isle</span></div></header>
-<main id="app"></main>
-<footer id="foot" hidden>Encrypted, and straight to your computer. Keep this page open.</footer>
-<input id="file" type="file" multiple hidden>
+<header id="top"><button id="hold" class="ro" aria-label="Pause receiving"></button><button id="pc"><b><span id="nm">Isle</span></b><span id="st" role="status"><i></i><em style="font-style:normal"></em></span></button><button id="more" class="ro" aria-label="Devices and settings"></button></header>
+<main id="list"></main>
+<form id="bar" hidden><button type="button" id="add" aria-label="Choose photos and files"></button><textarea id="say" rows="1" placeholder="Message or link" aria-label="Message or link" maxlength="200000"></textarea><button id="go" aria-label="Send" hidden></button></form>
+<input id="file" type="file" multiple hidden><dialog id="sheet"></dialog><div id="toast" role="status"></div>
 <script>
 "use strict";
-const PIECE=2097152,$=(s,r=document)=>r.querySelector(s),app=$("#app"),enc=new TextEncoder,dec=new TextDecoder;
-const el=(t,c,x)=>{const e=document.createElement(t);if(c)e.className=c;if(x!=null)e.textContent=x;return e};
-const wait=(ms)=>new Promise(r=>setTimeout(r,ms)),hex=(b)=>[...b].map(x=>x.toString(16).padStart(2,"0")).join(""),unhex=(s)=>Uint8Array.from(s.match(/../g)||[],x=>parseInt(x,16));
+const PIECE=2097152,LANES=4,$=(s,r=document)=>r.querySelector(s),enc=new TextEncoder,dec=new TextDecoder;
+const el=(t,c,x)=>{const e=document.createElement(t);if(c)e.className=c;if(x!=null)e.textContent=x;return e},wait=(ms)=>new Promise(r=>setTimeout(r,ms));
+const hex=(b)=>{let s="";for(const x of b)s+=(x<16?"0":"")+x.toString(16);return s},unhex=(s)=>Uint8Array.from(s.match(/../g)||[],x=>parseInt(x,16)),fresh=()=>hex(crypto.getRandomValues(new Uint8Array(8)));
 const size=(n)=>n>=1e9?(n/1e9).toFixed(n>=1e10?0:1)+" GB":n>=1e6?(n/1e6).toFixed(n>=1e7?0:1)+" MB":n>=1e3?Math.round(n/1e3)+" KB":n+" bytes";
-const left=(s)=>s<60?Math.max(1,Math.round(s))+" s left":s<3600?Math.round(s/60)+" min left":(s/3600).toFixed(1)+" h left";
-const files=(n)=>n===1?"1 file":n+" files";
-const ua=navigator.userAgent,apple=/iPhone|iPad|iPod/.test(ua)||(/Mac/.test(ua)&&navigator.maxTouchPoints>1),android=/Android/.test(ua);
+const left=(s)=>s<60?Math.max(1,Math.round(s))+" s left":s<3600?Math.round(s/60)+" min left":(s/3600).toFixed(1)+" h left",files=(n)=>n===1?"1 file":n+" files",base=(n)=>n.split("/").pop();
+const ua=navigator.userAgent,apple=/iPhone|iPad|iPod/.test(ua)||(/Mac/.test(ua)&&navigator.maxTouchPoints>1),android=/Android/.test(ua),standalone=navigator.standalone===true||matchMedia("(display-mode: standalone)").matches;
 const NAME=/iPhone/.test(ua)?"iPhone":apple?"iPad":android?(/;\s*([^;)]+?)\s+Build\//.exec(ua)||[])[1]||"Android phone":/Mac/.test(ua)?"Mac browser":/Windows/.test(ua)?"Windows browser":"Browser";
-
-/* What the code says: where the computer is, how to recognise it, and the secret that shows we saw its screen. Browsers never
-   send the part after # anywhere. It is taken out of the address and kept only while this tab is open. */
-const keep={get(k){try{return sessionStorage.getItem("isle."+k)}catch{return null}},set(k,v){try{v==null?sessionStorage.removeItem("isle."+k):sessionStorage.setItem("isle."+k,v)}catch{}}};
+const P={plus:"M12 5v14M5 12h14",up:"M12 19V5M5.5 11.5 12 5l6.5 6.5",down:"M12 5v14M5.5 12.5 12 19l6.5-6.5",pause:"M8.5 6v12M15.500 6v12",play:"M8 5.500v13l10.500-6.500z",x:"M6 6l12 12M18 6 6 18",check:"M5 12.500l4.500 4.500L19 7.500",chev:"M6 9.500l6 6 6-6",dots:"M5.500 12h.01M12 12h.01M18.500 12h.01",pc:"M4.500 5h15A1.500 1.500 0 0 1 21 6.500v8a1.500 1.500 0 0 1-1.500 1.500h-15A1.500 1.500 0 0 1 3 14.500v-8A1.500 1.500 0 0 1 4.500 5zM8.500 20h7M12 16v4",bin:"M4.500 7h15M9.500 7V4.500h5V7M6.500 7l1 12.500h9l1-12.500",save:"M12 4v11M7.500 10.500 12 15l4.500-4.500M5 19.500h14",share:"M12 15V3.500M8 7l4-3.500L16 7M7 10.500H5.500v10h13v-10H17",addto:"M6.500 3.500h11a3 3 0 0 1 3 3v11a3 3 0 0 1-3 3h-11a3 3 0 0 1-3-3v-11a3 3 0 0 1 3-3zM12 8v8M8 12h8",tap:"M12 3.500l2.300 5.300 5.700.5-4.300 3.800 1.300 5.600-5-3-5 3 1.300-5.600L4 9.300l5.700-.5z",scan:"M4 8.500V4h4.500M15.500 4H20v4.500M20 15.500V20h-4.500M8.500 20H4v-4.500M8 12h8",retry:"M19.500 12a7.500 7.500 0 1 1-2.400-5.500M19.500 3.500v4h-4",link:"M10 14a4 4 0 0 0 5.700 0l3-3a4 4 0 0 0-5.700-5.700l-1 1M14 10a4 4 0 0 0-5.700 0l-3 3a4 4 0 0 0 5.700 5.700l1-1"};
+const ic=(n)=>`<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="${P[n]}"${n==="dots"?' stroke-width="3.400"':""}/></svg>`;
+const LOGO='<svg class="lg" viewBox="100 100 824 824" aria-hidden="true"><defs><linearGradient id="ga" x2="0" y2="1"><stop stop-color="#1FA2F5"/><stop offset="1" stop-color="#8FE3FB"/></linearGradient><linearGradient id="gb" x2="0" y2="1"><stop stop-color="#1C97EE"/><stop offset="1" stop-color="#0A63D6"/></linearGradient></defs><path fill="url(#ga)" d="M100 100h824v681H100z"/><g fill="#07090D"><path d="M128 780C226 780 268 748 268 660V590C268 484 334 418 440 418H584C690 418 756 484 756 590V660C756 748 798 780 896 780Z"/><path d="M478 440C482 384 496 338 526 296L570 316C546 352 538 394 540 440Z"/><g stroke="#07090D" stroke-width="16" stroke-linejoin="round"><path d="M556 318C520 222 422 206 366 290C432 274 492 288 536 330ZM536 306C532 212 598 162 676 184C630 212 602 250 584 312ZM540 314C598 252 690 272 706 366C660 328 606 318 548 334Z"/></g></g><path fill="url(#gb)" d="M100 780h824v144H100z"/><path fill="#fff" stroke="#fff" stroke-width="12" stroke-linejoin="round" d="M360 574H462V604A51 51 0 0 1 360 604ZM562 574H664V604A51 51 0 0 1 562 604Z"/></svg>';
 const own=/^\d+\.\d+\.\d+\.\d+$/.test(location.hostname);
-if(location.hash.length>40){if(keep.get("code")!==location.hash.slice(1)){keep.set("code",location.hash.slice(1));keep.set("token",null)}history.replaceState(null,"",location.pathname+location.search)}
-const code=(()=>{try{const b=Uint8Array.from(atob((keep.get("code")||"").replace(/-/g,"+").replace(/_/g,"/")),c=>c.charCodeAt(0));if(b[0]!==1||b.length<55)return null;const a=[];for(let i=51;i+4<=b.length;i+=4)a.push(b.slice(i,i+4).join("."));return{raw:keep.get("code"),port:b[1]<<8|b[2],secret:hex(b.slice(3,19)),hash:b.slice(19,51),addrs:a}}catch{return null}})();
-let token=keep.get("token"),pc="your computer";
 
-// ---- two roads to the computer; both give {say(msg), piece(id,n,blob,seen), close} ----
-const WT=(()=>{
-  async function open(hear,took){
-    const o={serverCertificateHashes:[{algorithm:"sha-256",value:code.hash}],congestionControl:"throughput"},all=code.addrs.map(a=>new WebTransport(`https://${a}:${code.port}/isle`,o));
-    all.forEach(t=>t.closed.catch(()=>{}));
-    let t;try{t=await Promise.race([Promise.any(all.map(t=>t.ready.then(()=>t))),wait(!own&&android?40000:15000).then(()=>{throw 0})])}catch{all.forEach(t=>{try{t.close()}catch{}});throw new Error("unreachable")}
-    all.forEach(x=>{if(x!==t)try{x.close()}catch{}});
-    const c=await t.createBidirectionalStream(),w=c.writable.getWriter(),r=c.readable.getReader();
-    const say=(m)=>{const j=enc.encode(JSON.stringify(m)),b=new Uint8Array(4+j.length);new DataView(b.buffer).setUint32(0,j.length,true);b.set(j,4);return w.write(b)};
-    await say({t:"hello",name:NAME,key:token||code.secret});
-    let gone;const over=new Promise(r=>gone=r);t.closed.then(gone,gone);
-    let hi;const first=new Promise((a,b)=>hi=[a,b]);
-    (async()=>{let buf=new Uint8Array(0);try{for(;;){const{value,done}=await r.read();if(done)break;const n=new Uint8Array(buf.length+value.length);n.set(buf);n.set(value,buf.length);buf=n;
-      while(buf.length>=4){const l=new DataView(buf.buffer,buf.byteOffset).getUint32(0,true);if(buf.length<4+l)break;const m=JSON.parse(dec.decode(buf.subarray(4,4+l)));buf=buf.slice(4+l);if(hi){const h=hi;hi=null;m.t==="welcome"?h[0](m):h[1](new Error("old"));continue}hear(m)}}}catch{}if(hi)hi[1](new Error("unreachable"));gone()})();
-    const m=await Promise.race([first,wait(10000).then(()=>{throw new Error("unreachable")})]);
-    (async()=>{try{const inc=t.incomingUnidirectionalStreams.getReader();for(;;){const{value,done}=await inc.read();if(done)break;take(value).catch(()=>{})}}catch{}})();
-    async function take(s){const r=s.getReader();let b=null,h=new Uint8Array(16),n=0,at=0,id,p;
-      for(;;){const{value:v,done}=await r.read();if(done)break;let i=0;if(n<16){i=Math.min(16-n,v.length);h.set(v.subarray(0,i),n);n+=i;if(n<16)continue;const d=new DataView(h.buffer);id=hex(h.subarray(0,8));p=d.getUint32(8,true);b=new Uint8Array(d.getUint32(12,true))}
-        if(i<v.length){b.set(v.subarray(i),at);at+=v.length-i;took(id,null,null,v.length-i)}}
-      if(b&&at===b.length)took(id,p,b,0)}
-    return{welcome:m,over,say,close:()=>t.close(),async piece(id,p,blob,seen){const s=await t.createUnidirectionalStream(),w=s.getWriter(),d=new Uint8Array(await blob.arrayBuffer()),h=new Uint8Array(16),v=new DataView(h.buffer);h.set(unhex(id));v.setUint32(8,p,true);v.setUint32(12,d.length,true);await w.write(h);
-      for(let i=0;i<d.length;i+=131072){await w.ready;const c=d.subarray(i,i+131072);await w.write(c);seen(c.length)}await w.close()}};
-  }
-  return{open};
-})();
-const WEB=(()=>{
-  async function open(hear){
-    const post=(p,m)=>fetch("/api/"+p,{method:"POST",headers:{"x-isle":token||""},body:JSON.stringify(m)});
-    let r;try{r=await post("hello",{t:"hello",name:NAME,key:token||code.secret})}catch{throw new Error("unreachable")}
-    if(!r.ok)throw new Error("old");
-    const m=await r.json();token=m.token;
-    const es=new EventSource("/api/events?k="+token);let gone;const over=new Promise(r=>gone=r);
-    es.onmessage=(e)=>hear(JSON.parse(e.data));es.onerror=()=>{es.close();gone()};
-    await Promise.race([new Promise(r=>es.onopen=r),over.then(()=>{throw new Error("unreachable")}),wait(10000).then(()=>{throw new Error("unreachable")})]);
-    return{welcome:m,over,say:(m)=>post("say",m),close:()=>{es.close();gone()},piece:(id,p,blob,seen)=>new Promise((ok,no)=>{const x=new XMLHttpRequest;let had=0;x.open("PUT",`/api/piece/${id}/${p}`);x.setRequestHeader("x-isle",token);x.upload.onprogress=(e)=>{seen(e.loaded-had);had=e.loaded};x.onload=()=>x.status===200?ok():no(new Error("lost"));x.onerror=()=>no(new Error("lost"));x.send(blob)})};
-  }
-  return{open};
-})();
+// ---- what the phone remembers: the computers in localStorage, everything else in a small database ----
+const keep={get(k,d){try{const v=localStorage.getItem("isle."+k);return v==null?d:JSON.parse(v)}catch{return d}},set(k,v){try{v==null?localStorage.removeItem("isle."+k):localStorage.setItem("isle."+k,JSON.stringify(v))}catch{}}};
+const db=(()=>{let d;const open=()=>d??=new Promise((ok)=>{try{const o=indexedDB.open("isle",1);o.onupgradeneeded=()=>{for(const s of["log","parts","out","shared"])o.result.createObjectStore(s,{keyPath:"id"})};o.onsuccess=()=>{o.result.onversionchange=()=>o.result.close();ok(o.result)};o.onerror=()=>ok(null)}catch{ok(null)}});
+  const run=async(s,mode,f)=>{const b=await open();if(!b)return;return new Promise((ok)=>{try{const t=b.transaction(s,mode),r=f(t.objectStore(s));t.oncomplete=()=>ok(r&&r.result);t.onerror=t.onabort=()=>ok(undefined)}catch{ok(undefined)}})};
+  return{all:async(s)=>(await run(s,"readonly",o=>o.getAll()))||[],get:(s,id)=>run(s,"readonly",o=>o.get(id)),put:(s,v)=>run(s,"readwrite",o=>o.put(v)),del:(s,id)=>run(s,"readwrite",o=>o.delete(id))}})();
+/** Waits, but not when something happens that makes another try worthwhile: the page comes back, a network does, a tap. */
+const naps=new Set,wake=()=>{for(const f of[...naps])f()},nap=(ms)=>new Promise(r=>{const f=()=>{clearTimeout(t);naps.delete(f);r()},t=ms===Infinity?0:setTimeout(f,ms);naps.add(f)});
 
-// ---- receiving over the direct road: pieces go to the phone's storage as they come, never all in memory ----
+// ---- what a code says: where the computer is, how to recognise it, and the secret that shows we saw its screen ----
+const unb64=(s)=>Uint8Array.from(atob(s.replace(/-/g,"+").replace(/_/g,"/")),c=>c.charCodeAt(0)),b64=(s)=>btoa(String.fromCharCode(...enc.encode(s))).replace(/\+/g,"-").replace(/\//g,"_").replace(/=+$/,"");
+function read(raw){try{const b=unb64(raw);if(b[0]!==1||b.length<55)return null;const a=[];for(let i=51;i+4<=b.length;i+=4)a.push(b.slice(i,i+4).join("."));return{raw,port:b[1]<<8|b[2],secret:hex(b.slice(3,19)),hash:hex(b.slice(19,51)),addrs:a}}catch{return null}}
+
+// ---- two roads to the computer; both give {welcome, over, say(msg), piece(id,n,blob,seen), close} ----
+const WT={async open(pc,key,hear,took){
+  const o={serverCertificateHashes:pc.d.hashes.map(h=>({algorithm:"sha-256",value:unhex(h)})),congestionControl:"throughput"},at=new Set([...pc.d.addrs.slice(0,5),pc.d.host].filter(Boolean).map(a=>`https://${a}:${pc.d.port}/isle`)),all=[];
+  for(const u of at)try{const t=new WebTransport(u,o);t.closed.catch(()=>{});t.ready.catch(()=>{});all.push(t)}catch{}
+  // The first time, Chrome on a phone asks whether the page may reach devices nearby, and waits for the answer.
+  let t;try{t=await Promise.race([Promise.any(all.map(t=>t.ready.then(()=>t))),wait(!pc.d.id&&android?40000:9000).then(()=>{throw 0})])}catch{all.forEach(t=>{try{t.close()}catch{}});throw new Error("unreachable")}
+  all.forEach(x=>{if(x!==t)x.ready.then(()=>x.close()).catch(()=>{});if(x!==t)try{x.close()}catch{}});
+  const c=await t.createBidirectionalStream(),w=c.writable.getWriter(),r=c.readable.getReader();
+  const say=(m)=>{const j=enc.encode(JSON.stringify(m)),b=new Uint8Array(4+j.length);new DataView(b.buffer).setUint32(0,j.length,true);b.set(j,4);return w.write(b).catch(()=>{})};
+  say({t:"hello",name:myName(),key,keep:true,v:2});
+  let gone;const over=new Promise(r=>gone=r);t.closed.then(gone,gone);
+  let hi;const first=new Promise((a,b)=>hi=[a,b]);first.catch(()=>{});
+  (async()=>{let parts=[],have=0,need=4,head=true;const join=(n)=>{const o=new Uint8Array(n);let at=0;while(at<n){const p=parts[0],k=Math.min(n-at,p.length);o.set(p.subarray(0,k),at);at+=k;k===p.length?parts.shift():parts[0]=p.subarray(k)}have-=n;return o};
+    try{for(;;){const{value,done}=await r.read();if(done)break;parts.push(value);have+=value.length;
+      while(have>=need){const b=join(need);if(head){need=new DataView(b.buffer).getUint32(0,true);head=false;if(need)continue}head=true;need=4;const m=JSON.parse(dec.decode(b));if(hi){const h=hi;hi=null;m.t==="welcome"?h[0](m):h[1](new Error("old"));continue}hear(m)}}}catch{}if(hi)hi[1](new Error("unreachable"));gone()})();
+  let m;try{m=await Promise.race([first,over.then(()=>wait(300)).then(()=>{throw new Error("unreachable")}),wait(10000).then(()=>{throw new Error("unreachable")})])}catch(e){try{t.close()}catch{}throw e}
+  (async()=>{try{const inc=t.incomingUnidirectionalStreams.getReader();for(;;){const{value,done}=await inc.read();if(done)break;take(value).catch(()=>{})}}catch{}})();
+  async function take(s){const r=s.getReader();let b=null,h=new Uint8Array(16),n=0,at=0,id,p;
+    for(;;){const{value:v,done}=await r.read();if(done)break;let i=0;if(n<16){i=Math.min(16-n,v.length);h.set(v.subarray(0,i),n);n+=i;if(n<16)continue;const d=new DataView(h.buffer),l=d.getUint32(12,true);if(l>PIECE)return r.cancel();id=hex(h.subarray(0,8));p=d.getUint32(8,true);b=new Uint8Array(l)}
+      if(i<v.length){b.set(v.subarray(i),at);at+=v.length-i;took(id,null,null,v.length-i)}}
+    if(b&&at===b.length)took(id,p,b,0);else if(at)took(id,null,null,-at)}
+  return{welcome:m,over,say,close:()=>{try{t.close()}catch{}gone()},async piece(id,p,blob,seen){const d=new Uint8Array(await blob.arrayBuffer()),s=await t.createUnidirectionalStream(),w=s.getWriter(),h=new Uint8Array(16),v=new DataView(h.buffer);h.set(unhex(id));v.setUint32(8,p,true);v.setUint32(12,d.length,true);await w.write(h);
+    for(let i=0;i<d.length;i+=131072){await w.ready;const c=d.subarray(i,i+131072);await w.write(c);seen(c.length)}await w.close()}};
+}};
+const WEB={async open(pc,key,hear){
+  let token=key;const post=(p,m)=>fetch("/api/"+p,{method:"POST",headers:{"x-isle":token},body:JSON.stringify(m)});
+  let r;try{r=await post("hello",{t:"hello",name:myName(),key,keep:true,v:2})}catch{throw new Error("unreachable")}
+  if(!r.ok)throw new Error("old");
+  const m=await r.json();token=m.token;
+  const es=new EventSource("/api/events?k="+token);let gone;const over=new Promise(r=>gone=r);
+  es.onmessage=(e)=>hear(JSON.parse(e.data));es.onerror=()=>{es.close();gone()};
+  await Promise.race([new Promise(r=>es.onopen=r),over.then(()=>{throw new Error("unreachable")}),wait(10000).then(()=>{throw new Error("unreachable")})]);
+  return{welcome:m,over,say:(m)=>post("say",m).catch(()=>{}),close:()=>{es.close();gone()},piece:(id,p,blob,seen)=>new Promise((ok,no)=>{const x=new XMLHttpRequest;let had=0;x.open("PUT",`/api/piece/${id}/${p}`);x.setRequestHeader("x-isle",token);x.upload.onprogress=(e)=>{seen(e.loaded-had);had=e.loaded};x.onload=()=>x.status===200?ok():no(new Error("lost"));x.onerror=()=>no(new Error("lost"));x.send(blob)})};
+}};
+const road=own?WEB:WT,can=own||"WebTransport"in self;
+
+// ---- pieces go to the phone's storage as they come, never all in memory ----
 const store=(()=>{
-  const src=`let hs={},dir,q=Promise.resolve();onmessage=(e)=>{q=q.then(()=>go(e.data))};const go=async(m)=>{try{dir=dir||await(await navigator.storage.getDirectory()).getDirectoryHandle("isle",{create:true});
-if(m.t==="tidy"){for await(const k of dir.keys())if(!Object.keys(hs).includes(k))await dir.removeEntry(k).catch(()=>{})}
-if(m.t==="open"){const f=await dir.getFileHandle(m.k,{create:true});const h=await f.createSyncAccessHandle();h.truncate(m.s);hs[m.k]=h}
-if(m.t==="put"){hs[m.k].write(m.b,{at:m.at});m.b=null}
+  const src=`let hs={},dir,q=Promise.resolve();onmessage=(e)=>{q=q.then(()=>go(e.data))};const go=async(m)=>{let v;try{dir=dir||await(await navigator.storage.getDirectory()).getDirectoryHandle("isle",{create:true});
+if(m.t==="tidy"){for await(const k of dir.keys())if(!hs[k]&&!m.ids.includes(k.split("-")[0]))await dir.removeEntry(k).catch(()=>{})}
+if(m.t==="open"&&!hs[m.k]){const f=await dir.getFileHandle(m.k,{create:true});let h;for(let i=0;;i++)try{h=await f.createSyncAccessHandle();break}catch(e){if(i>19)throw e;await new Promise(r=>setTimeout(r,120))}if(h.getSize()!==m.s)h.truncate(m.s);hs[m.k]=h}
+if(m.t==="room"){const f=await dir.getFileHandle(m.k,{create:true}),h=await f.createSyncAccessHandle();try{h.truncate(m.s);if(h.getSize()!==m.s)throw new DOMException("","QuotaExceededError")}finally{h.close();await dir.removeEntry(m.k).catch(()=>{})}}
+if(m.t==="put"){hs[m.k].write(new Uint8Array(m.b),{at:m.at});m.b=null}
+if(m.t==="flush")for(const k in hs)if(k.startsWith(m.k))hs[k].flush();
 if(m.t==="shut"){if(hs[m.k]){hs[m.k].flush();hs[m.k].close();delete hs[m.k]}}
+if(m.t==="rest")for(const k in hs)if(k.startsWith(m.k)){hs[k].flush();hs[k].close();delete hs[k]}
 if(m.t==="drop"){if(hs[m.k]){hs[m.k].close();delete hs[m.k]}await dir.removeEntry(m.k).catch(()=>{})}
 postMessage({n:m.n})}catch(e){postMessage({n:m.n,e:String(e&&e.name||e)})}}`;
   let w,n=0;const wants={};
   const ask=(m,tr)=>{if(!w){w=new Worker(URL.createObjectURL(new Blob([src],{type:"text/javascript"})));w.onmessage=({data:d})=>{const x=wants[d.n];delete wants[d.n];d.e?x[1](new Error(d.e)):x[0]()};w.onerror=()=>{for(const k in wants){wants[k][1](new Error("worker"));delete wants[k]}}}return new Promise((a,b)=>{m.n=++n;wants[m.n]=[a,b];w.postMessage(m,tr||[])})};
   let ok=null;
-  return{ready:()=>ok??=(async()=>{try{await ask({t:"tidy"});await ask({t:"open",k:"try",s:1});await ask({t:"drop",k:"try"});return true}catch{return false}})(),ask,
+  return{ready:()=>ok??=(async()=>{const k="try-"+fresh();try{await ask({t:"open",k,s:1});await ask({t:"drop",k});return true}catch{return false}})(),ask,
     file:async(k)=>(await(await(await navigator.storage.getDirectory()).getDirectoryHandle("isle")).getFileHandle(k)).getFile()};
 })();
+/** Whether this much fits. What browsers say about free space is made vague on purpose (Chrome never admits to more than 10 GB), so
+ when that is not enough the place is really asked for, and given back. */
+const fits=async(n)=>{try{const q=await navigator.storage.estimate();if(q.quota-q.usage>n*1.02+2e7)return true}catch{}try{await store.ask({t:"room",k:"try-"+fresh(),s:n});return true}catch{return false}};
 
-// ---- what is on its way ----
-const jobs=new Map();let road=null;
-class Job{
-  constructor(id,up,list){this.id=id;this.up=up;this.files=list;this.first=[];let n=0,t=0;for(const f of list){this.first.push(n);n+=Math.max(1,Math.ceil(f.s/PIECE));t+=f.s}this.count=n;this.total=t;this.done=0;this.state="wait";this.bps=0;this.last=[0,performance.now()];
-    const r=this.row=el("div","row");r.append(el("b",0,list.length===1?base(list[0].n):files(list.length)),el("small"),el("div","end"),el("div","bar"));$(".bar",r).append(el("i"));$("#rows").prepend(r);
-    const x=el("button","x");x.setAttribute("aria-label","Stop");x.innerHTML='<svg width="13" height="13" viewBox="0 0 13 13" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M1.5 1.5l10 10M11.5 1.5l-10 10"/></svg>';x.onclick=()=>{road&&road.say({t:"stop",id});this.end("stopped")};$(".end",r).append(x);this.draw()}
-  at(p){let lo=0,hi=this.first.length-1;while(lo<hi){const m=lo+hi+1>>1;this.first[m]<=p?lo=m:hi=m-1}const o=(p-this.first[lo])*PIECE;return[lo,o,Math.min(PIECE,this.files[lo].s-o)]}
-  over(){return["done","failed","stopped"].includes(this.state)}
-  end(state,why){if(this.over())return;this.state=state;this.why=why;this.row.classList.add(state==="done"?"good":"bad");$(".end",this.row).textContent="";if(state!=="done"&&!this.up)this.scrap();this.draw();busy()}
-  draw(){const s=$("small",this.row),t=performance.now(),dt=(t-this.last[1])/1e3;if(dt>.4){const v=Math.max(0,this.done-this.last[0])/dt;this.bps=this.bps?this.bps*.7+v*.3:v;this.last=[this.done,t]}
-    $(".bar i",this.row).style.transform=`scaleX(${this.total?Math.min(1,this.done/this.total):0})`;
-    s.textContent=this.state==="done"?`${size(this.total)} · ${this.up?"on "+pc:this.note||"received"}`:this.state==="failed"?this.why||"It did not go through.":this.state==="stopped"?"Stopped":!road?"Waiting for the connection":this.state==="wait"?(this.up?"Waiting for "+pc:"Getting ready"):this.bps?`${size(Math.min(this.done,this.total))} of ${size(this.total)} · ${size(this.bps)}/s · ${left((this.total-this.done)/this.bps)}`:size(this.total)}
-  // up
-  async carry(have){const has=(i)=>have[i>>3]>>(i%8)&1,mine=road,todo=[];this.done=0;for(let i=0;i<this.count;i++){if(has(i))this.done+=this.at(i)[2];else todo.push(i)}this.state="active";this.last=[this.done,performance.now()];todo.reverse();
-    await Promise.all(Array.from({length:4},async()=>{while(todo.length&&road===mine&&!this.over()){const p=todo.pop(),[f,o,l]=this.at(p);let seen=0;try{await mine.piece(this.id,p,this.blobs[f].slice(o,o+l),n=>{seen+=n;this.done+=n})}catch(e){this.done-=seen;if(e&&(e.name==="NotReadableError"||e.name==="NotFoundError")){mine.say({t:"stop",id:this.id,why:"The phone could not read a file."});this.end("failed","This file can no longer be read. Choose it again.")}else if(road===mine&&!this.over()){todo.push(p);await wait(300)}}}}))}
-  // down
-  async open(){if(own){this.state="active";this.links();return}
-    this.disk=await store.ready();if(!this.disk&&this.total>3e8){road.say({t:"no",id:this.id,why:"This browser window cannot keep large files. A private window may be open."});return this.end("failed","A private window cannot keep files this large. Scan again in a normal one.")}
-    try{const q=await navigator.storage.estimate();if(this.disk&&q.quota-q.usage<this.total){road.say({t:"no",id:this.id,why:"Not enough space on the phone."});return this.end("failed","Not enough space on this phone.")}}catch{}
-    this.have=new Uint8Array(Math.ceil(this.count/8));this.left=this.files.map((f,i)=>(this.first[i+1]??this.count)-this.first[i]);this.mem=this.files.map(()=>[]);this.opened=new Set;this.lost=0;
-    this.state="active";this.last=[0,performance.now()];road.say({t:"take",id:this.id,have:hex(this.have)})}
-  resume(){this.done=0;for(let i=0;i<this.count;i++)if(this.have[i>>3]>>(i%8)&1)this.done+=this.at(i)[2];road.say({t:"take",id:this.id,have:hex(this.have)})}
+// ---- one thing that came or went: words, or files cut into pieces ----
+const DONE=["done","failed","stopped"],all=new Map;
+/** Kept in the database; everything else about an item only lives as long as the page. */
+const FIELDS=["id","pc","up","at","text","files","state","why","thumb","seen","saved","disk","dropped"];
+class Item{
+  constructor(d){Object.assign(this,{state:"wait",seen:true,done:0,bps:0,last:[0,performance.now()]},d);if(this.files){this.first=[];let n=0,t=0;for(const f of this.files){this.first.push(n);n+=Math.max(1,Math.ceil(f.s/PIECE));t+=f.s}this.count=n;this.total=t;if(this.state==="done")this.done=t}all.set(this.id,this)}
+  get link(){return links.get(this.pc)}
+  say(m){const r=this.link&&this.link.road;if(r)r.say({id:this.id,...m});return!!r}
+  over(){return DONE.includes(this.state)}
+  save(){if(asleep)return;const d={};for(const k of FIELDS)if(this[k]!==undefined)d[k]=this[k];if(!this.link||!this.link.visit)db.put("log",d)}
+  set(state,why){const was=this.state;this.state=state;this.why=why;if(state!=="active")this.bps=0;this.draw();if(was!==state){this.save();busy()}}
+  at_(p){let lo=0,hi=this.first.length-1;while(lo<hi){const m=lo+hi+1>>1;this.first[m]<=p?lo=m:hi=m-1}const o=(p-this.first[lo])*PIECE;return[lo,o,Math.min(PIECE,this.files[lo].s-o)]}
+  has(i){return this.have[i>>3]>>(i%8)&1}
+  end(state,why){if(this.over())return;if(!this.up&&this.files&&state!=="done")this.scrap();if(this.up)db.del("out",this.id),state!=="done"||(this.blobs=null);if(state==="done")this.done=this.total||0;this.set(state,why)}
+  stop(){this.say({t:"stop"});this.end("stopped")}
+  pause(){this.say({t:"pause"});this.set("paused")}
+  resume(){if(this.up){this.set("wait");this.offer()}else this.link&&this.link.road?this.open():this.set("wait")}
+
+  // from the phone
+  async offer(){if(this.text!=null){this.say({t:"text",text:this.text,at:Math.round(this.at/1e3)});return}
+    if(!this.blobs){const o=await db.get("out",this.id);if(o)this.blobs=o.files;else return this.end("failed","The page was closed before this could go. Choose it again.")}
+    if(this.state==="wait")this.say({t:"offer",files:this.files})}
+  async carry(have){const mine=this.link.road,turn=this.turn=(this.turn||0)+1,todo=[],on=()=>this.turn===turn&&this.link.road===mine&&this.state==="active";this.have=have;this.done=0;for(let i=0;i<this.count;i++){if(this.has(i))this.done+=this.at_(i)[2];else todo.push(i)}this.last=[this.done,performance.now()];this.set("active");todo.reverse();
+    await Promise.all(Array.from({length:LANES},async()=>{while(todo.length&&on()){const p=todo.pop(),[f,o,l]=this.at_(p);let seen=0;try{await mine.piece(this.id,p,this.blobs[f].slice(o,o+l),n=>{seen+=n;this.done+=n})}catch(e){this.done-=seen;if(e&&(e.name==="NotReadableError"||e.name==="NotFoundError")){this.say({t:"stop",why:"The phone could not read a file."});this.end("failed","This file can no longer be read. Choose it again.")}else if(on()){todo.push(p);await wait(300)}}}}))}
+
+  // to the phone
+  async open(){if(this.opening||this.over())return;this.opening=true;try{await this.open_()}finally{this.opening=false}}
+  async open_(){if(own)return this.set("active");
+    if(!this.have){
+      this.disk=await store.ready();if(!this.disk&&this.total>3e8){this.say({t:"no",why:"This browser window cannot keep large files. A private window may be open."});return this.end("failed","A private window cannot keep files this large. Open Isle in a normal one.")}
+      const part=this.disk&&await db.get("parts",this.id);this.have=part&&part.have.length===Math.ceil(this.count/8)?part.have:new Uint8Array(Math.ceil(this.count/8));
+      this.left=this.files.map((f,i)=>{let n=0;for(let k=this.first[i];k<(this.first[i+1]??this.count);k++)if(!this.has(k))n++;return n});this.mem=this.files.map(()=>[]);this.opened=new Set}
+    this.count_();
+    if(this.disk&&!await makeRoom(this.total-this.done)){this.say({t:"no",why:"Not enough space on the phone."});return this.end("failed",`Not enough space on this phone: this needs ${size(this.total)}.`)}
+    if(this.over())return;this.last=[this.done,performance.now()];this.set("active");if(this.left.every(n=>n===0))return this.whole();this.say({t:"take",have:hex(this.have)})}
+  count_(){this.done=0;for(let i=0;i<this.count;i++)if(this.has(i))this.done+=this.at_(i)[2]}
   key(i){return this.id+"-"+i}
-  async put(p,b){const[f,o]=this.at(p);if(this.over()||this.have[p>>3]>>(p%8)&1)return;
-    try{if(this.disk){if(!this.opened.has(f)){this.opened.add(f);store.ask({t:"open",k:this.key(f),s:this.files[f].s}).catch(()=>{})}await store.ask({t:"put",k:this.key(f),at:o,b},[b.buffer])}else this.mem[f][(p-this.first[f])]=b}
-    catch(e){road&&road.say({t:"no",id:this.id,why:"The phone could not save it."});return this.end("failed",/Quota/.test(e.message)?"Not enough space on this phone.":"This phone could not save it.")}
-    this.have[p>>3]|=1<<(p%8);if(--this.left[f]===0&&this.disk)await store.ask({t:"shut",k:this.key(f)}).catch(()=>{});
-    if(this.left.every(n=>n===0)&&!this.over()){road&&road.say({t:"done",id:this.id});await this.ready()}}
-  scrap(){if(this.disk)for(const f of this.opened||[])store.ask({t:"drop",k:this.key(f)}).catch(()=>{});this.mem=null}
-  async ready(){
-    this.got=[];for(let i=0;i<this.files.length;i++){const n=base(this.files[i].n),type=kind(n);this.got.push(this.disk?new File([await store.file(this.key(i))],n,{type}):new File(this.mem[i],n,{type}))}
-    if(this.over())return;const share=apple&&navigator.canShare&&this.total<2e9&&navigator.canShare({files:this.got});
-    this.note=apple?"ready to save":"saved to your downloads";this.end("done");
-    if(share){const b=el("button",0,this.got.length>1?"Save all":"Save");b.onclick=async()=>{try{await navigator.share({files:this.got});this.note="saved";this.draw()}catch(e){if(e.name!=="AbortError"){b.remove();this.list()}}};$(".end",this.row).append(b)}
-    else if(apple)this.list();else for(const f of this.got){save(f);await wait(350)}}
-  list(){const l=el("div","files");for(const f of this.got){const d=el("div");d.append(el("span",0,f.name));const b=el("button",0,"Save");b.onclick=()=>save(f);d.append(b);l.append(d)}this.row.append(l)}
-  // The page from the computer itself: the browser downloads on its own, straight to its downloads.
-  links(){const l=el("div","files");this.files.forEach((f,i)=>{const d=el("div");d.append(el("span",0,base(f.n)));const a=el("a","btn","Save");a.href=`/api/file/${this.id}/${i}?k=${token}`;a.download=base(f.n);d.append(a);l.append(d);if(!apple&&this.files.length<=10)setTimeout(()=>a.click(),200+i*600)});this.row.append(l);$(".bar",this.row).hidden=true;$("small",this.row).textContent=size(this.total);this.draw=()=>{$("small",this.row).textContent=this.state==="active"?`${size(this.total)} from ${pc}`:this.state==="done"?`${size(this.total)} · received`:this.why||"Stopped"}}
+  async put(p,b){if(!this.have||p>=this.count||this.over()||this.has(p))return;const[f,o,l]=this.at_(p);if(b.length!==l)return;
+    try{if(this.disk){if(!this.opened.has(f)){this.opened.add(f);store.ask({t:"open",k:this.key(f),s:this.files[f].s}).catch(()=>{})}await store.ask({t:"put",k:this.key(f),at:o,b:b.buffer},[b.buffer])}else this.mem[f][p-this.first[f]]=b}
+    catch(e){if(this.over())return;this.say({t:"no",why:"The phone could not save it."});return this.end("failed",/Quota/.test(e.message)?"Not enough space on this phone.":"This phone could not save it.")}
+    if(this.has(p))return;this.have[p>>3]|=1<<(p%8);if(--this.left[f]===0&&this.disk){await store.ask({t:"shut",k:this.key(f)}).catch(()=>{});this.opened.delete(f)}
+    if(this.left.every(n=>n===0))this.whole();else if(this.disk&&performance.now()-(this.noted||0)>2500){this.noted=performance.now();this.note()}}
+  /** What surely is in the phone's storage, so that a closed page goes on where it stopped. */
+  async note(){const have=this.have.slice();try{await store.ask({t:"flush",k:this.id+"-"});if(!this.over())await db.put("parts",{id:this.id,have})}catch{}}
+  rest(){if(this.disk&&this.opened&&!this.over()){this.note().then(()=>store.ask({t:"rest",k:this.id+"-"})).catch(()=>{});this.opened=new Set}}
+  async whole(){if(this.over())return;this.end("done");this.say({t:"done"});db.del("parts",this.id);if(here===this.link&&document.visibilityState==="visible")this.seen=true;this.save();
+    try{const f=this.files.length===1&&await this.file(0);if(f)await this.look(f)}catch{}
+    if(!apple&&keep.get("auto",true))await this.keepAll()}
+  scrap(){if(this.disk){for(let i=0;i<this.files.length;i++)store.ask({t:"drop",k:this.key(i)}).catch(()=>{});db.del("parts",this.id)}this.mem=null;this.have=null}
+  there(){return!this.up&&this.state==="done"&&!this.dropped&&(this.disk||!!this.mem)}
+  async file(i){const n=base(this.files[i].n),type=kind(n);return this.disk?new File([await store.file(this.key(i))],n,{type,lastModified:(this.files[i].m||0)*1e3}):new File(this.mem[i],n,{type})}
+  /** Out of Isle and into the phone: its photos, its files, its downloads. */
+  async keepAll(only){let l;try{l=await Promise.all((only??this.files.map((_,i)=>i)).map(i=>this.file(i)))}catch{this.dropped=true;this.save();this.draw();return toast("This copy is no longer on the phone.")}
+    if(apple&&navigator.canShare&&l.reduce((a,f)=>a+f.size,0)<2e9&&navigator.canShare({files:l})){try{await navigator.share({files:l})}catch(e){if(e.name==="AbortError")return;for(const f of l){download(f);await wait(400)}}}
+    else for(const f of l){download(f);await wait(400)}
+    if(!only||only.length===this.files.length)this.saved=Date.now();this.save();this.draw()}
+  drop(){if(this.disk&&!this.dropped)for(let i=0;i<this.files.length;i++)store.ask({t:"drop",k:this.key(i)}).catch(()=>{});this.dropped=true;this.mem=null;this.save();this.draw()}
+  remove(){if(!this.over())this.stop();if(!this.up&&this.files)this.drop();db.del("log",this.id);all.delete(this.id);this.view&&this.view.remove();this.view=null}
+  /** A small picture for the list, kept with it. */
+  async look(f){if(!/^image\//.test(f.type||kind(f.name))||f.size>8e7)return;try{const b=await createImageBitmap(f),k=Math.min(1,520/Math.max(b.width,b.height)),c=el("canvas");c.width=Math.max(1,b.width*k);c.height=Math.max(1,b.height*k);c.getContext("2d").drawImage(b,0,0,c.width,c.height);b.close();this.thumb=c.toDataURL("image/jpeg",.72);this.save();this.view&&this.build();stick()}catch{}}
+
+  // on the screen
+  title(){return this.files.length===1?base(this.files[0].n):[...new Set(this.files.map(f=>f.n.split("/")[0]))].length===1?this.files[0].n.split("/")[0]:files(this.files.length)}
+  build(){const v=this.view=this.view||el("div");v.className="it"+(this.up?" up":"");v.replaceChildren();const b=el("div","bb");
+    if(this.text!=null){const t=el("div","tx");let at=0;const url=/\bhttps?:\/\/[^\s<>"]+[^\s<>"'.,;:!?)\]]/gi;for(const m of this.text.matchAll(url)){t.append(this.text.slice(at,m.index));const a=el("a",0,m[0]);a.href=m[0];a.target="_blank";a.rel="noopener noreferrer";t.append(a);at=m.index+m[0].length}t.append(this.text.slice(at));b.append(t)}
+    else{if(this.thumb){const i=el("button","im"),g=el("img");g.src=this.thumb;g.alt="";i.setAttribute("aria-label","Open "+this.title());i.onclick=()=>this.sheet();i.append(g);b.append(i)}
+      const f=el("div","fl"),ext=this.files.length>1?String(this.files.length):(/\.([a-z0-9]{1,4})$/i.exec(this.files[0].n)||[])[1]||"file",m=el("div");f.append(el("span","ty",ext),m);m.append(el("b",0,this.title()),el("small"));m.onclick=()=>this.sheet();this.btn=el("button","go");this.btn.type="button";f.append(this.btn);b.append(f)}
+    this.foot=el("div","ft");v.append(b,this.foot);this.shown="";this.draw();return v}
+  draw(){const v=this.view;if(!v)return;const s=this.state,on=this.link&&this.link.road,pc=this.link?this.link.d.name:"";
+    let foot=clock(this.at),acts=[],bad=false;
+    if(s==="failed"){foot=this.why||"It did not go through.";bad=true;if(this.up&&this.blobs)acts=[["Send again",()=>this.again()]]}
+    else if(s==="stopped")foot=this.why||"Stopped";
+    else if(this.up)foot=s==="done"?clock(this.at)+" · Delivered":!on?`Goes when ${pc} is near`:s==="wait"?"Sending":foot;
+    if(this.text!=null&&!this.up)acts=[["Copy",()=>copy(this.text)]];
+    if(this.text!=null&&this.up&&s==="wait")acts=[["Delete",()=>this.remove()]];
+    const key=[foot,bad,acts.length,s,this.saved,this.dropped,on?1:0].join();
+    if(key!==this.shown){this.shown=key;this.foot.className="ft"+(bad?" bad":"");this.foot.replaceChildren(el("span",0,foot),...acts.map(([t,f])=>{const b=el("button",0,t);b.type="button";b.onclick=f;return b}));
+      if(this.files){const held=this.up?"":this.link&&this.link.d.hold,[icon,what,go]=s==="active"&&own&&!this.up?["save","Save",()=>this.sheet()]:s==="active"?this.link.d.v<2?["x","Cancel",()=>this.stop()]:["pause","Pause",()=>this.pause()]:s==="paused"?["play","Go on",()=>this.resume()]:s==="wait"&&!this.up&&held&&on?["down","Get it",()=>this.open()]:this.there()?own?["check","",null]:[this.saved?"check":"save",this.saved?"Save again":"Save",()=>this.keepAll()]:s==="done"?["check","",null]:s==="wait"?["x","Cancel",()=>this.stop()]:["bin","Remove",()=>this.remove()];
+        this.btn.innerHTML=(s==="active"||s==="paused"||s==="wait"&&this.done?'<svg class="r" viewBox="0 0 38 38"><circle cx="19" cy="19" r="17" pathLength="100" stroke-dasharray="100 200"/></svg>':"")+ic(icon);this.btn.onclick=go||(()=>this.sheet());this.btn.setAttribute("aria-label",what||"Details")}}
+    if(!this.files)return;
+    const t=performance.now(),dt=(t-this.last[1])/1e3;if(s==="active"&&dt>.45){const x=Math.max(0,this.done-this.last[0])/dt;this.bps=this.bps?this.bps*.7+x*.3:x;this.last=[this.done,t]}
+    const ring=$(".r circle",this.btn);if(ring)ring.style.strokeDashoffset=100-100*(this.total?Math.min(1,this.done/this.total):0);
+    const d=Math.min(this.done,this.total),line=s==="active"&&own&&!this.up?size(this.total):s==="active"?(this.bps>1e4?`${size(d)} of ${size(this.total)} · ${size(this.bps)}/s · ${left((this.total-d)/this.bps)}`:`${size(d)} of ${size(this.total)}`):s==="paused"?`Paused at ${size(d)} of ${size(this.total)}`:this.dropped&&!this.up?size(this.total)+" · copy removed":this.saved?size(this.total)+" · saved":size(this.total);
+    const e=$("small",this.view);if(e.textContent!==line)e.textContent=line}
+  again(){const b=this.blobs;this.remove();send(b,this.link)}
+  sheet(){const pc=this.link?this.link.d.name:"",rows=[];
+    if(own&&!this.up&&!this.over())this.files.forEach((f,i)=>{const a=el("a");a.href=`/api/file/${this.id}/${i}?k=${this.link.d.token}`;a.download=base(f.n);a.innerHTML=ic("save");const m=el("span","m");m.append(el("b",0,base(f.n)),el("small",0,size(f.s)));a.append(m);rows.push(a)});
+    else for(const[i,f]of this.files.slice(0,300).entries()){const ok=this.there(),a=el(ok?"button":"div"),m=el("span","m");m.append(el("b",0,f.n),el("small",0,size(f.s)));a.append(m);if(ok){a.insertAdjacentHTML("beforeend",ic("save"));a.onclick=()=>this.keepAll([i])}rows.push(a)}
+    sheet(this.title(),[[`${this.up?"To":"From"} ${pc} · ${size(this.total)}`,rows],[0,[
+      this.there()&&!own&&act("save",this.files.length>1?"Save all":"Save",()=>this.keepAll()),s0(this.state==="active"&&this.link.d.v>=2)&&act("pause","Pause",()=>this.pause()),s0(this.state==="paused")&&act("play","Go on",()=>this.resume()),
+      !this.over()&&act("x","Cancel",()=>this.stop(),1),this.there()&&!own&&act("bin","Remove the copy in Isle",()=>this.drop(),1),this.over()&&act("bin","Remove from the list",()=>this.remove(),1)]]])}
 }
-const base=(n)=>n.split("/").pop();
-const kind=(n)=>({jpg:"image/jpeg",jpeg:"image/jpeg",png:"image/png",heic:"image/heic",gif:"image/gif",webp:"image/webp",mp4:"video/mp4",mov:"video/quicktime",m4v:"video/x-m4v",mp3:"audio/mpeg",m4a:"audio/mp4",wav:"audio/wav",pdf:"application/pdf",txt:"text/plain",zip:"application/zip"})[n.split(".").pop().toLowerCase()]||"application/octet-stream";
-function save(f){const a=el("a"),u=URL.createObjectURL(f);a.href=u;a.download=f.name;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),600000)}
+const s0=(x)=>x,act=(icon,name,go,red)=>{const b=el("button",red?"red":0);b.innerHTML=ic(icon);b.append(el("span","m",name));b.onclick=()=>{shut();go()};return b};
+/** Large copies that are in the phone's own folders already make room first, then the oldest saved ones. */
+async function makeRoom(need){for(const i of[null,...[...all.values()].filter(i=>i.there()&&i.saved&&i.disk).sort((a,b)=>a.saved-b.saved)]){if(i){i.drop();await wait(60)}if(await fits(need))return true}return false}
+const kind=(n)=>({jpg:"image/jpeg",jpeg:"image/jpeg",png:"image/png",heic:"image/heic",heif:"image/heif",avif:"image/avif",gif:"image/gif",webp:"image/webp",svg:"image/svg+xml",mp4:"video/mp4",mov:"video/quicktime",m4v:"video/x-m4v",webm:"video/webm",mp3:"audio/mpeg",m4a:"audio/mp4",wav:"audio/wav",pdf:"application/pdf",txt:"text/plain",zip:"application/zip"})[n.split(".").pop().toLowerCase()]||"application/octet-stream";
+function download(f){const a=el("a"),u=URL.createObjectURL(f);a.href=u;a.download=f.name;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),3600000)}
+const clock=(t)=>new Date(t).toLocaleTimeString([],{hour:"numeric",minute:"2-digit"});
+const day=(t)=>{const d=new Date(t),n=new Date,k=Math.round((new Date(n.getFullYear(),n.getMonth(),n.getDate())-new Date(d.getFullYear(),d.getMonth(),d.getDate()))/864e5);return k<=0?"Today":k===1?"Yesterday":d.toLocaleDateString([],k<7?{weekday:"long"}:{day:"numeric",month:"long",year:d.getFullYear()===n.getFullYear()?undefined:"numeric"})};
 
-let lock=null;
-async function busy(){const on=[...jobs.values()].some(j=>j.state==="active"||j.state==="wait");try{if(on&&!lock&&document.visibilityState==="visible"){lock=await navigator.wakeLock.request("screen");lock.onrelease=()=>lock=null}else if(!on&&lock)lock.release()}catch{}}
-setInterval(()=>{for(const j of jobs.values())if(!j.over())j.draw()},300);
-addEventListener("beforeunload",(e)=>{if([...jobs.values()].some(j=>!j.over()))e.preventDefault()});
+// ---- one computer: stays connected whenever both are there, until one of the two ends it ----
+const links=new Map;let here=null;
+class Link{
+  constructor(d){this.d=d;this.road=null;this.state="try";this.tries=0;this.met=false;this.early=null}
+  get items(){return[...all.values()].filter(i=>i.pc===this.d.id)}
+  get visit(){return!this.d.kept}
+  set(s){if(this.state===s)return;this.state=s;top_();if(this===here)page()}
+  async run(){
+    if(this.running)return;this.running=true;
+    while(!this.dead){
+      if(this.moved||asleep){for(const i of this.items){i.rest();if(i.state==="active"){i.state="wait";i.bps=0}}this.set("away");await nap(Infinity);if(asleep||document.visibilityState==="hidden")continue;this.moved=false}
+      if(document.visibilityState==="hidden"&&!this.items.some(i=>i.state==="active")){await nap(Infinity);continue}
+      if(this.state!=="off")this.set("try");
+      let r;this.early=[];const mine={},hear=(m)=>{if(this.cur!==mine)return void(this.early&&this.early.push(m));try{this.hear(m)}catch(e){console.error(e)}};
+      try{r=await road.open(this,this.d.token||this.d.secret,hear,(id,p,b,n)=>{const j=all.get(id);if(!j||j.up||j.over())return;j.done+=n;if(b)j.put(p,b)})}
+      catch(e){
+        if(this.dead)break;
+        if(e.message==="old"){if(this.d.secret&&this.d.token){this.d.token=null;continue}this.ended();break}
+        this.tries++;if(this.tries>1||this.met||!this.d.id)this.set("off");await nap(Math.min(20000,800*2**Math.min(5,this.tries)));continue}
+      if(this.dead){r.close();break}
+      this.tries=0;this.met=true;this.learn(r.welcome);
+      // An Isle from before 2.1 ends the connection at a word it does not know.
+      if(this.d.v<2){const say=r.say;r.say=(m)=>["hold","pause","text","got","forget","ping"].includes(m.t)?Promise.resolve():say(m)}
+      this.road=r;this.cur=mine;this.set("on");
+      r.say({t:"hold",on:!!this.d.hold});
+      for(const i of this.items)if(i.up){if(i.state==="stopped"&&Date.now()-i.at<1728e5)r.say({t:"stop",id:i.id});else if(!i.over()){if(i.state!=="paused")i.state="wait";if(i.state==="wait")i.offer()}}
+      const e=this.early;this.early=null;for(const m of e)hear(m);redraw();busy();
+      await r.over;this.cur=null;this.road=null;
+      for(const i of this.items)if(i.state==="active"&&!own){i.state="wait";i.bps=0}
+      redraw();busy();if(!this.dead&&!this.moved&&!asleep)await wait(250)}
+    this.running=false;
+  }
+  /** Who it is, and everything that helps to find it again. */
+  learn(w){const d=this.d,first=!d.id,id=w.id||"v-"+d.hashes[0].slice(0,16);d.kept=!!(w.hashes&&w.hashes.length);d.name=w.name;d.token=w.token;d.v=w.v||1;delete d.secret;delete d.raw;
+    if(w.hashes&&w.hashes.length)d.hashes=w.hashes;if(w.port)d.port=w.port;if(w.host)d.host=w.host;if(w.addrs&&w.addrs.length)d.addrs=[...new Set([...w.addrs,...d.addrs])].slice(0,5);d.met=Date.now();
+    if(first){d.id=id;const old=links.get(id);if(old&&old!==this)old.die();links.delete("new");links.set(id,this);keep.set("gone",keep.get("gone",[]).filter(g=>!g.startsWith(id)));try{navigator.storage.persist&&navigator.storage.persist()}catch{}navigator.vibrate&&navigator.vibrate(14)}
+    remember();if(first)page(true)}
+  hear(m){const r=this.road,j=m.id&&all.get(m.id);
+    if(m.t==="bye")return this.ended();
+    if(m.t==="moved"){this.moved=true;return r.close()}
+    if(m.t==="ping"){this.pong=performance.now();return}
+    if(m.t==="open"){for(const i of this.items)if(!i.up&&i.files&&!i.over()&&!m.ids.includes(i.id))i.end("stopped","Called off");return}
+    if(m.t==="text"){if(!j)this.came({id:m.id,text:m.text,state:"done",at:m.at?m.at*1e3:Date.now()});return r.say({t:"got",id:m.id})}
+    if(m.t==="offer"){if(j){if(j.up)return;if(j.state==="done")return own?0:r.say({t:"done",id:m.id});if(j.state==="stopped"||j.state==="failed")return r.say({t:"stop",id:m.id});if(j.files.length!==m.files.length||j.files.some((f,i)=>f.s!==m.files[i].s||f.m!==m.files[i].m)){j.scrap();all.delete(j.id);j.view&&j.view.remove()}else if(j.state==="paused")return r.say({t:"pause",id:m.id});else return this.d.hold&&!j.done?j.draw():j.open()}
+      const i=this.came({id:m.id,files:m.files,at:Date.now()});if(!this.d.hold){i.open();if(own)for(const[n,f]of i.files.entries()){if(apple||i.files.length>10)break;setTimeout(()=>{const a=el("a");a.href=`/api/file/${i.id}/${n}?k=${this.d.token}`;a.download=base(f.n);a.click()},200+n*600)}}return}
+    if(!j)return;
+    if(m.t==="take"&&j.up&&(j.state==="wait"||j.state==="active"))j.carry(unhex(m.have));
+    else if(m.t==="done"||m.t==="got"){j.end("done");navigator.vibrate&&navigator.vibrate(12)}
+    else if(m.t==="no")j.end("failed",m.why);
+    else if(m.t==="stop"){if(!j.over())j.end(m.why?"failed":"stopped",m.why)}}
+  came(d){const see=this===here&&document.visibilityState==="visible",i=new Item({pc:this.d.id,up:false,seen:see,...d});i.save();if(this===here)add(i);badge();navigator.vibrate&&navigator.vibrate(12);return i}
+  hold(on){this.d.hold=on;remember();if(this.road)this.road.say({t:"hold",on});for(const i of this.items)if(!i.up&&i.files&&!i.over()){if(on){if(i.state==="active"){i.say({t:"pause"});i.set("wait")}}else if(i.state==="wait"&&this.road)i.open();i.shown="";i.draw()}top_();toast(on?"Paused. New things wait on the computer.":"Receiving again")}
+  /** It was ended, here or there. What came stays in the list. */
+  ended(){this.die();this.d.ended=true;this.d.token=null;delete this.d.secret;for(const i of this.items)if(!i.over())i.end("failed","The connection was ended.");if(!this.d.id){links.delete("new");if(here===this)here=[...links.values()][0]||null;this.stale=true}remember();this.set("ended");top_();page(true);if(this.stale)sheet("This code is no longer valid",[["Open Share in Isle on your computer and scan the new one.",[]]])}
+  die(){this.dead=true;if(this.road)this.road.close();this.road=null;this.cur=null;wake()}
+  async forget(){const name=this.d.name;if(this.road){this.road.say({t:this.d.v>=2?"forget":"bye"});await wait(250)}else if(this.d.token&&this.d.kept)keep.set("owed",[...keep.get("owed",[]),this.d].slice(-5));
+    keep.set("gone",[...keep.get("gone",[]),this.d.id+":"+String(this.d.token).slice(0,12)].slice(-40));this.die();for(const i of this.items)i.remove();links.delete(this.d.id);here=[...links.values()][0]||null;remember();page(true);top_();toast(`${name} is disconnected`)}
+}
+/** Every scan opens a tab of its own, and all of them share one memory. The newest is in charge, the others rest until they are
+ looked at again and then start afresh. */
+let asleep=false;const tabs="BroadcastChannel"in self?new BroadcastChannel("isle"):null;
+if(tabs)tabs.onmessage=()=>{asleep=true;shut();for(const l of links.values())if(l.road)l.road.close();else wake()};
+const takeOver=()=>{if([...all.values()].some(i=>i.up&&i.blobs&&!i.over()&&i.total>3e8)){asleep=false;tabs&&tabs.postMessage(1);wake()}else location.reload()};
+const remember=()=>{if(asleep)return;const l=[...links.values()].filter(l=>l.d.id).map(l=>l.d);keep.set("pcs",l.filter(d=>d.kept||d.ended));if(here&&here.d.id)keep.set("here",here.d.id);try{const v=l.find(d=>!d.kept&&!d.ended);v?sessionStorage.setItem("isle.visit",JSON.stringify(v)):sessionStorage.removeItem("isle.visit")}catch{}};
+const myName=()=>keep.get("name","")||NAME;
 
-function hear(m){const j=jobs.get(m.id);
-  if(m.t==="offer"){if(j){if(j.state==="done"&&!own)road.say({t:"done",id:m.id});else if(j.state==="active"&&!own)j.resume();return}const n=new Job(m.id,false,m.files);jobs.set(m.id,n);n.open();busy();navigator.vibrate&&navigator.vibrate(12)}
-  else if(!j)return;
-  else if(m.t==="take"&&j.up)j.carry(unhex(m.have));
-  else if(m.t==="done"){j.done=j.total;j.end("done");navigator.vibrate&&navigator.vibrate(12)}
-  else if(m.t==="no")j.end("failed",m.why);
-  else if(m.t==="stop")j.end(m.why?"failed":"stopped",m.why)}
-const took=(id,p,b,n)=>{const j=jobs.get(id);if(!j)return;j.done+=n;if(b)j.put(p,b)};
-function send(list){const f=[...list];if(!f.length)return;const id=hex(crypto.getRandomValues(new Uint8Array(8))),used=new Set;
-  const j=new Job(id,true,f.map(x=>{let n=(x.name||"file").replace(/\//g,"_"),i=2;while(used.has(n))n=x.name.replace(/(\.[^.]*)?$/,` (${i++})$1`);used.add(n);return{n,s:x.size,m:Math.round((x.lastModified||0)/1e3)}}));
-  j.blobs=f;jobs.set(id,j);busy();if(road)road.say({t:"offer",id,files:j.files})}
+// ---- sending ----
+function send(list,to=here){const f=[...list];if(!f.length)return;if(!to||to.state==="ended")return toast("Connect a computer first");const used=new Set,id=fresh();
+  const i=new Item({id,pc:to.d.id,up:true,at:Date.now(),files:f.map(x=>{const n0=(x.webkitRelativePath||x.name||"file").replace(/^\/+/,"");let n=n0,k=2;while(used.has(n))n=n0.replace(/(\.[^./]*)?$/,` (${k++})$1`);used.add(n);return{n,s:x.size,m:Math.round((x.lastModified||0)/1e3)}})});
+  i.blobs=f;i.save();add(i);if(f.length===1)i.look(f[0]);
+  // Not too large: a copy waits with it, so it also goes when this page was closed in between.
+  if(i.total<=3e8&&!own)db.put("out",{id,files:f});i.offer();busy()}
+function words(t,to=here){if(!t.trim())return;if(to.road&&to.d.v<2)return send([new File([t],"Note.txt",{type:"text/plain",lastModified:Date.now()})],to);const i=new Item({id:fresh(),pc:to.d.id,up:true,at:Date.now(),text:t});i.save();add(i);i.offer()}
+async function copy(t){try{await navigator.clipboard.writeText(t);toast("Copied")}catch{toast("Press and hold the text to copy it")}}
+let lock=null,beat=0;
+async function busy(){const on=[...all.values()].some(j=>j.state==="active");if(on&&!beat)beat=setInterval(()=>{for(const j of all.values())if(j.state==="active")j.draw()},250);else if(!on&&beat){clearInterval(beat);beat=0}
+  try{if(on&&!lock&&document.visibilityState==="visible"){lock=await navigator.wakeLock.request("screen");lock.onrelease=()=>lock=null}else if(!on&&lock)lock.release()}catch{}}
 
 // ---- screens ----
-const st=(t,c)=>{$("#st").textContent=t;document.body.className=c||""};
-function tell(h,p,btn,go){const d=el("div","say");d.append(el("h1",0,h),el("p",0,p));if(btn){const b=typeof go==="string"?el("a","btn",btn):el("button",0,btn);typeof go==="string"?b.href=go:b.onclick=go;d.append(b)}app.replaceChildren(d);$("#foot").hidden=true}
-function home(){if($("#pick"))return;app.innerHTML='<button id="pick"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 16V4.2M7 9l5-5 5 5M4.5 15.5v2.7a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2v-2.7"/></svg><span>Send photos and files</span><small></small></button><div id="rows" aria-live="polite"></div>';$("#pick small").textContent="to "+pc;$("#pick").onclick=()=>$("#file").click();$("#foot").hidden=false}
-$("#file").onchange=(e)=>{send(e.target.files);e.target.value=""};
-const direct=()=>`https://${code.addrs[0]}:${code.port}/#${code.raw}`;
-const unreachable=()=>{st("Not connected","off");tell("Your phone cannot reach the computer",`Put both on the same Wi-Fi. No Wi-Fi? Turn on this phone's hotspot and connect the computer to it. Then scan again.${android?" If Chrome asks to find devices on your network, choose Allow.":""}`,"Try again",()=>location.reload());
-  if(!own){const a=el("a",0,"Open it another way");a.href=direct();a.style.cssText="display:block;margin-top:20px;color:var(--soft);font-size:14px";$(".say").append(a)}};
-async function run(){
-  if(!code){st("Isle");return tell("Scan the code in Isle","Open Share in the notch on your computer and point this phone's camera at the code.")}
-  if(!own&&!("WebTransport"in self)){st("Isle");return tell("One more tap","This browser needs the page straight from your computer. It will say it cannot confirm who that is: that is expected, choose to continue.","Continue",direct())}
-  let tries=0,known=false;
-  for(;;){
-    st(known?"Reconnecting":"Connecting",known?"off":"");
-    if(document.visibilityState==="hidden"&&known)await Promise.race([new Promise(r=>document.addEventListener("visibilitychange",r,{once:true})),wait(1500)]);
-    // Chrome asks, once and in its own window, whether this page may reach something on the same network.
-    const ask=!known&&!own&&android?setTimeout(()=>tell("Choose Allow","Chrome asks once whether this page may reach devices on your network. That is your computer."),1200):0;
-    let r;try{r=await(own?WEB:WT).open(hear,took);clearTimeout(ask)}catch(e){clearTimeout(ask);
-      if(e.message==="old"){if(token&&!known){token=null;keep.set("token",null);continue}st("Not connected","off");for(const j of jobs.values())j.end("failed","The connection ended.");return tell("This code is no longer valid","Open Share in Isle on your computer and scan the new one.")}
-      if(!known||++tries>40)return unreachable();await wait(Math.min(4000,400*tries));continue}
-    tries=0;known=true;road=r;token=r.welcome.token;pc=r.welcome.name;keep.set("token",token);home();st(pc,"on");busy();
-    let bye=false;const h=r.say;
-    for(const j of jobs.values())if(j.up&&!j.over())h({t:"offer",id:j.id,files:j.files});
-    ended=()=>{bye=true;r.close()};for(const m of early.splice(0))hear(m);await r.over;road=null;early.length=0;
-    if(bye){st("Disconnected");return tell("Disconnected",pc+" ended the connection. Scan the code again to reconnect.")}
-  }
-}
-let ended=()=>{},early=[];
-// The computer may speak before we are done connecting: that waits its turn. And no message can take the connection down.
-const heard=hear;hear=(m)=>{if(!road)return void early.push(m);if(m.t==="bye")return ended();try{heard(m)}catch(e){console.error(e)}};
-document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="visible")busy()});
-run();
+const list=$("#list"),dlg=$("#sheet");let shown=60;
+const near=()=>list.scrollHeight-list.scrollTop-list.clientHeight<160,stick=()=>{if(near())list.scrollTop=list.scrollHeight},bottom=()=>{list.scrollTop=list.scrollHeight};
+let tt=0;function toast(t){const e=$("#toast");e.textContent=t;e.classList.add("on");clearTimeout(tt);tt=setTimeout(()=>e.classList.remove("on"),2600)}
+function badge(){const n=[...all.values()].filter(i=>!i.seen).length;document.title=n?`(${n}) Isle`:"Isle";try{n?navigator.setAppBadge&&navigator.setAppBadge(n):navigator.clearAppBadge&&navigator.clearAppBadge()}catch{}}
+function top_(){const l=here,s=l?l.state:"";$("#nm").textContent=l?l.d.name||"Your computer":"Isle";$("#pc b .i")?.remove();if(l)$("#pc b").insertAdjacentHTML("beforeend",ic("chev"));
+  $("#st").hidden=!l;$("#st").className=s==="on"?"on":s==="try"?"try":"";$("#st em").textContent=s==="on"?l.d.hold?"Receiving is paused":"Connected":s==="try"?"Connecting":s==="ended"?"Disconnected":s==="away"?"Open in another window":"Not nearby";
+  const h=$("#hold");h.hidden=!l||!l.d.id||s==="ended"||l.d.v<2;h.innerHTML=ic(l&&l.d.hold?"play":"pause");h.classList.toggle("on",!!(l&&l.d.hold));h.setAttribute("aria-label",l&&l.d.hold?"Receive again":"Pause receiving");$("#more").hidden=!l;$("#bar").hidden=!l||!l.d.id||s==="ended"}
+const hint=(icon,title,text,btn,go,close,top)=>{const d=el("div","hint"+(top?" top":""));d.insertAdjacentHTML("beforeend",icon);const m=el("div");m.append(el("b",0,title),el("span",0,text));d.append(m);if(btn){const b=el("button","pill",btn);b.onclick=go;d.append(b)}if(close){const x=el("button","x");x.innerHTML=ic("x");x.setAttribute("aria-label","Not now");x.onclick=()=>{d.remove();close()};d.append(x)}return d};
+function tell(h,p,btn,go,more){const d=el("div","say");d.innerHTML=LOGO;d.append(el("h1",0,h),el("p",0,p));if(btn){const b=el(typeof go==="string"?"a":"button","big",btn);typeof go==="string"?b.href=go:b.onclick=go;d.append(b)}if(more){const a=el(typeof more[1]==="string"?"a":"button","lk",more[0]);typeof more[1]==="string"?a.href=more[1]:a.onclick=more[1];d.append(a)}list.replaceChildren(d)}
+let last="";
+/** The whole list again; only when the computer or its state changed. */
+function page(force){const l=here,k=l?(l.d.id||"new")+(l.d.id?l.state==="ended"||l.state==="away"||l.state==="off"?l.state:"":l.state):"";if(!force&&k===last)return;last=k;
+  if(!l)return tell("Your phone and your computer, connected",can?"Open Share in Isle on your computer and point this phone's camera at the code. You do it once, then they know each other.":"This browser is too old to connect directly. Scan the code again with the newest version of your browser.",0,0,["I have a link",pasted]);
+  if(!l.d.id){const raw=l.d.raw,direct=raw?`https://${l.d.addrs[0]}:${l.d.port}/#${raw}`:"";
+    if(!can)return tell("One more tap","This browser needs the page straight from your computer. It will say it cannot confirm who that is: that is expected, choose to continue.","Continue",direct);
+    if(l.state==="off")return tell("Your phone cannot reach the computer",`Put both on the same Wi-Fi. No Wi-Fi? Turn on this phone's hotspot and connect the computer to it.${android?" If Chrome asks to find devices on your network, choose Allow.":""}`,"Try again",()=>{l.state="try";l.tries=0;page(true);wake()},!own&&["Open it another way",direct]);
+    tell("Connecting",!own&&android?"If Chrome asks whether Isle may find devices on your network, choose Allow. That is your computer.":"This takes a moment.");return}
+  const items=l.items.sort((a,b)=>a.at-b.at),out=[];
+  if(l.state==="ended")out.push(hint(ic("x"),`${l.d.name} is disconnected`,"Scan the code in Isle to connect it again.","Remove",()=>l.forget(),0,1));
+  if(l.state==="away")out.push(hint(ic("retry"),"Isle is open in another window","The connection is there now.","Use here",takeOver,0,1));
+  if(l.state==="off")out.push(hint(ic("retry"),`${l.d.name} is not nearby`,"It connects by itself on the same Wi-Fi or hotspot. What you send now waits.","Help",help,0,1));
+  if(!l.d.kept&&l.state==="on")out.push(hint(ic("pc"),"Connected for now","Update Isle on the computer, and the two stay connected for good."));
+  if(!standalone&&!own&&l.d.kept&&l.state==="on"&&(apple||prompt_)&&Date.now()>keep.get("later",0))out.push(hint(LOGO,"Make it an app",apple?"On your Home Screen, and iPhone keeps the connection for good.":"On your Home Screen, and other apps can share to it.",apple?"How":"Add",install,()=>keep.set("later",Date.now()+12096e5)));
+  if(!items.length)out.push((()=>{const d=el("div","say");d.innerHTML=LOGO;d.append(el("h1",0,"Send something"),el("p",0,`Photos, files of any size, links or a few words. They go straight to ${l.d.name}, and what it sends you shows up here.`));return d})());
+  if(items.length>shown){const b=el("button","pill soft","Earlier");b.style.alignSelf="center";b.onclick=()=>{const h=list.scrollHeight;shown+=60;page(true);list.scrollTop=list.scrollHeight-h};out.push(b)}
+  let d="";for(const i of items.slice(-shown)){const t=day(i.at);if(t!==d){d=t;out.push(el("div","day",t))}out.push(i.build())}
+  list.replaceChildren(...out);bottom();seen()}
+function add(i){if($(".say",list))return page(true);const b=near(),last=[...list.querySelectorAll(".day")].pop();if(!last||last.textContent!==day(i.at))list.append(el("div","day",day(i.at)));const v=i.build();v.classList.add("new");list.append(v);if(b||i.up)bottom();shown++}
+const redraw=()=>{if(here)for(const i of here.items)i.draw()};
+function seen(){if(!here||document.visibilityState!=="visible")return;for(const i of here.items)if(!i.seen){i.seen=true;i.save()}badge()}
+function go(l){here=l;shown=60;remember();top_();page(true)}
+
+// ---- sheets ----
+const shut=()=>{if(dlg.open)dlg.close()};
+function sheet(title,groups,foot){const s=el("div","sh");s.append(el("h2",0,title));for(const[name,rows,note]of groups){const l=rows.filter(Boolean);if(!l.length&&!name)continue;const g=el("section");if(name)g.append(el("h3",0,name));if(l.length){const b=el("div","gp");b.append(...l);g.append(b)}if(note)g.append(el("p",0,note));s.append(g)}if(foot)s.append(foot);dlg.replaceChildren(s);if(!dlg.open)dlg.showModal();dlg.scrollTop=0}
+dlg.onclick=(e)=>{if(e.target===dlg)shut()};dlg.onclose=()=>{if(location.hash)history.replaceState(null,"",location.pathname)};
+const toggle=(name,small,on,go)=>{const b=el("button"),m=el("span","m");b.setAttribute("role","switch");b.setAttribute("aria-checked",on);m.append(el("b",0,name));if(small)m.append(el("small",0,small));b.append(m,el("span","sw"));b.onclick=()=>{on=!on;b.setAttribute("aria-checked",on);go(on)};return b};
+async function settings(){const l=here,rows=[...links.values()].filter(x=>x.d.id).map(x=>{const b=el("button"),m=el("span","m"),n=x.items.filter(i=>!i.seen).length;b.innerHTML=ic("pc");m.append(el("b",0,x.d.name),el("small",0,{on:"Connected",try:"Connecting",off:"Not nearby",ended:"Disconnected",away:"Open in another window"}[x.state]));b.append(m);if(n)b.append(el("span","n",n));if(x===l)b.insertAdjacentHTML("beforeend",ic("check"));b.onclick=()=>{shut();go(x)};return b});
+  const name=el("label"),inp=el("input");inp.type="text";inp.value=myName();inp.maxLength=40;inp.onchange=()=>{keep.set("name",inp.value.trim()===NAME?null:inp.value.trim()||null);for(const x of links.values())if(x.road)x.road.close()};name.append("This phone",inp);
+  const big=[...all.values()].filter(i=>i.there()&&i.disk),sum=big.reduce((a,i)=>a+i.total,0);
+  sheet("Isle",[["Computers",[...rows,act("scan","Connect another computer",another)]],
+    l&&l.d.id&&l.state!=="ended"&&["Receiving",[l.d.v>=2&&toggle("Receive by itself",l.d.hold?"Paused: you choose what to get":"Everything sent to this phone comes at once",!l.d.hold,(on)=>l.hold(!on)),!apple&&!own&&toggle("Also save to Downloads",0,keep.get("auto",true),(on)=>keep.set("auto",on))]],
+    ["On this phone",[name,!standalone&&!own&&(apple||prompt_)&&act("addto","Add to Home Screen",install),sum>0&&act("bin",`Free up ${size(sum)}`,()=>{for(const i of big)i.drop();toast("Copies removed. The list stays.")})],sum>0?"Removes the copies kept in Isle. What you saved to your photos or files stays.":""],
+    l&&l.d.id&&[0,[act("x",l.state==="ended"?`Remove ${l.d.name}`:`Disconnect ${l.d.name}`,()=>sure(l),1)]]].filter(Boolean))}
+const sure=(l)=>sheet(`Disconnect ${l.d.name}?`,[[0,[act("x","Disconnect",()=>l.forget(),1),act("check","Stay connected",()=>{})],"This ends it on both sides and clears this list. What you saved to your photos or files stays. To connect again, scan the code."]]);
+const steps=(l)=>{const o=el("ol");for(const[i,t]of l){const e=el("li");e.innerHTML=ic(i);e.append(el("span",0,t));o.append(e)}return o};
+const another=()=>{const b=el("button","big","I have a link");b.onclick=()=>{shut();pasted()};const s=steps([["pc","Open Share in Isle on the other computer"],["scan","Point this phone's camera at the code"],["check","It is added here, beside the others"]]);const d=el("div");d.style.cssText="display:grid;gap:20px";d.append(s);if(apple&&standalone)d.append(b);sheet("Connect another computer",[],d)};
+function pasted(){const b=el("form"),i=el("input"),g=el("button","big","Connect");i.type="text";i.placeholder="https://www.isleapp.site/s/#…";i.setAttribute("aria-label","Link from Isle");i.style.cssText="font:inherit;color:inherit;background:var(--card);border:0;border-radius:14px;padding:14px 16px;width:100%;margin-bottom:12px;outline:none";b.append(i,g);b.onsubmit=(e)=>{e.preventDefault();const c=read((i.value.split("#")[1]||"").trim());if(!c)return toast("That is not a link from Isle");shut();scanned(c)};sheet("Paste the link from Isle",[],b)}
+const help=()=>sheet(`Finding ${here.d.name}`,[],(()=>{const d=el("div");d.style.cssText="display:grid;gap:20px";d.append(steps([["pc","The computer is on and Isle is running"],["link","Both are on the same Wi-Fi, or the computer is on this phone's hotspot"],["scan","Still nothing? Open Share in Isle and scan the code. Everything here stays."]]));const b=el("button","big","Try now");b.onclick=()=>{shut();here.tries=0;here.state="try";top_();page();wake()};d.append(b);return d})());
+let prompt_=null;addEventListener("beforeinstallprompt",(e)=>{e.preventDefault();prompt_=e;if(here)page(true)});addEventListener("appinstalled",()=>{prompt_=null;if(here)page(true)});
+/** iPhone gives an app on the Home Screen a memory of its own, so the address it is added with carries the computers over. */
+async function install(){if(prompt_){prompt_.prompt();await prompt_.userChoice;prompt_=null;page(true);return}if(!apple)return;
+  const s=steps([["share","Tap Share in Safari"],["addto","Choose Add to Home Screen"],["check","Open Isle from there. It is already connected."]]);sheet("Isle on your Home Screen",[],s);
+  const l=[...links.values()].map(l=>l.d).filter(d=>d.kept&&d.token).map(d=>[d.id,d.name,d.token,d.port,d.host,d.addrs.slice(0,3),d.hashes.slice(0,12)]);history.replaceState(null,"",location.pathname+"#app="+b64(JSON.stringify(l)))}
+
+// ---- start ----
+$("#more").innerHTML=ic("dots");$("#add").innerHTML=ic("plus");$("#go").innerHTML=ic("up");$("#more").onclick=$("#pc").onclick=()=>{if(here)settings()};$("#hold").onclick=()=>here&&here.hold(!here.d.hold);
+$("#add").onclick=()=>$("#file").click();$("#file").onchange=(e)=>{send(e.target.files);e.target.value=""};
+const say=$("#say"),grow=()=>{say.style.height="40px";say.style.height=Math.min(140,say.scrollHeight)+"px";$("#go").hidden=!say.value.trim()};say.oninput=grow;
+say.onkeydown=(e)=>{if(e.key==="Enter"&&!e.shiftKey&&!e.isComposing&&!apple&&!android){e.preventDefault();$("#bar").requestSubmit()}};$("#bar").onsubmit=(e)=>{e.preventDefault();words(say.value.trim());say.value="";grow()};
+addEventListener("paste",(e)=>{const f=e.clipboardData&&e.clipboardData.files;if(f&&f.length&&here){e.preventDefault();send(f)}});
+for(const t of["dragover","dragleave","drop"])addEventListener(t,(e)=>{e.preventDefault();document.body.classList.toggle("drop",t==="dragover");if(t==="drop"&&here)send(e.dataTransfer.files)});
+addEventListener("beforeunload",(e)=>{if([...all.values()].some(j=>j.state==="active"||j.up&&j.state==="wait"&&j.files&&j.total>3e8))e.preventDefault()});
+let hid=0;document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="hidden"){hid=Date.now();for(const i of all.values())if(!i.up&&i.state==="active"&&i.disk&&i.have)i.note();return}
+  if(asleep||here&&here.state==="away")return takeOver();
+  busy();seen();wake();
+  // A phone that slept may still believe in a connection that is long gone. Asked, and if nothing comes back, made anew.
+  if(Date.now()-hid>6000)for(const l of links.values())if(l.road){const r=l.road,t=performance.now();if(l.d.v<2)continue;r.say({t:"ping"});setTimeout(()=>{if(l.road===r&&!(l.pong>=t))r.close()},1800)}});
+for(const t of["online","pageshow","focus"])addEventListener(t,wake);navigator.connection&&navigator.connection.addEventListener&&navigator.connection.addEventListener("change",wake);
+
+function scanned(c){const known=[...links.values()].find(l=>l.d.id&&!l.d.ended&&l.d.hashes.includes(c.hash));
+  if(known){known.d.addrs=[...new Set([...c.addrs,...known.d.addrs])].slice(0,5);known.d.port=c.port;known.d.secret=c.secret;known.tries=0;go(known);wake();return}
+  const old=links.get("new");if(old)old.die();const l=new Link({name:"",port:c.port,addrs:c.addrs,hashes:[c.hash],secret:c.secret,raw:c.raw});links.set("new",l);go(l);if(can)l.run()}
+(async()=>{
+  tabs&&tabs.postMessage(1);const hash=location.hash.slice(1);if(hash)history.replaceState(null,"",location.pathname);
+  for(const d of keep.get("pcs",[]))links.set(d.id,Object.assign(new Link(d),d.ended?{state:"ended",dead:true}:{}));
+  try{const v=JSON.parse(sessionStorage.getItem("isle.visit"));if(v&&!links.has(v.id))links.set(v.id,new Link(v))}catch{}
+  if(hash.startsWith("app="))try{const gone=keep.get("gone",[]);for(const[id,name,token,port,host,addrs,hashes]of JSON.parse(dec.decode(unb64(hash.slice(4))))){const had=links.get(id);if(had&&!had.d.ended||gone.includes(id+":"+token.slice(0,12)))continue;links.set(id,new Link({id,name,token,port,host,addrs,hashes,kept:true,v:2}))}remember()}catch{}
+  for(const d of await db.all("log")){if(!links.has(d.pc)){db.del("log",d.id);continue}const i=new Item(d);if(i.state==="active")i.state="wait"}
+  // Large copies that went to the phone's downloads the last time are not kept twice.
+  for(const i of all.values())if(i.there()&&i.saved&&i.total>3e8)i.drop();
+  for(const s of["parts","out"])for(const o of await db.all(s))if(!all.has(o.id))db.del(s,o.id);
+  if(!own)store.ask({t:"tidy",ids:[...all.values()].filter(i=>!i.up&&!i.dropped).map(i=>i.id)}).catch(()=>{});
+  here=links.get(keep.get("here",""))||[...links.values()][0]||null;const c=hash&&!hash.startsWith("app=")&&read(hash);
+  if(!own&&!apple){const m=el("link");m.rel="manifest";m.href="/s/app.webmanifest";document.head.append(m)}
+  if(!own&&"serviceWorker"in navigator)navigator.serviceWorker.register("/s/sw.js",{scope:"/s/"}).catch(()=>{});
+  if(c)scanned(c);else go(here);badge();
+  if(can)for(const l of links.values())if(!l.d.ended)l.run();
+  for(const s of await db.all("shared")){if(here&&here.d.id&&!here.d.ended){if(s.files&&s.files.length)send(s.files);if(s.text)words(s.text);db.del("shared",s.id)}}
+  // Ended here while the computer was away: it is told once it can be reached.
+  const owed=keep.get("owed",[]);if(can&&owed.length){const still=[];for(const d of owed)try{const r=await road.open({d},d.token,()=>{},()=>{});await r.say({t:"forget"});await wait(400);r.close()}catch(e){if(e.message!=="old"&&Date.now()-(d.met||0)<2592e6)still.push(d)}keep.set("owed",still.length?still:null)}
+})();
 </script></body></html>

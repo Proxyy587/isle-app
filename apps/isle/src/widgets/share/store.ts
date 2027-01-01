@@ -2,7 +2,7 @@
 // done in Rust (src-tauri/src/share); nothing there starts before Share is opened, or a computer connected earlier comes by.
 import { bridge, type ShareTicket, type ShareView } from "../../platform/bridge";
 import type { PageCtx } from "../../pages/types";
-import { bytes, moving, news } from "./model";
+import { bytes, isLink, moving, news, reachable } from "./model";
 
 type Offer = { ticket: ShareTicket | null; /** "offline", or what else went wrong. */ why: string };
 let view: ShareView | null = null, offer: Offer = { ticket: null, why: "" }, ready: string[] = [], own = false, before: ShareView | null = null;
@@ -33,6 +33,11 @@ export async function send(peer: string, paths: string[]) {
   if (!paths.length) return;
   try { await bridge.share.send(peer, paths); } catch (e) { said?.(String(e)); }
 }
+export async function sendText(peer: string, text: string): Promise<boolean> {
+  try { await bridge.share.text(peer, text); return true; } catch (e) { said?.(String(e)); return false; }
+}
+/** A message from a phone: a link opens, anything else goes to the clipboard. */
+export function use(text: string) { if (isLink(text)) bridge.open(text.trim()); else { bridge.copy(text); said?.("Copied"); } }
 export const share = {
   get view() { return view; }, get offer() { return offer; },
   /** Files chosen before there was anybody to send them to. */
@@ -40,6 +45,8 @@ export const share = {
   /** The phone opens the page from this computer instead of the website. */
   get own() { return own; }, setOwn(on: boolean) { own = on; asked = 0; void look(); },
   online: () => view?.peers.filter((p) => p.online) ?? [],
+  /** Everybody something can be sent to, also those who are away. */
+  to: () => reachable(view?.peers ?? []),
   on(cb: () => void) { subs.add(cb); return () => { subs.delete(cb); }; },
   /** Keeps the QR valid while `visible` says somebody can see it. */
   show(visible: () => boolean) {
@@ -54,8 +61,10 @@ export function startShare(ctx: PageCtx, here: () => boolean) {
   heard = (v) => {
     const m = moving(v), wants = v.transfers.find((t) => t.state === "ask"); ctx.live("share", !!m || !!wants, wants ? "ask" : m ? `${m.incoming ? "in" : "out"} ${m.percent}` : "");
     if (v.ask !== ctx.settings.shareAsk) bridge.share.ask(ctx.settings.shareAsk);
+    if (before && !here()) for (const p of v.peers) if (p.phone && p.kept && !before.peers.some((q) => q.id === p.id)) ctx.glance?.({ id: "share", icon: "phone", label: p.name, value: "Connected", text: `${p.name} stays connected until you end it`, tone: "ok", ms: 4500, loud: true, press: () => ctx.goto("w:share") });
     for (const t of news(before, v)) {
-      if (here()) continue; const what = t.files === 1 ? "1 file" : `${t.files} files`;
+      if (here()) continue;
+      if (t.text != null) { const say = t.text; if (t.state === "done" && t.incoming) ctx.glance?.({ id: "share", icon: "message", label: t.from.split(" ")[0], value: isLink(say) ? "Open link" : "Copy", text: t.title, tone: "ok", ms: 7000, loud: true, press: () => use(say) }); continue; } const what = t.files === 1 ? "1 file" : `${t.files} files`;
       if (t.state === "ask") ctx.glance?.({ id: "share", icon: "receive", label: t.from.split(" ")[0], value: "Accept?", text: `${t.from} wants to send ${what}, ${bytes(t.total)}`, ms: 8000, loud: true, press: () => ctx.goto("share") });
       else if (t.state === "done") ctx.glance?.({ id: "share", icon: t.incoming ? "receive" : "send", label: what, value: t.incoming ? "Received" : "Sent", text: t.incoming ? `Received ${what} from ${t.from}` : `Sent ${what} to ${t.from}`, tone: "ok", ms: 4500, loud: true, press: () => { const p = t.incoming && t.paths[0]; if (p) bridge.reveal(p); else ctx.goto("share"); } });
       else ctx.glance?.({ id: "share", icon: "alert", label: t.incoming ? "Not received" : "Not sent", value: "!", text: t.why || "The files did not get through", tone: "warn", ms: 4500, loud: true, press: () => ctx.goto("share") });

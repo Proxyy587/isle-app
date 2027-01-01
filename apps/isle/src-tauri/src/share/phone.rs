@@ -75,17 +75,17 @@ async fn web(me: Arc<Share>, c: quinn::Connection) {
     let s = Arc::new(s);
     let hello = async {
         let (mut tx, mut rx) = loop { if let h3::Stream::Both(a, b) = s.next().await? { break (a, b); } };
-        let Ok(Msg::Hello { name, key, .. }) = get(&mut rx, 4096).await else { return None };
-        match me.greet(&key, &name) {
-            Some((id, token)) => { put(&mut tx, &Msg::Welcome { name: me.name(), token }).await.ok()?; Some((tx, rx, id)) }
+        let Ok(Msg::Hello { name, key, keep, v, .. }) = get(&mut rx, 4096).await else { return None };
+        match me.greet(&key, &name, keep, v) {
+            Some((id, token)) => { put(&mut tx, &me.welcome(&id, token)).await.ok()?; Some((tx, rx, id)) }
             None => { let _ = put(&mut tx, &Msg::No { id: String::new(), why: "old".into() }).await; let _ = tx.finish(); let _ = timeout(Duration::from_secs(2), tx.stopped()).await; None }
         }
     };
     let Ok(Some((mut tx, mut rx, id))) = timeout(Duration::from_secs(12), hello).await else { c.close(0u32.into(), b""); return };
     let (say, mut said) = mpsc::unbounded_channel::<Msg>();
     let Some(turn) = me.arrive(&id, say, Carrier::Web(s.clone())) else { return };
-    let write = async { while let Some(m) = said.recv().await { let bye = matches!(m, Msg::Bye); if put(&mut tx, &m).await.is_err() { break; } if bye { let _ = tx.finish(); let _ = timeout(Duration::from_secs(2), tx.stopped()).await; break; } } };
-    let read = async { while let Ok(m) = get(&mut rx, MAX_MSG).await { if matches!(m, Msg::Bye) || !me.here(&id, turn) { break; } me.hear(&id, m); } };
+    let write = async { while let Some(m) = said.recv().await { let bye = matches!(m, Msg::Bye | Msg::Moved); if put(&mut tx, &m).await.is_err() { break; } if bye { let _ = tx.finish(); let _ = timeout(Duration::from_secs(2), tx.stopped()).await; break; } } };
+    let read = async { while let Ok(m) = get(&mut rx, MAX_MSG).await { match m { Msg::Bye => break, _ if !me.here(&id, turn) => break, Msg::Ping => { me.say(&id, Msg::Ping); } m => me.hear(&id, m) } } };
     let pieces = async { while let Some(x) = s.next().await { if let h3::Stream::One(r) = x { let (me, id) = (me.clone(), id.clone()); tokio::spawn(async move { piece(me, &id, r).await }); } } };
     tokio::select! { _ = write => {} _ = read => {} _ = pieces => {} _ = c.closed() => {} }
     me.leave(&id, turn);
@@ -180,8 +180,8 @@ async fn answer(me: &Arc<Share>, q: Request, r: &mut Rd, w: &mut Wr) -> Option<b
     match (q.method.as_str(), seg.as_slice()) {
         ("GET", [""]) => { reply(w, "200 OK", "text/html; charset=utf-8", "Referrer-Policy: no-referrer\r\nX-Frame-Options: DENY\r\n", PAGE.as_bytes()).await?; return Some(true); }
         ("POST", ["api", "hello"]) => {
-            let Some(Msg::Hello { name, key, .. }) = body(r, len, 4096).await else { return Some(false) };
-            match me.greet(&key, &name) { Some((_, token)) => say(w, "200 OK", &Msg::Welcome { name: me.name(), token }).await?, None => say(w, "401 Unauthorized", &no("old")).await? }
+            let Some(Msg::Hello { name, key, keep, v, .. }) = body(r, len, 4096).await else { return Some(false) };
+            match me.greet(&key, &name, keep, v) { Some((id, token)) => say(w, "200 OK", &me.welcome(&id, token)).await?, None => say(w, "401 Unauthorized", &no("old")).await? }
             return Some(true);
         }
         _ => {}
@@ -189,7 +189,7 @@ async fn answer(me: &Arc<Share>, q: Request, r: &mut Rd, w: &mut Wr) -> Option<b
     let Some(id) = q.headers.get("x-isle").filter(|k| !k.is_empty()).or_else(|| q.query.get("k")).and_then(|t| me.by_token(t)) else { say(w, "401 Unauthorized", &no("old")).await?; return Some(false) };
     match (q.method.as_str(), seg.as_slice()) {
         ("GET", ["api", "events"]) => { events(me, &id, w).await; Some(false) }
-        ("POST", ["api", "say"]) => { let Some(m) = body(r, len, MAX_MSG).await else { return Some(false) }; if matches!(m, Msg::Bye) { me.forget(&id); } else { me.hear(&id, m); } reply(w, "200 OK", "application/json", "", b"{}").await?; Some(true) }
+        ("POST", ["api", "say"]) => { let Some(m) = body(r, len, MAX_MSG).await else { return Some(false) }; match m { Msg::Bye => me.forget(&id), Msg::Ping => { me.say(&id, Msg::Ping); } m => me.hear(&id, m) } reply(w, "200 OK", "application/json", "", b"{}").await?; Some(true) }
         ("PUT", ["api", "piece", batch, n]) => {
             let (Some(b), Ok(n)) = (me.incoming(&id, batch), n.parse()) else { say(w, "404 Not Found", &no("gone")).await?; return Some(false) };
             if keep(me, b, n, len, r).await.is_none() { say(w, "400 Bad Request", &no("lost")).await?; return Some(false); }
@@ -205,7 +205,7 @@ async fn events(me: &Arc<Share>, id: &str, w: &mut Wr) {
     if w.write_all(b"HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\nCache-Control: no-store\r\n\r\n: \n\n").await.is_err() || w.flush().await.is_err() { return; }
     let Some(turn) = me.arrive(id, say, Carrier::Page) else { return };
     loop {
-        let (text, bye) = match timeout(Duration::from_secs(6), said.recv()).await { Ok(Some(m)) => (format!("data: {}\n\n", serde_json::to_string(&m).unwrap_or_default()), matches!(m, Msg::Bye)), Ok(None) => break, Err(_) => (": \n\n".into(), false) };
+        let (text, bye) = match timeout(Duration::from_secs(6), said.recv()).await { Ok(Some(m)) => (format!("data: {}\n\n", serde_json::to_string(&m).unwrap_or_default()), matches!(m, Msg::Bye | Msg::Moved)), Ok(None) => break, Err(_) => (": \n\n".into(), false) };
         if !matches!(timeout(Duration::from_secs(12), async { w.write_all(text.as_bytes()).await?; w.flush().await }).await, Ok(Ok(()))) || bye { break; }
     }
     me.leave(id, turn);

@@ -121,7 +121,7 @@ if (embed) {
 bridge.onDrag((at) => {
   if (shelfCarrying()) return; // files leaving the shelf
   if (feedbackDrag(!!at)) return;
-  if (at && !shareInView()) { if (share.online().length) island.reveal("w:share"); else if (hasShelf()) island.reveal("shelf"); }
+  if (at && !shareInView()) { if (share.to().length) island.reveal("w:share"); else if (hasShelf()) island.reveal("shelf"); }
   setShelfDrag(!!at && !shareDrag(at)); if (!at) shareDrag(null);
 });
 bridge.onDrop((paths, at) => { if (shelfCarrying()) return; if (feedbackDrop(paths) || shotDrop(paths)) return; if (!shareDrop(paths, at) && hasShelf()) toShelf(paths); });

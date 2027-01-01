@@ -34,7 +34,7 @@ pub struct Near { pub beacon: String, pub addrs: Vec<SocketAddr>, /** Its name, 
 impl Near { pub fn is(&self, fp: &str) -> bool { let d = day(); [d, d.saturating_sub(1), d + 1].iter().any(|k| beacon(fp, *k) == self.beacon) } }
 
 #[derive(Default)]
-pub struct Net { near: Arc<Mutex<HashMap<String, Near>>>, say: Mutex<Option<mpsc::Sender<Option<String>>>> }
+pub struct Net { /** A fixed name on the network, for phones that are to find this computer at whatever address it has. */ pub host: Arc<Mutex<Option<String>>>, near: Arc<Mutex<HashMap<String, Near>>>, say: Mutex<Option<mpsc::Sender<Option<String>>>> }
 impl Net {
     pub fn near(&self) -> Vec<Near> { self.near.lock().unwrap().values().cloned().collect() }
     /// Starts or stops saying our name to the network, for the time a code is on the screen.
@@ -43,19 +43,20 @@ impl Net {
         let (say, heard) = mpsc::channel();
         *self.say.lock().unwrap() = Some(say);
         let near = self.near.clone();
+        let host = self.host.clone();
         let _ = std::thread::Builder::new().name("isle-near".into()).spawn(move || {
             let Ok(daemon) = mdns_sd::ServiceDaemon::new() else { return };
             let Ok(found) = daemon.browse(SERVICE) else { return };
             // A new random name each start, so an old announcement still in someone's cache is not mistaken for this one.
             let me = format!("isle-{}", super::hex(&super::code::random::<6>()));
-            let announce = |open: &Option<String>| {
+            let announce = |open: &Option<String>, host: &Option<String>| {
                 let h = beacon(&fp, day());
                 let mut props = vec![("h", h.as_str())];
                 if let Some(n) = open { props.push(("n", n.as_str())); }
-                if let Ok(i) = mdns_sd::ServiceInfo::new(SERVICE, &me, &format!("{me}.local."), "", port, &props[..]) { let _ = daemon.register(i.enable_addr_auto()); }
+                if let Ok(i) = mdns_sd::ServiceInfo::new(SERVICE, &me, &host.clone().unwrap_or_else(|| format!("{me}.local.")), "", port, &props[..]) { let _ = daemon.register(i.enable_addr_auto()); }
             };
-            let (mut open, mut today) = (None, day());
-            announce(&open);
+            let (mut open, mut today, mut named) = (None, day(), host.lock().unwrap().clone());
+            announce(&open, &named);
             loop {
                 match found.recv_timeout(Duration::from_millis(500)) {
                     Ok(mdns_sd::ServiceEvent::ServiceResolved(i)) => {
@@ -74,8 +75,9 @@ impl Net {
                     Err(_) => {}
                 }
                 let mut again = today != day();
+                { let h = host.lock().unwrap().clone(); if h != named { named = h; again = true; } }
                 loop { match heard.try_recv() { Ok(n) => { again |= n != open; open = n; } Err(mpsc::TryRecvError::Empty) => break, Err(_) => { if let Ok(r) = daemon.shutdown() { let _ = r.recv_timeout(Duration::from_secs(1)); } return; } } }
-                if again { today = day(); announce(&open); }
+                if again { today = day(); announce(&open, &named); }
             }
         });
     }

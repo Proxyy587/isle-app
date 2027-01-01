@@ -132,11 +132,11 @@ async fn met(me: &Arc<Share>, t: &mut Tls, fp: &str, first: Msg) -> Result<(), S
 pub async fn accept(me: Arc<Share>, mut t: Tls, fp: String, from: SocketAddr) {
     let Ok(Ok(first)) = timeout(Duration::from_secs(8), get(&mut t, 8192)).await else { return };
     match first {
-        Msg::Hello { name, boot, addrs, .. } if me.knows(&fp) => {
+        Msg::Hello { name, boot, addrs, v, .. } if me.knows(&fp) => {
             if put(&mut t, &me.hello()).await.is_ok() { let r = routes(addrs, None);
                 // Where it said it listens, at the address it really came from.
                 me.remember(&fp, &name, r.iter().find(|a| a.ip() == from.ip()).copied());
-                line(me, t, fp, boot, r, false).await; }
+                line(me, t, fp, boot, r, false, v).await; }
         }
         Msg::Hello { .. } => { let _ = put(&mut t, &Msg::No { id: String::new(), why: "not connected".into() }).await; }
         Msg::Lane { id, up } => {
@@ -155,16 +155,17 @@ pub async fn call(me: Arc<Share>, fp: String, addrs: Vec<SocketAddr>) {
     let Ok((mut t, _, a)) = race(&me, addrs, Some(fp.clone())).await else { return };
     if put(&mut t, &me.hello()).await.is_err() { return; }
     match timeout(Duration::from_secs(6), get(&mut t, 8192)).await {
-        Ok(Ok(Msg::Hello { name, boot, addrs, .. })) => { me.remember(&fp, &name, Some(a)); line(me, t, fp, boot, routes(addrs, Some(a)), true).await; }
+        Ok(Ok(Msg::Hello { name, boot, addrs, v, .. })) => { me.remember(&fp, &name, Some(a)); line(me, t, fp, boot, routes(addrs, Some(a)), true, v).await; }
         // It forgot us; so do we, rather than knock forever.
         Ok(Ok(Msg::No { .. })) => me.forgotten(&fp),
         _ => {}
     }
 }
-async fn line(me: Arc<Share>, t: Tls, fp: String, boot: String, routes: Vec<SocketAddr>, dialer: bool) {
+async fn line(me: Arc<Share>, t: Tls, fp: String, boot: String, routes: Vec<SocketAddr>, dialer: bool, v: u8) {
     let (mut r, mut w) = tokio::io::split(t);
     let (tx, mut rx) = mpsc::unbounded_channel::<Msg>();
     let Some(turn) = me.arrive(&fp, tx, Carrier::Computer { dialer, routes, boot }) else { let _ = w.shutdown().await; return };
+    me.greeted(&fp, v);
     let write = tokio::spawn(async move {
         loop {
             let m = match timeout(Duration::from_secs(5), rx.recv()).await { Ok(Some(m)) => m, Ok(None) => break, Err(_) => Msg::Ping };
