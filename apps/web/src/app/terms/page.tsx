@@ -1,5 +1,5 @@
 import { about } from "@/lib/seo";
-import { GH, UPDATED } from "@/lib/config";
+import { DOWNLOADS, GH, UPDATED } from "@/lib/config";
 import { Footer, Nav } from "@/components/Chrome";
 
 export const metadata = about({ title: "Terms | Isle", text: "The terms for using Isle and this website: provided as is, with no warranty.", path: "/terms/" });
@@ -19,7 +19,7 @@ export default function Terms() {
           <section className="ld"><h2>Tips</h2><p>Tips through Buy Me a Coffee are voluntary gifts. They do not buy support, features or a license, and they are not refundable by us because we do not handle the payment.</p></section>
           <section className="ld"><h2>Acceptable use</h2><p>Do not use Isle or this website to break the law, to attack other people&rsquo;s systems, or to harm the project.</p></section>
           <section className="ld"><h2>Contributing</h2><p>If you send code, text or art to the project, you agree it can be published as part of Isle.</p></section>
-          <section className="ld"><h2>Changes and contact</h2><p>These terms may change. The version on this page, with its date, is the current one, and continuing to use Isle after a change means you accept it. Questions: <a href={`${GH}/issues`} target="_blank" rel="noopener noreferrer">open an issue on GitHub</a>.</p></section>
+          <section className="ld"><h2>Changes and contact</h2><p>These terms may change. The version on this page, with its date, is the current one, and continuing to use Isle after a change means you accept it. Questions: <a href={`${DOWNLOADS}/issues`} target="_blank" rel="noopener noreferrer">open an issue on GitHub</a>.</p></section>
         </article>
       </div></main>
       <Footer />

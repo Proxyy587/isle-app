@@ -1,4 +1,4 @@
-const repo = () => process.env.GITHUB_REPO || "Proxyy587/isle-app";
+const repo = () => process.env.GITHUB_REPO || "wannabeOSS/isle";
 
 export interface Asset { name: string; downloads: number; size: number; url: string }
 export interface Release { tag: string; published: string; assets: Asset[] }

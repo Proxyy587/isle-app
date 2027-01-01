@@ -1,6 +1,6 @@
 #!/bin/sh
 # Installs or updates Isle on macOS and Linux:   curl -fsSL https://www.isleapp.site/install.sh | sh
-# It takes the newest release from github.com/Proxyy587/isle-app. No sudo. Set ISLE_NO_COUNT=1 to stay out of the download count.
+# It takes the newest release from github.com/wannabeOSS/isle. No sudo. Set ISLE_NO_COUNT=1 to stay out of the download count.
 set -eu
 
 say() { printf '  %s\n' "$*"; }
@@ -15,7 +15,7 @@ main() {
   command -v curl >/dev/null || die "curl is needed"
   tmp=$(mktemp -d)
   trap 'rm -rf "$tmp"' EXIT
-  fetch "${ISLE_FEED:-https://github.com/Proxyy587/isle-app/releases/latest/download/latest.json}" "$tmp/latest.json"
+  fetch "${ISLE_FEED:-https://github.com/wannabeOSS/isle/releases/latest/download/latest.json}" "$tmp/latest.json"
   case "$(uname -s)" in
     Darwin) mac ;;
     Linux) linux ;;

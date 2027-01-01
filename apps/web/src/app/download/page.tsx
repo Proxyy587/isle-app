@@ -16,7 +16,7 @@ export default function Download() {
     <>
       <Nav />
       <main id="top"><div className="wrap">
-        <header className="phead dl"><h1>Get Isle.</h1><p>Free, open source, and it updates itself.</p><GetIt /></header>
+        <header className="phead dl"><h1>Get Isle.</h1><p>Free, and it updates itself.</p><GetIt /></header>
         <section><div className="head"><h2>Every file.</h2></div><Platforms /></section>
         <section><div className="head"><h2>Good to know.</h2></div><div className="know">{MORE.map(([h, p]) => <div key={h}><h3>{h}</h3><p>{p}</p></div>)}</div></section>
       </div></main>

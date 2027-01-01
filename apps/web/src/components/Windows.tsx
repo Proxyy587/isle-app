@@ -1,6 +1,6 @@
 "use client";
 import type { Dispatch, ReactNode, SetStateAction } from "react";
-import { COFFEE_URL, GH } from "@/lib/config";
+import { COFFEE_URL, DOWNLOADS } from "@/lib/config";
 import type { Kind } from "@/lib/feedback";
 import { RELEASES, mb, type Platform, type useRelease } from "@/lib/release";
 import { Feedback } from "./FeedbackForm";
@@ -23,7 +23,7 @@ export default function Windows({ dl, setDl, coffee, setCoffee, fb, setFb, about
                 <li key={p}><span className="pi">{ic}</span><div><b>{name}</b><span>{note}{release ? `, ${mb(release.size[p])}, version ${release.version}` : ""}</span></div>
                   <Button asChild size="sm"><a href={release && release.url[p] ? release.url[p] : RELEASES} {...(release && release.url[p] ? { download: true, onClick: macClicked } : { target: "_blank", rel: "noopener noreferrer" })}>Download</a></Button></li>
               ))}
-              <li><span className="pi">{icons.code}</span><div><b>Source code</b><span>Build it yourself</span></div><Button asChild size="sm" variant="ghost"><a href={GH} target="_blank" rel="noopener noreferrer">GitHub</a></Button></li>
+              <li><span className="pi">{icons.github}</span><div><b>On GitHub</b><span>Every release, and a place to report a problem</span></div><Button asChild size="sm" variant="ghost"><a href={DOWNLOADS} target="_blank" rel="noopener noreferrer">GitHub</a></Button></li>
             </ul>
             <a className="dlg-all" href="/download">All downloads, checksums and install steps</a>
           </div>

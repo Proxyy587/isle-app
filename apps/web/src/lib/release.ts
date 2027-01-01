@@ -1,14 +1,14 @@
 "use client";
 import { useEffect, useState } from "react";
-import { GH, STATS } from "./config";
+import { DOWNLOADS, STATS } from "./config";
 
 /** Installer files of the newest GitHub release, picked by file type so the site never has to know a version number. */
 export type Platform = "mac" | "mac-intel" | "win" | "linux";
 export interface Release { version: string; size: Partial<Record<Platform, number>>; url: Partial<Record<Platform, string>>; extra: { winMsi?: string; deb?: string } }
 
-export const RELEASES = `${GH}/releases/latest`;
-const API = `https://api.github.com/repos/${GH.split("github.com/")[1]}/releases/latest`;
-const KEY = "isle.release.1";
+export const RELEASES = `${DOWNLOADS}/releases/latest`;
+const API = `https://api.github.com/repos/${DOWNLOADS.split("github.com/")[1]}/releases/latest`;
+const KEY = "isle.release.2";
 
 type Asset = { name: string; browser_download_url: string; size: number };
 export function pick(tag: string, assets: Asset[]): Release {

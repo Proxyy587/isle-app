@@ -16,8 +16,8 @@ export const metadata: Metadata = {
   ...about({ title: "Isle: the notch app for Mac, Windows and Linux", text: "Your music, meetings, timers, files and AI agents, one glance away in the notch. For the rest, just say it. Free, with no account.", path: "/" }),
   metadataBase: new URL(SITE),
   applicationName: "Isle",
-  keywords: ["Isle", "notch app", "dynamic island for Mac", "Mac notch", "Dynamic Island for Windows", "Linux", "clipboard history", "timer", "AI agent status", "open source", "Tauri"],
-  authors: [{ name: "Isle contributors", url: "https://github.com/Proxyy587/isle-app" }],
+  keywords: ["Isle", "notch app", "dynamic island for Mac", "Mac notch", "Dynamic Island for Windows", "Linux", "clipboard history", "timer", "AI agent status", "Tauri"],
+  authors: [{ name: "Isle contributors", url: SITE }],
   creator: "Isle contributors",
   robots: { index: true, follow: true, googleBot: { index: true, follow: true, "max-image-preview": "large", "max-snippet": -1 } },
   manifest: "/manifest.webmanifest",
@@ -30,7 +30,7 @@ const JSON_LD = {
   "@context": "https://schema.org",
   "@graph": [
     { "@type": "WebSite", "@id": `${SITE}/#site`, url: SITE, name: "Isle", description: "A small island in your notch, for Mac, Windows and Linux.", inLanguage: "en" },
-    { "@type": "SoftwareApplication", "@id": `${SITE}/#app`, name: "Isle", url: SITE, image: `${SITE}/assets/share/home.png`, description: "Your music, meetings, timers, files and AI agents, one glance away in the notch. For the rest, just say it. Free, with no account.", featureList: ["Music controls and lyrics", "Meetings and reminders", "Timers and deep work", "Clipboard history", "File shelf", "Status of coding agents", "Voice commands"], applicationCategory: "UtilitiesApplication", operatingSystem: "macOS, Windows, Linux", license: "https://opensource.org/license/mit", isAccessibleForFree: true, offers: { "@type": "Offer", price: "0", priceCurrency: "USD" }, downloadUrl: `${SITE}/download/`, codeRepository: "https://github.com/Proxyy587/isle-app" },
+    { "@type": "SoftwareApplication", "@id": `${SITE}/#app`, name: "Isle", url: SITE, image: `${SITE}/assets/share/home.png`, description: "Your music, meetings, timers, files and AI agents, one glance away in the notch. For the rest, just say it. Free, with no account.", featureList: ["Music controls and lyrics", "Meetings and reminders", "Timers and deep work", "Clipboard history", "File shelf", "Status of coding agents", "Voice commands"], applicationCategory: "UtilitiesApplication", operatingSystem: "macOS, Windows, Linux", license: "https://opensource.org/license/mit", isAccessibleForFree: true, offers: { "@type": "Offer", price: "0", priceCurrency: "USD" }, downloadUrl: `${SITE}/download/`, codeRepository: "https://github.com/wannabeOSS/isle" },
   ],
 };
 

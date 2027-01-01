@@ -6,7 +6,7 @@ import { Pointer } from "./Island";
 import { Land } from "./Land";
 import { useSite } from "./Site";
 import { Button } from "./ui/button";
-import { GH, SITE } from "@/lib/config";
+import { DOWNLOADS, SITE } from "@/lib/config";
 
 export const Version = () => { const r = useRelease(); return <>{r ? `Version ${r.version}` : "Latest version"}</>; };
 
@@ -104,7 +104,7 @@ export function Platforms() {
             <Button asChild size="sm" variant={p === me ? "default" : "ghost"}><a href={url ?? RELEASES} {...(url ? { download: true } : { target: "_blank", rel: "noopener noreferrer" })}>Download</a></Button></div>
         );
       })}
-      <div className="port rv in"><span className="pi2">{icons.code}</span><div><h3>Source</h3><p>Read it, build it, or open an issue.</p></div><Button asChild variant="ghost" size="sm"><a href={GH} target="_blank" rel="noopener noreferrer">GitHub</a></Button></div>
+      <div className="port rv in"><span className="pi2">{icons.github}</span><div><h3>On GitHub</h3><p>Every release, and a place to report a problem.</p></div><Button asChild variant="ghost" size="sm"><a href={DOWNLOADS} target="_blank" rel="noopener noreferrer">GitHub</a></Button></div>
     </div>
   );
 }

@@ -1,5 +1,5 @@
 import { about } from "@/lib/seo";
-import { GH } from "@/lib/config";
+import { DOWNLOADS } from "@/lib/config";
 import { Footer, Nav } from "@/components/Chrome";
 
 export const metadata = about({ title: "Privacy | Isle", text: "What Isle keeps on your computer, what it sends and when, and what this website does. There is no account.", path: "/privacy/" });
@@ -18,7 +18,7 @@ export default function Privacy() {
           <section className="ld"><h2>Buying a coffee</h2><p>Isle is free. Tips go through Buy Me a Coffee, which handles payment and your details. We never see your card and a tip never unlocks anything.</p></section>
           <section className="ld"><h2>Your choices</h2><p>You can switch off update checks in Settings, turn lyrics off, turn voice off or use it without a model, take back any permission in your system settings, leave anonymous usage off (or switch it off again), clear clipboard history, and quit or uninstall at any time. Apart from feedback you sent us, we hold none of your data. To have feedback deleted, open an issue on GitHub and say roughly when you sent it, without repeating anything private.</p></section>
           <section className="ld"><h2>Children</h2><p>Isle is a general utility and is not aimed at children. We do not knowingly collect anything from children.</p></section>
-          <section className="ld"><h2>Changes and contact</h2><p>If this changes, the new version is posted here with a new date, and changes to what the app sends are listed in the release notes. Questions: <a href={`${GH}/issues`} target="_blank" rel="noopener noreferrer">open an issue on GitHub</a>.</p></section>
+          <section className="ld"><h2>Changes and contact</h2><p>If this changes, the new version is posted here with a new date, and changes to what the app sends are listed in the release notes. Questions: <a href={`${DOWNLOADS}/issues`} target="_blank" rel="noopener noreferrer">open an issue on GitHub</a>.</p></section>
         </article>
       </div></main>
       <Footer />

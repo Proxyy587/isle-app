@@ -1,6 +1,6 @@
 import { about } from "@/lib/seo";
 import { Footer, Nav } from "@/components/Chrome";
-import { GH } from "@/lib/config";
+import { DOWNLOADS } from "@/lib/config";
 import { longDate, spans, type Release } from "@/lib/changelog";
 import { loadChangelog } from "@/lib/changelog-file";
 
@@ -37,7 +37,7 @@ export default function Changelog() {
         <div className="cl-body">
           <nav className="cl-toc" aria-label="Releases"><ul>{rels.map((r) => <li key={r.id}><a href={`#${r.id}`}>{r.unreleased ? "Unreleased" : r.name}</a></li>)}</ul></nav>
           <div className="cl-list">
-            {rels.length ? rels.map((r) => <Rel key={r.id} r={r} />) : <p className="lead">No releases are listed yet. See <a href={`${GH}/releases`} target="_blank" rel="noopener noreferrer">GitHub releases</a>.</p>}
+            {rels.length ? rels.map((r) => <Rel key={r.id} r={r} />) : <p className="lead">No releases are listed yet. See <a href={`${DOWNLOADS}/releases`} target="_blank" rel="noopener noreferrer">GitHub releases</a>.</p>}
           </div>
         </div>
       </div></main>

@@ -2,6 +2,8 @@
 export const SITE = (process.env.NEXT_PUBLIC_SITE_URL ?? "https://www.isleapp.site").replace(/\/$/, "");
 export const UPDATED = "17 December 2026";
 export const GH = "https://github.com/Proxyy587/isle-app";
+/** The public repository that holds every release and nothing else. The code is in GH, which visitors cannot open. */
+export const DOWNLOADS = "https://github.com/wannabeOSS/isle";
 
 export const COFFEE_URL = "https://buymeacoffee.com/proxyy";
 export const MAC_ZIP = "/downloads/Isle-mac.zip";

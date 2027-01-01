@@ -1,11 +1,11 @@
 # Installs or updates Isle on Windows. In PowerShell:   irm https://www.isleapp.site/install.ps1 | iex
-# It takes the newest release from github.com/Proxyy587/isle-app. No administrator rights. Set $env:ISLE_NO_COUNT=1 to stay out of the download count.
+# It takes the newest release from github.com/wannabeOSS/isle. No administrator rights. Set $env:ISLE_NO_COUNT=1 to stay out of the download count.
 & {
   $ErrorActionPreference = 'Stop'
   $ProgressPreference = 'SilentlyContinue'   # the progress bar makes downloads many times slower
   [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
 
-  $feed = 'https://github.com/Proxyy587/isle-app/releases/latest/download/latest.json'
+  $feed = 'https://github.com/wannabeOSS/isle/releases/latest/download/latest.json'
   $raw = (Invoke-WebRequest $feed -UseBasicParsing).Content
   if ($raw -is [byte[]]) { $raw = [Text.Encoding]::UTF8.GetString($raw) }
   $url = ($raw | ConvertFrom-Json).platforms.'windows-x86_64-nsis'.url
