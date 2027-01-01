@@ -14,7 +14,7 @@ export function shareDemo(demo: boolean): ShareLink {
   const add = (peer: SharePeer, incoming: boolean, title: string, files: number, total: number): Transfer => { const t: Transfer = { id: `t${++n}`, peer: peer.id, from: peer.name, phone: peer.phone, incoming, title, files, done: 0, total, bps: 0, state: "wait", why: "", paths: incoming ? [`${v.folder}/${title}`] : [], at: Date.now(), text: null, paused: false }; v.transfers.unshift(t); return t; };
   const find = (id: string) => v.transfers.find((t) => t.id === id);
   return {
-    view: async () => structuredClone(v), onView(cb) { subs.push(cb); },
+    view: async () => structuredClone(v), onGiven() {}, onView(cb) { subs.push(cb); },
     async invite(own) {
       if (demo && !begun) { begun = true; setTimeout(() => { if (!v.peers.includes(phone)) v.peers.unshift(phone); tell(); setTimeout(() => { const t = add(phone, true, "Goa trip.mov", 1, 4.8e8); if (v.ask) { t.state = "ask"; tell(); } else run(t); }, 1500); }, 4000); }
       return { url: "https://www.isleapp.site/s/#demo", qr: SAMPLE, code: "482 913", addr: "192.168.1.20", own };

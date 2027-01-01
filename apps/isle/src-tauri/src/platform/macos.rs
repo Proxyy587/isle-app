@@ -10,6 +10,10 @@ pub mod beat;
 #[path = "covers_macos.rs"]
 mod covers;
 
+/// "Send with Isle" in Finder.
+#[path = "services_macos.rs"]
+mod services;
+
 #[path = "watch_macos.rs"]
 mod watch;
 
@@ -39,6 +43,7 @@ pub fn prepare_app(app: &AppHandle) {
     watch::start(app);
     glances::start(app);
     calendar::start(app);
+    services::start(app);
 }
 
 pub fn configure_window(win: &WebviewWindow) {

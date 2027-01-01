@@ -73,7 +73,7 @@ bridge.onUpdate((u) => island.showUpdate(u));
 /** Files can be dropped only while a Shelf is on one of the screens. */
 const hasShelf = () => !!findScreen(screens.all(), "shelf");
 startShelf((n) => island.toast(n === 1 ? "Added to shelf" : `${n} files added`));
-shareShelf(hasShelf); startShare(island.ctx, shareInView);
+shareShelf(hasShelf); startShare(island.ctx, shareInView, () => island.reveal("w:share"));
 startAgents((waiting, running) => { const n = running + waiting; island.ctx.live("agents", n > 0, waiting ? `${waiting} waiting` : `${running} working`); }, () => island.ctx.isOpen());
 setScanning(settings.agentScan);
 onAgentAsk((a) => island.showAsk(a));

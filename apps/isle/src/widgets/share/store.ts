@@ -55,21 +55,30 @@ export const share = {
   },
 };
 
-/** Once, at the start: listen, and say in the closed notch what is on its way and what came. `here`: Share is in view. */
-export function startShare(ctx: PageCtx, here: () => boolean) {
+/** Once, at the start: listen, and say in the closed notch what is on its way and what came. `here`: Share is in view. `open`:
+ * opens the notch there. */
+export function startShare(ctx: PageCtx, here: () => boolean, open: () => void) {
   said = (t) => ctx.toast(t);
   heard = (v) => {
     const m = moving(v), wants = v.transfers.find((t) => t.state === "ask"); ctx.live("share", !!m || !!wants, wants ? "ask" : m ? `${m.incoming ? "in" : "out"} ${m.percent}` : "");
     if (v.ask !== ctx.settings.shareAsk) bridge.share.ask(ctx.settings.shareAsk);
-    if (before && !here()) for (const p of v.peers) if (p.phone && p.kept && !before.peers.some((q) => q.id === p.id)) ctx.glance?.({ id: "share", icon: "phone", label: p.name, value: "Connected", text: `${p.name} stays connected until you end it`, tone: "ok", ms: 4500, loud: true, press: () => ctx.goto("w:share") });
+    if (before && !here()) for (const p of v.peers) if (p.phone && p.kept && !before.peers.some((q) => q.id === p.id)) ctx.glance?.({ id: "share", icon: "phone", label: p.name, value: "Connected", text: `${p.name} stays connected until you end it`, tone: "ok", ms: 4500, loud: true, press: () => open() });
     for (const t of news(before, v)) {
       if (here()) continue;
       if (t.text != null) { const say = t.text; if (t.state === "done" && t.incoming) ctx.glance?.({ id: "share", icon: "message", label: t.from.split(" ")[0], value: isLink(say) ? "Open link" : "Copy", text: t.title, tone: "ok", ms: 7000, loud: true, press: () => use(say) }); continue; } const what = t.files === 1 ? "1 file" : `${t.files} files`;
-      if (t.state === "ask") ctx.glance?.({ id: "share", icon: "receive", label: t.from.split(" ")[0], value: "Accept?", text: `${t.from} wants to send ${what}, ${bytes(t.total)}`, ms: 8000, loud: true, press: () => ctx.goto("share") });
-      else if (t.state === "done") ctx.glance?.({ id: "share", icon: t.incoming ? "receive" : "send", label: what, value: t.incoming ? "Received" : "Sent", text: t.incoming ? `Received ${what} from ${t.from}` : `Sent ${what} to ${t.from}`, tone: "ok", ms: 4500, loud: true, press: () => { const p = t.incoming && t.paths[0]; if (p) bridge.reveal(p); else ctx.goto("share"); } });
-      else ctx.glance?.({ id: "share", icon: "alert", label: t.incoming ? "Not received" : "Not sent", value: "!", text: t.why || "The files did not get through", tone: "warn", ms: 4500, loud: true, press: () => ctx.goto("share") });
+      if (t.state === "ask") ctx.glance?.({ id: "share", icon: "receive", label: t.from.split(" ")[0], value: "Accept?", text: `${t.from} wants to send ${what}, ${bytes(t.total)}`, ms: 8000, loud: true, press: () => open() });
+      else if (t.state === "done") ctx.glance?.({ id: "share", icon: t.incoming ? "receive" : "send", label: what, value: t.incoming ? "Received" : "Sent", text: t.incoming ? `Received ${what} from ${t.from}` : `Sent ${what} to ${t.from}`, tone: "ok", ms: 4500, loud: true, press: () => { const p = t.incoming && t.paths[0]; if (p) bridge.reveal(p); else open(); } });
+      else ctx.glance?.({ id: "share", icon: "alert", label: t.incoming ? "Not received" : "Not sent", value: "!", text: t.why || "The files did not get through", tone: "warn", ms: 4500, loud: true, press: () => open() });
     }
     before = v;
   };
   bridge.share.onView(take);
+  // "Send with Isle" in Finder: to the one device there is, or to the one that is chosen now.
+  bridge.share.onGiven(async (paths) => {
+    if (!view) try { take(await bridge.share.view()); } catch { /* said when Share opens */ }
+    const to = share.to(), what = paths.length === 1 ? paths[0]!.split(/[\\/]/).filter(Boolean).pop()! : `${paths.length} files`;
+    if (to.length !== 1) { share.setReady(paths); open(); return; }
+    ctx.glance?.({ id: "share", icon: "send", label: to[0]!.name, value: "Sending", text: `${what} to ${to[0]!.name}`, tone: "ok", ms: 2500, loud: true, press: () => open() });
+    void send(to[0]!.id, paths);
+  });
 }

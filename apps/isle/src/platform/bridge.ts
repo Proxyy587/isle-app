@@ -111,6 +111,8 @@ export interface ShareLink {
   /** To a device that is away it goes as soon as that is back, however long it takes. */
   send(peer: string, paths: string[]): Promise<void>;
   text(peer: string, text: string): Promise<void>;
+  /** Files handed over by the system: "Send with Isle" in Finder. Also those from before the page was there. */
+  onGiven(cb: (paths: string[]) => void): void;
   answer(id: string, yes: boolean): void;
   stop(id: string): void;
   clear(): void;
@@ -495,6 +497,7 @@ function tauriBridge(): Bridge {
       view: () => call<ShareView>("share_view"), onView(cb) { import("@tauri-apps/api/event").then(({ listen }) => listen<ShareView>("isle://share", (e) => cb(e.payload))); },
       invite: (own) => call<ShareTicket>("share_invite", { own }), close() { call("share_close").catch(() => {}); },
       enter: (text, which) => call("share_enter", { text, which: which ?? null }), send: (peer, paths) => call<void>("share_send", { peer, paths }), text: (peer, text) => call<void>("share_text", { peer, text }),
+      onGiven(cb) { const ask = () => void call<string[]>("share_given").then((p) => { if (p.length) cb(p); }).catch(() => {}); import("@tauri-apps/api/event").then(({ listen }) => listen("isle://given", ask)).then(ask); },
       answer(id, yes) { call("share_answer", { id, yes }).catch(() => {}); }, stop(id) { call("share_stop", { id }).catch(() => {}); }, clear() { call("share_clear").catch(() => {}); },
       forget(id) { call("share_forget", { id }).catch(() => {}); }, ask(on) { call("share_ask", { on }).catch(() => {}); },
     },

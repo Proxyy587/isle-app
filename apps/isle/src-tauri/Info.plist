@@ -24,6 +24,26 @@
   <string>Isle asks Spotify and Music what is playing so it can show the track and its controls, and Finder which files you have selected when you say “this file”. It empties the Trash only when you ask.</string>
 	<key>NSLocalNetworkUsageDescription</key>
 	<string>Isle sends files straight between this Mac and your phone or other computers on the same network.</string>
+	<key>NSServices</key>
+	<array>
+		<dict>
+			<key>NSMenuItem</key>
+			<dict>
+				<key>default</key>
+				<string>Send with Isle</string>
+			</dict>
+			<key>NSMessage</key>
+			<string>sendFiles</string>
+			<key>NSPortName</key>
+			<string>Isle</string>
+			<key>NSSendFileTypes</key>
+			<array>
+				<string>public.item</string>
+			</array>
+			<key>NSRequiredContext</key>
+			<dict/>
+		</dict>
+	</array>
 	<key>NSBonjourServices</key>
 	<array>
 		<string>_isle-share._tcp</string>
