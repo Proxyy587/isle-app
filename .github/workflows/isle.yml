@@ -5,11 +5,14 @@ name: isle
 on:
   push: { paths: ["apps/isle/**", ".github/workflows/isle.yml"] }
   pull_request: { paths: ["apps/isle/**"] }
+  workflow_dispatch:
 jobs:
   build:
     strategy:
       fail-fast: false
-      matrix: { os: [macos-15-intel, windows-latest, ubuntu-22.04] }
+      # A private repository pays for its build minutes, a Mac minute ten times over, and a release builds for every system anyway.
+      # So a push is checked on Linux alone; "Run workflow" on GitHub, or a pull request, checks all three.
+      matrix: { os: "${{ fromJSON(github.event_name == 'push' && '[\"ubuntu-22.04\"]' || '[\"macos-15-intel\",\"windows-latest\",\"ubuntu-22.04\"]') }}" }
     runs-on: ${{ matrix.os }}
     defaults: { run: { working-directory: apps/isle } }
     steps:
