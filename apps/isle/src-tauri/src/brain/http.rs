@@ -202,9 +202,12 @@ fn fetch(t: &Target, cfg: &str, longest: u32) -> Result<(u16, Value), String> {
 }
 
 /// Hand a JSON text to a web address, and give back only the status. `longest`: seconds for all of it.
-pub fn post_json(url: &str, body: &str, longest: u32) -> Result<u16, String> {
-    let file = Temp::new("json", body.as_bytes())?;
-    let cfg = opt("url", url) + &opt("header", "Content-Type: application/json") + &opt("user-agent", "Isle (notch app)") + "location\n" + &opt("data-binary", &format!("@{}", file.name()));
+pub fn post_json(url: &str, body: &str, longest: u32) -> Result<u16, String> { post(url, &["Content-Type: application/json"], "json", body.as_bytes(), longest, "location\n") }
+/// The same for anything else, with headers of its own. It is not sent on to another address.
+pub fn post_bytes(url: &str, headers: &[&str], body: &[u8], longest: u32) -> Result<u16, String> { post(url, headers, "bin", body, longest, "") }
+fn post(url: &str, headers: &[&str], ext: &str, body: &[u8], longest: u32, more: &str) -> Result<u16, String> {
+    let file = Temp::new(ext, body)?;
+    let cfg = opt("url", url) + &headers.iter().map(|h| opt("header", h)).collect::<String>() + &opt("user-agent", "Isle (notch app)") + more + &opt("data-binary", &format!("@{}", file.name()));
     let (me, pipe) = curl(&cfg, longest, 30, None)?;
     let mut text = Vec::new();
     let _ = pipe.take(1 << 20).read_to_end(&mut text);

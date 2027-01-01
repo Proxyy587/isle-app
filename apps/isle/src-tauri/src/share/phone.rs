@@ -87,9 +87,8 @@ async fn web(me: Arc<Share>, c: quinn::Connection) {
     let write = async { while let Some(m) = said.recv().await { let bye = matches!(m, Msg::Bye | Msg::Moved); if put(&mut tx, &m).await.is_err() { break; } if bye { let _ = tx.finish(); let _ = timeout(Duration::from_secs(2), tx.stopped()).await; break; } } };
     let read = async { while let Ok(m) = get(&mut rx, MAX_MSG).await { match m { Msg::Bye => break, _ if !me.here(&id, turn) => break, Msg::Ping => { me.say(&id, Msg::Ping); } m => me.hear(&id, m) } } };
     let pieces = async { while let Some(x) = s.next().await { if let h3::Stream::One(r) = x { let (me, id) = (me.clone(), id.clone()); tokio::spawn(async move { piece(me, &id, r).await }); } } };
-    tokio::select! { _ = write => {} _ = read => {} _ = pieces => {} _ = c.closed() => {} }
+    tokio::select! { _ = write => {} _ = read => {} _ = pieces => {} _ = h3::Session::closed(request) => {} _ = c.closed() => {} }
     me.leave(&id, turn);
-    drop(request);
     c.close(0u32.into(), b"");
 }
 /// One piece from a phone: batch, number, length, bytes, on a stream of its own.

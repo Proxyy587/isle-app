@@ -94,7 +94,7 @@ export interface ShelfLink {
 
 /** Sharing files with phones and other computers (src-tauri/src/share). `state`: "ask" waits for a yes, "wait" for the other side. */
 /** `kept`: connected until somebody ends it, also while it is away. `hold`: the phone takes nothing for now. */
-export interface SharePeer { id: string; name: string; phone: boolean; online: boolean; kept: boolean; hold: boolean; seen: number }
+export interface SharePeer { id: string; name: string; phone: boolean; online: boolean; kept: boolean; hold: boolean; /** Receives although its page is closed. */ wakes: boolean; seen: number }
 export interface Transfer { id: string; peer: string; from: string; phone: boolean; incoming: boolean; title: string; files: number; done: number; total: number; bps: number; state: "ask" | "wait" | "active" | "done" | "failed" | "stopped"; why: string; paths: string[]; at: number; /** Words or a link instead of files. */ text: string | null; /** Put on hold by the phone. */ paused: boolean }
 export interface ShareView { name: string; folder: string; ask: boolean; peers: SharePeer[]; transfers: Transfer[]; /** Changes when the QR or the code did. */ invite: number }
 /** `qr`: rows of 0 and 1. `own`: the phone opens the page from this computer, not from the website. */

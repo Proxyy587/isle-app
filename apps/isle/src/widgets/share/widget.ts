@@ -25,9 +25,9 @@ const names = (paths: string[]) => (paths.length === 1 ? paths[0]!.split(/[\\/]/
 
 const peerRow = () => div("shr-peer", `<button type="button" class="shr-pickme"><span class="shr-ic"></span><span class="shr-t"><b></b><small></small></span></button><button type="button" class="chip sm pri" data-to></button><button type="button" class="ibtn" data-forget>${icons.x}</button><button type="button" class="chip sm shr-sure" data-sure></button>`);
 function fillPeer(el: HTMLElement, p: SharePeer, now: { waiting: number; chosen: boolean; sure: boolean }) {
-  html(el.querySelector(".shr-ic")!, glyph(p.phone ? "phone" : "computer")); text(el.querySelector("b")!, p.name); el.classList.toggle("off", !p.online);
+  html(el.querySelector(".shr-ic")!, glyph(p.phone ? "phone" : "computer")); text(el.querySelector("b")!, p.name); el.classList.toggle("off", !p.online && !p.wakes);
   text(el.querySelector("small")!, status(p, now.waiting)); el.classList.toggle("on", now.chosen); el.classList.toggle("sure", now.sure);
-  const b = el.querySelector<HTMLButtonElement>("[data-to]")!; text(b, share.ready.length ? "Send here" : "Send files"); b.hidden = !p.online && !p.kept; b.title = p.online ? "" : `Goes when ${p.name} is near`; text(el.querySelector("[data-sure]")!, p.online || p.kept ? "Disconnect" : "Remove");
+  const b = el.querySelector<HTMLButtonElement>("[data-to]")!; text(b, share.ready.length ? "Send here" : "Send files"); b.hidden = !p.online && !p.kept; b.title = p.online || p.wakes ? "" : `Goes when ${p.name} is near`; text(el.querySelector("[data-sure]")!, p.online || p.kept ? "Disconnect" : "Remove");
   const x = el.querySelector<HTMLElement>("[data-forget]")!; x.title = p.online || p.kept ? "Disconnect" : "Remove"; x.setAttribute("aria-label", `${x.title} ${p.name}`);
 }
 const moveRow = () => div("shr-move", `<span class="shr-ic"></span><span class="shr-t"><b></b><small class="tnum"></small></span><span class="shr-do"></span><div class="meter"><i></i></div>`);
@@ -151,7 +151,7 @@ interface Target { id: string; name: string; away?: boolean; icon: "phone" | "co
 interface Board { el: HTMLElement; live(): boolean; over(at: [number, number] | null): void; dropped(paths: string[], at: [number, number]): boolean }
 const boards = new Set<Board>();
 let shelf: () => boolean = () => false;
-const targets = (): Target[] => { const p = share.to().slice(0, 5).map((x) => ({ id: x.id, name: x.name, away: !x.online, icon: x.phone ? "phone" as const : "computer" as const })); return p.length && shelf() ? [...p, { id: "shelf", name: "Keep on Shelf", icon: "shelf" }] : p; };
+const targets = (): Target[] => { const p = share.to().slice(0, 5).map((x) => ({ id: x.id, name: x.name, away: !x.online && !x.wakes, icon: x.phone ? "phone" as const : "computer" as const })); return p.length && shelf() ? [...p, { id: "shelf", name: "Keep on Shelf", icon: "shelf" }] : p; };
 const front = () => [...boards].find((b) => b.live());
 /** Share is what somebody is looking at. */
 export const shareInView = () => !!front();

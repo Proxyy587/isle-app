@@ -82,6 +82,13 @@ impl Session {
         s.write_all(&h).await.ok()?; Some(s)
     }
     pub fn connection(&self) -> &Connection { &self.conn }
+    /// Returns when the page let go of the session. A browser keeps the connection below it for a while, in case another page
+    /// wants it, so that one says nothing about whether anybody is there.
+    pub async fn closed(mut request: RecvStream) {
+        let mut b = [0u8; 256];
+        while let Ok(Some(_)) = request.read(&mut b).await {}
+        tokio::time::sleep(Duration::from_millis(150)).await; // the last words, on a stream of their own, are still heard
+    }
 }
 
 /// Finds the session's streams among everything the browser opens. Each one is looked at on its own: a browser also opens

@@ -34,9 +34,10 @@ test("files let go go to the place they are over, else the nearest", () => {
   expect([nearest([50, 50], p), nearest([150, 50], p), nearest([500, 300], p), nearest([5, 5], [])]).toEqual([0, 1, 1, -1]);
 });
 test("a remembered device can be sent to while it is away, and who is here comes first", () => {
-  const p = (id: string, online: boolean, kept: boolean, seen = 0) => ({ id, name: id, phone: true, online, kept, hold: false, seen });
+  const p = (id: string, online: boolean, kept: boolean, seen = 0) => ({ id, name: id, phone: true, online, kept, hold: false, wakes: false, seen });
   expect(reachable([p("visitor gone", false, false), p("old", false, true, 1), p("new", false, true, 2), p("here", true, false)]).map((x) => x.id)).toEqual(["here", "new", "old"]);
   expect([status(p("a", true, true), 0), status(p("a", false, true), 0), status(p("a", false, true), 3), status(p("a", false, false), 0), status({ ...p("a", true, true), hold: true }, 2)]).toEqual(["Connected", "Not nearby", "Away · 3 waiting", "Page closed", "Receiving is paused · 2 waiting"]);
+  expect([status({ ...p("a", false, true), wakes: true }, 0), status({ ...p("a", false, true), wakes: true }, 1)]).toEqual(["Ready, also while closed", "Away · 1 waiting"]);
   expect([isLink("https://a.b/c "), isLink("see https://a.b"), isLink("file:///etc"), isLink("javascript:1")]).toEqual([true, false, false, false]);
 });
 test("the website has the very page the app carries, with the mark the app looks for", async () => {

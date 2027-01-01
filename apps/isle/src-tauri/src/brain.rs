@@ -10,7 +10,7 @@ use std::time::{Duration, Instant};
 use tauri::{AppHandle, Emitter};
 
 mod claude;
-mod http;
+pub(crate) mod http;
 pub use http::post_json;
 pub use parse::unbase64;
 pub mod links;

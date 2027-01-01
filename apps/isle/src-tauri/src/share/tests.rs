@@ -246,7 +246,7 @@ async fn live() {
             }
         }
         let v = a.view();
-        let now = serde_json::to_string(&serde_json::json!({ "peers": v.peers.iter().map(|p| (p.name.clone(), p.online, p.kept, p.hold)).collect::<Vec<_>>(), "moves": v.transfers.iter().map(|t| format!("{} {} {}{} {}/{} {:.0} MB/s {}", if t.incoming { "in" } else { "out" }, t.text.as_deref().unwrap_or(&t.title), t.state, if t.paused { "(paused)" } else { "" }, t.done, t.total, t.bps / 1e6, t.why)).collect::<Vec<_>>() })).unwrap();
+        let now = serde_json::to_string(&serde_json::json!({ "peers": v.peers.iter().map(|p| (p.name.clone(), p.online, p.kept, p.hold, p.wakes)).collect::<Vec<_>>(), "moves": v.transfers.iter().map(|t| format!("{} {} {}{} {}/{} {:.0} MB/s {}", if t.incoming { "in" } else { "out" }, t.text.as_deref().unwrap_or(&t.title), t.state, if t.paused { "(paused)" } else { "" }, t.done, t.total, t.bps / 1e6, t.why)).collect::<Vec<_>>() })).unwrap();
         if now != last { println!("{now}"); last = now; }
     }
 }
@@ -348,4 +348,63 @@ async fn computers_send_words_and_wait_for_each_other_too() {
     until("arrived", 10, || state(&a) == ["done"] && state(&b) == ["done"]).await;
     assert_eq!(b.view().transfers[0].text.as_deref(), Some("over there"));
     assert!(a.text(&b.ident.fp, "  ").is_err() && a.text("nobody", "x").is_err() && a.text(&b.ident.fp, &"x".repeat(MAX_TEXT + 1)).is_err());
+}
+
+// ---- waking a phone whose page is closed ----
+
+fn a_phones_keys() -> (ring::agreement::EphemeralPrivateKey, push::Wake) {
+    use ring::signature::KeyPair;
+    let rng = ring::rand::SystemRandom::new();
+    let mine = ring::agreement::EphemeralPrivateKey::generate(&ring::agreement::ECDH_P256, &rng).unwrap();
+    let doc = ring::signature::EcdsaKeyPair::generate_pkcs8(&ring::signature::ECDSA_P256_SHA256_FIXED_SIGNING, &rng).unwrap();
+    let pair = ring::signature::EcdsaKeyPair::from_pkcs8(&ring::signature::ECDSA_P256_SHA256_FIXED_SIGNING, doc.as_ref(), &rng).unwrap();
+    let w = push::Wake { to: "https://fcm.googleapis.com/fcm/send/abc:def".into(), key: base64(mine.compute_public_key().unwrap().as_ref()), auth: base64(&[7; 16]), sign: base64(&doc.as_ref()[36..68]), public: base64(pair.public_key().as_ref()) };
+    (mine, w)
+}
+#[test]
+fn what_wakes_a_phone_can_only_be_read_there() {
+    let (mine, w) = a_phones_keys();
+    assert!(w.valid());
+    let sealed = push::seal(&unbase64(&w.key).unwrap(), &[7; 16], b"Dinner at 8?").unwrap();
+    assert!(!sealed.windows(6).any(|x| x == b"Dinner"));
+    let (salt, ours, body) = (&sealed[..16], &sealed[21..86], &sealed[86..]);
+    let (key, nonce) = ring::agreement::agree_ephemeral(mine, &ring::agreement::UnparsedPublicKey::new(&ring::agreement::ECDH_P256, ours), |s| push::keys(s, &[7; 16], &unbase64(&w.key).unwrap(), ours, salt)).unwrap();
+    let mut d = body.to_vec();
+    let open = ring::aead::LessSafeKey::new(ring::aead::UnboundKey::new(&ring::aead::AES_128_GCM, &key).unwrap());
+    assert_eq!(open.open_in_place(ring::aead::Nonce::assume_unique_for_key(nonce), ring::aead::Aad::empty(), &mut d).unwrap(), b"Dinner at 8?\x02");
+}
+#[test]
+fn only_a_notification_service_is_called() {
+    let (_, w) = a_phones_keys();
+    for to in ["http://fcm.googleapis.com/x", "https://fcm.googleapis.com.evil.example/x", "https://192.168.1.1/x", "https://evil.example/.push.apple.com/", "https://me@fcm.googleapis.com/x", "https://evil.example#.google.com/x", "https://googleapis.com/x", "https://fcm.googleapis.com:8443/x", "https://fcm.googleapis.com/a b", ""] { assert!(!push::Wake { to: to.into(), ..w.clone() }.valid(), "{to}"); }
+    for to in ["https://web.push.apple.com/QH", "https://updates.push.services.mozilla.com/wpush/v2/g"] { assert!(push::Wake { to: to.into(), ..w.clone() }.valid(), "{to}"); }
+    assert!(!push::Wake { public: base64(&[4; 65]), ..w.clone() }.valid());
+}
+#[tokio::test(flavor = "multi_thread")]
+async fn a_phone_is_woken_for_what_waits_and_then_left_alone() {
+    let a = pc("a").await;
+    if a.invite(false).is_err() { return }
+    let (id, token) = a.greet(&scanned(&a), "Pixel", true, 2).unwrap();
+    let w = a_phones_keys().1;
+    a.hear(&id, Msg::Wake { at: Some(push::Wake { to: "https://evil.example/x".into(), ..w.clone() }) }); assert!(!a.view().peers[0].wakes);
+    a.hear(&id, Msg::Wake { at: Some(w.clone()) }); assert!(a.view().peers[0].wakes);
+    assert!(again(&a).await.view().peers[0].wakes);
+    let batch = a.wait(&id, vec![], Some("hi".into())).unwrap();
+    { let mut s = a.st(); a.row(&mut s, false, &id, &batch, &[], 0, "wait", Some("hi")); }
+    let said = |b: &str, q: bool| a.call(&id, b, q).map(|x| serde_json::from_str::<serde_json::Value>(&x.1).unwrap());
+    let m = said(&batch, false).unwrap(); assert_eq!((m["text"].as_str(), m["pc"].as_str()), (Some("hi"), Some(&a.ident.fp[..16])));
+    // Too long to go along: only its first line, and the phone fetches the rest.
+    let long = format!("First line\n{}", "x".repeat(9000)); let l = a.wait(&id, vec![], Some(long.clone())).unwrap();
+    { let mut s = a.st(); a.row(&mut s, false, &id, &l, &[], 0, "wait", Some(&long)); }
+    let m = said(&l, false).unwrap(); assert!(m["text"].is_null() && m["title"] == "First line" && m.to_string().len() < push::MAX);
+    // Files: once, and again only when more of them arrived, or now and then without a sound.
+    let f = a.wait(&id, vec!["x".into()], None).unwrap();
+    { let mut s = a.st(); a.row(&mut s, false, &id, &f, &[Item { n: "film.mov".into(), s: 9, m: 0 }], 9, "wait", None); }
+    let m = said(&f, false).unwrap(); assert_eq!((m["title"].as_str(), m["total"].as_u64(), m["quiet"].as_bool()), (Some("film.mov"), Some(9), Some(false)));
+    assert!(said(&f, false).is_none()); assert_eq!(said(&f, true).unwrap()["quiet"], true);
+    // Receiving is paused: words still go, files do not.
+    a.hear(&id, Msg::Hold { on: true }); assert!(said(&f, true).is_none() && said(&batch, false).is_some());
+    // It is here, and has it.
+    a.hear(&id, Msg::Got { id: batch.clone() }); assert!(said(&batch, false).is_none());
+    a.hear(&id, Msg::Wake { at: None }); assert!(!a.view().peers[0].wakes); let _ = token;
 }

@@ -1,6 +1,7 @@
 //! Sharing files with the devices around you (docs/isle/share.md). A phone scans a QR and its browser talks straight to this
 //! computer (phone.rs); another computer types a code and is remembered (link.rs). Both say the same few things to each other
-//! (Msg), and both carry the same numbered pieces (batch.rs). Nothing ever goes through a server.
+//! (Msg), and both carry the same numbered pieces (batch.rs). No file ever goes
+//! through a server. Only the nudge that wakes a phone does, and it is encrypted (push.rs).
 mod batch;
 pub(crate) mod code;
 mod h3;
@@ -8,6 +9,7 @@ mod keys;
 mod link;
 mod net;
 mod phone;
+mod push;
 #[cfg(test)]
 mod tests;
 
@@ -39,6 +41,8 @@ const MAX_TEXT: usize = 400_000;
 /// Things waiting for one device, and how many that are over are remembered.
 const MAX_WAITING: usize = 500;
 const PAST: usize = 30;
+/// How long until a phone that could not come is woken for the same files again.
+const KNOCKS: [Duration; 8] = [Duration::from_secs(300), Duration::from_secs(900), Duration::from_secs(3600), Duration::from_secs(3 * 3600), Duration::from_secs(6 * 3600), Duration::from_secs(12 * 3600), Duration::from_secs(24 * 3600), Duration::from_secs(48 * 3600)];
 
 pub(crate) fn now() -> u64 { std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0) }
 fn hex(b: &[u8]) -> String { b.iter().map(|x| format!("{x:02x}")).collect() }
@@ -84,6 +88,8 @@ pub(crate) enum Msg {
     Pause { id: String },
     /// Everything that is on offer. What the phone still waited for besides was called off while it was away.
     Open { ids: Vec<String> },
+    /// Where the phone can be woken while its page is closed, or nowhere anymore.
+    Wake { #[serde(default)] at: Option<push::Wake> },
     Code { name: String },
     Lock { v: String },
     Key { v: String },
@@ -96,7 +102,7 @@ pub(crate) enum Msg {
 struct Device { fp: String, name: String, added: u64, #[serde(default)] addr: Option<SocketAddr> }
 /// A phone that stays connected until one of the two ends it. `key`: only the hash of what it shows us, never the thing itself.
 #[derive(Serialize, Deserialize, Clone, Debug)]
-struct Phone { id: String, key: String, name: String, /** What it calls itself, before we told two of the same name apart. */ said: String, added: u64, seen: u64, #[serde(default)] hold: bool }
+struct Phone { id: String, key: String, name: String, /** What it calls itself, before we told two of the same name apart. */ said: String, added: u64, seen: u64, #[serde(default)] hold: bool, #[serde(default)] wake: Option<push::Wake> }
 #[derive(Serialize, Deserialize, Default)]
 struct Store { devices: Vec<Device>, #[serde(default)] ask: bool, #[serde(default)] phones: Vec<Phone>, #[serde(default)] port: u16 }
 impl Store { fn lasting(&self, id: &str) -> bool { self.devices.iter().any(|d| d.fp == id) || self.phones.iter().any(|p| p.id == id) } }
@@ -123,7 +129,7 @@ struct Invite { secrets: Vec<([u8; 16], Instant)>, code: Option<u32>, until: Ins
 
 #[derive(Serialize, Clone, Debug)]
 #[serde(rename_all = "camelCase")]
-pub struct PeerView { pub id: String, pub name: String, pub phone: bool, pub online: bool, /** Stays until it is removed. */ pub kept: bool, /** The phone takes nothing at the moment. */ pub hold: bool, pub seen: u64 }
+pub struct PeerView { pub id: String, pub name: String, pub phone: bool, pub online: bool, /** Stays until it is removed. */ pub kept: bool, /** The phone takes nothing at the moment. */ pub hold: bool, /** Takes things although its page is closed. */ pub wakes: bool, pub seen: u64 }
 /// One drop, as the notch shows it. `state`: ask, wait, active, done, failed, stopped.
 #[derive(Serialize, Clone, Debug)]
 #[serde(rename_all = "camelCase")]
@@ -154,6 +160,10 @@ struct State {
     turns: u64,
     calling: HashSet<String>,
     tried: HashMap<String, Instant>,
+    /// Per phone: when to knock again for files that still wait, and how often that was done.
+    knocks: HashMap<String, (Instant, usize)>,
+    /// Per transfer: how far it was when the phone was last woken for it.
+    woken: HashMap<String, u64>,
 }
 
 pub type Emit = Arc<dyn Fn(&View) + Send + Sync>;
@@ -247,10 +257,10 @@ impl Share {
 
     pub fn view(&self) -> View {
         let s = self.st();
-        let mut peers: Vec<PeerView> = s.store.devices.iter().map(|d| PeerView { id: d.fp.clone(), name: d.name.clone(), phone: false, online: s.peers.get(&d.fp).is_some_and(|p| p.line.is_some()), kept: true, hold: false, seen: d.added }).collect();
+        let mut peers: Vec<PeerView> = s.store.devices.iter().map(|d| PeerView { id: d.fp.clone(), name: d.name.clone(), phone: false, online: s.peers.get(&d.fp).is_some_and(|p| p.line.is_some()), kept: true, hold: false, wakes: false, seen: d.added }).collect();
         let mut phones: Vec<(&String, &Peer)> = s.peers.iter().filter(|(_, p)| p.phone).collect();
         phones.sort_by(|a, b| a.1.name.cmp(&b.1.name));
-        peers.extend(phones.into_iter().map(|(id, p)| { let k = s.store.phones.iter().find(|k| k.id == *id); PeerView { id: id.clone(), name: p.name.clone(), phone: true, online: p.line.is_some(), kept: k.is_some(), hold: k.is_some_and(|k| k.hold), seen: k.map(|k| k.seen).unwrap_or(0) } }));
+        peers.extend(phones.into_iter().map(|(id, p)| { let k = s.store.phones.iter().find(|k| k.id == *id); PeerView { id: id.clone(), name: p.name.clone(), phone: true, online: p.line.is_some(), kept: k.is_some(), hold: k.is_some_and(|k| k.hold), wakes: k.is_some_and(|k| k.wake.is_some()), seen: k.map(|k| k.seen).unwrap_or(0) } }));
         peers.sort_by_key(|p| !p.online);
         View { name: self.label.clone(), folder: self.folder.to_string_lossy().into(), ask: s.store.ask, peers, transfers: s.rows.iter().rev().map(|r| r.t.clone()).collect(), invite: s.invites }
     }
@@ -338,12 +348,13 @@ impl Share {
         Ok(())
     }
     /// The same for a few words or a link.
-    pub fn text(&self, peer: &str, text: &str) -> Result<(), String> {
+    pub fn text(self: &Arc<Self>, peer: &str, text: &str) -> Result<(), String> {
         if !valid_text(text) { return Err(if text.trim().is_empty() { "There is nothing to send.".into() } else { "That is too long for a message. Send it as a file.".into() }); }
         if self.st().peers.get(peer).is_some_and(|p| p.line.is_some() && p.v < VERSION) { return Err("That device needs the newest Isle for messages. Files work.".into()); }
         let id = self.wait(peer, vec![], Some(text.to_string()))?;
         { let mut s = self.st(); self.row(&mut s, false, peer, &id, &[], 0, "wait", Some(text)); }
-        self.say(peer, Msg::Text { id, text: text.into(), at: now() });
+        self.say(peer, Msg::Text { id: id.clone(), text: text.into(), at: now() });
+        self.nudge(peer, vec![id]);
         self.changed();
         Ok(())
     }
@@ -369,6 +380,7 @@ impl Share {
             self.row(&mut s, false, peer, id, &out.items, out.map.total, "wait", None);
         }
         if !self.say(peer, self.offer(&out)) { self.st().tried.remove(peer); self.near.notify_one(); }
+        self.nudge(peer, vec![id.into()]);
         self.changed();
         Ok(())
     }
@@ -417,7 +429,7 @@ impl Share {
             if let Some(p) = s.peers.get_mut(&id) { p.v = v; }
             match s.store.phones.iter().position(|p| p.id == id) {
                 Some(i) => { s.store.phones[i].seen = now(); if s.store.phones[i].said != said { let n = name(&s); let p = &mut s.store.phones[i]; p.said = said.clone(); p.name = n.clone(); if let Some(x) = s.peers.get_mut(&id) { x.name = n; } } }
-                None if keep => { let name = s.peers[&id].name.clone(); s.store.phones.push(Phone { id: id.clone(), key: hashed(&token), name, said: said.clone(), added: now(), seen: now(), hold: false }); }
+                None if keep => { let name = s.peers[&id].name.clone(); s.store.phones.push(Phone { id: id.clone(), key: hashed(&token), name, said: said.clone(), added: now(), seen: now(), hold: false, wake: None }); }
                 None => {}
             }
             (id, token)
@@ -485,7 +497,7 @@ impl Share {
     fn greeted(&self, id: &str, v: u8) { self.speaks(id, v); if v >= 2 { let l = self.st().waiting.iter().filter(|w| w.peer == id && w.text.is_some()).cloned().collect(); self.say_texts(id, l); } }
     fn here(&self, id: &str, turn: u64) -> bool { self.turn(id) == turn }
     fn turn(&self, id: &str) -> u64 { self.st().peers.get(id).filter(|p| p.line.is_some()).map(|p| p.turn).unwrap_or(0) }
-    fn leave(&self, id: &str, turn: u64) {
+    fn leave(self: &Arc<Self>, id: &str, turn: u64) {
         let ins: Vec<Arc<In>> = {
             let mut s = self.st();
             let Some(p) = s.peers.get_mut(id).filter(|p| p.turn == turn) else { return };
@@ -500,15 +512,74 @@ impl Share {
         tokio::task::spawn_blocking(move || for i in ins { i.save(true); });
         self.near.notify_one();
         self.changed();
+        // Closed in the middle, or the phone gives its background only so long: it is woken to go on.
+        let more: Vec<String> = { let s = self.st(); s.waiting.iter().filter(|w| w.peer == id).map(|w| w.id.clone()).collect() };
+        self.nudge(id, more);
     }
     fn say(&self, id: &str, m: Msg) -> bool { self.st().peers.get(id).and_then(|p| p.line.as_ref()).is_some_and(|l| l.0.send(m).is_ok()) }
     fn look(&self) { self.near.notify_one(); }
+
+    // ---- a phone whose page is closed ----
+
+    /// Something waits for a phone. If it does not take it by itself in a moment, it is woken. A page that only looks as if it
+    /// were there, because the phone froze it, comes to the same.
+    fn nudge(self: &Arc<Self>, peer: &str, batches: Vec<String>) {
+        if !self.st().store.phones.iter().any(|p| p.id == peer && p.wake.is_some()) { return; }
+        let (me, peer) = (self.clone(), peer.to_string());
+        tokio::spawn(async move {
+            tokio::time::sleep(Duration::from_millis(if me.turn(&peer) == 0 { 250 } else { 2500 })).await;
+            for b in batches { if me.knock(&peer, &b, false) { break; } }
+        });
+    }
+    fn knock(self: &Arc<Self>, peer: &str, batch: &str, quiet: bool) -> bool {
+        let Some((wake, body)) = self.call(peer, batch, quiet) else { return false };
+        let (me, peer, batch) = (self.clone(), peer.to_string(), batch.to_string());
+        // The address no longer exists: notifications were turned off, or the page was removed from the phone.
+        tokio::task::spawn_blocking(move || if let Ok(404 | 410) = wake.send(&batch, body.as_bytes()) {
+            if let Some(p) = me.st().store.phones.iter_mut().find(|p| p.id == peer && p.wake.as_ref() == Some(&wake)) { p.wake = None; }
+            me.save(); me.changed();
+        });
+        true
+    }
+    /// What to say to wake a phone for one of the things that wait, if there is a reason to.
+    fn call(&self, peer: &str, batch: &str, quiet: bool) -> Option<(push::Wake, String)> {
+        let mut s = self.st();
+        let p = s.store.phones.iter().find(|p| p.id == peer)?;
+        let (wake, hold) = (p.wake.clone()?, p.hold);
+        let w = s.waiting.iter().find(|w| w.id == batch && w.peer == peer)?.clone();
+        let rid = row_id(false, peer, batch);
+        let r = s.rows.iter().find(|r| r.t.id == rid && r.t.state == "wait" && !r.t.paused)?;
+        if let Some(text) = &w.text {
+            let m = serde_json::json!({ "pc": &self.ident.fp[..16], "from": self.label, "id": w.id, "text": text, "at": w.at, "quiet": quiet }).to_string();
+            let m = if m.len() <= push::MAX { m } else { serde_json::json!({ "pc": &self.ident.fp[..16], "from": self.label, "id": w.id, "title": heading(text), "at": w.at, "quiet": quiet }).to_string() };
+            return Some((wake, m));
+        }
+        if hold { return None; }
+        let (done, total, files, title) = (s.outs.get(&(peer.to_string(), batch.to_string())).map(|o| o.sent.load(Ordering::Relaxed)).unwrap_or(0), r.t.total, r.t.files, r.t.title.clone());
+        // Once for where it stands. Woken again only when it got further, so that a phone that cannot come is left alone.
+        if !quiet && s.woken.get(batch).is_some_and(|d| *d == done) { return None; }
+        let on = s.woken.insert(batch.to_string(), done).is_some();
+        if !quiet { s.knocks.insert(peer.to_string(), (Instant::now() + KNOCKS[0], 0)); }
+        Some((wake, serde_json::json!({ "pc": &self.ident.fp[..16], "from": self.label, "id": batch, "title": title.chars().take(200).collect::<String>(), "files": files, "total": total, "quiet": quiet || on }).to_string()))
+    }
+    /// Files for a phone that was out of reach: tried again now and then, without a sound, in case it came home.
+    fn knock_again(self: &Arc<Self>) {
+        let due: Vec<(String, String)> = {
+            let mut s = self.st();
+            let now = Instant::now();
+            let list: Vec<(String, String)> = s.store.phones.iter().filter(|p| !p.hold && p.wake.as_ref().is_some_and(|w| !w.loud()) && s.peers.get(&p.id).is_none_or(|x| x.line.is_none()))
+                .filter_map(|p| s.waiting.iter().find(|w| w.peer == p.id && w.text.is_none()).map(|w| (p.id.clone(), w.id.clone()))).collect();
+            list.into_iter().filter(|(p, _)| { let k = s.knocks.entry(p.clone()).or_insert((now + KNOCKS[0], 0)); if k.0 > now || k.1 >= KNOCKS.len() { return false; } k.1 += 1; k.0 = now + KNOCKS[k.1.min(KNOCKS.len() - 1)]; true }).collect()
+        };
+        for (p, b) in due { self.knock(&p, &b, true); }
+    }
 
     /// Stays connected to the computers it knows, whenever they are around, and lets go of phones that are not coming back.
     async fn keep(self: Arc<Self>) {
         loop {
             let _ = tokio::time::timeout(Duration::from_secs(5), self.near.notified()).await;
             self.renew();
+            self.knock_again();
             let near = self.net.near();
             let mut calls = vec![];
             {
@@ -559,7 +630,7 @@ impl Share {
     /// A transfer is over, one way or another.
     fn end(&self, incoming: bool, peer: &str, batch: &str, state: &'static str, why: &str, discard: bool) {
         let key = (peer.to_string(), batch.to_string());
-        let (i, o) = { let mut s = self.st(); if !incoming { s.waiting.retain(|w| w.id != batch); } if incoming { (s.ins.remove(&key), None) } else { (None, s.outs.remove(&key)) } };
+        let (i, o) = { let mut s = self.st(); if !incoming { s.waiting.retain(|w| w.id != batch); s.woken.remove(batch); } if incoming { (s.ins.remove(&key), None) } else { (None, s.outs.remove(&key)) } };
         if let Some(o) = &o { if state != "done" { o.stop.store(true, Ordering::Relaxed); } o.over.store(true, Ordering::Relaxed); o.wake.notify_waiters(); }
         let mut paths = vec![];
         if let Some(i) = i {
@@ -602,6 +673,7 @@ impl Share {
             }
             Msg::Got { id } => self.end(false, from, &id, "done", "", false),
             Msg::Hold { on } => { if let Some(p) = self.st().store.phones.iter_mut().find(|p| p.id == from) { p.hold = on; } self.save(); self.changed(); }
+            Msg::Wake { at } => { let at = at.filter(|w| w.valid()); let new = { let mut s = self.st(); s.store.phones.iter_mut().find(|p| p.id == from && p.wake != at).map(|p| p.wake = at).is_some() }; if new { self.save(); self.changed(); } }
             Msg::Pause { id } => {
                 let o = self.outgoing(from, &id);
                 if let Some(o) = &o { o.round.fetch_add(1, Ordering::AcqRel); o.wake.notify_waiters(); }

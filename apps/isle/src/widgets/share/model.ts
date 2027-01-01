@@ -46,7 +46,7 @@ export function says(t: Transfer): string {
 /** The line below the name of a device. `waiting`: how many things are on their way to it. */
 export function status(p: SharePeer, waiting: number): string {
   const n = waiting ? ` · ${waiting} waiting` : "";
-  return p.hold ? `Receiving is paused${n}` : p.online ? "Connected" : p.kept ? (waiting ? `Away${n}` : "Not nearby") : "Page closed";
+  return p.hold ? `Receiving is paused${n}` : p.online ? "Connected" : p.kept ? (waiting ? `Away${n}` : p.wakes ? "Ready, also while closed" : "Not nearby") : "Page closed";
 }
 /** A message that is nothing but a link is opened, any other is copied. */
 export const isLink = (t: string) => /^https?:\/\/\S+$/i.test(t.trim());
