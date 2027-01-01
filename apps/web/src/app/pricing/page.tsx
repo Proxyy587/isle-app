@@ -3,7 +3,7 @@ import { Footer, Nav } from "@/components/Chrome";
 import { Faq, Ruled } from "@/components/Bits";
 import { SplitButton } from "@/components/Site";
 
-export const metadata = about({ title: "Isle is free, all of it", text: "Every feature, with no account and nothing locked. What Isle costs, and what your own AI plan may cost.", path: "/pricing/", pic: "pricing", alt: "Skipper the puffin by a calm sea, with the words: free, all of it" });
+export const metadata = about({ title: "Isle is free, all of it", text: "Every feature, with no account and nothing locked. What Isle costs, and what your own AI plan may cost.", path: "/pricing/", pic: "pricing", alt: "The Isle island with a price tag that says $0 hanging from its palm tree, with the words: free, all of it" });
 
 export default function Pricing() {
   return (

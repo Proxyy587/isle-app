@@ -4,7 +4,7 @@ import { DOWNLOADS } from "@/lib/config";
 import { longDate, spans, type Release } from "@/lib/changelog";
 import { loadChangelog } from "@/lib/changelog-file";
 
-export const metadata = about({ title: "What is new in Isle", text: "Every release of Isle in plain words, newest first: new features, fixes and what got faster.", path: "/changelog/", pic: "changelog", alt: "The island at night, with the words: what is new" });
+export const metadata = about({ title: "What is new in Isle", text: "Every release of Isle in plain words, newest first: new features, fixes and what got faster.", path: "/changelog/", pic: "changelog", alt: "The Isle island at night looking up at a shooting star, with the words: what is new" });
 
 function Text({ s }: { s: string }) {
   return <>{spans(s).map((x, i) => x.t === "b" ? <strong key={i}>{x.v}</strong> : x.t === "code" ? <code key={i}>{x.v}</code> : <span key={i}>{x.v}</span>)}</>;

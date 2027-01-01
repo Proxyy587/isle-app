@@ -2,7 +2,7 @@ import type { Metadata, Viewport } from "next";
 import { Funnel_Display, Funnel_Sans, Geist_Mono } from "next/font/google";
 import { SiteProvider } from "@/components/Site";
 import { THEME } from "@/components/Theme";
-import { SITE } from "@/lib/config";
+import { GH, SITE } from "@/lib/config";
 import { about } from "@/lib/seo";
 import "./globals.css";
 import "./landing.css";
@@ -30,7 +30,7 @@ const JSON_LD = {
   "@context": "https://schema.org",
   "@graph": [
     { "@type": "WebSite", "@id": `${SITE}/#site`, url: SITE, name: "Isle", description: "A small island in your notch, for Mac, Windows and Linux.", inLanguage: "en" },
-    { "@type": "SoftwareApplication", "@id": `${SITE}/#app`, name: "Isle", url: SITE, image: `${SITE}/assets/share/home.png`, description: "Your music, meetings, timers, files and AI agents, one glance away in the notch. For the rest, just say it. Free, with no account.", featureList: ["Music controls and lyrics", "Meetings and reminders", "Timers and deep work", "Clipboard history", "File shelf", "Status of coding agents", "Voice commands"], applicationCategory: "UtilitiesApplication", operatingSystem: "macOS, Windows, Linux", license: "https://opensource.org/license/mit", isAccessibleForFree: true, offers: { "@type": "Offer", price: "0", priceCurrency: "USD" }, downloadUrl: `${SITE}/download/`, codeRepository: "https://github.com/wannabeOSS/isle" },
+    { "@type": "SoftwareApplication", "@id": `${SITE}/#app`, name: "Isle", url: SITE, image: `${SITE}/assets/share/home.png`, description: "Your music, meetings, timers, files and AI agents, one glance away in the notch. For the rest, just say it. Free, with no account.", featureList: ["Music controls and lyrics", "Meetings and reminders", "Timers and deep work", "Clipboard history", "File shelf", "Status of coding agents", "Voice commands"], applicationCategory: "UtilitiesApplication", operatingSystem: "macOS, Windows, Linux", license: `${GH}/blob/main/LICENSE.md`, isAccessibleForFree: true, offers: { "@type": "Offer", price: "0", priceCurrency: "USD" }, downloadUrl: `${SITE}/download/`, codeRepository: "https://github.com/wannabeOSS/isle" },
   ],
 };
 

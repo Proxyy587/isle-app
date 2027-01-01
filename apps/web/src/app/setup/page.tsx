@@ -8,7 +8,7 @@ import { SetupStepper } from "@/components/SetupStepper";
 import "./setup.css";
 import { icons, type IconName } from "@/components/Icons";
 
-export const metadata = about({ title: "How to set up Isle on Mac, Windows and Linux", text: "Install Isle, open it from the notch, and say your first command. Then pick a theme, your pages and your coding agents.", path: "/setup/", pic: "setup", alt: "Skipper the puffin at sunset, with the words: isle in five minutes" });
+export const metadata = about({ title: "How to set up Isle on Mac, Windows and Linux", text: "Install Isle, open it from the notch, and say your first command. Then pick a theme, your pages and your coding agents.", path: "/setup/", pic: "setup", alt: "The Isle island rising out of the sea in three steps, download it, open it, say hello, with the words: isle in five minutes" });
 
 const LEARN: [IconName, string, string][] = [["clip", "Clipboard history", "Everything you copied, and what to pin."], ["timer", "Timers and alarms", "Start one and get back to work."], ["agent", "Agents in the island", "See who is working and who is waiting."], ["drop", "The shelf", "Park a file in the island and pick it up later."]];
 
