@@ -8,9 +8,11 @@ Format: `- **Area:** what you can do now.` Use Added / Changed / Fixed. No inter
 
 ### Added
 - **Your phone stays connected:** scan once, and your phone and computer find each other again by themselves whenever they share a Wi-Fi or a hotspot, until you disconnect on either one.
-- **Send to a phone that is away:** pick it in Share and send. It waits, also when you restart Isle, and arrives when the phone is back and the page is open.
+- **Receive with Isle closed on your phone:** turn on notifications once, and files, links and messages arrive by themselves, with a notification when they are there. Large files too. On iPhone, add Isle to your Home Screen first.
+- **Send to a phone that is away:** pick it in Share and send. It waits, also when you restart Isle, and arrives when the phone is back.
 - **Messages and links:** send words and links between phone and computer, next to your files.
 - **Isle on your phone:** the phone page is new and looks like an app, with everything you sent in one place. Add it to your Home Screen with Isle's icon.
+- **Send from Finder:** right-click any file on your Mac and choose Send with Isle.
 - **You decide on the phone:** pause everything, pause one file, or take files one by one.
 - **AI tokens:** see how many tokens your coding agents used today, the last 14 days as dots, who used the most, and how many days in a row you have been at it. It is in the Usage tab of Agents and there is a new widget. Point at a day to see that day. Works with Claude Code, Codex, Gemini CLI and opencode. It is off until you press Count tokens: Isle then reads only dates, models and token numbers from their logs, never keeps or sends what you wrote, and deletes the numbers when you turn it off.
 - **Claude Code and Codex widgets:** the bars now show real tokens for each day.
@@ -21,6 +23,7 @@ Format: `- **Area:** what you can do now.` Use Added / Changed / Fixed. No inter
 
 ### Fixed
 - **Claude Code usage:** no more “Claude Code did not say”. Isle now gets the exact numbers, keeps the last ones when Claude's server is busy, and asks again by itself.
+- **Share:** Isle notices at once when your phone closes the page, and no longer shows it as connected.
 - **Buttons:** the settings and feedback icons sit in the middle of their buttons.
 
 ## 2.0.8 - 2027-01-01
