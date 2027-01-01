@@ -19,10 +19,11 @@
   --spring:linear(0,.009,.035 2.1%,.141 4.4%,.723 12.9%,.938 16.7%,1.017 19.4%,1.067 22.6%,1.077 25.4%,1.063 30.2%,1.003 41.2%,.996 50.3%,1);
   /* the space between parts, under a headline, and beside the page */ --gap:clamp(80px,9vw,120px);--under:clamp(28px,3.4vw,44px);--pad:clamp(20px,3.4vw,48px);--bar:68px;--ear:10px;--u:3px;/* corners: a card, and what lies in it */ --r:18px;--r-l:28px;color-scheme:light;
 }
-@media(prefers-color-scheme:dark){:root{
+/* the dark one: Theme.tsx sets it before the page is drawn */
+:root[data-theme=dark]{
   --paper:#0f1117;--card:#1a1d27;--ink:#f3f5fb;--ink2:#a8aec0;--ink3:#868c9f;--line:#292d3a;--sea:#7fb4ff;--foot:#151821;--sheet:#2a2f3d;
   --btn:#fff;--btn-hi:#dbe2f0;--btn-ink:#10131f;--bar-up:rgb(38 43 57/.62);--bar-open:rgb(38 43 57/.92);
-  --amber:#ffb454;--green:#4ad07a;color-scheme:dark}}
+  --amber:#ffb454;--green:#4ad07a;color-scheme:dark}
 *{box-sizing:border-box;margin:0}
 html{overflow-x:clip;scroll-behavior:smooth;-webkit-text-size-adjust:100%}
 body{background:var(--paper);color:var(--ink);font:400 17px/1.5 var(--font);-webkit-font-smoothing:antialiased;overflow-x:clip}
@@ -71,7 +72,7 @@ section[id]{scroll-margin-top:calc(var(--bar) + 44px - var(--gap))}#get{scroll-m
 /* the landscape, and a piece of screen with it */
 .land{position:absolute;inset:0;z-index:-1;pointer-events:none;image-rendering:pixelated;background:var(--sky) var(--img) repeat-x var(--x,56%) calc(100% + var(--y,13)*var(--u))/calc(640*var(--u)) auto}
 .land.small{--u:2px}
-.day{--sky:#187ce7;--img:url(/assets/land/day.webp)}.dusk{--sky:#3f58c8;--img:url(/assets/land/dusk.webp)}.night{--sky:#09185b;--img:url(/assets/land/night.webp)}
+.day,.now{--sky:#187ce7;--img:url(/assets/land/day.webp)}.dusk{--sky:#3f58c8;--img:url(/assets/land/dusk.webp)}.night{--sky:#09185b;--img:url(/assets/land/night.webp)}:root[data-theme=dark] .now{--sky:#09185b;--img:url(/assets/land/night.webp)}
 .scene{container-type:inline-size;position:relative;isolation:isolate;overflow:hidden;border-radius:var(--r);background:#5b9bd8}
 .skipper{flex:none;display:block;width:calc(22*var(--u));height:calc(26*var(--u));background:url(/assets/crew/skipper.png) 0 0/200% 100%;image-rendering:pixelated;animation:blink 5.2s steps(1) infinite}
 @keyframes blink{0%,100%{background-position:0 0}94%{background-position:100% 0}97%{background-position:0 0}}
@@ -81,14 +82,16 @@ section[id]{scroll-margin-top:calc(var(--bar) + 44px - var(--gap))}#get{scroll-m
 .logo{display:inline-flex;align-items:center;gap:10px;font:600 20px/1 var(--head);letter-spacing:-.025em;text-decoration:none}
 .logo img{width:29px;height:29px}
 /* the logo is black: on a dark page it gets the thin light edge a Mac gives its dark apps */
-@media(prefers-color-scheme:dark){.logo img,.hero h1 img{filter:drop-shadow(0 0 .7px rgb(255 255 255/.85))}}
+:root[data-theme=dark] :is(.logo img,.hero h1 img){filter:drop-shadow(0 0 .7px rgb(255 255 255/.85))}
 
 /* header: as wide as the page at the top. Once the page moves it draws together into a pill that blurs what is behind it: the one piece of glass here */
 .nav{position:sticky;top:0;z-index:50;height:var(--bar);padding-top:12px;pointer-events:none}
 .nav>nav{pointer-events:auto;display:grid;grid-template-columns:1fr auto auto;align-items:center;gap:8px;min-height:56px;width:calc(var(--page) + 20px);margin:0 auto;padding:0 7px 0 10px;border-radius:28px;max-width:1140px;transition:max-width .5s var(--ease),background .3s}
 .nav.up>nav{max-width:840px;background:var(--bar-up);-webkit-backdrop-filter:blur(20px) saturate(1.7);backdrop-filter:blur(20px) saturate(1.7)}.nav.up .links :is(a,button){color:var(--ink)}.nav.up .links :is(a,button):hover{color:var(--sea)}
 .nav.open>nav{background:var(--bar-open)}
-.nav .logo{justify-self:start}.nav-end{display:flex;align-items:center}
+.nav .logo{justify-self:start}.nav-end{display:flex;align-items:center;gap:6px}
+.theme{display:grid;place-items:center;width:42px;height:42px;border-radius:99px;color:var(--ink2);transition:color .2s}.theme:hover,.nav.up .theme{color:var(--ink)}.theme svg{grid-area:1/1;width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}.theme .moon,:root[data-theme=dark] .theme .sun{display:none}:root[data-theme=dark] .theme .moon{display:block}
+::view-transition-old(root),::view-transition-new(root){animation-duration:.35s}
 .links{display:flex}
 .links :is(a,button){font-size:15px;font-weight:500;letter-spacing:-.01em;color:var(--ink2);text-decoration:none;padding:8px 12px;border-radius:99px;white-space:nowrap;transition:color .2s}.links :is(a,button):hover,.links a[aria-current]{color:var(--ink)}
 .nav .menu{display:none}
@@ -158,7 +161,7 @@ main:not(:has(.get))+.foot{margin-top:var(--gap)}
 .foot-id p{color:var(--ink2);margin:14px 0 24px}
 .badges{width:220px}.badges-view{overflow:hidden}.badges-row{display:flex;transition:transform .6s cubic-bezier(.22,1,.36,1)}
 .badges-row a{flex:none;display:grid;place-items:center start;width:220px;height:56px;border-radius:10px}.badges-row a:focus-visible{outline:2px solid var(--ink);outline-offset:-2px}.badges-row img{display:block;width:auto;height:auto;max-width:220px;max-height:56px}
-.badges-row .dark::before{content:"";box-sizing:border-box;grid-area:1/1;width:220px;height:48px;border:1px solid var(--line);border-radius:10px}.badges-row .dark img{grid-area:1/1;justify-self:center;width:138px}@media(prefers-color-scheme:dark){.badges-row .dark img{filter:invert(1) brightness(1.25)}}
+.badges-row .dark::before{content:"";box-sizing:border-box;grid-area:1/1;width:220px;height:48px;border:1px solid var(--line);border-radius:10px}.badges-row .dark img{grid-area:1/1;justify-self:center;width:138px}:root[data-theme=dark] .badges-row .dark img{filter:invert(1) brightness(1.25)}
 .badges-dots{display:flex;margin:4px 0 0 -9px}.badges-dots button{width:24px;height:24px;display:grid;place-items:center;padding:0;border:0;background:none;cursor:pointer}.badges-dots button::before{content:"";width:6px;height:6px;border-radius:50%;background:var(--ink3);opacity:.5;transition:opacity .2s}.badges-dots [aria-current=true]::before{background:var(--ink);opacity:1}.badges-dots button:focus-visible{outline:2px solid var(--ink);outline-offset:-4px;border-radius:50%}
 .foot h3{font-size:15px;margin-bottom:14px}.foot li{margin-top:9px}.foot li :is(a,button){color:var(--ink2);text-decoration:none;font-size:15px}.foot li :is(a,button):hover{color:var(--ink)}
 .legal{color:var(--ink3);font-size:14px;padding-bottom:36px}

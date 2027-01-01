@@ -4,6 +4,7 @@ import { Badges } from "./Badges";
 import { FeedbackLink } from "./Feedback";
 import { icons } from "./Icons";
 import { Bar } from "./Bar";
+import { ThemeButton } from "./Theme";
 
 const LINKS = [["Features", "/#features"], ["Voice", "/#voice"], ["Setup", "/setup"], ["Changelog", "/changelog"]] as const;
 
@@ -18,7 +19,7 @@ export function Nav({ current }: { current?: string }) {
         {LINKS.map(([n, h]) => <Link key={n} href={h} aria-current={n === current ? "page" : undefined}>{n}</Link>)}
         <FeedbackLink />
       </div>
-      <div className="nav-end"><Link className="btn sm" href="/download">Download</Link></div>
+      <div className="nav-end"><ThemeButton /><Link className="btn sm" href="/download">Download</Link></div>
     </Bar>
   );
 }
