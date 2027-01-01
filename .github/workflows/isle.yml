@@ -43,9 +43,12 @@ jobs:
           ISLE_REAL_PLAYER=harbour dbus-run-session -- sh -c 'cvlc --control dbus --aout dummy /tmp/harbour.wav & cargo test --lib talks_to_a_real_player -- --include-ignored --nocapture; r=$?; kill %1 2>/dev/null; exit $r'
       - name: Build (the number is between the newest release and the next, so whoever tries it still gets the next one)
         shell: bash
+        env: { GH_TOKEN: "${{ github.token }}" }
         run: |
           V=""
-          if [ "$RUNNER_OS" = Linux ]; then V="$(curl -fsSL https://github.com/Proxyy587/isle-app/releases/latest/download/latest.json | jq -r .version | sed 's/^v//' | awk -F. 'NF==3{print $1"."$2"."$3+1"-1"}')"; fi
+          if [ "$RUNNER_OS" = Linux ]; then V="$(gh release view --repo "$GITHUB_REPOSITORY" --json tagName --jq .tagName | sed 's/^v//' | awk -F. 'NF==3{print $1"."$2"."$3+1"-1"}')"; fi
           if [ -n "$V" ]; then bunx tauri build --config "{\"version\":\"$V\"}"; else bunx tauri build; fi
+      # Only a copy to try out: when GitHub's storage is full, the build and the tests still count.
       - uses: actions/upload-artifact@v4
+        continue-on-error: true
         with: { name: "isle-${{ matrix.os }}", path: "apps/isle/src-tauri/target/release/bundle/**" }
