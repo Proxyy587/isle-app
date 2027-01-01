@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { COFFEE_URL, DOWNLOADS } from "@/lib/config";
+import { COFFEE_URL, DOWNLOADS, GH } from "@/lib/config";
 import { Badges } from "./Badges";
 import { FeedbackLink } from "./Feedback";
 import { icons } from "./Icons";
@@ -39,7 +39,7 @@ export function Footer({ coffee = false }: { coffee?: boolean }) {
         <div><h3>Download</h3><ul><li><Link href="/download#mac">Mac</Link></li><li><Link href="/download#windows">Windows</Link></li><li><Link href="/download#linux">Linux</Link></li></ul></div>
         <div><h3>Project</h3><ul><li><a href={DOWNLOADS} target="_blank" rel="noopener noreferrer">GitHub</a></li><li><FeedbackLink /></li><li><a href={COFFEE_URL} target="_blank" rel="noopener noreferrer">Buy me a coffee</a></li><li><Link href="/privacy">Privacy</Link></li><li><Link href="/terms">Terms</Link></li><li><Link href="/code-signing">Code signing policy</Link></li></ul></div>
       </div>
-      <p className="legal">The demos on this site use sample data. Isle is not affiliated with Apple.</p>
+      <p className="legal">© 2026-2027 Isle. Free to use, <a href={`${GH}/blob/main/LICENSE`} target="_blank" rel="noopener noreferrer">not to copy</a>. The demos on this site use sample data. Isle is not affiliated with Apple.</p>
     </div></footer>
   );
 }

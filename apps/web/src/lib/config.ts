@@ -1,8 +1,9 @@
 /** The public address of the site. Set NEXT_PUBLIC_SITE_URL when building for your real domain (no trailing slash). */
 export const SITE = (process.env.NEXT_PUBLIC_SITE_URL ?? "https://www.isleapp.site").replace(/\/$/, "");
 export const UPDATED = "1 January 2027";
+/** The code and its license, public to read. */
 export const GH = "https://github.com/Proxyy587/isle-app";
-/** The public repository that holds every release and nothing else. The code is in GH, which visitors cannot open. */
+/** The repository that holds every release. The code is in GH. */
 export const DOWNLOADS = "https://github.com/wannabeOSS/isle";
 
 export const COFFEE_URL = "https://buymeacoffee.com/proxyy";
