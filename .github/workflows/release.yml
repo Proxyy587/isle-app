@@ -15,7 +15,7 @@
 #          they gave Isle (Accessibility, Screen Recording) when it updates. Changing it makes everyone allow Isle again.
 #  Windows Azure Trusted Signing: AZURE_TENANT_ID, AZURE_CLIENT_ID, AZURE_CLIENT_SECRET, plus repository variables
 #          TRUSTED_SIGNING_ENDPOINT (e.g. https://eus.codesigning.azure.net), TRUSTED_SIGNING_ACCOUNT, TRUSTED_SIGNING_PROFILE.
-# Public downloads: wannabeOSS/isle looks here every ten minutes and copies a new release by itself. It needs no secret.
+# Public downloads: after this, start the copy to wannabeOSS/isle: gh workflow run releases.yml -R wannabeOSS/isle (AGENTS.md, Making a release).
 name: release
 on:
   push:
