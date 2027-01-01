@@ -868,6 +868,56 @@ pub fn focus_spot() -> Option<Spot> {
     Some(Spot { app: app_of(&w), title: w.title, ..s })
 }
 
+// ---- pasting the copy that belongs ----
+struct Aim { h: isize, auto: IUIAutomation, el: Option<IUIAutomationElement> }
+unsafe impl Send for Aim {} // as `Last`: these live in the multithreaded apartment
+/// The window and the field that `field_here` looked at.
+static AIM: Mutex<Option<Aim>> = Mutex::new(None);
+
+unsafe fn focus_in(auto: &IUIAutomation, pid: u32) -> Option<IUIAutomationElement> { auto.GetFocusedElement().ok().filter(|e| e.CurrentProcessId().is_ok_and(|p| p as u32 == pid)) }
+
+/// The field the cursor is in, and the forty things around it in reading order.
+pub fn field_here() -> Result<Field, String> {
+    const NEAR: usize = 40;
+    *lock(&AIM) = None;
+    let w = front().ok_or("No app is in front")?;
+    let screen = read_screen().unwrap_or_default();
+    mta();
+    let auto: IUIAutomation = unsafe { CoCreateInstance(&CUIAutomation8, None, CLSCTX_INPROC_SERVER) }.map_err(|e| e.message())?;
+    patience(&auto, 300);
+    let el = unsafe { focus_in(&auto, w.pid) };
+    let s = el.as_ref().and_then(spot).unwrap_or_default();
+    let here = el.as_ref().and_then(|el| lock(&LAST).as_ref()?.items.iter().position(|i| unsafe { auto.CompareElements(&i.el, el) }.is_ok_and(|b| b.as_bool())));
+    let mut out = Field { app: app_of(&w), title: pure::tidy(&w.title, 160), role: s.role, name: s.name, secure: s.secure, ..Default::default() };
+    if let (false, Some(el)) = (out.secure, &el) {
+        unsafe {
+            if out.role == "field" { out.before = field_text(el); }
+            out.also = [el.CurrentHelpText().ok(), el.CurrentAutomationId().ok()].into_iter().flatten().map(|t| pure::tidy(&t.to_string(), 80)).filter(|t| !t.is_empty() && *t != out.name).collect::<Vec<_>>().join(", ");
+        }
+        let from = here.unwrap_or(0).saturating_sub(NEAR * 5 / 8);
+        out.near = screen.elements.into_iter().enumerate().skip(from).take(NEAR).map(|(i, e)| Element { role: if Some(i) == here { "here" } else { e.role }, at: None, ..e }).collect();
+    }
+    *lock(&AIM) = Some(Aim { h: w.h, auto, el });
+    Ok(out)
+}
+
+/// Pastes into the field `field_here` looked at. One line is typed, which leaves the clipboard alone. More than that is pasted,
+/// because typing a line end could send a message, and stays on the clipboard.
+pub fn paste(what: Option<super::Lent>) -> Result<(), String> {
+    const MOVED: &str = "The cursor is somewhere else now, so nothing was pasted";
+    let w = target()?;
+    {
+        let aim = lock(&AIM);
+        let a = aim.as_ref().filter(|a| a.h == w.h).ok_or(MOVED)?;
+        if let Some(el) = &a.el {
+            let same = unsafe { focus_in(&a.auto, w.pid).is_some_and(|f| a.auto.CompareElements(&f, el).is_ok_and(|b| b.as_bool())) };
+            if !same { return Err(MOVED.into()); }
+            if unsafe { el.CurrentIsPassword() }.map(|b| b.as_bool()).unwrap_or(true) { return Err("That is a password field".into()); }
+        }
+    }
+    super::paste_simply(what, || keys("ctrl+v", 1), type_text)
+}
+
 /// What a click at a point of the picture would hit: the nearest thing that can be pressed, or what is there.
 pub fn under(x: f64, y: f64) -> Option<Spot> {
     let (px, py) = lock(&VIEW).clone()?.point(x, y)?;

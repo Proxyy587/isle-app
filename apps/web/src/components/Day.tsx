@@ -1,60 +1,33 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
-import { APP } from "@/lib/config";
-import { SUN, blendTo, dress, ease, hourNow, lightAt, mix, paletteAt, wear } from "@/lib/harbour/sky";
-import { Harbour, still } from "./Harbour";
+import { still } from "./Island";
+import { Land } from "./Land";
+import { Showing, type Moment } from "./Moments";
 
-const STOPS: { h: number; page: string; t: string; d: string }[] = [
-  { h: 7, page: "timer", t: "Up with the alarm.", d: "Set an alarm or a timer and get on with it. The time left stays in the notch." },
-  { h: 12.5, page: "clipboard", t: "Copy all morning.", d: "Everything you copy is there to search, and files wait on a shelf. Copies from password managers are never saved." },
-  { h: 19, page: "agents", t: "Claude has a question.", d: "Press Allow or Deny in the notch and stay in your editor. Codex can ask there too." },
-  { h: 23, page: "home", t: "Now just the music.", d: "Play, skip and see the cover. Lyrics as well, if you turn them on." },
+const STOPS: { h: number; what: Moment; title: string; text: string }[] = [
+  { h: 8.5, what: "morning", title: "morning", text: "what is ahead, before the first coffee." }, { h: 13, what: "agents", title: "afternoon", text: "code gets written while you do something else." },
+  { h: 18.75, what: "music", title: "evening", text: "the song that is on, and its words." }, { h: 22.5, what: "night", title: "night", text: "say it from bed." },
 ];
-const clock = (h: number) => { const m = Math.round((h * 60) / 5) * 5; return `${String(Math.floor(m / 60) % 24).padStart(2, "0")}:${String(m % 60).padStart(2, "0")}`; };
-const cut = (v: number) => Math.min(1, Math.max(0, v));
-type Frame = HTMLIFrameElement & { contentWindow: Window & { isle?: unknown } };
+const last = STOPS.length - 1, ease = (a: number, b: number, v: number) => { const k = Math.min(1, Math.max(0, (v - a) / (b - a))); return k * k * (3 - 2 * k); };
+/** Scrolling is the clock: it rests at each stop and runs between them. */
+function hourAt(p: number) { const x = Math.min(0.9999, Math.max(0, p)) * STOPS.length, i = Math.floor(x); return i >= last ? STOPS[last]!.h : STOPS[i]!.h + (STOPS[i + 1]!.h - STOPS[i]!.h) * ease(0.55, 1, x - i); }
 
-/** From morning to night: scrolling turns the clock. The sky, the page and the real island in it go along. */
+/** One day on the island, from the first light to the lamp. The picture, the clock and the words move at speeds of their own. */
 export function Day() {
-  const box = useRef<HTMLElement>(null), frame = useRef<HTMLIFrameElement>(null), hour = useRef(STOPS[0]!.h);
-  const [cur, setCur] = useState(0), [time, setTime] = useState(clock(STOPS[0]!.h)), [calm, setCalm] = useState(false), [near, setNear] = useState(false);
-
+  const track = useRef<HTMLDivElement>(null), view = useRef<HTMLDivElement>(null), time = useRef<HTMLDivElement>(null), [i, setI] = useState(0);
   useEffect(() => {
-    const el = box.current!, quiet = still(); setCalm(quiet); let raf = 0, holding = false;
-    const look = () => {
-      raf = 0; const r = el.getBoundingClientRect(), vh = innerHeight; if (r.top < vh * 2 && r.bottom > -vh) setNear(true);
-      const p = cut(-r.top / Math.max(1, r.height - vh)) * (STOPS.length - 1), i = Math.min(STOPS.length - 2, Math.floor(p)), at = Math.round(p), h = quiet ? STOPS[at]!.h : mix(STOPS[i]!.h, STOPS[i + 1]!.h, ease(0.22, 0.78, p - i));
-      hour.current = h; setCur(at); setTime(clock(h));
-      // The page takes on the colours of that hour on the way in and gives them back on the way out.
-      const k = Math.min(cut(1 - r.top / (vh * 0.6)), cut((r.bottom - vh * 0.25) / (vh * 0.6)));
-      if (k > 0) { holding = true; const pal = paletteAt(lightAt(SUN, h)); dress(blendTo(paletteAt(lightAt(SUN, hourNow())), pal, k)); } else if (holding) { holding = false; dress(); }
-      if (k > 0) try { // the island, too: it is on our own page, and its clock is the visitor's
-        const doc = frame.current?.contentDocument?.documentElement, w = wear(paletteAt(lightAt(SUN, h))); if (doc && (frame.current as Frame).contentWindow.isle) for (const [n, v] of Object.entries({ "--bg": w["--paper"]!, "--ink": w["--ink"]!, "--ink2": w["--ink2"]!, "--ink3": w["--ink3"]!, "--accent": w["--sea"]!, "--t1": w["--card"]!, "--t2": w["--line"]!, "--t3": w["--deep"]!, "--line": w["--line"]!, "--dots": "none" })) doc.style.setProperty(n, v);
-      } catch {}
-    };
-    const ask = () => { raf ||= requestAnimationFrame(look); };
-    look(); addEventListener("scroll", ask, { passive: true }); addEventListener("resize", ask);
-    return () => { cancelAnimationFrame(raf); removeEventListener("scroll", ask); removeEventListener("resize", ask); if (holding) dress(); };
+    const el = track.current!, box = view.current!, calm = still(); let raf = 0;
+    const look = () => { raf = 0; const r = el.getBoundingClientRect(), stick = parseFloat(getComputedStyle(box).top), p = Math.min(1, Math.max(0, (stick - r.top) / Math.max(1, r.height - box.offsetHeight))), h = hourAt(p), m = Math.round((h * 60) / 5) * 5;
+      time.current!.textContent = `${Math.floor(m / 60)}:${String(m % 60).padStart(2, "0")}`; setI(Math.min(last, Math.floor(p * STOPS.length + 0.12)));
+      const s = box.style; s.setProperty("--dusk", String(ease(16, 18.5, h))); s.setProperty("--night", String(ease(19.4, 21.6, h))); s.setProperty("--p", calm ? "0" : String(p)); s.setProperty("--d", calm || p > 0.98 ? "0" : String(Math.max(0, ((p * STOPS.length) % 1) - 0.4))); };
+    const go = () => { raf ||= requestAnimationFrame(look); }; look(); addEventListener("scroll", go, { passive: true }); addEventListener("resize", go); return () => { cancelAnimationFrame(raf); removeEventListener("scroll", go); removeEventListener("resize", go); };
   }, []);
-  // The island opens the page that belongs to the hour, as soon as it is there.
-  useEffect(() => {
-    if (!near) return; let t: ReturnType<typeof setTimeout>;
-    const show = () => { const w = (frame.current as Frame | null)?.contentWindow; let up = false; try { up = !!w?.isle; } catch {} if (up) { const doc = frame.current!.contentDocument!; // the sample permission belongs to the evening, not to the music
-      if (!doc.getElementById("quiet")) { const s = doc.createElement("style"); s.id = "quiet"; s.textContent = "[data-hour=home] .askbar{display:none!important}"; doc.head.append(s); }
-      doc.documentElement.dataset.hour = STOPS[cur]!.page; w!.postMessage({ isle: "page", id: STOPS[cur]!.page }, "*"); dispatchEvent(new Event("scroll")); } else t = setTimeout(show, 200); };
-    show(); return () => clearTimeout(t);
-  }, [cur, near]);
-
-  const go = (i: number) => { const el = box.current!, top = el.getBoundingClientRect().top + scrollY; scrollTo({ top: top + ((el.offsetHeight - innerHeight) * i) / (STOPS.length - 1), behavior: still() ? "auto" : "smooth" }); };
+  const m = STOPS[i]!;
   return (
-    <section id="features" className="day" ref={box} aria-label="A day with Isle"><div className="day-in">
-      <Harbour rock={0.14} sun={0.87} boat={0.72} at={hour} hour={calm ? STOPS[cur]!.h : undefined} />
-      {near && <iframe ref={frame} title="Isle through the day, with sample data" tabIndex={-1} inert src={`${APP}?demo&embed&fill&notch&theme=harbour&page=timer`} />}
-      <div className="day-card">
-        <div className="day-time px tnum" aria-hidden="true">{time}</div>
-        <div className="day-words">{STOPS.map((s, i) => <div key={s.page} className={i === cur ? "on" : ""}><h2>{s.t}</h2><p>{s.d}</p></div>)}</div>
-        <div className="day-dots">{STOPS.map((s, i) => <button key={s.page} type="button" aria-label={`${clock(s.h)}: ${s.t}`} aria-current={i === cur ? "step" : undefined} onClick={() => go(i)} />)}</div>
-      </div>
-    </div></section>
+    <section id="day"><div className="oneday" ref={track}><div className="day-view" ref={view}>
+      <div className="day-land"><Land /><Land light="dusk" /><Land light="night" /></div>
+      <Showing what={m.what} />
+      <div className="day-say"><div className="day-time" ref={time}>8:30</div><div className="day-text" key={i}><h3>{m.title}</h3><p>{m.text}</p></div></div>
+    </div></div></section>
   );
 }

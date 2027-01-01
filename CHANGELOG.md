@@ -6,6 +6,66 @@ Format: `- **Area:** what you can do now.` Use Added / Changed / Fixed. No inter
 
 ## Unreleased
 
+## 2.0.5 - 2026-12-31
+
+### Added
+- **Skipper:** the voice mode has a new name and a tab of its own. Type what you want or press the microphone. “Hey Skipper” works, and so does “Hey Isle”.
+- **Help with something big:** say “I have a physics exam on Friday” and Skipper first asks what it needs to know, such as the syllabus and what you find hard. Then it writes your notes as a PDF and makes a to-do list with a day for each part. The same goes for a trip, an interview or a deadline.
+- **Excel files:** “make a spreadsheet of my expenses” gives you a real Excel file, with totals.
+- **Shelf:** every file shows a real preview. Pick one, several or all, and drag them straight into any app or upload field. The original stays where it is.
+- **Convert on the shelf:** turn images into JPG, PNG or one PDF, make them smaller, zip and unzip. The new file is saved beside the original and lands on the shelf, ready to drag.
+- **Isle and Flick work together:** with [Flick](https://www.useflick.site), the free toolbox app, one press on the shelf opens your files in the right tool: PDF to Word, merge, sign, remove a background, trim a video and hundreds more. Save it there and the result is on your shelf. No Flick app? The Flick website opens in your browser with the file already in it, without going through a server.
+- **Beautify a screenshot:** give it a background, space, round corners and a shadow, point at things with an arrow, a box or a word, and hide what is private. Press a new screenshot in the notch, or Beautify on the shelf or a copied picture. Then copy it or save it. Your look is kept for the next one.
+- **Screenshot preview, your way:** choose how long a new screenshot stays in the notch and what pressing it does, and turn off the Mac’s own slow preview in the corner. Settings, Clipboard.
+- **Files by voice:** “convert this to PDF”, “merge these files” or “zip these”.
+- **Images:** select an image and say “compress this image”, “make this image 200 KB” or “convert this photo to PNG”. The original stays.
+- **Clean up:** a new widget shows how full your disk is and clears old caches, logs, developer leftovers and old installers with one press. It also shows big files and what uses the most memory. Or say “clean up my computer”; Skipper asks before it clears anything.
+- **Claude Code and Codex plans:** a widget for each, and a Usage tab under Agents, show how much of your plan is left, when it resets, and what each day came to. There is nothing to set up: Isle asks Claude Code and Codex themselves, which costs no tokens, and never reads their files.
+- **Voice on Windows works from the start:** a new PC needs nothing switched on. Isle listens offline with what Windows already has, and uses Windows’ online speech, which hears better, once you turn that on yourself.
+- **Always open on one screen:** choose what you see each time you open Isle, or just the music player. Settings, Opening.
+- **Smart paste:** press ⌥V in any text field and Isle finds which of your last copies belongs there, and pastes it. When it is not sure, a short list opens in the notch: press 1 to 6, or click. ⌥⇧V does the same for pictures. On Windows it is Ctrl+Alt+P. Your AI model can help choose, or nothing leaves your computer: you decide the first time. What looks like a password, key or card number is never sent. Settings, Clipboard.
+- **Send feedback:** tell us about an idea or a problem from Isle itself, with up to four pictures and an email if you want an answer. There is a button for it at the top of the island, a section in Settings, and is in the search, the tray menu and on the website.
+- **Reminders:** say or type “remind me to water the plants at 6” and Isle tells you at 6, with a sound. It drops down from the notch with Done and In 10 min, stays until you answer, and rings again if you miss it. Seconds work too: “in 30 seconds”. A reminder you missed while the computer was off comes when it is back.
+- **Rules:** “when my battery drops to 25%, say it is charger time”, “every weekday at 9, open Slack and Notes”, “when my headphones connect, open Spotify”. The new Rules widget lists them, each with a switch. A rule never sends, deletes or closes anything.
+- **Your day:** a widget with your meetings, reminders and tasks in one line of time. “Brief me” reads it out, “recap my day” says what you got done, and the first time you use your computer in the morning it says in a few words what is ahead.
+- **Deep work:** “deep work for 50 minutes” starts the focus timer and keeps notices away until it is over. Reminders and alarms still come through.
+- **Ask without a model:** “fifty euros in dollars”, “weather in Lisbon”, “put a haircut on Friday at 3” and “run my bedtime shortcut” (Mac) work at once, with no AI model chosen.
+- **Finished downloads:** a notice when a download is done, with one click to show the file. Turn it on in Settings, Your day.
+- **To-dos with days:** tasks can have a day, and the next one comes first.
+
+### Changed
+- **Skipper starts while you are still talking:** say “open Notes, set a timer for ten minutes and turn the volume down” and Notes is open before you reach the end. On Macs with Apple silicon and the better hearing installed, your words also show up as you say them, and there is no wait after you let go of the key.
+- **Dictation keeps up with you:** the words appear in the app you are in while you speak, about a quarter of a second behind your voice.
+- **More at once, without a model:** the time in another city, how many days until a date, closing an app, and “wake me up at seven”.
+- **No notch, a capsule:** on a screen without a camera notch Isle is a small black capsule at the top, on Mac, Windows and Linux. It grows a little when you come near.
+- **Installers:** on a Mac, a new window that shows what to do: drag Isle across, open it, point at the top of your screen. The Windows installer has pictures to match.
+- **Buttons:** one raised, softly lit pill everywhere.
+- **A new look for widgets:** deeper cards, large thin numbers and more room, in every theme.
+- **New icons:** drawn for Isle, with a soft fill, the same on Mac, Windows and Linux. Prefer your system’s? Settings, Layout, Icons.
+- **Command layout:** the tabs are in the middle. Without a camera notch they share one row with the date and the buttons; with one they sit right below it.
+- **Rows fill themselves:** a widget beside an empty place grows into it, and shows more when it can. Turn it off in Settings, Layout.
+- **Two music players:** Cover, where the album art fills the card, or Classic, with a small cover beside the title. Pick one in Settings, Music.
+- **Timer:** the small one is a dial of ticks. The medium one is a ruler of minutes: drag it to set the time.
+- **This Mac and System:** memory is drawn as dots, coloured by the apps that use the most.
+- **Claude Code and Codex:** what runs out first is the big number, with the last seven days beside it.
+- **Audio:** the whole bar is the volume slider.
+- **Compact is one row:** every screen shows one row of widgets. Press the arrows for all of them. A screen can still show every row: right-click, then “Show every row when compact”.
+- **Packs:** Everyday, Coding, Study, Create and Music, each arranged for what you do. A pack changes your screens and leaves your theme and colours alone.
+- **Quiet by default:** a new song no longer pops up in the notch. Turn it back on in Settings, Live notices.
+- **Full screen:** on a screen without a camera notch, Isle steps aside while an app fills the screen.
+- **Tidier edges:** questions from agents and from Skipper line up with the widgets above them.
+
+### Fixed
+- **“Set a timer for ten minutes”:** no longer names the timer “ten minutes”.
+- **Lighter over the day:** Isle used to hold on to memory for every picture you copied until it was restarted. Now it lets go of it, and a new copy no longer writes your whole clipboard history again.
+- **Timers and alarms make a sound.** Until now they only showed. An alarm rings until you move the mouse or press a key, for a minute at most. Turn sound off in Settings, Your day.
+- **Notices in the closed notch** are no longer cut off after a word or two.
+- **Two music apps open (Mac):** Isle shows and controls the one that is playing, not a paused Spotify.
+- **Microphone blocked or missing:** the message has a button that opens the right settings page, and tells you when it works.
+- **Leaving the Harbour theme:** its drawings no longer stay on the cards.
+- **Voice took a word for a command:** “I have a physics exam in two hours” set a timer. A quick command now has to be the whole sentence.
+- **PDFs on Windows and Linux:** Skipper can make them there too, with the browser you have.
+
 ## 2.0.4 - 2026-12-27
 
 ### Added

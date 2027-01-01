@@ -25,7 +25,7 @@ const wearers = new Set<() => void>(); let worn: [Colour, Colour, Colour, Colour
 export const colours = () => worn;
 /** Called when the colours change, and when the theme does. */
 export const onWear = (f: () => void) => { wearers.add(f); return () => { wearers.delete(f); }; };
-let settings: Settings | null = null, tick = 0, peek: number | null = null, last = "", at = 0;
+let settings: Settings | null = null, was = "", tick = 0, peek: number | null = null, last = "", at = 0;
 const NAMES = ["--t1", "--t2", "--t3", "--dots", "--line"];
 function paint() {
   const st = settings; if (!st || st.theme !== "harbour") return; const p = palNow(peek ?? weather.now()), w = wear(p); worn = [p[0], p[1], p[2], p[3], between(dark(p[0], 0.34), p[1], 0.5)]; const key = Object.values(w).join(); if (key === last) return; last = key;
@@ -36,8 +36,9 @@ function paint() {
 }
 /** Called whenever the look is applied. */
 export function wearSky(st: Settings) {
-  const on = st.theme === "harbour", was = settings?.theme; settings = st; if (on || st.theme === "pixel") void usePixelGlyphs(); last = "";
-  if (!on) { if (tick) { clearInterval(tick); tick = 0; for (const n of NAMES) document.documentElement.style.removeProperty(n); } worn = null; if (was !== st.theme) wearers.forEach((f) => f()); return; }
+  const on = st.theme === "harbour", left = was !== st.theme; was = st.theme; settings = st; // the settings are changed in place, so the name is kept apart
+  if (on || st.theme === "pixel") void usePixelGlyphs(); last = "";
+  if (!on) { if (tick) { clearInterval(tick); tick = 0; for (const n of NAMES) document.documentElement.style.removeProperty(n); } worn = null; if (left) wearers.forEach((f) => f()); return; }
   paint(); if (!tick) tick = window.setInterval(paint, 60_000);
 }
 /** The hour being looked at in a weather widget, or null when it is over: the island goes along. */

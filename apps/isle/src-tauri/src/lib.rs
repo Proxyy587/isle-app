@@ -6,10 +6,17 @@ mod approvals;
 mod assist;
 mod belayd;
 mod brain;
+mod feedback;
 mod files;
+mod limits;
+mod clean;
+mod downloads;
+mod office;
 mod guest;
 mod hand;
 mod share;
+mod shelf;
+mod web;
 mod memos;
 mod ear;
 mod natural;
@@ -138,7 +145,7 @@ async fn lyrics(title: String, artist: String, duration: f64) -> Result<Option<L
 fn ask_json(url: &str, fields: &[(&str, String)]) -> Result<serde_json::Value, String> {
     let mut args: Vec<String> = ["-s", "-f", "--max-time", "8", "-G", url, "-H", "User-Agent: Isle (notch app)"].map(String::from).to_vec();
     for (k, v) in fields { args.push("--data-urlencode".into()); args.push(format!("{k}={v}")); }
-    let body = platform::run("curl", &args.iter().map(String::as_str).collect::<Vec<_>>()).ok_or("the weather service could not be reached")?;
+    let body = platform::run("curl", &args.iter().map(String::as_str).collect::<Vec<_>>()).ok_or("the service could not be reached")?;
     serde_json::from_str(&body).map_err(|e| e.to_string())
 }
 /// Today's weather, hour by hour, from Open-Meteo. The spot is rounded to about a kilometre: more is not needed.
@@ -161,6 +168,26 @@ async fn places(name: String) -> Result<Vec<Town>, String> {
         name: text(t, "name"), place: [text(t, "admin1"), text(t, "country")].into_iter().filter(|s| !s.is_empty()).collect::<Vec<_>>().join(", "), lat: t["latitude"].as_f64()?, lon: t["longitude"].as_f64()?,
     })).collect()).unwrap_or_default())
 }
+
+/// What one euro is worth today, by the European Central Bank. Nothing about the person or the sum is sent.
+#[tauri::command]
+async fn rates() -> Result<serde_json::Value, String> {
+    tauri::async_runtime::spawn_blocking(|| ask_json("https://api.frankfurter.dev/v1/latest", &[])).await.map_err(|e| e.to_string())?
+}
+/// Puts an event into the calendar this computer uses for new ones. "no": not allowed. None: there is no such calendar here.
+#[tauri::command]
+async fn calendar_add(title: String, start: i64, end: i64) -> Option<&'static str> {
+    if title.trim().is_empty() || end <= start { return None; }
+    tauri::async_runtime::spawn_blocking(move || platform::calendar_add(&title, start, end)).await.ok().flatten()
+}
+#[tauri::command]
+async fn shortcuts() -> Vec<String> { tauri::async_runtime::spawn_blocking(platform::shortcuts).await.unwrap_or_default() }
+#[tauri::command]
+async fn run_shortcut(name: String) -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(move || if platform::shortcuts().contains(&name) { platform::run_shortcut(&name) } else { Err("there is no such shortcut".into()) }).await.map_err(|e| e.to_string())?
+}
+#[tauri::command]
+fn set_downloads(app: AppHandle, on: bool) { downloads::set_on(app, on); }
 
 /// Opt-in install ping (the person turned on "Share anonymous usage"; the UI only calls this then). Sends exactly
 /// {id, v, os, arch} to the website's counter and nothing else: no machine name, no usage, no files. curl with an argv
@@ -309,24 +336,16 @@ struct ClipEvent {
 
 #[derive(Serialize, Clone)]
 struct ClipImage {
-    /// PNG, base64.
-    png: String,
     /// It is a screenshot: only that is announced in the notch.
     shot: bool,
 }
 
-/// Standard base64, written here so images need no new dependency.
-fn base64(data: &[u8]) -> String {
-    const T: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
-    let mut out = String::with_capacity(data.len() / 3 * 4 + 4);
-    for c in data.chunks(3) {
-        let n = (c[0] as u32) << 16 | (*c.get(1).unwrap_or(&0) as u32) << 8 | *c.get(2).unwrap_or(&0) as u32;
-        out.push(T[(n >> 18) as usize & 63] as char);
-        out.push(T[(n >> 12) as usize & 63] as char);
-        out.push(if c.len() > 1 { T[(n >> 6) as usize & 63] as char } else { '=' });
-        out.push(if c.len() > 2 { T[n as usize & 63] as char } else { '=' });
-    }
-    out
+/// The picture that was just copied, until the page has fetched it.
+static COPIED: Mutex<Option<Vec<u8>>> = Mutex::new(None);
+/// It goes over as bytes. Inside the event it would be megabytes of script, and the page's engine never gives that memory back.
+#[tauri::command]
+fn clip_picture() -> Result<tauri::ipc::Response, String> {
+    COPIED.lock().unwrap().take().map(tauri::ipc::Response::new).ok_or_else(|| "No copied picture".into())
 }
 
 /// Watches the clipboard. On Mac a cheap change counter decides when to read; elsewhere the text is compared at 2 Hz.
@@ -342,7 +361,7 @@ fn spawn_clipboard(app: AppHandle) {
                 continue;
             }
             token = now;
-            if platform::clipboard_is_private() {
+            if platform::clipboard_is_private() || platform::clipboard_handed_back() {
                 continue;
             }
             let Ok(mut cb) = arboard::Clipboard::new() else { continue };
@@ -351,7 +370,8 @@ fn spawn_clipboard(app: AppHandle) {
                 // No text: maybe an image (a screenshot). Only when the change counter told us something was copied.
                 if !first && now.is_some() {
                     if let Some(png) = platform::clipboard_png() {
-                        let _ = app.emit("isle://clipimage", ClipImage { png: base64(&png), shot: platform::clipboard_is_shot() });
+                        *COPIED.lock().unwrap() = Some(png);
+                        let _ = app.emit("isle://clipimage", ClipImage { shot: platform::clipboard_is_shot() });
                     }
                 }
                 first = false;
@@ -437,13 +457,22 @@ async fn notifications(ask: bool) -> Option<Vec<platform::SysNotice>> {
     tauri::async_runtime::spawn_blocking(move || platform::notifications(ask)).await.ok().flatten()
 }
 
-/// Copy new screenshots to the clipboard automatically (macOS). Off or on from the settings.
+/// Watch for new screenshots (macOS): copy them, show them in the notch, both or neither.
 #[tauri::command]
-fn set_screenshot_copy(on: bool) {
+fn set_screenshots(copy: bool, show: bool) {
     #[cfg(target_os = "macos")]
-    screenshots::set_on(on);
+    screenshots::set_on(copy, show);
     #[cfg(not(target_os = "macos"))]
-    let _ = on;
+    let _ = (copy, show);
+}
+
+/// The Mac's own picture in the corner after a screenshot: whether it is on, and turning it on or off.
+#[tauri::command]
+async fn shot_corner(on: Option<bool>) -> bool {
+    #[cfg(target_os = "macos")]
+    return tauri::async_runtime::spawn_blocking(move || { if let Some(on) = on { screenshots::set_corner(on); } screenshots::corner() }).await.unwrap_or(true);
+    #[cfg(not(target_os = "macos"))]
+    { let _ = on; false }
 }
 
 /// Is any app recording from the microphone right now (drives the glow)?
@@ -532,6 +561,14 @@ fn ask_answer(id: String, allow: bool, asks: State<Arc<approvals::Asks>>) -> boo
 fn hook_info(asks: State<Arc<approvals::Asks>>) -> serde_json::Value {
     serde_json::json!({ "listening": approvals::listening(&asks), "connected": approvals::connected(), "command": approvals::hook_command(), "exe": approvals::exe() })
 }
+
+/// What Claude Code says about its own limits, a line for each. Nothing when it is not installed.
+#[tauri::command]
+async fn claude_use() -> Result<Option<Vec<String>>, String> { tauri::async_runtime::spawn_blocking(limits::claude).await.map_err(|e| e.to_string())? }
+
+/// What Codex says about its own limits. Nothing when it is not installed.
+#[tauri::command]
+async fn codex_use() -> Result<Option<serde_json::Value>, String> { tauri::async_runtime::spawn_blocking(limits::codex).await.map_err(|e| e.to_string())? }
 
 /// A pretend question through the real hook command, so Allow and Deny can be tried end to end without an agent.
 #[tauri::command]
@@ -698,6 +735,8 @@ pub fn run() {
         return;
     }
     // Started by an agent that may use Isle as a tool: speaks MCP until the agent is gone, no window.
+    // Started by Claude Code as its status line: passes the numbers on, prints a line and exits.
+    if let Some(i) = std::env::args().position(|a| a == "--isle-status") { limits::run_status(&std::env::args().skip(i + 1).collect::<Vec<_>>()); return; }
     if std::env::args().any(|a| a == "--isle-mcp") { guest::run(); return; }
     // Started by a keyboard shortcut of the system: passes it on and exits.
     if let Some(i) = std::env::args().position(|a| a == "--isle-voice") { guest::shortcut(&std::env::args().nth(i + 1).unwrap_or_default()); return; }
@@ -726,9 +765,10 @@ pub fn run() {
             rx: 0,
             tx: 0,
         }))
-        .invoke_handler(tauri::generate_handler![assist::control_private_spot, assist::control_private_fill, calendar, displays, set_placement, tool_answer, capabilities, symbols, hook_test, set_hit_rect, watch_outside, media, media_command, taskbar_lyrics, lyrics, weather, places, usage_ping, stats, battery, notch, belayd_send, belayd_connected, ask_answer, hook_info, agent_scan, haptic, beat_listen, mic_active, set_screenshot_copy, in_use, notifications, volume, set_volume, glass, share_view, share_invite, share_close, share_enter, share_send, share_answer, share_stop, share_clear, share_forget, share_ask, choose_files, quit, copy_text, reveal, open_path, updater::set_auto_update, updater::update_now, updater::check_update, updater::restart, updater::app_version, assist::speech_support, assist::speech_start, assist::speech_stop, assist::speech_cancel, assist::say, assist::control_apps, assist::control_front, assist::control_open_app, assist::control_quit_app, assist::control_open_url, assist::control_keys, assist::control_type, assist::control_erase, assist::control_scroll, assist::control_read, assist::control_act, assist::control_allowed, assist::control_see, assist::control_point, assist::control_under, assist::control_focus, assist::control_watch, assist::control_rest, assist::control_seats, assist::control_locked, assist::control_tidy, assist::control_menu, assist::control_sit, assist::control_leave, assist::control_sight, assist::control_untouched, assist::control_window, assist::control_access, assist::control_arrive, assist::control_computer, assist::control_wake, assist::saying, ear::ear_state, ear::ear_get, ear::ear_get_stop, ear::ear_remove, natural::natural_state, natural::natural_get, natural::natural_get_stop, natural::natural_remove, natural::natural_say, natural::natural_stop, assist::hand_show, assist::hand_say, assist::hand_brisk, assist::hand_draw, assist::hand_wipe, assist::on_call, assist::control_board, hand::hand_ready, files::file_write, files::file_pdf, files::file_find, files::file_list, files::file_read, files::file_move, files::file_trash, files::folder_make, files::file_open, assist::projects, assist::agent_start, assist::voice_escape, brain::brain_providers, brain::brain_set_key, brain::brain_warm, brain::brain_ask, brain::brain_cancel, brain::brain_usage, brain::brain_usage_clear, brain::brain_transcribe, brain::links::links_all, brain::links::link_add, brain::links::link_set, brain::links::link_remove, brain::links::link_check, brain::links::link_call, thismac::disk, keep_awake, keep_awake_status, memos::memo_save, memos::memo_list, memos::memo_read, memos::memo_delete, disk_free, pick_colour])
+        .invoke_handler(tauri::generate_handler![clip_picture, shelf::shelf_look, shelf::shelf_thumb, shelf::shelf_carry, shelf::shelf_selected, shelf::shelf_make, web::flick_web, shelf::flick_send, shelf::flick_stop, assist::paste_field, assist::paste_put, assist::paste_keys, feedback::feedback_picture, feedback::feedback_send, assist::speech_settings, assist::control_private_spot, assist::control_private_fill, calendar, displays, set_placement, tool_answer, capabilities, symbols, hook_test, set_hit_rect, watch_outside, media, media_command, taskbar_lyrics, lyrics, weather, places, usage_ping, stats, clean::memory_apps, battery, notch, belayd_send, belayd_connected, ask_answer, hook_info, claude_use, codex_use, shot_corner, shelf::shelf_picture, shelf::shelf_keep, agent_scan, haptic, beat_listen, mic_active, set_screenshots, in_use, notifications, volume, set_volume, glass, share_view, share_invite, share_close, share_enter, share_send, share_answer, share_stop, share_clear, share_forget, share_ask, choose_files, quit, copy_text, reveal, open_path, updater::set_auto_update, updater::update_now, updater::check_update, updater::restart, updater::app_version, assist::speech_support, assist::speech_start, assist::speech_stop, assist::speech_cancel, assist::say, assist::control_apps, assist::control_front, assist::control_open_app, assist::control_quit_app, assist::control_open_url, assist::control_keys, assist::control_type, assist::control_erase, assist::control_scroll, assist::control_read, assist::control_act, assist::control_allowed, assist::control_see, assist::control_point, assist::control_under, assist::control_focus, assist::control_watch, assist::control_rest, assist::control_seats, assist::control_locked, assist::control_tidy, assist::control_menu, assist::control_sit, assist::control_leave, assist::control_sight, assist::control_untouched, assist::control_window, assist::control_access, assist::control_arrive, assist::control_computer, assist::control_wake, assist::saying, ear::ear_state, ear::ear_get, ear::ear_get_stop, ear::ear_remove, natural::natural_state, natural::natural_get, natural::natural_get_stop, natural::natural_remove, natural::natural_say, natural::natural_stop, assist::hand_show, assist::hand_say, assist::hand_brisk, assist::hand_draw, assist::hand_wipe, assist::on_call, assist::control_board, hand::hand_ready, files::file_write, files::file_sheet, files::file_image, clean::clean_scan, clean::clean_run, clean::clean_trash, files::file_pdf, files::file_find, files::file_list, files::file_read, files::file_move, files::file_trash, files::folder_make, files::file_open, assist::projects, assist::agent_start, assist::voice_escape, brain::brain_providers, brain::brain_set_key, brain::brain_warm, brain::brain_ask, brain::brain_cancel, brain::brain_usage, brain::brain_usage_clear, brain::brain_transcribe, brain::links::links_all, brain::links::link_add, brain::links::link_set, brain::links::link_remove, brain::links::link_check, brain::links::link_call, thismac::disk, keep_awake, keep_awake_status, memos::memo_save, memos::memo_list, memos::memo_read, memos::memo_delete, disk_free, pick_colour, rates, calendar_add, shortcuts, run_shortcut, set_downloads])
         .setup(|app| {
             platform::prepare_app(app.handle());
+            if let Ok(d) = app.path().app_data_dir() { shelf::start(d); }
             if let Some(win) = app.get_webview_window("main") {
                 platform::configure_window(&win);
                 let _ = win.set_ignore_cursor_events(true);
@@ -740,13 +780,19 @@ pub fn run() {
             let talk_item = MenuItem::with_id(app, "talk", "Tell Isle what to do", true, None::<&str>)?;
             let write_item = MenuItem::with_id(app, "dictate", "Type what I say", true, None::<&str>)?;
             let mute_item = MenuItem::with_id(app, "mute", "Turn the microphone off or on", true, None::<&str>)?;
+            let feedback_item = MenuItem::with_id(app, "feedback", "Send feedback…", true, None::<&str>)?;
+            #[cfg(target_os = "linux")] // no global shortcuts there
+            let paste_item = MenuItem::with_id(app, "paste", "Paste what belongs here", true, None::<&str>)?;
             let quit_item = MenuItem::with_id(app, "quit", "Quit Isle", true, None::<&str>)?;
             let menu = Menu::new(app)?;
             menu.append(&talk_item)?;
             menu.append(&write_item)?;
             menu.append(&mute_item)?;
+            #[cfg(target_os = "linux")]
+            menu.append(&paste_item)?;
             menu.append(&show_item)?;
             menu.append(&PredefinedMenuItem::separator(app)?)?;
+            menu.append(&feedback_item)?;
             menu.append(&quit_item)?;
             // One colourless glyph: macOS tints a template image to match the menu bar; Windows and Linux get the white one.
             let glyph: &[u8] = if cfg!(target_os = "macos") { include_bytes!("../icons/tray/dark.rgba") } else { include_bytes!("../icons/tray/light.rgba") };
@@ -758,8 +804,10 @@ pub fn run() {
                 .on_menu_event(|app, e| match e.id().as_ref() {
                     "quit" => app.exit(0),
                     "toggle" => { let _ = app.emit("isle://toggle", ()); }
+                    "feedback" => { let _ = app.emit("isle://feedback", ()); }
                     "talk" => { let _ = app.emit("isle://voice", "tap"); }
                     "dictate" => { let _ = app.emit("isle://voice", "dictate-tap"); }
+                    "paste" => { let _ = app.emit("isle://paste", "text"); }
                     "mute" => { let _ = app.emit("isle://voice", "mute"); }
                     _ => {}
                 });
@@ -780,6 +828,7 @@ pub fn run() {
                                 let _ = handle.emit("isle://drag", None::<[f64; 2]>);
                             }
                             DragDropEvent::Drop { paths, position } => {
+                                shelf::hold(paths);
                                 let list: Vec<String> = paths.iter().map(|p| p.to_string_lossy().to_string()).collect();
                                 let _ = handle.emit("isle://drop", serde_json::json!({ "paths": list, "at": at(position) }));
                                 let _ = handle.emit("isle://drag", None::<[f64; 2]>);
@@ -798,7 +847,7 @@ pub fn run() {
                 tauri::async_runtime::spawn(async move { if let Err(why) = share_get(&a).await { eprintln!("share: {why}"); } });
             }
             #[cfg(target_os = "macos")]
-            screenshots::spawn();
+            screenshots::spawn(app.handle().clone());
             spawn_tracker(app.handle().clone());
             updater::spawn(app.handle().clone());
             Ok(())

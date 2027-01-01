@@ -1042,6 +1042,23 @@ fn walk(win: &Cf, until: Instant) -> Vec<Found> {
 /// Apps already asked to describe their pages.
 static WOKEN: Mutex<Vec<i32>> = Mutex::new(Vec::new());
 
+/// Browsers and apps built like one describe their page only when asked to. Ask once per app, then look again.
+fn gather(app: &Running, win: &Cf, until: Instant) -> Vec<Found> {
+    let mut found = walk(win, until);
+    if found.len() < 12 && !lock(&WOKEN).contains(&app.pid) {
+        lock(&WOKEN).push(app.pid);
+        if let Some(a) = app_el(app.pid) {
+            let yes = unsafe { kCFBooleanTrue };
+            if set(&a, "AXManualAccessibility", yes) == 0 || set(&a, "AXEnhancedUserInterface", yes) == 0 {
+                std::thread::sleep(Duration::from_millis(250));
+                let again = walk(win, Instant::now() + BUDGET);
+                if again.len() > found.len() { found = again; }
+            }
+        }
+    }
+    found
+}
+
 /// What the front window shows, from the accessibility tree. Password fields are never read.
 pub fn read_screen() -> Result<Screen, String> {
     if !allowed(false) { return Err(NOT_ALLOWED.into()); }
@@ -1049,19 +1066,7 @@ pub fn read_screen() -> Result<Screen, String> {
     let app = front().ok_or_else(none)?;
     lock(&SEEN.mine()).clear();
     let win = window(app.pid).ok_or_else(|| format!("{} has no open window that Isle can read", app.name))?;
-    let mut found = walk(&win, until);
-    // Browsers and apps built like one describe their page only when asked to. Ask once per app, then look again.
-    if found.len() < 12 && !lock(&WOKEN).contains(&app.pid) {
-        lock(&WOKEN).push(app.pid);
-        if let Some(a) = app_el(app.pid) {
-            let yes = unsafe { kCFBooleanTrue };
-            if set(&a, "AXManualAccessibility", yes) == 0 || set(&a, "AXEnhancedUserInterface", yes) == 0 {
-                std::thread::sleep(Duration::from_millis(250));
-                let again = walk(&win, Instant::now() + BUDGET);
-                if again.len() > found.len() { found = again; }
-            }
-        }
-    }
+    let found = gather(&app, &win, until);
     let selection = focused(app.pid).filter(|_| seat::now() == 0).filter(|el| look(el).is_some_and(|i| !i.secure())).and_then(|el| get(&el, "AXSelectedText")).and_then(|t| t.text()).unwrap_or_default();
     let title = look(&win).map(|i| i.label).unwrap_or_default();
     let (mut seen, v) = (vec![], view());
@@ -1597,6 +1602,95 @@ pub fn focus_spot() -> Option<Spot> {
     Some(Spot { title, ..s })
 }
 
+// ---- pasting the copy that belongs ----
+
+/// The app and the field that `field_here` looked at. No field: the app does not tell where its cursor is.
+static AIM: Mutex<Option<(i32, Option<Cf>)>> = Mutex::new(None);
+
+#[link(name = "Carbon", kind = "framework")]
+extern "C" { fn IsSecureEventInputEnabled() -> u8; }
+/// The field with the cursor. An app that has just come forward may need a moment to say.
+fn focused_soon(pid: i32) -> Option<Cf> {
+    for i in 0..12 { if i > 0 { std::thread::sleep(Duration::from_millis(25)); } if let Some(e) = focused(pid) { return Some(e); } }
+    None
+}
+/// Somebody may be typing a password: macOS keeps the keys to one app then. It does not say where, so this counts only when
+/// the app does not tell which field has the cursor.
+fn maybe_password() -> bool { unsafe { IsSecureEventInputEnabled() != 0 } }
+
+/// The field the cursor is in, and the forty things nearest to it.
+pub fn field_here() -> Result<Field, String> {
+    const NEAR: usize = 40;
+    *lock(&AIM) = None;
+    if !allowed(false) { return Err(NOT_ALLOWED.into()); }
+    let app = front().ok_or_else(none)?;
+    if theirs(app.pid) { return Err(THEIRS.into()); }
+    let win = window(app.pid);
+    let found = win.as_ref().map(|w| gather(&app, w, Instant::now() + BUDGET)).unwrap_or_default();
+    let el = focused_soon(app.pid); // now, because looking may have woken the app
+    let info = el.as_ref().and_then(look);
+    let title = win.as_ref().and_then(look).map(|i| tidy(&i.label, 160)).unwrap_or_default();
+    let mut out = Field { app: app.name, title, ..Default::default() };
+    *lock(&AIM) = Some((app.pid, el.as_ref().and_then(|e| Cf::keep(e.0))));
+    let (Some(el), Some(info)) = (el, info) else {
+        out.secure = maybe_password();
+        if !out.secure { out.near = found.into_iter().take(NEAR).map(near).collect(); }
+        return Ok(out);
+    };
+    out.secure = info.secure();
+    out.role = role(&info.role, &info.subrole).unwrap_or("");
+    out.name = spot(&el, String::new()).map(|s| s.name).unwrap_or_default();
+    if out.secure { return Ok(out); }
+    let more = |n: &str| get(&el, n).and_then(|v| v.text()).map(|t| tidy(&t, 80)).unwrap_or_default();
+    out.also = ["AXPlaceholderValue", "AXDOMIdentifier", "AXHelp"].iter().map(|n| more(n)).filter(|t| !t.is_empty() && *t != out.name).collect::<Vec<_>>().join(", ");
+    out.site = site(&el);
+    out.before = if out.role == "field" { before(&el, 200).map(|t| tidy(&t, 200)).unwrap_or_else(|| value_of(&el, "field")) } else { String::new() };
+    // Beside and above count as close: that is where a label stands.
+    let far = |r: Option<Rect>| match (r, info.rect) {
+        (Some(a), Some(b)) => {
+            let (dx, dy) = ((b.x - a.x - a.w).max(a.x - b.x - b.w).max(0.0), (b.y - a.y - a.h).max(a.y - b.y - b.h).max(0.0));
+            dx * 0.6 + dy
+        }
+        _ => f64::MAX,
+    };
+    let mut order: Vec<(usize, f64)> = found.iter().enumerate().map(|(i, f)| (i, if is(&f.el, &el) { -1.0 } else { far(f.info.rect) })).collect();
+    order.sort_by(|a, b| a.1.total_cmp(&b.1));
+    order.truncate(NEAR);
+    let kept: std::collections::HashSet<usize> = order.into_iter().map(|o| o.0).collect();
+    out.near = found.into_iter().enumerate().filter(|(i, _)| kept.contains(i)).map(|(_, f)| { let here = is(&f.el, &el); let mut e = near(f); if here { e.role = "here"; } e }).collect();
+    Ok(out)
+}
+fn near(f: Found) -> Element { Element { role: f.role, name: f.name, value: f.value, ..Default::default() } }
+
+/// The app and the field are still the ones that were looked at. A picker may have been in between, so the app gets a moment.
+fn aimed() -> Result<(), String> {
+    const MOVED: &str = "The cursor is somewhere else now, so nothing was pasted";
+    let (pid, el) = lock(&AIM).as_ref().map(|(p, e)| (*p, e.as_ref().and_then(|e| Cf::keep(e.0)))).ok_or(MOVED)?;
+    if target()?.pid != pid { return Err(MOVED.into()); }
+    let Some(el) = el else {
+        // Nothing to compare with, so at least never into a password field.
+        return if focused(pid).as_ref().and_then(look).map_or_else(maybe_password, |i| i.secure()) { Err(PASSWORD.into()) } else { Ok(()) };
+    };
+    if look(&el).is_some_and(|i| i.secure()) { return Err(PASSWORD.into()); }
+    for _ in 0..20 {
+        // An app that has built its page anew gives the same field another handle: then its place has to be the same.
+        if let Some(f) = focused(pid) { if is(&f, &el) || look(&f).zip(look(&el)).is_some_and(|(a, b)| !a.secure() && a.role == b.role && a.rect.is_some() && a.rect == b.rect) { return Ok(()); } }
+        std::thread::sleep(Duration::from_millis(15));
+    }
+    Err(MOVED.into())
+}
+
+/// Pastes into the field `field_here` looked at. `None`: what is on the clipboard already. Otherwise the clipboard is lent for
+/// a moment and gets back everything it held.
+pub fn paste(what: Option<super::Lent>) -> Result<(), String> {
+    let _floor = seat::floor();
+    aimed()?;
+    match what {
+        None => keys("cmd+v", 1),
+        Some(w) => { let mine = super::lend(w)?; let sent = keys("cmd+v", 1); super::give_back_later(mine); sent }
+    }
+}
+
 /// What a click at a point of the picture would hit: the nearest thing that can be pressed, or what is there.
 pub fn under(x: f64, y: f64) -> Option<Spot> {
     if !allowed(false) { return None; }
@@ -1903,5 +1997,35 @@ mod computer_tests {
     fn the_calls_apple_does_not_document_are_there() {
         assert!(hidden(c"/System/Library/PrivateFrameworks/SkyLight.framework/SkyLight", c"SLSSetAppearanceThemeLegacy").is_some());
         assert!(hidden(c"/System/Library/PrivateFrameworks/DisplayServices.framework/DisplayServices", c"DisplayServicesSetBrightness").is_some());
+    }
+}
+
+#[cfg(test)]
+mod paste_tests {
+    use super::*;
+    use std::process::{Command, Stdio};
+    /// ISLE_PASTE_FIELD: a program that opens a window with a field "Billing contact" below the words "Send invoices to", or a
+    /// password field when told "secure", and prints what is in it after the seconds it is given.
+    #[test]
+    #[ignore = "needs a window of its own and the Accessibility permission"]
+    fn pastes_into_the_field_and_gives_the_clipboard_back() {
+        let open = |more: &[&str]| { let c = Command::new(std::env::var("ISLE_PASTE_FIELD").unwrap()).arg("2.6").args(more).stdout(Stdio::piped()).spawn().unwrap(); std::thread::sleep(Duration::from_millis(900)); c };
+        let end = |c: std::process::Child| String::from_utf8(c.wait_with_output().unwrap().stdout).unwrap();
+        let before = super::super::clipboard_print();
+        let c = open(&[]);
+        let t = Instant::now(); let f = field_here(); let took = t.elapsed();
+        let sent = paste(Some(super::super::Lent::Text("test one\nüñ 2".into()))); // both ends of a line, and letters that are not ASCII
+        let got = end(c); std::thread::sleep(Duration::from_millis(400));
+        println!("{f:?}\n{took:?} {sent:?} {got}");
+        let f = f.unwrap();
+        assert_eq!(f.name, "Billing contact"); assert!(f.near.iter().any(|e| e.name == "Send invoices to")); assert!(f.near.iter().any(|e| e.role == "here"));
+        sent.unwrap(); assert!(got.contains("test one") && got.contains("üñ 2"));
+        assert!(before == super::super::clipboard_print(), "the clipboard is as it was");
+        assert!(super::super::clipboard_handed_back());
+        let c = open(&["secure"]);
+        let (f, sent) = (field_here().unwrap(), paste(Some(super::super::Lent::Text("nope".into()))));
+        let got = end(c); println!("{f:?} {sent:?} {got}");
+        assert!(f.secure && f.near.is_empty() && f.before.is_empty()); assert!(sent.is_err()); assert!(got.contains("secret length: 0"));
+        assert!(paste(Some(super::super::Lent::Text("nope".into()))).is_err(), "the window is gone");
     }
 }

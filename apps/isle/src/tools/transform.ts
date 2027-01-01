@@ -2,14 +2,14 @@ import { load } from "../shell/store";
 import { copyText, defineTool } from "./kit";
 import { TRANSFORMS } from "./transform-model";
 
-interface ClipItem { text: string; kind?: string; img?: string }
+interface ClipItem { text: string; kind?: string }
 const SAMPLE = '{"name":"Isle","tags":["notch","tools"],"open":true}';
 
 // Transform: take clipboard text, pick a transform, copy the result with one tap. Local only; JWTs are decoded, never verified.
 defineTool({
   id: "transform",
   open({ body, ctx }) {
-    const last = load<ClipItem[]>("clipboard", []).find((i) => !i.img && i.text?.trim())?.text ?? "";
+    const last = load<ClipItem[]>("clipboard", []).find((i) => i.kind !== "image" && i.text?.trim())?.text ?? "";
     body.innerHTML = `
       <textarea class="tp-ta" data-in placeholder="Paste or type text here" spellcheck="false" style="height:72px"></textarea>
       <div class="tp-row"><button class="chip sm" data-paste>Paste from clipboard</button><button class="chip sm" data-sample>Try a sample</button></div>

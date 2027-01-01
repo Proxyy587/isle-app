@@ -1,14 +1,18 @@
 import { bridge } from "../platform/bridge";
+import { glyph } from "../shell/glyphs";
 import { icons } from "../shell/icons";
 import { esc, holdWhileTyping, seg } from "../shell/ui";
 import { load, save } from "../shell/store";
 import { add, addImage, ago, expire, remove, togglePin, view, type Filter, type Item } from "./clipboard-model";
+import { clipStore } from "./clipboard-store";
+import { openShot } from "../shot/store";
 import { register } from "../widgets/registry";
 import type { Page, PageCtx } from "./types";
 
 // History lives at module level and starts listening at boot (startClipboard), so items copied while the island is
 // closed are still there when it opens.
-let items: Item[] = load<Item[]>("clipboard", []);
+const kept = clipStore(() => localStorage);
+let items: Item[] = kept.read();
 let max = 50;
 const subs = new Set<() => void>();
 let ownImageAt = 0; // Isle itself just put a picture on the clipboard: do not record it a second time
@@ -16,19 +20,18 @@ let onCopied: ((t: string) => void) | null = null;
 /** Saved pins come first. When storage is full, unpinned pictures give way (oldest first) so a pin is never what gets lost. */
 function persist() {
   const keep = items.filter((i) => i.pinned).concat(items.filter((i) => !i.pinned).slice(0, max)).slice(0, 600);
-  while (!save("clipboard", keep)) {
-    const k = keep.findLastIndex((i) => !i.pinned && !!i.img);
-    if (k < 0) { onCopied?.("Clipboard storage is full: unpin a picture"); return; }
-    keep.splice(k, 1);
-  }
+  if (!kept.write(keep)) onCopied?.("Clipboard storage is full: unpin a picture");
 }
 
-export function startClipboard(opts: { max: number; keepMs: number }, toast: (t: string) => void, onShot?: (src: string) => void) {
+export function startClipboard(opts: { max: number; keepMs: number }, toast: (t: string) => void, onShot?: (src: string, full: Blob) => void) {
   max = opts.max; onCopied = toast;
-  items = expire(items, opts.keepMs);
+  const all = items.length; items = expire(items, opts.keepMs); if (kept.old() || items.length < all) persist();
   bridge.onClipboard((text) => { items = add(items, text, max); persist(); subs.forEach((f) => f()); });
-  bridge.onClipboardImage((url, shot) => { if (Date.now() - ownImageAt < 2500) return; void shrink(url).then((img) => { if (shot) onShot?.(img); items = addImage(items, img, max); persist(); subs.forEach((f) => f()); }); });
+  bridge.onClipboardImage((blob, shot) => { if (Date.now() - ownImageAt < 2500) return; void shrink(blob).then((img) => { full = { img, blob }; if (shot) onShot?.(img, blob); items = addImage(items, img, max); persist(); subs.forEach((f) => f()); }, () => {}); }); // not a picture after all
 }
+/** The newest copied picture in its own size; older ones only as large as the history keeps them. */
+let full: { img: string; blob: Blob } | null = null;
+export const fullOf = (img: string) => (full?.img === img ? { blob: full.blob } : { url: img });
 export function clearClipboard() { items = items.filter((i) => i.pinned); persist(); subs.forEach((f) => f()); }
 /** The text copied last (voice). */
 export const lastCopied = () => items.reduce<Item | null>((a, i) => (i.text && (!a || i.at > a.at) ? i : a), null)?.text ?? "";
@@ -36,19 +39,35 @@ export const clipCount = () => items.length;
 export function configureClipboard(m: number) { max = m; items = add(items.slice(), "", m); }
 
 /** Downscale a copied image to a 960 px JPEG, so history stays small. */
-function shrink(url: string): Promise<string> {
-  return new Promise((res) => {
-    const im = new Image();
-    im.onload = () => { const k = Math.min(1, 960 / Math.max(im.width, im.height)), c = document.createElement("canvas"); c.width = Math.max(1, Math.round(im.width * k)); c.height = Math.max(1, Math.round(im.height * k)); const g = c.getContext("2d")!; g.fillStyle = "#fff"; g.fillRect(0, 0, c.width, c.height); g.drawImage(im, 0, 0, c.width, c.height); res(c.toDataURL("image/jpeg", 0.82)); };
-    im.onerror = () => res(url); im.src = url;
-  });
+async function shrink(b: Blob): Promise<string> {
+  const im = await createImageBitmap(b), k = Math.min(1, 960 / Math.max(im.width, im.height)), c = document.createElement("canvas"); c.width = Math.max(1, Math.round(im.width * k)); c.height = Math.max(1, Math.round(im.height * k));
+  const g = c.getContext("2d")!; g.fillStyle = "#fff"; g.fillRect(0, 0, c.width, c.height); g.drawImage(im, 0, 0, c.width, c.height); im.close(); return c.toDataURL("image/jpeg", 0.82);
+}
+async function toPng(url: string): Promise<Blob | null> {
+  const im = new Image(); im.src = url; await im.decode();
+  const c = document.createElement("canvas"); c.width = im.width; c.height = im.height; c.getContext("2d")!.drawImage(im, 0, 0);
+  return new Promise((r) => c.toBlob(r, "image/png"));
+}
+/** For smart paste: what was copied, and a kept picture as PNG in base64. */
+export const clipItems = (): readonly Item[] => items;
+export async function pngOf(img: string): Promise<string> {
+  const b = await toPng(img); if (!b) throw new Error("That picture could not be read");
+  const url = await new Promise<string>((ok, no) => { const r = new FileReader(); r.onload = () => ok(String(r.result)); r.onerror = no; r.readAsDataURL(b); });
+  return url.slice(url.indexOf(",") + 1);
 }
 async function copyImage(url: string): Promise<boolean> {
   try {
-    const im = new Image(); im.src = url; await im.decode();
-    const c = document.createElement("canvas"); c.width = im.width; c.height = im.height; c.getContext("2d")!.drawImage(im, 0, 0);
-    const blob = await new Promise<Blob | null>((r) => c.toBlob(r, "image/png"));
+    const blob = await toPng(url);
     if (!blob) return false; ownImageAt = Date.now(); await navigator.clipboard.write([new ClipboardItem({ "image/png": blob })]); return true;
+  } catch { return false; }
+}
+
+/** A picture Isle made: it goes to the clipboard as it is, and to the history. The promise goes in as it is, or the press that asked would be over. */
+export async function copyPicture(made: Promise<Blob>): Promise<boolean> {
+  try {
+    ownImageAt = Date.now(); await navigator.clipboard.write([new ClipboardItem({ "image/png": made })]); ownImageAt = Date.now();
+    const blob = await made, img = await shrink(blob);
+    full = { img, blob }; items = addImage(items, img, max); persist(); subs.forEach((f) => f()); return true;
   } catch { return false; }
 }
 
@@ -78,6 +97,7 @@ export const clipboard: Page = {
         <div class="chips"><button class="chip sm pri" data-copy="${it.id}">Copy</button><button class="chip sm" data-pinp="${it.id}">${it.pinned ? "Unpin" : "Pin"}</button><button class="chip sm warn" data-delp="${it.id}">Remove</button></div>`;
     };
     const pinBtn = (i: Item) => `<button class="ibtn pin" data-pin title="${i.pinned ? "Unpin" : "Pin"}" aria-label="${i.pinned ? "Unpin" : "Pin"}" aria-pressed="${i.pinned}">${icons.pin}</button>`;
+    const wandBtn = `<button class="ibtn" data-wand title="Beautify" aria-label="Beautify">${glyph("wand")}</button>`, dress = (it: Item) => { void openShot(fullOf(it.img!)).catch((e) => ctx.toast(String(e))); ctx.goto("w:shot"); };
     const rowsNow = () => view(items, filter, filter === "image" ? "" : q); // pictures have no words to search
     const pictures = () => rowsNow().filter((i) => i.img);
 
@@ -88,7 +108,7 @@ export const clipboard: Page = {
       clipEl.classList.toggle("viewing", !!it); iview.hidden = !it;
       if (!it) { iview.innerHTML = ""; return; }
       iview.innerHTML = `<div class="iv-bar"><button class="ibtn" data-close title="Back" aria-label="Back to the list">${icons.left}</button><span class="dim tnum">${at + 1} of ${pics.length} · ${ago(it.at)}</span>
-        <span class="iv-acts"><button class="ibtn" data-copy title="Copy" aria-label="Copy">${icons.copy}</button>${pinBtn(it)}<button class="ibtn" data-del title="Remove" aria-label="Remove">${icons.x}</button></span></div>
+        <span class="iv-acts">${wandBtn}<button class="ibtn" data-copy title="Copy" aria-label="Copy">${icons.copy}</button>${pinBtn(it)}<button class="ibtn" data-del title="Remove" aria-label="Remove">${icons.x}</button></span></div>
         <div class="iv-stage"><img alt="Copied image" src="${it.img}">${pics.length > 1 ? `<button class="iv-nav l" data-step="-1" aria-label="Previous image">${icons.left}</button><button class="iv-nav r" data-step="1" aria-label="Next image">${icons.right}</button>` : ""}</div>`;
     };
     const openViewer = (id: string | null) => { viewing = id; ctx.haptic("tick"); drawViewer(); if (!id) fs.place(); };
@@ -97,6 +117,7 @@ export const clipboard: Page = {
       const b = (e.target as HTMLElement).closest<HTMLElement>("button"), it = items.find((i) => i.id === viewing); if (!b || !it) return;
       if ("close" in b.dataset) openViewer(null);
       else if (b.dataset.step) step(Number(b.dataset.step));
+      else if ("wand" in b.dataset) dress(it);
       else if ("copy" in b.dataset) copyIt(it);
       else if ("pin" in b.dataset) { items = togglePin(items, it.id); persist(); ctx.haptic("tick"); draw(); }
       else if ("del" in b.dataset) { const pics = pictures(), at = pics.findIndex((i) => i.id === it.id); viewing = (pics[at + 1] ?? pics[at - 1])?.id ?? null; items = remove(items, it.id); persist(); draw(); }
@@ -115,7 +136,7 @@ export const clipboard: Page = {
       drawViewer();
       if (asTiles && rows.length) {
         list.innerHTML = rows.map((i) => `<div class="ctile" data-id="${i.id}"><button class="ctile-img" data-view title="View" aria-label="View image from ${ago(i.at)} ago"><img alt="" src="${i.img}"></button>
-          <span class="when tnum">${ago(i.at)}</span><span class="ctile-acts"><button class="ibtn" data-copy title="Copy" aria-label="Copy">${icons.copy}</button>${pinBtn(i)}<button class="ibtn" data-del title="Remove" aria-label="Remove">${icons.x}</button></span></div>`).join("");
+          <span class="when tnum">${ago(i.at)}</span><span class="ctile-acts">${wandBtn}<button class="ibtn" data-copy title="Copy" aria-label="Copy">${icons.copy}</button>${pinBtn(i)}<button class="ibtn" data-del title="Remove" aria-label="Remove">${icons.x}</button></span></div>`).join("");
         return;
       }
       list.innerHTML = rows.length ? rows.map((i) => `<div class="crow${i.id === (sel ?? rows[0]?.id) && ctx.expanded() ? " sel" : ""}" data-id="${i.id}" role="button" tabindex="0" title="Click to copy again">
@@ -133,7 +154,7 @@ export const clipboard: Page = {
       if (t.closest("[data-pin]")) { items = togglePin(items, id); persist(); ctx.haptic("tick"); draw(); }
       else if (t.closest("[data-del]")) { items = remove(items, id); persist(); draw(); }
       else if (t.closest("[data-view]")) openViewer(id);
-      else if (t.closest(".ctile")) { const it = items.find((i) => i.id === id); if (it && t.closest("[data-copy]")) copyIt(it); }
+      else if (t.closest(".ctile")) { const it = items.find((i) => i.id === id); if (it && t.closest("[data-wand]")) dress(it); else if (it && t.closest("[data-copy]")) copyIt(it); }
       else if (ctx.expanded()) { sel = id; draw(); }
       else { const it = items.find((i) => i.id === id); if (it) copyIt(it); }
     });

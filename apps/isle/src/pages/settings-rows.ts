@@ -13,9 +13,9 @@ export type Row = Base & (
   | { kind: "choice"; opts: [string, string][] }
   | { kind: "range"; also?: (keyof Settings)[]; min: number; max: number; step: number; fmt?: (v: number) => string }
   | { kind: "text"; ph: string }
-  | { kind: "switch" | "swatch" | "color" | "palette" | "mix" | "theme" | "brain" | "access" | "packs" | "voice" | "pointer" | "talk" | "ahead" | "memory" | "routines" | "links" | "ear" });
+  | { kind: "switch" | "swatch" | "color" | "palette" | "mix" | "theme" | "brain" | "access" | "packs" | "voice" | "pointer" | "talk" | "ahead" | "page" | "memory" | "routines" | "links" | "ear" });
 export interface Card { title?: string; rows: Row[]; when?: (s: Settings) => boolean }
-export interface Group { id: string; name: string; tint: string; icon: GlyphName; about: string; cards: Card[]; /** A gap above it in the sidebar. */ gap?: boolean }
+export interface Group { id: string; name: string; tint: string; icon: GlyphName; about: string; cards: Card[]; /** A gap above it in the sidebar. */ gap?: boolean; /** Stands out at the foot of the sidebar, always in view. */ foot?: boolean }
 
 const pct = (v: number) => `${Math.round(v * 100)}%`, ms = (v: number) => (v === 0 ? "None" : `${v} ms`), times = (v: number) => `${v.toFixed(v % 1 && (v * 100) % 10 ? 2 : 1)}×`;
 const lit = (s: Settings) => s.glow !== "off" || (VOICE && s.glowVoice), glowing = (s: Settings) => s.glow !== "off", talks = (s: Settings) => s.voice, works = (s: Settings) => s.voice && s.voiceScreen;
@@ -23,8 +23,8 @@ const lit = (s: Settings) => s.glow !== "off" || (VOICE && s.glowVoice), glowing
 const on = (re: RegExp) => re.test(globalThis.navigator?.platform ?? ""), ON = { linux: on(/linux/i), win: on(/win/i) };
 /** What matters most comes first: talking to it, then how it looks and opens, then its parts, then what is set once. */
 const ALL: Group[] = [
-  { id: "voice", name: "Voice", tint: "#FF453A", icon: "mic", about: "Say what you want done on this computer, and Isle does it", cards: [
-    { rows: [{ k: "voice", label: "Talk to Isle", kind: "talk", hint: "Ask, and it gets done", find: "microphone dictation shortcut key" }] },
+  { id: "voice", name: "Skipper", tint: "#FF453A", icon: "mic", about: "Say or type what you want done on this computer, and it gets done", cards: [
+    { rows: [{ k: "voice", label: "Talk to Skipper", kind: "talk", hint: "Ask, and it gets done", find: "microphone dictation shortcut key" }] },
     { title: "Its voice", when: talks, rows: [
       { k: "voiceSpeak", label: "Speak to me", full: "Speak answers and questions", kind: "switch", hint: "Answers and questions, out loud", find: "read answers aloud narration" },
       { k: "voiceVoice", label: "Voice", full: "Speaking voice", kind: "voice", when: (s) => s.voice && s.voiceSpeak, find: "narration speech sound female anna eve mary jane vera" },
@@ -32,8 +32,8 @@ const ALL: Group[] = [
       { k: "voiceCalls", label: "Quiet in calls", kind: "switch", hint: "Says nothing out loud while another app uses the microphone, and listens only for “Isle”", find: "meeting zoom teams facetime silent mute" },
     ] },
     { title: "Conversation", when: talks, rows: [
-      { k: "voiceStay", label: "After an answer", kind: "choice", opts: [["once", "Close"], ["follow", "Listen on"], ["always", "Stay on"]], hint: "Stay on: until you say “stop listening”. After a pause it waits for “Hey Isle”", find: "stay open keep listening" },
-      { k: "voiceWake", label: "Wait for “Hey Isle”", kind: "switch", when: (s) => s.voice && !ON.linux, hint: `Hands-free: listens for its name from the moment it starts, so no key is needed. Heard on this computer. ${ON.win ? "Say “Hey Isle”, wait for the sign, then say what you want" : "Whatever does not begin with its name is dropped at once"}`, find: "wake word hands free always listen alexa siri start hotword" },
+      { k: "voiceStay", label: "After an answer", kind: "choice", opts: [["once", "Close"], ["follow", "Listen on"], ["always", "Stay on"]], hint: "Stay on: until you say “stop listening”. After a pause it waits for “Hey Skipper”", find: "stay open keep listening" },
+      { k: "voiceWake", label: "Wait for “Hey Skipper”", kind: "switch", when: (s) => s.voice && !ON.linux, hint: `Hands-free: listens for its name from the moment it starts, so no key is needed. Heard on this computer. ${ON.win ? "Say “Hey Skipper”, wait for the sign, then say what you want" : "Whatever does not begin with its name is dropped at once"}`, find: "wake word hands free always listen alexa siri start hotword" },
       { k: "voiceMode", label: "Mode", full: "Voice mode", kind: "choice", opts: [["fast", "Fast"], ["normal", "Normal"]], hint: "Fast: the quick model, with the stronger one when it is stuck" },
       { k: "voiceEarly", label: "Act while I speak", kind: "switch", hint: "Opens and searches as soon as you have said it. Whatever sends, deletes or types waits until you have finished", find: "speed fast quick latency instant reflex" },
       { k: "voiceAhead", label: "Head start", kind: "ahead", hint: "Your model starts thinking at your first short pause. If you go on, that is thrown away, which costs a few more tokens", find: "speed fast quick latency" },
@@ -80,10 +80,14 @@ const ALL: Group[] = [
   ] },
   { id: "layout", name: "Layout", tint: "#30D158", icon: "panel", about: "Shape and size of the island", cards: [
     { title: "Arrangement", rows: [
-      { k: "layout", label: "Layout", kind: "choice", opts: LAYOUTS.map((l) => [l.id, l.name] as [string, string]), hint: "Island: tabs float under it. Command: tabs and search on top. Desk: tabs down the side" },
-      { k: "shape", label: "Shape", kind: "choice", opts: [["auto", "Auto"], ["notch", "Notch"], ["pill", "Pill"], ["flush", "Flush"]], hint: "Notch merges with the camera housing" },
+      { k: "layout", label: "Layout", kind: "choice", opts: LAYOUTS.map((l) => [l.id, l.name] as [string, string]), hint: "Island: tabs float under it. Command: tabs in the middle and search on top. Desk: tabs down the side" },
+      { k: "shape", label: "Shape", kind: "choice", opts: [["auto", "Auto"], ["notch", "Notch"], ["pill", "Capsule"], ["flush", "Flush"]], hint: "Notch merges with the camera housing" },
       { k: "outline", label: "Outline", kind: "choice", opts: [["off", "Off"], ["soft", "Soft"], ["accent", "Accent"]], hint: "A thin edge, so it stands out on dark windows", find: "border edge contrast" },
+      { k: "icons", label: "Icons", kind: "choice", opts: [["isle", "Isle"], ["system", ON.win ? "Windows" : "macOS"]], when: () => !ON.linux, hint: "Isle’s own, or the ones your system uses", find: "symbols glyphs icon style" },
       { k: "dockLabels", label: "Names in the dock", kind: "choice", opts: [["active", "Open tab"], ["all", "All"], ["none", "None"]], find: "tabs labels" },
+    ] },
+    { title: "Widgets", rows: [
+      { k: "fillRows", label: "Fill empty space", kind: "switch", hint: "Widgets grow into a gap beside them, so every row is full", find: "auto adjust fit stretch gaps layout" },
     ] },
     { title: "Size", rows: [
       { k: "widthPct", label: "Width", kind: "range", min: 80, max: 140, step: 5, fmt: (v) => `${Math.round((v / 100) * 440)} pt` },
@@ -95,22 +99,23 @@ const ALL: Group[] = [
   { id: "place", name: "Displays", tint: "#64D2FF", icon: "computer", about: "Which screen it is on, and how it fits the camera", cards: [
     { rows: [
       { k: "display", label: "Show on", full: "Display", kind: "choice", opts: [["pointer", "Where I am"], ["main", "Main"], ["builtin", "Built-in"]], find: "monitor screen external" },
-      { k: "hideFull", label: "Hide in full screen", kind: "switch", hint: "While an app fills the screen (Mac)", find: "fullscreen video game" },
+      { k: "hideFull", label: "Hide in full screen", kind: "switch", hint: "While an app fills the screen (Mac). Without a camera notch it always does, so it never covers a video", find: "fullscreen video game" },
     ] },
     { title: "Fit the camera", rows: [
       { k: "notchW", label: "Wider or narrower", full: "Notch width", kind: "range", min: -40, max: 60, step: 1, fmt: (v) => `${v > 0 ? "+" : ""}${v} pt`, find: "fine tune" },
       { k: "notchH", label: "Taller or shorter", full: "Notch height", kind: "range", min: -8, max: 16, step: 1, fmt: (v) => `${v > 0 ? "+" : ""}${v} pt`, find: "fine tune" },
     ] },
   ] },
-  { id: "tabs", name: "Screens", tint: "#8E8E93", icon: "computer", about: "Your tabs: order, names and what is on them", cards: [] },
+  { id: "tabs", name: "Screens", tint: "#8E8E93", icon: "layout", about: "Your tabs: order, names and what is on them", cards: [] },
   { id: "open", name: "Opening", tint: "#0A84FF", icon: "cursor", about: "How it opens, closes and moves", cards: [
     { title: "Open and close", rows: [
       { k: "openOn", label: "Open with", kind: "choice", opts: [["hover+click", "Hover"], ["click", "Click"], ["hotkey", "Hotkey"]], hint: "Hotkey is Control+Option+Space (Mac)", find: "shortcut keyboard" },
+      { k: "openAt", label: "Always open on", kind: "page", hint: "The screen you see each time you open Isle", find: "default page tab hover start home now playing music" },
       { k: "hoverInMs", also: ["hoverOutMs"], label: "Hover delay", kind: "range", min: 0, max: 800, step: 20, fmt: ms, hint: "Wait before it opens and closes", when: (s) => s.openOn === "hover+click" },
       { k: "pinned", label: "Keep open", kind: "switch", hint: "Stays open until you unpin or press Esc", find: "pin" },
     ] },
     { title: "While closed", rows: [
-      { k: "idleState", label: "When idle", kind: "choice", opts: [["sliver", "Line"], ["activity", "Live only"], ["hidden", "Hidden"]], hint: "What shows when nothing is happening" },
+      { k: "idleState", label: "When idle", kind: "choice", opts: [["sliver", "Capsule"], ["activity", "Live only"], ["hidden", "Hidden"]], hint: "What shows when nothing is happening" },
       { k: "timerPill", label: "Show a running timer", kind: "switch" },
     ] },
     { title: "Motion", rows: [
@@ -137,6 +142,11 @@ const ALL: Group[] = [
     { title: "Calendar", rows: [
       { k: "calendarGlance", label: "Next event", full: "Say when an event is near", kind: "switch", hint: "Needs the Calendar widget once, to allow it (Mac)", find: "meeting reminder" },
       { k: "calendarLead", label: "How long before", full: "Warn before an event", kind: "range", min: 1, max: 60, step: 1, fmt: (v) => `${v} min`, when: (s) => s.calendarGlance },
+    ] },
+    { title: "Your day", rows: [
+      { k: "chime", label: "Sound", full: "Play a soft bell", kind: "switch", hint: "With timers, alarms, reminders and rules", find: "chime alarm noise mute" },
+      { k: "morningBrief", label: "Morning", full: "Say what the day holds", kind: "switch", hint: "Once a morning, only when there is something", find: "brief today" },
+      { k: "downloadGlance", label: "Downloads", full: "Say when a download is finished", kind: "switch", hint: "Press it to see the file. A Mac asks once for the folder", find: "file finished" },
     ] },
   ] },
   { id: "glow", name: "Glow", tint: "#FFCC00", icon: "sun", about: "The light around the notch. It shows here as you change it", cards: [
@@ -182,6 +192,9 @@ const ALL: Group[] = [
     ] },
   ] },
   { id: "music", name: "Music", tint: "#FF375F", icon: "music", about: "What shows while something plays", cards: [
+    { title: "Player", rows: [
+      { k: "playerStyle", label: "Player style", kind: "choice", opts: [["cover", "Cover"], ["classic", "Classic"]], hint: "Cover: the album art fills the card. Classic: a small cover beside the title. Pixel and Harbour always use Classic", find: "music album art look design" },
+    ] },
     { title: "Closed island", rows: [
       { k: "musicActivity", label: "While music plays", kind: "choice", opts: [["keep", "Keep"], ["brief", "Briefly"], ["off", "Hide"]], hint: "Cover and bars beside the camera" },
       { k: "musicBars", label: "Bars follow the beat", kind: "switch", hint: "On a Mac they react to the song itself (needs audio permission). Elsewhere they sway" },
@@ -192,9 +205,18 @@ const ALL: Group[] = [
     ] },
   ] },
   { id: "clip", name: "Clipboard", tint: "#FFD60A", icon: "clipboard", about: "What you copied, kept on this computer", cards: [
+    { title: "Smart paste", rows: [
+      { k: "paste", label: "Paste the copy that belongs", full: "Smart paste", kind: "switch", hint: `Press ${ON.linux ? "Paste what belongs here, in Isle's menu in the tray," : ON.win ? "Ctrl+Alt+P" : "⌥V"} in any text field, and Isle finds the right one among your last copies${ON.linux || ON.win ? "" : ". ⌥⇧V does it for pictures"}`, find: "shortcut hotkey autofill form field ai option v" },
+      { k: "pasteBy", label: "Who picks", full: "Smart paste: who picks", kind: "choice", opts: [["model", "My AI model"], ["here", "This computer"]], when: (s) => s.paste, hint: "Your model sees the field, the text around it and your last copies, but nothing that looks like a password, key or card", find: "privacy model claude" },
+    ] },
     { rows: [
       { k: "clipboardMax", label: "Items kept", kind: "range", min: 10, max: 300, step: 10 },
       { k: "clipboardKeepHours", label: "Keep for", kind: "range", min: 0, max: 720, step: 24, fmt: (v) => (v === 0 ? "Until quit" : v < 48 ? `${v} h` : `${Math.round(v / 24)} days`) },
+    ] },
+    { title: "Screenshots", rows: [
+      { k: "shotStay", label: "Show in the notch", full: "Screenshots: show in the notch", kind: "choice", opts: [["0", "Off"], ["2", "2 s"], ["5", "5 s"], ["10", "10 s"]], hint: "A new screenshot shows beside the camera for this long", find: "preview thumbnail screenshot time" },
+      { k: "shotPress", label: "When you press it", full: "Screenshots: when you press it", kind: "choice", opts: [["beautify", "Beautify"], ["clipboard", "Clipboard"], ["shelf", "Shelf"], ["open", "Open"]], when: (s) => s.shotStay !== "0" },
+      { k: "shotCorner", label: "The Mac's own corner preview", kind: "switch", hint: "It floats for five seconds, and the file waits for it. Off: Isle shows the screenshot at once", find: "thumbnail floating screenshot slow" },
       { k: "screenshotCopy", label: "Copy screenshots automatically", kind: "switch", hint: "A new screenshot goes straight to the clipboard, and is kept here" },
     ] },
   ] },
@@ -203,7 +225,7 @@ const ALL: Group[] = [
       { k: "shareAsk", label: "Ask before receiving", kind: "switch", hint: "Files from a connected device wait until you accept them. Off: they go straight to Downloads, in the Isle folder" },
     ] },
   ] },
-  { id: "packs", name: "Packs", tint: "#FF9F0A", icon: "layout", about: "A ready-made set of screens, widgets and colour", gap: true, cards: [{ rows: [{ k: "pack", label: "Pack", kind: "packs", hint: "Sets your screens, widgets and colour in one go" }] }] },
+  { id: "packs", name: "Packs", tint: "#FF9F0A", icon: "layout", about: "Screens and widgets for what you do most. Your colours stay", gap: true, cards: [{ rows: [{ k: "pack", label: "Pack", kind: "packs", hint: "Sets your screens, widgets and colour in one go" }] }] },
   { id: "about", name: "General", tint: "#98989D", icon: "gear", about: "Notifications, updates and privacy", cards: [
     { title: "Notifications", rows: [
       { k: "sysNotices", label: "Notifications from other apps", kind: "switch", hint: "Lists them in the Notifications widget. They stay on this computer and are not saved" },
@@ -214,6 +236,7 @@ const ALL: Group[] = [
       { k: "shareUsage", label: "Share anonymous usage", kind: "switch", hint: "Once a day, sends only a random id, the Isle version, your system and chip. Nothing about what you do. Off until you turn it on" },
     ] },
   ] },
+  { id: "feedback", name: "Feedback", tint: "#FF6A55", icon: "message", about: "Tell the people who make Isle what you think", foot: true, cards: [] },
 ];
 export const GROUPS = ALL.filter((g) => VOICE || (g.id !== "voice" && g.id !== "usage")).map((g) => (VOICE ? g : { ...g, cards: g.cards.map((c) => ({ ...c, rows: c.rows.filter((r) => r.k !== "glowVoice") })) }));
 export const rowsOf = (g: Group) => g.cards.flatMap((c) => c.rows);

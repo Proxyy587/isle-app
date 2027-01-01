@@ -8,6 +8,7 @@ export type IdleState = "hidden" | "sliver" | "activity";
 export type Shape = "auto" | "notch" | "pill" | "flush";
 export type Intro = "first-run" | "always" | "never";
 export type MusicActivity = "keep" | "brief" | "off";
+export type PlayerStyle = "cover" | "classic";
 export type HomeSlot = string; // "none" or a widget id (system, clock, agents, focus, tasks, notes)
 export type LyricsMode = "off" | "ask" | "on";
 export type GlowMotion = "flow" | "breathe" | "still";
@@ -47,6 +48,8 @@ export const THEMES: { id: ThemeId; name: string }[] = (Object.keys(PRESETS) as 
 export interface Settings {
   version: 1;
   openOn: OpenOn;
+  /** The page it shows each time it is opened: a screen's id, "w:player", or "" for the last one used. */
+  openAt: string;
   hoverInMs: number;
   hoverOutMs: number;
   openStyle: OpenStyle;
@@ -57,6 +60,10 @@ export interface Settings {
   haptics: boolean;
   musicActivity: MusicActivity;
   musicBars: boolean;
+  /** How the player looks: the cover as the whole card, or the plain row with a small cover. */
+  playerStyle: PlayerStyle;
+  /** Widgets grow into empty places beside them. */
+  fillRows: boolean;
   homeSlot: HomeSlot;
   lyrics: LyricsMode;
   /** Windows: the line being sung, in the empty left part of the taskbar. Needs lyrics on (the lookup sends title and artist). */
@@ -123,6 +130,12 @@ export interface Settings {
   calendarGlance: boolean;
   /** Minutes before an event that the notch says so. */
   calendarLead: number;
+  /** A finished download, by name. Off until asked for: macOS asks before an app may see that folder. */
+  downloadGlance: boolean;
+  /** Once a morning, what the day holds, if it holds anything. */
+  morningBrief: boolean;
+  /** A soft bell with timers, alarms, reminders and rules. */
+  chime: boolean;
   /** Two fingers sideways on the closed notch skip the song. */
   swipeSkip: boolean;
   /** Fine tuning on top of the measured camera housing, in points. */
@@ -141,10 +154,22 @@ export interface Settings {
   pages: string[];
   /** Names in the dock: only the open tab, every tab, or none. */
   dockLabels: DockLabels;
+  /** The symbols: Isle's own, or the ones of the system it runs on (macOS and Windows). */
+  icons: "isle" | "system";
   /** Pages the user has already been offered, so a page added later appears once and can then be removed. */
   pagesSeen: string[];
   /** macOS: a new screenshot is copied to the clipboard by itself. */
   screenshotCopy: boolean;
+  /** How long a new screenshot stays in the closed notch, in seconds; "0" never shows it. */
+  shotStay: "0" | "2" | "5" | "10";
+  /** What pressing it does. */
+  shotPress: "beautify" | "clipboard" | "shelf" | "open";
+  /** macOS: its own picture in the corner. The system keeps this one; Settings asks for it when it opens. */
+  shotCorner: boolean;
+  /** Smart paste: its shortcuts are taken. */
+  paste: boolean;
+  /** Who picks the copy: the person's AI model, or rules on this computer. Empty: not asked yet. */
+  pasteBy: "" | "model" | "here";
   clipboardMax: number;
   clipboardKeepHours: number;
   /** The pack last chosen (shell/packs.ts); empty when none. Only a label: every setting it touched stays editable. */
@@ -212,6 +237,7 @@ const SYSTEM_HOUR12 = (() => { try { return new Intl.DateTimeFormat(undefined, {
 export const DEFAULTS: Settings = {
   version: 1,
   openOn: "hover+click",
+  openAt: "",
   hoverInMs: HOVER_MS,
   hoverOutMs: HOVER_MS,
   openStyle: "grow",
@@ -222,6 +248,8 @@ export const DEFAULTS: Settings = {
   haptics: true,
   musicActivity: "brief",
   musicBars: true,
+  playerStyle: "cover",
+  fillRows: true,
   homeSlot: "system",
   lyrics: "ask",
   taskbarLyrics: false,
@@ -257,9 +285,12 @@ export const DEFAULTS: Settings = {
   brightnessGlance: true,
   powerGlance: true,
   deviceGlance: true,
-  songGlance: true,
+  songGlance: false,
   calendarGlance: true,
   calendarLead: 10,
+  downloadGlance: false,
+  morningBrief: true,
+  chime: true,
   swipeSkip: true,
   notchW: 0,
   notchH: 0,
@@ -271,8 +302,14 @@ export const DEFAULTS: Settings = {
   hour12: SYSTEM_HOUR12,
   pages: [...PAGE_IDS],
   dockLabels: "active",
+  icons: "isle",
   pagesSeen: [],
   screenshotCopy: true,
+  shotStay: "2",
+  shotPress: "beautify",
+  shotCorner: true,
+  paste: true,
+  pasteBy: "",
   clipboardMax: 50,
   clipboardKeepHours: 168,
   pack: "",
@@ -322,6 +359,7 @@ export function normalize(raw: unknown): Settings {
   n.hoverInMs = clamp(n.hoverInMs, 0, 1000);
   n.hoverOutMs = clamp(n.hoverOutMs, 0, 2000);
   n.scale = clamp(n.scale, 0.8, 1.3);
+  if (typeof n.openAt !== "string") n.openAt = "";
   n.widthPct = clamp(n.widthPct, 80, 140);
   n.shadow = clamp(n.shadow, 0, 1);
   n.speed = clamp(n.speed, 0.6, 1.6);
@@ -334,12 +372,14 @@ export function normalize(raw: unknown): Settings {
   if (!["solid", "glass"].includes(n.surface)) n.surface = "solid";
   if (!["compact", "regular", "comfortable"].includes(n.density)) n.density = "regular";
   if (!["system", "mono", "pixel"].includes(n.face)) n.face = "system";
+  if (!["", "model", "here"].includes(n.pasteBy)) n.pasteBy = "";
   n.clipboardMax = clamp(n.clipboardMax, 10, 500);
   n.clipboardKeepHours = clamp(n.clipboardKeepHours, 0, 24 * 90);
   if (!["off", "subtle", "full"].includes(n.glow)) n.glow = "subtle";
   // Ids only: whether a screen exists is up to the saved screens. A page missing from an old list stays hidden on purpose.
   n.pages = [...new Set(n.pages.filter((id) => typeof id === "string" && /^[a-z0-9-]{1,32}$/.test(id) && !["drop", "widgets"].includes(id)))];
   if (!["active", "all", "none"].includes(n.dockLabels)) n.dockLabels = "active";
+  if (n.icons !== "system") n.icons = "isle";
   if (!n.pages.length) n.pages = [...PAGE_IDS];
   if (!(o.pagesSeen as string[] | undefined)?.includes?.("v10") && !n.pages.includes("tools")) n.pages.push("tools");
   // v13: one hover delay for opening and closing, default none. Older saved delays are reset once.
@@ -347,6 +387,7 @@ export function normalize(raw: unknown): Settings {
   // v14: the default is now a short delay (220 ms). Anyone still on the old "None" gets it once; later choices are kept.
   if (!(o.pagesSeen as string[] | undefined)?.includes?.("v14")) n.hoverInMs = HOVER_MS;
   n.hoverOutMs = n.hoverInMs;
+  if (!["cover", "classic"].includes(n.playerStyle)) n.playerStyle = "cover";
   if (n.lyrics !== "on") n.taskbarLyrics = false; // the strip is a lyrics view: it cannot outlive the opt-in
   n.calendarLead = clamp(n.calendarLead, 1, 60);
   n.notchW = clamp(n.notchW, -40, 60);
@@ -379,7 +420,9 @@ export function normalize(raw: unknown): Settings {
   if (!/^[A-Za-z-]{0,12}$/.test(n.voiceLang)) n.voiceLang = "";
   n.pack = n.pack.slice(0, 24);
   n.voiceVocab = n.voiceVocab.slice(0, 400);
-  n.pagesSeen = ["v10", "v13", "v14", "v15", "v16"];
+  // v17: a new song no longer shows itself. The cover beside the camera is enough, unless somebody wants more.
+  if (!(o.pagesSeen as string[] | undefined)?.includes?.("v17")) n.songGlance = false;
+  n.pagesSeen = ["v10", "v13", "v14", "v15", "v16", "v17"];
   return n;
 }
 

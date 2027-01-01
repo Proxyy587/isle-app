@@ -20,7 +20,7 @@ pub use glances::built_in as built_in_screen;
 
 #[path = "calendar_macos.rs"]
 mod calendar;
-pub use calendar::calendar;
+pub use calendar::{calendar, calendar_add};
 
 #[path = "place_macos.rs"]
 mod place;
@@ -71,7 +71,7 @@ pub fn capabilities() -> Capabilities {
 const PLAYERS: [(&str, &str); 2] = [("Spotify", "com.spotify.client"), ("Music", "com.apple.Music")];
 
 /// Asked of the system in-process: no program is started just to learn that no player is open.
-fn running(bundle: &str) -> bool {
+pub(super) fn running(bundle: &str) -> bool {
     objc2::rc::autoreleasepool(|_| unsafe {
         let Some(cls) = AnyClass::get(c"NSRunningApplication") else { return false };
         let list: *mut AnyObject = msg_send![cls, runningApplicationsWithBundleIdentifier: ns_str(bundle)];
@@ -177,7 +177,10 @@ fn repeat_of(s: &str) -> Option<&'static str> {
     match s { "off" | "false" => Some("off"), "all" | "true" => Some("all"), "one" => Some("one"), _ => None }
 }
 
+/// Two players can be open at once: the one that plays counts, wherever it stands in the list. When none plays it stays with
+/// the one that was shown last, so a pause does not swap the song under the person's hand.
 pub fn media(_want_art: bool) -> Option<Media> {
+    let (mut found, shown): (Vec<(&'static str, String)>, _) = (Vec::new(), SHOWN.lock().map(|s| *s).unwrap_or(""));
     for (app, bundle) in PLAYERS {
         if !running(bundle) {
             continue;
@@ -187,30 +190,32 @@ pub fn media(_want_art: bool) -> Option<Media> {
             "if application \"{app}\" is not running then return \"\"\ntell application \"{app}\"\nif player state is stopped then return \"\"\nset d to (duration of current track)\nif \"{app}\" is \"Spotify\" then set d to d / 1000\nset s to \"\"\nset r to \"\"\nset v to \"\"\nset u to \"\"\n{extras}\nreturn (name of current track) & \"\\n\" & (artist of current track) & \"\\n\" & (album of current track) & \"\\n\" & (player state as string) & \"\\n\" & (player position as string) & \"\\n\" & (d as string) & \"\\n\" & s & \"\\n\" & r & \"\\n\" & v & \"\\n\" & u\nend tell"
         );
         let Some(out) = run("osascript", &["-e", &script]) else { continue };
-        let l: Vec<&str> = out.lines().collect();
-        if l.len() < 6 {
-            continue;
-        }
-        let num = |s: &str| s.replace(',', ".").parse::<f64>().unwrap_or(0.0);
-        let more = |i: usize| l.get(i).copied().unwrap_or(""); // empty ones at the end are cut off
-        let art = art_for(app, format!("{app}|{}|{}", l[0], l[1]));
-        if let Ok(mut s) = SHOWN.lock() { *s = app; }
-        return Some(Media {
-            title: l[0].into(),
-            artist: l[1].into(),
-            album: Some(l[2].into()),
-            playing: l[3] == "playing",
-            position: num(l[4]),
-            duration: num(l[5]),
-            art,
-            app: Some(app.into()),
-            shuffle: yes_no(more(6)),
-            repeat: repeat_of(more(7)),
-            loved: yes_no(more(8)),
-            url: song_page(more(9)),
-        });
+        if out.lines().count() < 6 { continue; }
+        let plays = out.lines().nth(3) == Some("playing");
+        found.push((app, out));
+        if plays { break; }
     }
-    None
+    let pick = found.iter().position(|(_, o)| o.lines().nth(3) == Some("playing")).or_else(|| found.iter().position(|(a, _)| *a == shown)).unwrap_or(0);
+    let (app, out) = found.get(pick).map(|(a, o)| (*a, o.as_str()))?;
+    let l: Vec<&str> = out.lines().collect();
+    let num = |s: &str| s.replace(',', ".").parse::<f64>().unwrap_or(0.0);
+    let more = |i: usize| l.get(i).copied().unwrap_or(""); // empty ones at the end are cut off
+    let art = art_for(app, format!("{app}|{}|{}", l[0], l[1]));
+    if let Ok(mut s) = SHOWN.lock() { *s = app; }
+    Some(Media {
+        title: l[0].into(),
+        artist: l[1].into(),
+        album: Some(l[2].into()),
+        playing: l[3] == "playing",
+        position: num(l[4]),
+        duration: num(l[5]),
+        art,
+        app: Some(app.into()),
+        shuffle: yes_no(more(6)),
+        repeat: repeat_of(more(7)),
+        loved: yes_no(more(8)),
+        url: song_page(more(9)),
+    })
 }
 
 pub fn media_command(c: MediaCommand) {
@@ -230,6 +235,15 @@ pub fn media_command(c: MediaCommand) {
         MediaCommand::Love => "try\nset favorited of current track to not (favorited of current track)\non error\nset loved of current track to not (loved of current track)\nend try".into(),
     };
     let _ = run("osascript", &["-e", &format!("tell application \"{app}\"\n{cmd}\nend tell")]);
+}
+
+/// The names of the person's Shortcuts.
+pub fn shortcuts() -> Vec<String> { run("shortcuts", &["list"]).map(|t| t.lines().map(str::trim).filter(|l| !l.is_empty()).map(String::from).collect()).unwrap_or_default() }
+/// Starts one and does not wait: a shortcut may take minutes, or ask something.
+pub fn run_shortcut(name: &str) -> Result<(), String> {
+    let mut c = std::process::Command::new("/usr/bin/shortcuts").args(["run", "--", name]).stdin(std::process::Stdio::null()).stdout(std::process::Stdio::null()).stderr(std::process::Stdio::null()).spawn().map_err(|e| e.to_string())?;
+    std::thread::spawn(move || { let _ = c.wait(); });
+    Ok(())
 }
 
 /// Is the primary mouse button held? Used to tell a drag (files being carried to the island) from a hover.
@@ -254,13 +268,115 @@ pub fn clipboard_change_token() -> Option<i64> {
 /// Password managers mark what they copy as concealed or transient; those never enter history.
 pub fn clipboard_is_private() -> bool {
     use objc2_app_kit::NSPasteboard;
-    let pb = NSPasteboard::generalPasteboard();
-    let Some(types) = pb.types() else { return false };
-    types.iter().any(|t| {
-        let t = t.to_string();
-        t == "org.nspasteboard.ConcealedType" || t == "org.nspasteboard.TransientType" || t == "com.agilebits.onepassword"
+    objc2::rc::autoreleasepool(|_| {
+        let pb = NSPasteboard::generalPasteboard();
+        let Some(types) = pb.types() else { return false };
+        types.iter().any(|t| {
+            let t = t.to_string();
+            t == "org.nspasteboard.ConcealedType" || t == "org.nspasteboard.TransientType" || t == "com.agilebits.onepassword"
+        })
     })
 }
+
+// ---- lending the clipboard ----
+use objc2::{msg_send, rc::Retained, runtime::{AnyClass, AnyObject}};
+
+/// What goes on the clipboard for one paste.
+pub enum Lent { Text(String), Png(Vec<u8>) }
+/// Everything that was on it: for each item its kinds and their data.
+struct Held(Vec<Vec<(Retained<AnyObject>, Retained<AnyObject>)>>);
+unsafe impl Send for Held {} // only immutable copies of strings and data
+/// The change that is Isle's own, and what it took the place of.
+static LENT: std::sync::Mutex<Option<(i64, Held)>> = std::sync::Mutex::new(None);
+/// The change that put the old things back: nothing new for the history.
+static HANDED_BACK: std::sync::atomic::AtomicI64 = std::sync::atomic::AtomicI64::new(-1);
+
+unsafe fn board() -> Option<Retained<AnyObject>> { msg_send![AnyClass::get(c"NSPasteboard")?, generalPasteboard] }
+unsafe fn count_of(pb: &AnyObject) -> i64 { let n: isize = msg_send![pb, changeCount]; n as i64 }
+unsafe fn ns(s: &str) -> Option<Retained<AnyObject>> {
+    let c = std::ffi::CString::new(s.replace('\0', "")).ok()?;
+    msg_send![AnyClass::get(c"NSString")?, stringWithUTF8String: c.as_ptr()]
+}
+unsafe fn data(b: &[u8]) -> Option<Retained<AnyObject>> { msg_send![AnyClass::get(c"NSData")?, dataWithBytes: b.as_ptr() as *const c_void, length: b.len()] }
+
+unsafe fn hold(pb: &AnyObject) -> Held {
+    let mut out = vec![];
+    let items: Option<Retained<AnyObject>> = msg_send![pb, pasteboardItems];
+    let Some(items) = items else { return Held(out) };
+    let n: usize = msg_send![&*items, count];
+    for i in 0..n {
+        let item: Retained<AnyObject> = msg_send![&*items, objectAtIndex: i];
+        let types: Retained<AnyObject> = msg_send![&*item, types];
+        let k: usize = msg_send![&*types, count];
+        let mut all = vec![];
+        for j in 0..k {
+            let t: Retained<AnyObject> = msg_send![&*types, objectAtIndex: j];
+            let d: Option<Retained<AnyObject>> = msg_send![&*item, dataForType: &*t];
+            if let Some(d) = d { all.push((t, d)); }
+        }
+        out.push(all);
+    }
+    Held(out)
+}
+
+/// What the clipboard holds, for comparing: how many bytes of each kind, and a hash of them.
+#[cfg(test)]
+pub fn clipboard_print() -> Vec<(String, usize, u64)> {
+    use std::hash::{Hash, Hasher};
+    objc2::rc::autoreleasepool(|_| unsafe {
+        hold(&board().unwrap()).0.iter().flatten().map(|(t, d)| {
+            let (p, n): (*const std::ffi::c_char, usize) = (msg_send![&**t, UTF8String], msg_send![&**d, length]);
+            let b: *const c_void = msg_send![&**d, bytes];
+            let mut h = std::hash::DefaultHasher::new(); if n > 0 { std::slice::from_raw_parts(b as *const u8, n).hash(&mut h); }
+            (std::ffi::CStr::from_ptr(p).to_string_lossy().into_owned(), n, h.finish())
+        }).collect()
+    })
+}
+
+unsafe fn put_back(pb: &AnyObject, held: &Held) -> Option<()> {
+    let list: Retained<AnyObject> = msg_send![AnyClass::get(c"NSMutableArray")?, array];
+    for all in &held.0 {
+        let item: Retained<AnyObject> = msg_send![AnyClass::get(c"NSPasteboardItem")?, new];
+        for (t, d) in all { let _: bool = msg_send![&*item, setData: &**d, forType: &**t]; }
+        let _: () = msg_send![&*list, addObject: &*item];
+    }
+    let _: isize = msg_send![pb, clearContents];
+    let _: bool = msg_send![pb, writeObjects: &*list];
+    Some(())
+}
+
+/// Puts something on the clipboard for one paste and remembers what was there. Marked as passing, so that no history keeps it.
+/// The number names this loan.
+pub fn lend(what: Lent) -> Result<i64, String> {
+    const NO: &str = "The clipboard could not be used";
+    objc2::rc::autoreleasepool(|_| unsafe {
+        let pb = board().ok_or(NO)?;
+        let mut lent = LENT.lock().unwrap_or_else(|e| e.into_inner());
+        // Two pastes in a row: what is there now is still Isle's own, and what is owed is from before the first.
+        let held = match lent.take() { Some((n, h)) if n == count_of(&pb) => h, _ => hold(&pb) };
+        let _: isize = msg_send![&*pb, clearContents];
+        let (kind, bytes) = match &what { Lent::Text(t) => ("public.utf8-plain-text", t.as_bytes()), Lent::Png(b) => ("public.png", b.as_slice()) };
+        let ok: bool = msg_send![&*pb, setData: &*data(bytes).ok_or(NO)?, forType: &*ns(kind).ok_or(NO)?];
+        let _: bool = msg_send![&*pb, setData: &*data(b"").ok_or(NO)?, forType: &*ns("org.nspasteboard.TransientType").ok_or(NO)?];
+        let mine = count_of(&pb);
+        *lent = Some((mine, held));
+        if ok { Ok(mine) } else { drop(lent); hand_back(mine); Err(NO.into()) }
+    })
+}
+/// What is on the clipboard was there before a paste of Isle's: the history has seen it.
+pub fn clipboard_handed_back() -> bool { clipboard_change_token().unwrap_or(0) == HANDED_BACK.load(std::sync::atomic::Ordering::Relaxed) }
+fn hand_back(mine: i64) {
+    objc2::rc::autoreleasepool(|_| unsafe {
+        let mut lent = LENT.lock().unwrap_or_else(|e| e.into_inner());
+        if lent.as_ref().is_none_or(|l| l.0 != mine) { return; } // a later paste has taken this over
+        let Some((_, held)) = lent.take() else { return };
+        let Some(pb) = board() else { return };
+        if count_of(&pb) != mine { return; } // the person has copied something since: that stays
+        if put_back(&pb, &held).is_some() { HANDED_BACK.store(count_of(&pb), std::sync::atomic::Ordering::Relaxed); }
+    })
+}
+/// Once the app has had time to read it. Slow ones need most of a second.
+pub fn give_back_later(mine: i64) { std::thread::spawn(move || { std::thread::sleep(std::time::Duration::from_millis(900)); hand_back(mine); }); }
 
 /// Is the copied picture a screenshot? macOS puts one there as a bare picture, and so does Isle's own copy of a screenshot
 /// file. Browsers, editors and Finder always add a link, a page, a file or a format of their own.
@@ -281,10 +397,13 @@ fn bare_picture(types: &[String]) -> bool {
 /// screenshot of a large display passes 12 MB easily.
 pub fn clipboard_png() -> Option<Vec<u8>> {
     use objc2_app_kit::{NSPasteboard, NSPasteboardTypePNG};
-    let pb = NSPasteboard::generalPasteboard();
-    let data = unsafe { pb.dataForType(NSPasteboardTypePNG) }.or_else(|| pb.types()?.iter().find(|t| t.to_string() == "public.jpeg").and_then(|t| pb.dataForType(&t)))?;
-    let bytes = data.to_vec();
-    (!bytes.is_empty() && bytes.len() < 32 * 1024 * 1024).then_some(bytes)
+    // Without the pool every copied picture would stay in memory until Isle quits: this runs on a thread that never ends.
+    objc2::rc::autoreleasepool(|_| {
+        let pb = NSPasteboard::generalPasteboard();
+        let data = unsafe { pb.dataForType(NSPasteboardTypePNG) }.or_else(|| pb.types()?.iter().find(|t| t.to_string() == "public.jpeg").and_then(|t| pb.dataForType(&t)))?;
+        let bytes = data.to_vec();
+        (!bytes.is_empty() && bytes.len() < 32 * 1024 * 1024).then_some(bytes)
+    })
 }
 
 pub fn reveal(path: &str) {
@@ -358,8 +477,6 @@ pub fn haptic(kind: &str) {
 
 // ---- glass: a native blur behind the island (NSVisualEffectView), like Belay's Glass surface ----------------------
 use objc2::encode::{Encode, Encoding};
-use objc2::msg_send;
-use objc2::runtime::{AnyClass, AnyObject};
 
 #[repr(C)]
 #[derive(Clone, Copy)]
@@ -571,6 +688,7 @@ extern "C" fn on_hotkey(_: *mut c_void, event: *mut c_void, _: *mut c_void) -> i
         2 => { let _ = a.emit("isle://voice", if down { "down" } else { "up" }); } // Control+Option+V: hold to talk
         3 => { let _ = a.emit("isle://voice", if down { "dictate-down" } else { "dictate-up" }); } // Control+Option+D: hold to dictate
         5 => { if down { let _ = a.emit("isle://voice", "mute"); } } // Control+Option+M: the microphone off, and on again
+        n if n >= PICK_FROM => { if down { if let Some(k) = PASTE_KEYS.iter().find(|k| k.2 == n) { let _ = a.emit("isle://paste", k.3); } } }
         4 => { if down { let _ = a.emit("isle://voice", "escape"); } } // Escape, only while voice asks for it
         _ => {}
     }
@@ -604,6 +722,35 @@ pub fn register_hotkey(app: &AppHandle) {
         add_hotkey(KEY_D, CONTROL_OPTION, 3);
         add_hotkey(KEY_M, CONTROL_OPTION, 5);
     }
+}
+
+const PICK_FROM: u32 = 20;
+/// (key, modifiers, id, what the page hears). The first two are the shortcuts, Option+V and Option+Shift+V. The others belong
+/// to other apps and are only taken while there is something to pick, so that the cursor never has to leave the field.
+const PASTE_KEYS: [(u32, u32, u32, &str); 15] = [
+    (9, 1 << 11, 20, "text"), (9, 1 << 11 | 1 << 9, 21, "image"),
+    (18, 0, 22, "1"), (19, 0, 23, "2"), (20, 0, 24, "3"), (21, 0, 25, "4"), (23, 0, 26, "5"), (22, 0, 27, "6"),
+    (36, 0, 28, "enter"), (76, 0, 29, "enter"), (126, 0, 30, "up"), (125, 0, 31, "down"), (123, 0, 32, "left"), (124, 0, 33, "right"), (53, 0, 34, "escape"),
+];
+/// The handles, and which call they belong to. Touched on the main thread only.
+static PASTE: std::sync::Mutex<([usize; PASTE_KEYS.len()], u64)> = std::sync::Mutex::new(([0; PASTE_KEYS.len()], 0));
+/// `on`: the two shortcuts. `pick`: also the numbers, arrows, Return and Escape, for half a minute at most.
+pub fn paste_hotkeys(app: &AppHandle, on: bool, pick: bool) {
+    let a = app.clone();
+    let _ = app.run_on_main_thread(move || {
+        if !HOTKEYS_READY.load(std::sync::atomic::Ordering::Relaxed) { return; }
+        let mut p = PASTE.lock().unwrap();
+        p.1 += 1;
+        for (i, k) in PASTE_KEYS.iter().enumerate() {
+            let want = if i < 2 { on } else { pick };
+            if want && p.0[i] == 0 { p.0[i] = unsafe { add_hotkey(k.0, k.1, k.2) } as usize; } else if !want { escape_off(&mut p.0[i]); }
+        }
+        let turn = p.1;
+        if pick { tauri::async_runtime::spawn(async move {
+            tokio::time::sleep(std::time::Duration::from_secs(30)).await;
+            let _ = a.run_on_main_thread(move || { let mut p = PASTE.lock().unwrap(); if p.1 == turn { for h in &mut p.0[2..] { escape_off(h); } } });
+        }); }
+    });
 }
 
 /// (handle of the registered Escape key or 0, which `on` call it belongs to). Touched on the main thread only.

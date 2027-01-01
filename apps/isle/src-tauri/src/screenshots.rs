@@ -1,17 +1,30 @@
 //! macOS: put every new screenshot on the clipboard by itself, so it can be pasted straight away instead of opening the
 //! thumbnail and pressing Copy. macOS saves screenshots as files (Desktop, or the folder set in Screenshot options); this
-//! looks twice a second whether that folder changed and copies a new screenshot as soon as the file is complete. Isle's clipboard history
-//! then picks it up like any other copied image. Off when the person turns it off in settings. Nothing is read except
+//! looks a few times a second whether that folder changed, tells the page at once so the notch can show it, and copies the
+//! screenshot as soon as the file is complete. Isle's clipboard history then picks it up like any other copied image. Either
+//! can be turned off in settings. Nothing is read except
 //! files named like screenshots, and nothing leaves the computer.
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, SystemTime};
 
-static ON: AtomicBool = AtomicBool::new(true);
+static COPY: AtomicBool = AtomicBool::new(true);
+static SHOW: AtomicBool = AtomicBool::new(true);
 
-pub fn set_on(on: bool) {
-    ON.store(on, Ordering::Relaxed);
+pub fn set_on(copy: bool, show: bool) {
+    COPY.store(copy, Ordering::Relaxed);
+    SHOW.store(show, Ordering::Relaxed);
+}
+
+/// The Mac's own picture in the corner after a screenshot. While it floats there the file is not written yet, so everything
+/// that waits for the file is about five seconds late.
+pub fn corner() -> bool {
+    let said = crate::platform::run("defaults", &["read", "com.apple.screencapture", "show-thumbnail"]).unwrap_or_default();
+    !matches!(said.trim().to_lowercase().as_str(), "0" | "false" | "no")
+}
+pub fn set_corner(on: bool) -> bool {
+    crate::platform::run("defaults", &["write", "com.apple.screencapture", "show-thumbnail", "-bool", if on { "true" } else { "false" }]).is_some()
 }
 
 /// Is this file name a screenshot macOS just took ("Screenshot 2026-12-21 at 9.41.02 AM.png", "Screen Shot ...", or the
@@ -52,7 +65,8 @@ fn copy_file(path: &Path) -> bool {
     crate::platform::run("osascript", &["-e", &script, p]).is_some()
 }
 
-pub fn spawn() {
+pub fn spawn(app: tauri::AppHandle) {
+    use tauri::Emitter;
     std::thread::spawn(move || {
         let mut started = SystemTime::now();
         let mut seen: HashSet<PathBuf> = HashSet::new();
@@ -65,8 +79,9 @@ pub fn spawn() {
         let mut changed = None::<SystemTime>;
         loop {
             // A quick second look at a file that just appeared, so the preview follows the screenshot closely.
-            std::thread::sleep(Duration::from_millis(if sizes.is_empty() { 500 } else { 200 }));
-            if !ON.load(Ordering::Relaxed) {
+            std::thread::sleep(Duration::from_millis(if sizes.is_empty() { 300 } else { 100 }));
+            let (copy, show) = (COPY.load(Ordering::Relaxed), SHOW.load(Ordering::Relaxed));
+            if !copy && !show {
                 sizes.clear();
                 changed = None;
                 started = SystemTime::now(); // shots taken while it is off are never copied later
@@ -104,7 +119,11 @@ pub fn spawn() {
                 }
                 seen.insert(path.clone());
                 sizes.remove(&path);
-                copy_file(&path);
+                crate::shelf::hold(std::slice::from_ref(&path));
+                let _ = app.emit("isle://shot", path.to_string_lossy());
+                if copy {
+                    copy_file(&path);
+                }
             }
         }
     });

@@ -11,6 +11,8 @@ use tauri::{AppHandle, Emitter};
 
 mod claude;
 mod http;
+pub use http::post_json;
+pub use parse::unbase64;
 pub mod links;
 mod oneshot;
 mod parse;

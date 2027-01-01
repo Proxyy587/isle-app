@@ -34,20 +34,24 @@ export function detect(): Platform {
 
 export const LABEL: Record<Platform, string> = { mac: "Mac", "mac-intel": "Mac (Intel)", win: "Windows", linux: "Linux" };
 
+/** One question to GitHub for the whole page, however many buttons want the answer. */
+let asked: Promise<Release | false> | undefined;
+const ask = () => fetch(API, { headers: { Accept: "application/vnd.github+json" } })
+  .then((x) => (x.ok ? x.json() : Promise.reject(new Error(String(x.status)))))
+  .then((j: { tag_name: string; assets: Asset[] }) => {
+    const rel = pick(j.tag_name, j.assets ?? []);
+    try { sessionStorage.setItem(KEY, JSON.stringify(rel)); } catch {}
+    return rel;
+  })
+  .catch((): false => { asked = undefined; return false; });
+
 /** null until known; `false` when there is no release yet or GitHub could not be reached (links then go to the releases page). */
 export function useRelease(): Release | null | false {
   const [r, setR] = useState<Release | null | false>(null);
   useEffect(() => {
     try { const c = sessionStorage.getItem(KEY); if (c) { setR(JSON.parse(c) as Release); return; } } catch {}
     let live = true;
-    fetch(API, { headers: { Accept: "application/vnd.github+json" } })
-      .then((x) => (x.ok ? x.json() : Promise.reject(new Error(String(x.status)))))
-      .then((j: { tag_name: string; assets: Asset[] }) => {
-        const rel = pick(j.tag_name, j.assets ?? []);
-        try { sessionStorage.setItem(KEY, JSON.stringify(rel)); } catch {}
-        if (live) setR(rel);
-      })
-      .catch(() => { if (live) setR(false); });
+    void (asked ??= ask()).then((x) => { if (live) setR(x); });
     return () => { live = false; };
   }, []);
   return r;

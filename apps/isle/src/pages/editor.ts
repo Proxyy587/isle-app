@@ -35,7 +35,7 @@ export const editorPage: Page = {
           <div class="ed-screen"><div class="ed-name"><button class="ed-ico" data-pick aria-label="Change the icon" title="Change the icon"></button><input data-name maxlength="18" spellcheck="false" autocomplete="off" aria-label="Screen name" title="Rename this screen"><button class="ibtn" data-delscreen aria-label="Delete this screen" title="Delete this screen">${glyph("trash")}</button></div>
           <div class="ed-canvas" data-canvas><div class="ed-zoom" data-zoom></div><div class="ed-empty" data-empty hidden>${glyph("layout")}<b>Nothing here yet</b><span>Pick a widget on the left</span></div></div>
           <div class="ed-icons" data-icons hidden></div></div>
-          <div class="ed-foot"><label><button class="sw" role="switch" data-tab-on aria-label="Show a tab for this screen"></button><span>Show in the dock</span></label><label title="The normal view shows only the first widget. Expanding shows the rest"><button class="sw" role="switch" data-peek aria-label="Start small"></button><span>Start with the first widget only</span></label></div></section>
+          <div class="ed-foot"><label><button class="sw" role="switch" data-tab-on aria-label="Show a tab for this screen"></button><span>Show in the dock</span></label><label title="The compact view shows one row. Expanding shows the rest"><button class="sw" role="switch" data-tall aria-label="Every row in the compact view"></button><span>Show every row when compact</span></label></div></section>
       </div></div>`;
     const $ = <T extends HTMLElement>(s: string) => el.querySelector<T>(s)!;
     const tabs = $("[data-tabs]"), chips = $("[data-chips]"), gal = $("[data-gal]"), canvas = $("[data-canvas]"), zoom = $("[data-zoom]"), nameIn = $<HTMLInputElement>("[data-name]"), icons = $("[data-icons]");
@@ -116,7 +116,7 @@ export const editorPage: Page = {
       $("[data-pick]").innerHTML = glyph(s.icon);
       if (document.activeElement !== nameIn) nameIn.value = s.name;
       $("[data-count]").textContent = s.items.length ? `${s.items.length} ${s.items.length === 1 ? "widget" : "widgets"}` : "";
-      $("[data-tab-on]").setAttribute("aria-checked", String(!s.hidden)); $("[data-peek]").setAttribute("aria-checked", String(!!s.peek));
+      $("[data-tab-on]").setAttribute("aria-checked", String(!s.hidden)); $("[data-tall]").setAttribute("aria-checked", String(!!s.tall));
       $<HTMLButtonElement>("[data-delscreen]").disabled = removeScreen(draft, cur) === draft;
       $<HTMLButtonElement>("[data-undo]").disabled = !past.length;
       icons.hidden = !picking;
@@ -175,7 +175,7 @@ export const editorPage: Page = {
       else if (d("icon")) { picking = false; commit(patchScreen(draft, cur, { icon: d("icon")!.dataset.icon as GlyphName })); paint(); }
       else if (d("delscreen")) { sel = null; commit(removeScreen(draft, cur)); }
       else if (d("tab-on")) { const next = patchScreen(draft, cur, { hidden: !now().hidden }); if (next === draft) ctx.toast("Keep at least one tab"); commit(next); }
-      else if (d("peek")) commit(patchScreen(draft, cur, { peek: !now().peek }));
+      else if (d("tall")) commit(patchScreen(draft, cur, { tall: !now().tall }));
       else if (d("restore")) { sel = null; commit(defaultScreens()); ctx.toast("Default layout. Undo brings yours back"); }
       else if (d("wipe")) { sel = null; commit(blankScreens()); ctx.toast("Everything removed. Undo brings it back"); }
       else if (was) paint();

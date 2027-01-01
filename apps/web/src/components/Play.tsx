@@ -1,7 +1,7 @@
 "use client";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { choose, fresh, gridOf, lay, open, step, top, type Tile, type Way } from "@/lib/play";
-import { still } from "./Harbour";
+import { still } from "./Island";
 
 const KEYS: Record<string, Way> = { ArrowLeft: "left", ArrowUp: "up", ArrowRight: "right", ArrowDown: "down" };
 const START = lay([0, 0, 0, 1, 0, 1, 0, 2, 1, 2, 3, 4, 3, 5, 6, 7]);
@@ -22,13 +22,13 @@ export function Play() {
 
   const take = () => { setMine(true); if (over) again(); board.current!.focus({ preventScroll: true }); };
   return (
-    <section id="play"><div className="wrap play">
+    <div className="card play">
       <div className="play-say">
-        <h2>It plays, too.</h2>
-        <p>Say “play 2048” and Isle reads the board once, then plays the whole game without asking your model for every move. This is its real player, running in your browser. It knows chess and Wordle as well.</p>
-        <div className="play-do">{mine ? <button type="button" className="btn" onClick={() => { setMine(false); setRun(true); if (over) again(); }}>Let Isle play</button> : <button type="button" className="btn" onClick={take}>Take over</button>}
-          {mine && over ? <button type="button" className="btn ghost" onClick={() => { again(); board.current!.focus({ preventScroll: true }); }}>New game</button> : !mine && !run && <button type="button" className="btn ghost" onClick={() => setRun(true)}>Watch it play</button>}</div>
-        <p className="fine" aria-live="polite">{mine ? (over ? "No moves left." : "Your turn. Use the arrow keys, or swipe.") : "Think you can do better?"}</p>
+        <h2>it plays, too.</h2>
+        <p>say “play 2048” and Isle reads the board once, then plays the whole game by itself. this is its real player, running right here. it knows chess and Wordle as well.</p>
+        <div className="play-do">{mine ? <button type="button" className="btn" onClick={() => { setMine(false); setRun(true); if (over) again(); }}>let Isle play</button> : <button type="button" className="btn" onClick={take}>take over</button>}
+          {mine && over ? <button type="button" className="btn ghost" onClick={() => { again(); board.current!.focus({ preventScroll: true }); }}>new game</button> : !mine && !run && <button type="button" className="btn ghost" onClick={() => setRun(true)}>watch it play</button>}</div>
+        <p className="fine" aria-live="polite">{mine ? (over ? "no moves left." : "your turn. use the arrow keys, or swipe.") : "think you can do better?"}</p>
       </div>
       <div className="play-side">
         <div className={`board${mine ? " mine" : ""}`} ref={board} tabIndex={mine ? 0 : -1} role="img" aria-label={`A 2048 board. Highest tile ${top(grid)}`}
@@ -36,10 +36,10 @@ export function Play() {
           onPointerDown={(e) => { if (mine) { from.current = [e.clientX, e.clientY]; e.currentTarget.setPointerCapture(e.pointerId); } }}
           onPointerUp={(e) => { const f = from.current; from.current = null; if (!mine || !f) return; const x = e.clientX - f[0], y = e.clientY - f[1]; if (Math.max(Math.abs(x), Math.abs(y)) < 24) return; push(Math.abs(x) > Math.abs(y) ? (x > 0 ? "right" : "left") : y > 0 ? "down" : "up"); }}>
           {grid.map((_, i) => <i key={i} style={{ "--x": i & 3, "--y": i >> 2 } as React.CSSProperties} />)}
-          {[...tiles].sort((a, b) => a.id - b.id).map((t) => <b key={t.id} className={`px v${Math.min(12, t.v)}${t.gone ? " gone" : ""}${t.fresh ? " new" : t.grew ? " grew" : ""}`} data-long={t.v > 9 || undefined} style={{ "--x": t.at & 3, "--y": t.at >> 2 } as React.CSSProperties}><span>{2 ** t.v}</span></b>)}
+          {[...tiles].sort((a, b) => a.id - b.id).map((t) => <b key={t.id} className={`v${Math.min(12, t.v)}${t.gone ? " gone" : ""}${t.fresh ? " new" : t.grew ? " grew" : ""}`} data-long={t.v > 9 || undefined} style={{ "--x": t.at & 3, "--y": t.at >> 2 } as React.CSSProperties}><span>{2 ** t.v}</span></b>)}
         </div>
-        <dl className="score px tnum"><div><dt>Moves</dt><dd>{moves}</dd></div><div><dt>Highest</dt><dd>{top(grid)}</dd></div><div><dt>Playing</dt><dd>{mine ? "You" : "Isle"}</dd></div></dl>
+        <dl className="score"><div><dt>moves</dt><dd>{moves}</dd></div><div><dt>highest</dt><dd>{top(grid)}</dd></div><div><dt>playing</dt><dd>{mine ? "you" : "Isle"}</dd></div></dl>
       </div>
-    </div></section>
+    </div>
   );
 }

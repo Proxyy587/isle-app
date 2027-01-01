@@ -1,14 +1,13 @@
 "use client";
-import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from "react";
+import { createContext, lazy, Suspense, useCallback, useContext, useEffect, useState, type ReactNode } from "react";
 import { usePathname } from "next/navigation";
 import { COFFEE_URL, GH, STATS } from "@/lib/config";
 import { LABEL, RELEASES, detect, mb, useRelease, type Platform } from "@/lib/release";
 import type { Kind } from "@/lib/feedback";
-import { Feedback } from "./Feedback";
 import { icons } from "./Icons";
-import { dress, tick } from "@/lib/harbour/sky";
 import { Button } from "./ui/button";
-import { Dialog, DialogClose, DialogContent, DialogDescription, DialogTitle } from "./ui/dialog";
+
+const Windows = lazy(() => import("./Windows"));
 
 type Ctx = { openDownload: () => void; openFeedback: (kind?: Kind) => void; macClicked: () => void };
 const SiteCtx = createContext<Ctx>({ openDownload() {}, openFeedback() {}, macClicked() {} });
@@ -19,6 +18,8 @@ export function SiteProvider({ children }: { children: ReactNode }) {
   const [dl, setDl] = useState(false);
   const [coffee, setCoffee] = useState(false);
   const [fb, setFb] = useState(false), [about, setAbout] = useState<Kind>("idea");
+  // The three windows are only fetched when the first one opens, and stay after that: what was written in one is still there.
+  const [used, setUsed] = useState(false); if (!used && (dl || coffee || fb)) setUsed(true);
   const path = usePathname();
   /** Only the landing, pricing, setup and download pages ask for a coffee. Never the changelog, privacy or terms. */
   const asks = path === "/" || path === "/pricing" || path === "/setup" || path === "/download";
@@ -37,11 +38,6 @@ export function SiteProvider({ children }: { children: ReactNode }) {
     try { fetch(`${STATS}/api/collect`, { method: "POST", keepalive: true, headers: { "content-type": "application/json" }, body: JSON.stringify({ p: path, r: document.referrer }) }).catch(() => {}); } catch {}
   }, [path]);
 
-  // The page wears the colours of the hour, as the island does in its Harbour theme.
-  useEffect(() => {
-    dress(); const id = setInterval(tick, 60_000); return () => clearInterval(id);
-  }, []);
-
   // scroll reveals
   useEffect(() => {
     const els = Array.from(document.querySelectorAll<HTMLElement>(".rv:not(.in)"));
@@ -55,46 +51,23 @@ export function SiteProvider({ children }: { children: ReactNode }) {
   return (
     <SiteCtx.Provider value={{ openDownload: () => setDl(true), openFeedback: (k) => { if (k) setAbout(k); setFb(true); }, macClicked }}>
       {children}
-      <Feedback open={fb} onOpenChange={setFb} kind={about} setKind={setAbout} />
-      <Dialog open={dl} onOpenChange={setDl}>
-        <DialogContent aria-describedby={undefined}>
-          <div className="dlg-in">
-            <div className="dlg-head"><DialogTitle asChild><h3>Download Isle</h3></DialogTitle><DialogClose className="x" aria-label="Close">{icons.x}</DialogClose></div>
-            <ul className="plats">
-              {([["mac", icons.mac, "macOS", "Apple silicon"], ["mac-intel", icons.mac, "macOS Intel", "Intel Macs"], ["win", icons.win, "Windows", "Windows 10 and 11, .exe installer"], ["linux", icons.lin, "Linux", "AppImage, runs on most distributions"]] as [Platform, ReactNode, string, string][]).map(([p, ic, name, note]) => (
-                <li key={p}><span className="pi">{ic}</span><div><b>{name}</b><span>{note}{release ? `, ${mb(release.size[p])}, version ${release.version}` : ""}</span></div>
-                  <Button asChild size="sm"><a href={release && release.url[p] ? release.url[p] : RELEASES} {...(release && release.url[p] ? { download: true, onClick: macClicked } : { target: "_blank", rel: "noopener noreferrer" })}>Download</a></Button></li>
-              ))}
-              <li><span className="pi">{icons.code}</span><div><b>Source code</b><span>Build it yourself</span></div><Button asChild size="sm" variant="ghost"><a href={GH} target="_blank" rel="noopener noreferrer">GitHub</a></Button></li>
-            </ul>
-            <a className="dlg-all" href="/download">All downloads, checksums and install steps</a>
-          </div>
-        </DialogContent>
-      </Dialog>
-      <Dialog open={coffee} onOpenChange={setCoffee}>
-        <DialogContent className="small" aria-describedby={undefined}>
-          <div className="dlg-in">
-            <div className="dlg-head"><DialogTitle asChild><h3>Enjoying Isle?</h3></DialogTitle><DialogClose className="x" aria-label="Close">{icons.x}</DialogClose></div>
-            <DialogDescription>Isle is free and made by one person. If it earned a place in your notch, a coffee keeps it going.</DialogDescription>
-            <div className="dlg-actions"><Button asChild><a href={COFFEE_URL} target="_blank" rel="noopener noreferrer"><span className="bi">{icons.coffee}</span>Buy me a coffee</a></Button><DialogClose asChild><Button variant="ghost">Maybe later</Button></DialogClose></div>
-          </div>
-        </DialogContent>
-      </Dialog>
+      {used && <Suspense fallback={null}><Windows {...{ dl, setDl, coffee, setCoffee, fb, setFb, about, setAbout, release, macClicked }} /></Suspense>}
     </SiteCtx.Provider>
   );
 }
 
 /** Download for this visitor's system + chevron that opens the other-downloads dialog. */
-export function SplitButton() {
+/** The download for this computer; the arrow beside it opens the others. */
+export function SplitButton({ children }: { children?: ReactNode }) {
   const { openDownload, macClicked } = useSite();
   const release = useRelease();
   const [p, setP] = useState<Platform>("mac");
   useEffect(() => setP(detect()), []);
   const url = release ? release.url[p] : undefined;
   return (
-    <div className="split">
+    <div className="split"><span className="duo">
       <a className="btn" href={url ?? RELEASES} {...(url ? { download: true, onClick: macClicked } : { target: "_blank", rel: "noopener noreferrer" })}><span className="bi">{p === "win" ? icons.win : p === "linux" ? icons.lin : icons.mac}</span>Download for {LABEL[p].replace(" (Intel)", "")}</a>
-      <button className="btn chev" aria-label="Other downloads" aria-haspopup="dialog" onClick={openDownload}>{icons.chev}</button>
+      <button className="btn" aria-haspopup="dialog" aria-label="All downloads" onClick={openDownload}><svg viewBox="0 0 16 16" aria-hidden="true"><path d="m4 6.500 4 4 4-4" /></svg></button></span>{children}
     </div>
   );
 }

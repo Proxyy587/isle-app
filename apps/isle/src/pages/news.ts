@@ -12,7 +12,7 @@ import { showSettingsGroup } from "./settings";
 import type { Page, PageCtx } from "./types";
 
 /** The release this poster is about. A new number shows it once to everybody who updates. */
-const RELEASE = "2.0.4";
+const RELEASE = "2.0.5";
 const SEEN = "news.seen";
 export const newsDue = () => load<string>(SEEN, "") !== RELEASE;
 export const newsSeen = () => save(SEEN, RELEASE);
@@ -24,12 +24,12 @@ const place = (ctx: PageCtx, w: string, size: "s" | "m") => {
 const settings = (ctx: PageCtx, group: string) => { showSettingsGroup(group); ctx.goto("settings"); };
 interface Item { art: string; name: string; text: string; does: string; go(ctx: PageCtx): void }
 const ITEMS: Item[] = [
+  { art: "shelf", name: "A better shelf", text: "See your files, then drag them into any app.", does: "Open", go: (c) => c.goto("shelf") },
   { art: "share", name: "Share files", text: "Scan with your phone, and files cross at full speed.", does: "Open", go: (c) => c.goto("w:share") },
-  { art: "memo", name: "Faster voice", text: "Opens, types and dictates at once, hands-free.", does: "Set up", go: (c) => settings(c, "voice") },
+  { art: "flick", name: "Works with Flick", text: "One press opens your file in the right tool.", does: "Open", go: (c) => c.goto("shelf") },
+  { art: "memo", name: "Skipper", text: "Your voice mode has a name, and a tab to type in.", does: "Open", go: (c) => c.goto("skipper") },
   { art: "focus", name: "Harbour theme", text: "Your notch wears the sky. Every widget redrawn.", does: "Try it", go: (c) => c.update(presetPatch("harbour")) },
   { art: "sun", name: "Weather", text: "Today as a living picture, in °C or °F.", does: "Add it", go: (c) => place(c, "weather", "m") },
-  { art: "shelf", name: "Make it yours", text: "Right-click, then drag. The other widgets make room.", does: "Open", go: (c) => c.edit() },
-  { art: "agents", name: "For your coding agent", text: "Claude Code, Codex and Cursor can use Isle.", does: "Set up", go: (c) => settings(c, "agents") },
 ];
 
 const DOT = 2.5, HERO = 160, CALM: Mood = { cloud: 0.1, rain: 0, snow: 0, fog: 0, storm: 0, wind: 0.25 }, DAY: Day = { hours: [], rise: 6.5, set: 19, zone: 0 };
@@ -37,7 +37,7 @@ export const newsPage: Page = {
   id: "news", name: "What's new", icon: "layout", width: 680, alone: true,
   mount(el, ctx) {
     const still = ctx.settings.reduceMotion === "on" || (ctx.settings.reduceMotion === "system" && matchMedia("(prefers-reduced-motion: reduce)").matches);
-    el.innerHTML = `<div class="news"><div class="nw-hero"><canvas aria-hidden="true"></canvas><div class="nw-title"><span>New in</span><b>Isle 2</b><p>Now your files cross it too</p></div></div>
+    el.innerHTML = `<div class="news"><div class="nw-hero"><canvas aria-hidden="true"></canvas><div class="nw-title"><span>New in</span><b>Isle 2</b><p>Drop it, change it, drag it out</p></div></div>
       <div class="nw-grid">${ITEMS.map((x, i) => `<button type="button" class="nw" data-do="${i}"><canvas aria-hidden="true"></canvas><span><b>${x.name}</b><small>${x.text}</small><em>${x.does}</em></span></button>`).join("")}</div>
       <div class="nw-foot"><span>Find this again in Settings, General</span><button type="button" class="chip pri" data-close>Done</button></div></div>`;
     const root = el.querySelector<HTMLElement>(".news")!, cv = root.querySelector("canvas")!, W = Math.round(680 / DOT), H = Math.round(HERO / DOT); cv.width = W; cv.height = H;

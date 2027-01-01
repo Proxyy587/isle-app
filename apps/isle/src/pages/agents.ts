@@ -2,6 +2,7 @@ import { agentStatus, answerAsk, canAnswer, subscribeAgents, visibleRows } from 
 import { agentRow, hue, KNOWN, mark } from "../widgets/agents/view";
 import { summary, type AgentRow } from "../widgets/agents/model";
 import { mountMini } from "../widgets/agents/widget";
+import { mountUse } from "../widgets/agents/usewidget";
 import { register } from "../widgets/registry";
 import { esc, subtabs } from "../shell/ui";
 import { compactNumber, todayCounts, todayRows } from "./agents-model";
@@ -10,7 +11,7 @@ import { REMEASURE_EVENT } from "../shell/events";
 import { bridge } from "../platform/bridge";
 import type { Page, PageCtx } from "./types";
 
-type F = "sessions" | "today";
+type F = "sessions" | "today" | "usage";
 
 /** Today's sessions as number cards. 7-day totals arrive from belayd when it runs; nothing is read from agent folders. */
 export function agentStats(all: AgentRow[]): string {
@@ -47,11 +48,19 @@ export const agents: Page = {
     let filter: F = "sessions", open: string | null = null;
     el.innerHTML = `<div class="agp"><div class="agp-top"><span class="dim agp-sum" data-sum></span><div data-seg></div></div><div class="ag-list agp-list" data-list></div><div class="agp-hook" data-hook hidden></div></div>`;
     const list = el.querySelector<HTMLElement>("[data-list]")!, sum = el.querySelector<HTMLElement>("[data-sum]")!, hook = el.querySelector<HTMLElement>("[data-hook]")!;
-    const sg = subtabs([{ id: "sessions", label: "Sessions" }, { id: "today", label: "Today" }], filter, (id) => { filter = id as F; draw(); });
+    const sg = subtabs([{ id: "sessions", label: "Sessions" }, { id: "today", label: "Today" }, { id: "usage", label: "Usage" }], filter, (id) => { filter = id as F; draw(); });
     el.querySelector("[data-seg]")!.append(sg.el);
+    // Every agent that can say how much of its plan is left, one below the other.
+    let use: (() => void)[] = [];
+    const drawUse = () => {
+      if (filter !== "usage") { use.forEach((f) => f()); use = []; return false; }
+      if (!use.length) { list.innerHTML = `<div class="us-tab"></div>`; for (const who of ["claude", "codex"] as const) { const d = document.createElement("div"); list.firstElementChild!.append(d); use.push(mountUse(d, ctx, who, "f")); } dispatchEvent(new Event(REMEASURE_EVENT)); }
+      return true;
+    };
     const draw = () => {
       const all = visibleRows(), s = summary(all);
       sum.innerHTML = all.length ? `<i class="live-dot${s.running + s.waiting ? " on" : ""}"></i>${s.waiting ? `${s.waiting} need${s.waiting === 1 ? "s" : ""} you` : s.running ? `${s.running} working` : `${all.length} idle`}` : "";
+      if (drawUse()) return;
       const shown = filter === "today" ? todayRows(all, new Date()) : all;
       if (shown.length) list.innerHTML = (filter === "today" ? agentStats(all) : "") + shown.map((r) => agentRow(r, open === r.key, canAnswer())).join("");
       else if (all.length) list.innerHTML = `<div class="agempty"><b>Nothing today</b></div>`;
@@ -79,7 +88,7 @@ export const agents: Page = {
     });
     const off = subscribeAgents(() => { draw(); void drawHook(); }); draw();
     const t = setInterval(() => { if (ctx.isOpen()) draw(); }, 15000);
-    return () => { off(); clearInterval(t); };
+    return () => { use.forEach((f) => f()); off(); clearInterval(t); };
   },
 };
 register({ id: "agents", mount: (el, ctx, size) => (size === "f" ? agents.mount(el, ctx) : mountMini(el, ctx, size)) });

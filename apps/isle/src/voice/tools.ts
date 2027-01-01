@@ -1,10 +1,14 @@
 // Everything Isle can do when asked, in one table: the notch itself, and the computer around it. The instant router and
 // the model use the same names, and every call is checked here before it runs, whoever made it. Changes to the notch can
 // always be undone; anything that cannot be taken back asks first (`risk`).
+import { parseDuration } from "./spoken";
+import { kindOf } from "../flick/moves";
+import { convert, lookFor, use, type Said as FileSaid } from "../flick/spoken";
+import { shelfPicked } from "../pages/shelf";
 import { bridge } from "../platform/bridge";
-import type { AssistLink, Spot } from "../platform/assist";
+import type { AssistLink, Sheet, Spot } from "../platform/assist";
 import { applyPack } from "../pages/packs";
-import { clearClipboard, lastCopied } from "../pages/clipboard";
+import { clearClipboard, clipItems, lastCopied } from "../pages/clipboard";
 import { SCREEN_GLYPHS, type GlyphName } from "../shell/glyphs";
 import { PACKS } from "../shell/packs";
 import { addItem, addScreen, items, moveItem, moveScreen, patchScreen, removeItem, removeScreen, resizeItem, type Screen } from "../shell/screens";
@@ -12,7 +16,14 @@ import { screens } from "../shell/screenstore";
 import { normalize, type Settings } from "../shell/settings";
 import { load, save } from "../shell/store";
 import { entry } from "../widgets/catalog";
+import { amount, chosen, cleaner, question, sum } from "../widgets/cleanup/store";
+import { addPlan, byDay, type Task as Todo } from "../widgets/tasks";
 import { runIntent, type Stage as Basic } from "./actions";
+import { ruleOf } from "../day/make";
+import { money, type Ask } from "../day/money";
+import { addReminder, addRule, exchange, rules, sayDay, setCalm, setRules, weatherIn } from "../day/store";
+import { sayWhen } from "../day/when";
+import { timerControl } from "../pages/timer";
 import { slideOn } from "./slide";
 import { chess, playOn, wordle, type Said } from "./games";
 import { forgetMemo, keep, memos, MOST } from "./memory";
@@ -132,6 +143,10 @@ export function unfilled(u: string): string | null {
   try { const x = new URL(u), q = x.searchParams; if (!["body", "su", "text", "subject", "selftext", "dates"].some((k) => q.has(k)) || !/(?:^|\.)(?:mail\.google|calendar\.google|outlook|x|twitter|threads|bsky|linkedin|reddit|web\.whatsapp|wa)\.(?:com|net|app|me|live\.com)$/.test(x.hostname)) return null; return `${x.origin}/`; } catch { return null; }
 }
 
+/** A moment as a model or the instant commands give it. */
+const when = (v: unknown): number | null => { const t = typeof v === "number" ? v : new Date(str(v, 40)).getTime(); return Number.isFinite(t) && t > 0 ? t : null; };
+const dayAt = (t: number) => new Date(t).toLocaleString("en", { weekday: "long", day: "numeric", month: "long", hour: "numeric", minute: "2-digit" });
+
 // ---- helpers for the notch
 const list = () => screens.all();
 const set = (next: Screen[], text: string, show: string): Done => (next === list() ? no("That did not change anything") : (screens.set(next), ok(text, { show })));
@@ -177,6 +192,8 @@ const INTENTS: Record<string, [string, string]> = {
 };
 const EDITS = new Set(["theme", "task.add", "note.add"]);
 
+/** What became of files, as an answer; "it" is the new one from then on. */
+function filesSaid(r: FileSaid): Done { if (r.paths[0]) made = { asked: r.paths[0], path: r.paths[0] }; return r.ok ? ok(r.text, { outside: true, ...(r.paths.length ? { data: r.paths.join("\n") } : {}), ...(r.show ? { show: r.show } : {}) }) : no(r.text); }
 export const TOOLS: Record<string, Tool> = {
   ...Object.fromEntries(Object.entries(INTENTS).map(([t, [args, about]]) => [t, {
     args, about, edits: EDITS.has(t),
@@ -194,8 +211,8 @@ export const TOOLS: Record<string, Tool> = {
   "widget.add": { args: '{"widget":"","screen":"","size":"s|m|l|f","at":1}', about: "screen, size and at are optional", edits: true, run(a, { stage }) {
     const w = findWidget(str(a.widget)), s = findScreenNamed(list(), str(a.screen), stage.current());
     if (!w) return no(`No widget called ${short(str(a.widget), 24)}`); if (!s) return no(`No screen called ${short(str(a.screen), 24)}`);
-    if (s.items.some((i) => i.w === w.id)) return ok(`${w.name} is already on ${s.name}`, { show: s.id });
-    return set(addItem(list(), s.id, w.id, place(a.at, s.items.length), sizeOf(a.size) ?? w.size), `${w.name} on ${s.name}`, s.id);
+    if (s.items.some((i) => i.w === w.id)) return ok(`${w.name} is already on ${s.name}`, { show: `${s.id}#${w.id}` });
+    return set(addItem(list(), s.id, w.id, place(a.at, s.items.length), sizeOf(a.size) ?? w.size), `${w.name} on ${s.name}`, `${s.id}#${w.id}`);
   } },
   "widget.remove": { args: '{"widget":"","screen":""}', about: "", edits: true, run(a, { stage }) {
     const w = findWidget(str(a.widget)); if (!w) return no(`No widget called ${short(str(a.widget), 24)}`);
@@ -206,22 +223,22 @@ export const TOOLS: Record<string, Tool> = {
     const from = holder(w.id, a.from, stage.current()); if (!from) return no(`${w.name} is not on any screen`);
     const to = str(a.to) ? findScreenNamed(list(), str(a.to), stage.current()) : from; if (!to) return no(`No screen called ${short(str(a.to), 24)}`);
     if (to === from && !str(a.at)) return no("Move it where?");
-    return set(moveItem(list(), from.id, w.id, to.id, place(a.at, to.items.length)), to === from ? `Moved ${w.name}` : `${w.name} to ${to.name}`, to.id);
+    return set(moveItem(list(), from.id, w.id, to.id, place(a.at, to.items.length)), to === from ? `Moved ${w.name}` : `${w.name} to ${to.name}`, `${to.id}#${w.id}`);
   } },
   "widget.size": { args: '{"widget":"","size":"s|m|l|f|bigger|smaller","screen":""}', about: "", edits: true, run(a, { stage }) {
     const w = findWidget(str(a.widget)); if (!w) return no(`No widget called ${short(str(a.widget), 24)}`);
     const s = holder(w.id, a.screen, stage.current()); if (!s) return no(`${w.name} is not on any screen`);
     const now = s.items.find((i) => i.w === w.id)!.s, t = norm(str(a.size)), up = /^(?:bigger|larger|up|wider)$/.test(t), dn = /^(?:smaller|down|narrower)$/.test(t);
     const z = up || dn ? stepSize(w.id, now, up) : sizeOf(a.size); if (!z || !w.sizes.includes(z)) return no(`${w.name} has no ${up ? "bigger" : dn ? "smaller" : "such"} size`);
-    return z === now ? ok(`${w.name} is already that size`, { show: s.id }) : set(resizeItem(list(), s.id, w.id, z), `${w.name} resized`, s.id);
+    return z === now ? ok(`${w.name} is already that size`, { show: `${s.id}#${w.id}` }) : set(resizeItem(list(), s.id, w.id, z), `${w.name} resized`, `${s.id}#${w.id}`);
   } },
   "screen.add": { args: '{"name":"","icon":"","widgets":"player:m timer:s"}', about: `icon: ${SCREEN_GLYPHS.join(" ")}`, edits: true, run(a) {
     const name = cap(str(a.name, 18)) || "Screen", r = addScreen(list(), name, icon(a.icon, name)); if (!r.id) return no("Nine screens is the most");
-    screens.set(r.list.map((s) => (s.id === r.id ? { ...s, items: items(widgetsOf(a.widgets)) } : s))); return ok(`New screen ${name}`, { show: r.id });
+    screens.set(r.list.map((s) => (s.id === r.id ? { ...s, items: items(widgetsOf(a.widgets)) } : s))); return ok(`New screen ${name}`, { show: `${r.id}#*` });
   } },
   "screen.set": { args: '{"screen":"","widgets":"player:m timer:s"}', about: "replace everything on a screen, in reading order", edits: true, run(a, { stage }) {
     const s = findScreenNamed(list(), str(a.screen), stage.current()), w = widgetsOf(a.widgets); if (!s) return no("No such screen"); if (!w) return no("No widgets I know in that list");
-    return set(list().map((x) => (x.id === s.id ? { ...x, items: items(w) } : x)), `Arranged ${s.name}`, s.id);
+    return set(list().map((x) => (x.id === s.id ? { ...x, items: items(w) } : x)), `Arranged ${s.name}`, `${s.id}#*`);
   } },
   "screen.remove": { args: '{"screen":""}', about: "", edits: true, run(a, { stage }) {
     const s = findScreenNamed(list(), str(a.screen), stage.current()); if (!s) return no(`No screen called ${short(str(a.screen), 24)}`);
@@ -239,7 +256,7 @@ export const TOOLS: Record<string, Tool> = {
     const s = findScreenNamed(list(), str(a.screen), stage.current()); if (!s) return no("No such screen"); const on = a.on !== false;
     const next = patchScreen(list(), s.id, { hidden: !on }); if (next === list()) return no("Keep at least one tab"); screens.set(next); return ok(`${s.name} ${on ? "shown" : "hidden"}`, { show: on ? s.id : screens.ids()[0] });
   } },
-  pack: { args: `{"id":"${PACKS.map((p) => p.id).join("|")}"}`, about: "a whole ready-made setup", edits: true, run(a, { stage }) {
+  pack: { args: `{"id":"${PACKS.map((p) => p.name.toLowerCase()).join("|")}"}`, about: "a whole ready-made setup", edits: true, run(a, { stage }) {
     const p = PACKS.find((x) => x.id === norm(str(a.id)) || norm(x.name) === norm(str(a.id))); if (!p) return no("No such pack");
     applyPack({ settings: stage.settings, update: (x: Partial<Settings>) => stage.update(x) } as Parameters<typeof applyPack>[0], p); return ok(`${p.name} pack`, { show: screens.ids()[0] });
   } },
@@ -254,10 +271,39 @@ export const TOOLS: Record<string, Tool> = {
   } },
   edit: { args: '{"screen":""}', about: "open the drag-and-drop editor", run(a, { stage }) { const s = findScreenNamed(list(), str(a.screen), stage.current()); stage.edit(s?.id); return ok("Editing"); } },
   undo: { args: "", about: "take back the last change to the notch", run: (_a, { stage }) => undo(stage) },
-  "tasks.read": { args: "", about: "", deep: true, run() { const t = load<{ text: string; done: boolean }[]>("tasks", []); return ok("Read your tasks", { data: t.length ? t.map((x) => `${x.done ? "[x]" : "[ ]"} ${x.text}`).join("\n") : "no tasks" }); } },
+  "tasks.add": { args: '{"about":"Physics exam","list":[{"text":"Waves: notes and 10 problems","day":"2026-01-31"}]}', about: "a plan at once; the same about replaces it", edits: true, run(a) {
+    const raw = Array.isArray(a.list) ? a.list : [], plan = raw.map((x) => (typeof x === "string" ? { text: x } : { text: str((x as Args)?.text, 200), day: str((x as Args)?.day, 10) })).filter((x) => x.text); if (!plan.length) return no("Nothing for the list");
+    const n = addPlan(str(a.about, 40), plan); return ok(`${n} task${n === 1 ? "" : "s"}${str(a.about) ? ` for ${short(str(a.about, 40), 24)}` : ""}`, { show: "tasks" });
+  } },
+  // ---- the day
+  remind: { args: '{"text":"Call mum","at":"2026-01-31T17:00"}', about: "say it at that time. For \"in\" or \"after\" some time give that instead of at, never work out the clock: \"in\":\"10 seconds\". Without a time it is task.add", edits: true, run(a, { stage }) {
+    const t = str(a.text, 200), wait = a.in === undefined ? null : parseDuration(str(a.in, 60)), at = wait ? Date.now() + wait * 1000 : typeof a.at === "number" ? a.at : new Date(str(a.at, 40)).getTime(); if (!t || !Number.isFinite(at)) return no("Remind you of what, and when?"); if (at < Date.now()) return no("That time is over");
+    addReminder(cap(t), at); if (at - Date.now() < 90_000) return ok(`In ${Math.round((at - Date.now()) / 1000)} seconds: ${short(cap(t), 40)}`); const w = sayWhen(at, Date.now(), stage.settings.hour12); return ok(`${/^\d/.test(w) ? "At " : cap(w).startsWith("Tomorrow") ? "" : "On "}${/^\d/.test(w) ? w : cap(w)}: ${short(cap(t), 40)}`);
+  } },
+  "rule.add": { args: '{"say":"when my battery drops to 25%, say it is charger time"}', about: "something to do each time from now on. When: battery at a percentage, charger in or out, headphones or a screen connect or disconnect, every day, weekday or named day at a time. Do: tell me something, open an app or page, play, volume, timer, dark mode, a routine", risk: (a, _e, tainted) => (tainted ? `Keep this rule: “${short(str(a.say, 200), 90)}”?` : null), run(a, { apps }) {
+    const r = ruleOf(str(a.say, 300), apps); if (typeof r === "string") return no(r); return addRule(r) ? ok(`From now on: ${short(r.words, 80)}`, { show: "rules" }) : no("That is as many rules as fit. Remove one first");
+  } },
+  "rule.drop": { args: '{"say":"battery"}', about: "remove a rule that has these words in it", run(a) { const n = norm(str(a.say, 200)), l = rules(), r = n ? l.find((x) => norm(x.words).includes(n)) : null; if (!r) return no("No such rule"); setRules(l.filter((x) => x !== r)); return ok(`Removed: ${short(r.words, 60)}`, { show: "rules" }); } },
+  brief: { args: '{"kind":"day|recap"}', about: "day: what is still to come today. recap: how the day went", async run(a, { stage }) { const t = await sayDay(a.kind === "recap" ? "recap" : "day", stage.settings.hour12); return ok(t, { say: t, data: t, outside: true }); } },
+  deepwork: { args: '{"minutes":50,"on":true}', about: "a focus block: a timer, and the notch only speaks up for meetings, reminders and an empty battery", run(a) {
+    if (a.on === false) { setCalm(0); timerControl.reset(); return ok("Quiet time is over"); } const n = Math.min(480, Math.max(5, Math.round(num(a.minutes) ?? 50))); timerControl.start(n * 60); setCalm(Date.now() + n * 60_000); return ok(`Quiet for ${n} minutes`);
+  } },
+  money: { args: '{"n":100,"from":"USD","to":"INR"}', about: "money, at today's rate", async run(a) { const q: Ask | null = money(`${num(a.n) ?? 1} ${str(a.from, 24)} in ${str(a.to, 24)}`); if (!q) return no("I have no rate for that currency"); const t = await exchange(q); return t ? ok(t, { say: t, data: t }) : no("Could not get today’s rates"); } },
+  "weather.in": { args: '{"place":"Mumbai"}', about: "the weather there now", async run(a, { stage }) { const p = str(a.place, 60); if (!p) return no("Where?"); try { const t = await weatherIn(p, stage.settings.hour12); return t ? ok(t, { say: t, data: t }) : no(`I do not know where ${short(p, 30)} is`); } catch (e) { return fail(e, "Could not get the weather"); } } },
+  "event.add": { args: '{"title":"Haircut","start":"2026-01-31T15:00","minutes":60}', about: "put it into their calendar. It asks them first by itself", risk: (a) => { const t = when(a.start); return str(a.title) && t ? { q: `Add “${short(str(a.title, 200), 50)}” ${dayAt(t)} to your calendar?`, yes: "Add it", no: "No" } : null; }, async run(a, { link }) {
+    const t = when(a.start), title = cap(str(a.title, 200)), mins = Math.min(1440, Math.max(5, num(a.minutes) ?? 60)); if (!t || !title) return no("When is it, and what is it called?");
+    const r = await bridge.calendarAdd({ title, start: t, end: t + mins * 60_000 }); if (r === "ok") return ok(`${short(title, 40)} is in your calendar`); if (r === "no") return no("Isle may not use your calendar. Allow it in System Settings, Privacy, Calendars");
+    const f = (x: number) => new Date(x).toISOString().replace(/[-:]|\.\d{3}/g, ""); try { await link.openUrl(`https://calendar.google.com/calendar/render?action=TEMPLATE&text=${encodeURIComponent(title)}&dates=${f(t)}/${f(t + mins * 60_000)}`); return ok("Event ready to save"); } catch (e) { return fail(e, "Could not open the calendar"); }
+  } },
+  "shortcut.run": { args: '{"name":"Morning"}', about: "run one of their macOS Shortcuts", risk: (a, _e, tainted) => (tainted ? `Run your shortcut “${short(str(a.name, 80), 40)}”?` : null), async run(a) {
+    const l = await bridge.shortcuts(), n = norm(str(a.name, 80)), hit = l.find((x) => norm(x) === n) ?? l.find((x) => n.length > 3 && norm(x).includes(n)); if (!hit) return no(l.length ? `No shortcut called ${short(str(a.name, 80), 30)}` : "There are no Shortcuts on this computer");
+    try { await bridge.runShortcut(hit); return ok(`Started ${short(hit, 40)}`); } catch (e) { return fail(e, "Could not run it"); }
+  } },
+  "clipboard.list": { args: '{"q":""}', about: "what they copied and when, newest first. q: words in it", deep: true, run(a) { const q = norm(str(a.q, 80)), l = clipItems().filter((c) => c.text && (!q || norm(c.text).includes(q))).sort((x, y) => y.at - x.at).slice(0, 30); return ok("Looked through what you copied", { outside: true, data: l.map((c) => `${new Date(c.at).toLocaleString("en-GB", { weekday: "short", hour: "2-digit", minute: "2-digit" })}: ${short(c.text.replace(/\s+/g, " "), 160)}`).join("\n") || "nothing" }); } },
+  "tasks.read": { args: "", about: "", deep: true, run() { const t = load<Todo[]>("tasks", []); return ok("Read your tasks", { data: t.length ? byDay(t).map((x) => `${x.done ? "[x]" : "[ ]"} ${x.at ? `(reminder ${new Date(x.at).toLocaleString("en-GB", { dateStyle: "medium", timeStyle: "short" })}) ` : x.day ? `${x.day} ` : ""}${x.of ? `(${x.of}) ` : ""}${x.text}`).join("\n") : "no tasks" }); } },
   "tasks.done": { args: '{"text":"","done":true}', about: "tick a task that contains the text", edits: true, run(a) {
     const l = load<{ id: number; text: string; done: boolean }[]>("tasks", []), n = norm(str(a.text)), t = n ? l.find((x) => norm(x.text) === n) ?? l.find((x) => norm(x.text).includes(n)) : null; if (!t) return no("No such task");
-    save("tasks", l.map((x) => (x === t ? { ...x, done: a.done !== false } : x))); window.dispatchEvent(new Event("isle:tasks")); return ok(`Done: ${short(t.text, 30)}`);
+    save("tasks", l.map((x) => (x === t ? { ...x, done: a.done !== false, doneAt: a.done !== false ? Date.now() : undefined } : x))); window.dispatchEvent(new Event("isle:tasks")); return ok(`Done: ${short(t.text, 30)}`);
   } },
   "note.read": { args: "", about: "", deep: true, run() { return ok("Read your notepad", { data: load<string>("note", "").slice(-4000) || "empty" }); } },
   "clipboard.read": { args: "", about: "the text you copied last", deep: true, run() { const t = lastCopied(); return t ? ok("Read the clipboard", { data: t.slice(0, 6000), outside: true }) : no("No text on the clipboard"); } },
@@ -271,6 +317,19 @@ export const TOOLS: Record<string, Tool> = {
   "file.write": { args: '{"name":"notes.md","in":"Documents","text":""}', about: "a new text file of any kind (md, csv, html, code)", async run(a, { link }) {
     if (typeof a.text !== "string") return no("What should be in it?"); try { return wrote(await link.files.write(str(a.in, 300), str(a.name, 120), a.text.slice(0, 400_000)), "Wrote", str(a.name, 120)); } catch (e) { return fail(e, "Could not write the file"); }
   } },
+  "file.sheet": { args: '{"name":"Expenses","in":"Downloads","sheets":[{"name":"January","head":["Date","What","Cost"],"as":["date","","€"],"rows":[["2026-01-05","Rent",900]],"total":true}]}', about: "make a real Excel file. as: how a column looks (date, a currency sign, %, or nothing); total adds up the columns with a currency; a value beginning with = is a formula", async run(a, { link }) {
+    const s = sheets(a); if (!s.length) return no("What should be in it?"); try { const name = str(a.name, 120) || s[0]!.name; return wrote(await link.files.sheet(str(a.in, 300), name, s), "Made", `${name.replace(/\.xlsx?$/i, "")}.xlsx`); } catch (e) { return fail(e, "Could not make the sheet"); }
+  } },
+  "file.image": { args: '{"path":"selected","do":"compress|convert|resize","to":"jpg|png|webp|heic","width":1600,"kb":500}', about: "a smaller or different copy of an image; the first one stays. path: a file, or selected for what they have selected in the file manager, copied or saved last. to, width and kb are optional", async run(a, { link }) {
+    const how = { to: norm(str(a.to)).replace("jpeg", "jpg"), width: Math.round(num(a.width) ?? 0), kb: Math.round(num(a.kb) ?? 0) }; if (how.to && !/^(?:jpg|png|webp|heic)$/.test(how.to)) return no("An image can become a jpg, png, webp or heic");
+    try { const from = str(a.path, 600) || "selected", picked = /^(?:selected|this)$/.test(from) ? shelfPicked().filter((p) => /^(?:image|photo)$/.test(kindOf(p))) : [], l = picked.length ? (await Promise.all(picked.map((p) => link.files.image(p, how)))).flat() : await link.files.image(from, how), was = l.reduce((n, x) => n + x.was, 0), now = l.reduce((n, x) => n + x.now, 0), one = l[0]!; made = { asked: one.path, path: one.path };
+      const text = l.length === 1 ? `${tail(one.path)}: ${size(was)} to ${size(now)}` : `${l.length} images: ${size(was)} to ${size(now)}`; return ok(text, { say: `${l.length === 1 ? "Done" : `${l.length} images done`}: ${size(was)} is now ${size(now)}`, data: l.map((x) => `${x.path} (${size(x.was)} before, ${size(x.now)} now)`).join("\n") }); } catch (e) { return fail(e, "Could not change the image"); }
+  } },
+  convert: { args: '{"to":"pdf","path":"this"}', about: "turn files into another kind, or to: small, merge, split, zip, unzip, sign, remove background. path: a file, a list, or this for what is on the shelf or selected. Isle does images and zips itself; the rest opens in Flick, their toolbox app or its website, and they save it there", async run(a) {
+    const to = str(a.to, 40); if (!to) return no("Into what?"); return filesSaid(await convert(to, a.path ?? "this"));
+  } },
+  "tool.find": { args: '{"for":"trim a video"}', about: "which tools of Flick, their toolbox app, fit", deep: true, async run(a) { const l = await lookFor(str(a.for, 120)); return ok(`Found ${l.length}`, { data: l.join("\n") || "none" }); } },
+  "tool.run": { args: '{"tool":"video-trimmer","files":"this"}', about: "open one of them with files; look it up with tool.find first. They finish it there", deep: true, async run(a) { return filesSaid(await use(str(a.tool, 60), a.files)); } },
   "file.find": { args: '{"name":"resume"}', about: "find files and folders by words in their name", deep: true, async run(a, { link }) { const n = str(a.name, 120); if (!n) return no("Which file?"); const l = await link.files.find(n).catch(() => []); return l.length ? ok(`Found ${l.length}`, { data: l.map(item).join("\n"), outside: true }) : ok("Found nothing", { data: "no file with that in its name" }); } },
   "file.list": { args: '{"in":"Downloads"}', about: "what is in a folder, newest first", deep: true, async run(a, { link }) { try { const l = await link.files.list(str(a.in, 300) || "Downloads"); return ok("Looked in the folder", { data: l.map(item).join("\n") || "empty", outside: true }); } catch (e) { return fail(e, "Could not open the folder"); } } },
   "file.read": { args: '{"path":"~/Documents/a.pdf"}', about: "the text in a file, also of PDF and Word files", deep: true, async run(a, { link }) { try { const t = await link.files.read(str(a.path, 600)); return ok(`Read ${tail(str(a.path, 600))}`, { data: t || "empty", outside: true }); } catch (e) { return fail(e, "Could not read it"); } } },
@@ -278,6 +337,15 @@ export const TOOLS: Record<string, Tool> = {
   "file.trash": { args: '{"path":""}', about: "", risk: (a) => `Put ${tail(str(a.path, 600))} in the Trash?`, async run(a, { link }) { try { return ok(`${short(await link.files.trash(str(a.path, 600)), 30)} is in the Trash`); } catch (e) { return fail(e, "Could not do that"); } } },
   "folder.make": { args: '{"path":"Documents/Trips"}', about: "", async run(a, { link }) { try { return wrote(await link.files.folder(str(a.path, 300)), "Made"); } catch (e) { return fail(e, "Could not make it"); } } },
   "file.open": { args: '{"path":"","show":true}', about: "open a file in its app; show: show it in its folder instead", async run(a, { link }) { try { const p = await link.files.open(made && same(str(a.path, 600), made.asked) ? made.path : str(a.path, 600), a.show === true); return ok(a.show === true ? `Here is ${tail(p)}` : `Opened ${tail(p)}`); } catch (e) { return fail(e, "Could not open it"); } } },
+
+  // ---- room on the disk
+  "clean.look": { args: "", about: "how full the disk is, what can safely go, the biggest files and the apps that take the most memory", deep: true, async run() {
+    try { const r = await cleaner.scan(); return ok("Looked at the disk", { show: "cleanup", outside: true, data: [`free: ${amount(r.free)} of ${amount(r.total)}`, ...r.groups.map((g) => `can go: ${g.id} (${g.name}) ${amount(g.bytes)}`), ...r.big.map((f) => `big file: ${f.path} ${amount(f.bytes)}`), ...r.busy.map((a) => `memory: ${a.name} ${amount(a.bytes)}, ${Math.round(a.cpu)}% cpu`)].join("\n") }); } catch (e) { return fail(e, "Could not look at the disk"); }
+  } },
+  "clean.run": { args: '{"ids":["caches","dev","logs","installers"]}', about: "clears what can safely go and asks first; no ids: all of it. Never their own files", async risk(a) { const r = await cleaner.scan().catch(() => null), l = r ? chosen(r, a.ids) : []; return sum(l) ? { q: question(l), yes: "Clean up", no: "Not now" } : null; }, async run(a) {
+    try { const r = await cleaner.scan(), l = chosen(r, a.ids); if (!sum(l)) return ok("Nothing to clean", { say: `There is nothing left that can safely go. ${amount(r.free)} is free.`, show: "cleanup" }); const f = await cleaner.run(l.map((g) => g.id)), now = cleaner.get()!; const t = [f.bytes ? `Freed ${amount(f.bytes)}` : "", f.trashed ? `${amount(f.trashed)} of old installers is in the Trash` : ""].filter(Boolean).join(". ") || "Nothing had to go"; return ok(t, { say: `${t}. ${amount(now.free)} is free now.`, show: "cleanup" }); } catch (e) { return fail(e, "Could not clean up"); }
+  } },
+  "clean.trash": { args: "", about: "empties the Trash for good", risk: () => ({ q: "Empty the Trash? What is in it cannot be brought back", yes: "Empty it", no: "No" }), async run() { try { await cleaner.trash(); return ok("The Trash is empty"); } catch (e) { return fail(e, "Could not empty the Trash"); } } },
 
   // ---- the computer
   app: { args: '{"name":""}', about: "open an app or bring it forward", async run(a, { link }) { try { return ok(`Opened ${await link.openApp(str(a.name, 80))}`); } catch (e) { return fail(e, "Could not open it"); } } },
@@ -455,6 +523,12 @@ const wrote = (p: string, how: string, asked = ""): Done => { if (asked) made = 
 let made: { asked: string; path: string } | null = null;
 const same = (path: string, name: string) => norm(path.split(/[\\/]/).pop() ?? "") === norm(name);
 const found = (p: string, how: string): Done => ok(`${how} ${tail(p)}`, { data: `it is at ${p}` });
+const size = (n: number) => (n >= 1e9 ? `${(n / 1e9).toFixed(1)} GB` : n >= 1e6 ? `${(n / 1e6).toFixed(1)} MB` : `${Math.max(1, Math.round(n / 1000))} KB`);
+/** A model writes tables in a few ways; this is the one the file is made from. */
+export function sheets(a: Record<string, unknown>): Sheet[] {
+  const raw = Array.isArray(a.sheets) ? a.sheets : Array.isArray(a.rows) ? [a] : [], cell = (v: unknown): string | number | boolean => (typeof v === "number" && Number.isFinite(v)) || typeof v === "boolean" ? v : v === null || v === undefined ? "" : String(v).slice(0, 8000);
+  return raw.slice(0, 20).map((x, i) => { const s = (x ?? {}) as Args, list = (v: unknown) => (Array.isArray(v) ? v : []); return { name: str(s.name, 31) || `Sheet ${i + 1}`, head: list(s.head).slice(0, 60).map((h) => String(h ?? "").slice(0, 200)), looks: list(s.as).slice(0, 60).map((h) => String(h ?? "").trim().slice(0, 8)), rows: list(s.rows).slice(0, 5000).map((r) => (Array.isArray(r) ? r : [r]).slice(0, 60).map(cell)), total: s.total === true }; }).filter((s) => s.head.length || s.rows.length);
+}
 const item = (f: { path: string; folder: boolean; bytes: number }) => `${f.path}${f.folder ? "/" : ` (${f.bytes > 1e6 ? `${(f.bytes / 1e6).toFixed(1)} MB` : `${Math.max(1, Math.round(f.bytes / 1000))} KB`})`}`;
 /** Text into the app in front. A line break runs the line in a terminal and sends the message in a chat, so neither gets a plain one. */
 export async function write(link: AssistLink, text: string): Promise<string> {

@@ -116,7 +116,7 @@ pub fn reveal(path: &str) {
     let _ = run("xdg-open", &[&dir]);
 }
 
-pub fn pdf(_html: &str, _to: &std::path::Path) -> Result<(), String> { Err("Isle can make PDFs only on a Mac so far. Write it as a web page (.html) instead".into()) }
+pub fn pdf(html: &str, to: &std::path::Path) -> Result<(), String> { super::tidy::browser_pdf(html, to) }
 pub fn trash(p: &std::path::Path) -> Result<(), String> { run("gio", &["trash", "--", &p.to_string_lossy()]).map(|_| ()).ok_or_else(|| "It could not be put in the Trash".into()) }
 pub fn find_files(name: &str) -> Vec<std::path::PathBuf> { super::walk_for(name) }
 pub fn document_text(p: &std::path::Path) -> Option<String> { if p.extension().is_some_and(|e| e.eq_ignore_ascii_case("pdf")) { run("pdftotext", &["-layout", &p.to_string_lossy(), "-"]) } else { None }.filter(|s| !s.is_empty()) }
@@ -152,6 +152,9 @@ pub fn glass_main(_win: &WebviewWindow, _rect: Option<(f64, f64, f64, f64)>, _ra
 /// replaced, and Wayland only offers them through a D-Bus portal: both need a library Isle does not have. The tray's Toggle and
 /// Talk items do the same things.
 pub fn register_hotkey(_app: &AppHandle) {}
+
+/// Smart paste comes from a shortcut of the desktop: `isle --isle-voice paste`.
+pub fn paste_hotkeys(_app: &AppHandle, _on: bool, _pick: bool) {}
 
 /// Escape as a global key while voice is listening: macOS and Windows only.
 pub fn escape_hotkey(_app: &AppHandle, _on: bool) {}
@@ -195,6 +198,10 @@ pub fn symbols(_names: &[String]) -> std::collections::HashMap<String, String> {
 
 /// The calendar is macOS only for now.
 pub fn calendar(_ask: bool) -> Option<Vec<super::CalEvent>> { None }
+pub fn calendar_add(_title: &str, _start: i64, _end: i64) -> Option<&'static str> { None }
+/// Shortcuts are an app of macOS.
+pub fn shortcuts() -> Vec<String> { Vec::new() }
+pub fn run_shortcut(_name: &str) -> Result<(), String> { Err("Shortcuts are only on a Mac".into()) }
 
 /// Nothing beyond what the window library already says about the screens (lib.rs).
 pub fn screens() -> Vec<super::Screen> { vec![] }

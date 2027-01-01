@@ -1,0 +1,11 @@
+/* Skipper: one field and one microphone. */
+.sk { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+.sk-top { display: flex; align-items: center; gap: 8px; font-size: 13px; } .sk-top b { font-weight: 600; } .sk-top span:last-child { color: var(--ink2); font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.sk-in { display: flex; align-items: center; gap: 6px; height: 40px; margin: 0; padding: 0 5px 0 14px; border-radius: 13px; background: var(--t1); box-shadow: inset 0 0 0 1px var(--line, transparent); transition: box-shadow .15s, background .15s; }
+.sk-in:focus-within { box-shadow: inset 0 0 0 1.5px var(--accent); } .sk-in input { flex: 1; min-width: 0; height: 100%; border: 0; outline: 0; background: none; color: var(--ink); font: inherit; font-size: 14px; } .sk-in input::placeholder { color: var(--ink3); }
+.sk-mic { width: 30px; height: 30px; border-radius: 50%; background: var(--accent); color: #fff; flex: none; } .sk-mic svg { width: 14px; height: 14px; } .sk-mic:hover { filter: brightness(1.12); }
+.sk-list h4 { margin: 4px 0 2px; font-size: 11.5px; font-weight: 500; color: var(--ink2); }
+.sk-l { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto; gap: 12px; align-items: baseline; width: calc(100% + 12px); margin: 0 -6px; padding: 5px 6px; border-radius: 8px; text-align: left; font-size: 12.5px; color: var(--ink); cursor: pointer; } .sk-l:hover { background: var(--t1); }
+.sk-l span, .sk-l em { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } .sk-l em { font-style: normal; color: var(--ink2); } .sk-l small { font-size: 11px; color: var(--ink3); font-variant-numeric: tabular-nums; }
+.sk[data-size=s] .sk-top span:last-child, .sk[data-size=m] .sk-top span:last-child { display: none; }
+html:is([data-theme=pixel], [data-theme=harbour]) .sk :is(.sk-in, .sk-mic) { border-radius: 4px; }

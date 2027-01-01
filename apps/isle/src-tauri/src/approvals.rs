@@ -148,11 +148,14 @@ fn serve(conn: TcpStream, app: AppHandle, asks: Arc<Asks>, guests: Arc<crate::gu
         use tauri::Emitter;
         match v["what"].as_str() {
             Some("toggle") => { let _ = app.emit("isle://toggle", ()); }
+            Some("paste") => { let _ = app.emit("isle://paste", "text"); }
             Some(w) => if let Some(e) = crate::guest::key_of(w) { let _ = app.emit("isle://voice", e); },
             None => {}
         }
         return;
     }
+    // What an agent has used of its plan (limits.rs). Only the numbers go on.
+    if v["kind"] == "status" { if let Some(u) = crate::limits::checked(&v["use"]) { let _ = app.emit("isle://agent-use", u); } return; }
     if v["kind"] == "tool" { return crate::guest::serve(conn, app, guests, &v, n); }
     let s = |k: &str| v[k].as_str().unwrap_or("").chars().take(300).collect::<String>();
     if s("session") != TEST {

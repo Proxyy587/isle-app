@@ -1,30 +1,34 @@
 "use client";
-import { useEffect, useState } from "react";
-import { APP, sendAll } from "@/lib/config";
-import { festive } from "@/lib/harbour/sky";
-import { Harbour, Settled, Snow } from "./Harbour";
+import { useEffect, useRef, useState } from "react";
+import { icons } from "./Icons";
+import { still } from "./Island";
+import { Land } from "./Land";
+import { Showing, type Moment } from "./Moments";
 import { SplitButton } from "./Site";
+import { Skipper } from "./Skipper";
+import { Tile } from "./Tile";
 
-/** The line, what it does, the download, then the real app hanging over its harbour. */
+const TAGS: [Moment, string, string][] = [["music", "music", "music"], ["meetings", "cal", "meetings"], ["timers", "clock", "timers"], ["files", "folder", "files"], ["agents", "agent", "AI agents"]];
+const KNOWS = ["Spotify", "Apple Music", "Google Meet", "Zoom", "Teams", "Claude Code", "Codex", "Gemini CLI"];
+
+/** The name, what it does in one breath, and the thing itself over the landscape. Every tag in the sentence opens that part of it. */
 export function Hero() {
-  const [xmas, setXmas] = useState(false);
-  useEffect(() => setXmas(festive()), []);
-  // The app plays its intro and rests as a closed notch, then opens.
+  const [on, setOn] = useState<Moment>("music"), [mine, setMine] = useState(false), scr = useRef<HTMLDivElement>(null);
   useEffect(() => {
-    let t: ReturnType<typeof setTimeout>;
-    const ready = () => { try { return !!(document.getElementById("hero-f") as HTMLIFrameElement & { contentWindow: { isle?: unknown } }).contentWindow.isle; } catch { return false; } };
-    const wait = () => { t = ready() ? setTimeout(() => sendAll({ isle: "page", id: "home" }, "hero-f"), 2100) : setTimeout(wait, 150); };
-    wait();
-    return () => clearTimeout(t);
-  }, []);
+    if (mine || still()) return; let id: ReturnType<typeof setInterval>;
+    const io = new IntersectionObserver((es) => { clearInterval(id); if (es[es.length - 1]!.isIntersecting) id = setInterval(() => setOn((x) => TAGS[(TAGS.findIndex(([k]) => k === x) + 1) % TAGS.length]![0]), 4200); }, { threshold: 0.2 }); io.observe(scr.current!);
+    return () => { clearInterval(id); io.disconnect(); };
+  }, [mine]);
+  const tag = (i: number) => { const [k, t, n] = TAGS[i]!; return <button type="button" className="tag" aria-pressed={k === on} onClick={() => { setOn(k); setMine(true); }}><Tile of={t} />{n}</button>; };
   return (
-    <section className="hero"><Snow /><div className="wrap">
-      <h1>The notch, finally doing something.</h1>
-      <p className="hero-line">Ask it for something and it gets it done in your apps. It keeps your music, clipboard and timers there too.</p>
-      <div className="get-it"><Settled deep={2} seed={3} /><SplitButton /></div>
-      <p className="fine">{xmas ? "Merry Christmas. It’s free and open source." : "Free and open source. No account."}</p>
-      <div className="shore"><Settled /><div className="screen"><Harbour rock={0.155} sun={0.88} boat={0.8} /><iframe id="hero-f" data-isle title="Isle, running live with sample data" src={`${APP}?demo&embed&fill&intro&notch&theme=harbour&page=home`} /></div></div>
-      <p className="under">This is the real app with sample data. Go ahead and use it.</p>
+    <section className="hero"><div className="wrap">
+      <p className="runs"><span>runs on</span><b>{icons.mac}mac</b><b>{icons.win}windows</b><b>{icons.lin}linux</b></p>
+      <h1>hello, <span className="nb"><img src="/assets/logo.webp" width={414} height={414} alt="" />isle</span></h1>
+      <p className="lead">a small island in your notch. your {tag(0)} {tag(1)} {tag(2)} {tag(3)} and {tag(4)} are one glance away. for the rest, just say it.</p>
+      <SplitButton><a className="btn ghost" href="#features">see what it does</a></SplitButton>
+      <p className="fine">free and open source. no account.</p>
+      <div className="scene tall" ref={scr}><Land /><Showing what={on} /><span className="onhill" aria-hidden="true"><Skipper /></span></div>
+      <p className="with"><span>gets along with</span>{KNOWS.map((k) => <b key={k}>{k}</b>)}</p>
     </div></section>
   );
 }

@@ -1,0 +1,14 @@
+<!doctype html><!-- The picture behind the Mac installer window: 760 x 480 points. Finder puts Isle.app at (230, 206) and Applications at (530, 206) on it
+     (tauri.conf.json) and writes their names in black, so they stand on a white sheet. The island and Skipper are the website's (apps/web/scripts).
+     To make background.tiff again: open this page at 760 x 480, take a picture at 1x and one at 2x, save them as TIFF at 72 and 144 dpi,
+     then: tiffutil -cat one.tiff two.tiff -out background.tiff -->
+<meta charset="utf-8"><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Funnel+Display:wght@600&display=block"><style>
+*{margin:0;box-sizing:border-box}body{position:relative;width:760px;height:480px;overflow:hidden;font-family:"Funnel Display";text-align:center}
+.land,.sand,.who{position:absolute;image-rendering:pixelated}.land{inset:0;background:#187ce7 url(../../../web/public/assets/land/day.webp) -500px calc(100% + 26px)/1280px auto}.sand{inset:auto 0 0;height:70px;background:url(../../../web/public/assets/land/shore-day.webp) 0 0/640px auto}
+.who{left:58px;bottom:30px;width:66px;height:78px;background:url(../../../web/public/assets/crew/skipper.png) 0 0/132px 78px}
+.isle{position:absolute;top:0;left:50%;width:330px;margin-left:-165px;padding:15px 0 19px;background:#000;color:#fff;border-radius:0 0 24px 24px;font-size:21px;line-height:1.2;letter-spacing:-.015em}
+.isle::before,.isle::after{content:"";position:absolute;top:0;width:12px;height:12px}.isle::before{right:100%;background:radial-gradient(circle at 0 100%,transparent 11.5px,#000 12px)}.isle::after{left:100%;background:radial-gradient(circle at 100% 100%,transparent 11.5px,#000 12px)}
+.sheet{position:absolute;inset:108px 110px 156px;border-radius:28px;background:#fff}
+.arrow{position:absolute;left:348px;top:190px;width:64px;height:32px;fill:#10131f}p{position:absolute;inset:auto 0 18px;font-size:16px;color:#10131f}
+</style><body><div class="land"></div><div class="sand"></div><div class="sheet"></div><div class="who"></div><div class="isle">Drag Isle to Applications</div>
+<svg class="arrow" viewBox="0 0 16 8" shape-rendering="crispEdges"><path d="M0 3h10v2H0zM10 0h1v8h-1zM11 1h1v6h-1zM12 2h1v4h-1zM13 3h1v2h-1z"/></svg><p>Then open it, and point at the top of your screen.</p>

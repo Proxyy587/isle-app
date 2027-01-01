@@ -1,11 +1,15 @@
 //! Speech on Windows: the system recogniser (`Windows.Media.SpeechRecognition`), streamed, and the system voice (SAPI).
-//! UNVERIFIED: type checked only, never run on a Windows PC yet. Microsoft documents this recogniser for apps with package
-//! identity; if it refuses to start in the plain installer build, `start` reports it and the page uses a key instead.
+//! It works only once the person has turned on "Online speech recognition", which a fresh PC has not. Until then, or whenever
+//! it will not start or has no internet, Windows' own offline recogniser takes over by itself (speech_windows_here.rs).
+//! Isle never turns that switch on for them: it sends their voice to Microsoft, so it is theirs to decide.
+//! UNVERIFIED: type checked only, never run on a Windows PC yet.
 //!
 //! One thread per session owns the recogniser. Its callbacks only post to that thread's channel, so a late callback from an
 //! old session lands in a closed channel, and there is exactly one place that can send the final text.
 use super::voice_types::*;
 use pure::Heard;
+#[path = "speech_windows_here.rs"]
+mod here_only;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::mpsc::{channel, Receiver, RecvTimeoutError, Sender, TryRecvError};
 use std::sync::Mutex;
@@ -16,8 +20,11 @@ use windows::Foundation::{TimeSpan, TypedEventHandler};
 use windows::Globalization::Language;
 use windows::Media::SpeechRecognition::{SpeechRecognitionConfidence as Confidence, SpeechRecognitionResultStatus as Status, SpeechRecognitionScenario, SpeechRecognitionTopicConstraint, SpeechRecognizer};
 
-const ONLINE_OFF: &str = "Turn on Online speech recognition in Windows Settings > Privacy & security > Speech, then try again";
-const MIC_OFF: &str = "Windows is blocking the microphone. Allow it in Settings > Privacy & security > Microphone";
+// The page looks for the words "Windows is blocking the microphone" and "Online speech recognition" to offer the right button.
+const ONLINE_OFF: &str = "Turn on Online speech recognition in Windows, then try again";
+const MIC_OFF: &str = "Windows is blocking the microphone";
+const MIC_NONE: &str = "No microphone found. Plug one in, or choose one in the Windows sound settings";
+const NO_LANGUAGE: &str = "Windows has no dictation for this language. Add its speech pack in Settings > Time & language > Speech";
 /// SPERR_SPEECH_PRIVACY_POLICY_NOT_ACCEPTED: the dictation topic is refused until "Online speech recognition" is on.
 const PRIVACY_NOT_ACCEPTED: u32 = 0x8004_5509;
 /// After `stop` the recogniser gets this long to settle its last words. Kept under the 700 ms the page allows.
@@ -44,9 +51,9 @@ fn plain(code: HRESULT) -> String {
 
 fn plain_status(s: Status) -> String {
     match s {
-        Status::TopicLanguageNotSupported | Status::GrammarLanguageMismatch => "Windows has no dictation for this language. Add its speech pack in Settings > Time & language > Speech",
+        Status::TopicLanguageNotSupported | Status::GrammarLanguageMismatch => NO_LANGUAGE,
         Status::NetworkFailure => "Windows speech needs the internet, and it could not connect",
-        Status::MicrophoneUnavailable => "No microphone is available",
+        Status::MicrophoneUnavailable => MIC_NONE,
         Status::AudioQualityFailure => "The microphone sound was too unclear",
         _ => "Windows speech stopped unexpectedly",
     }.into()
@@ -91,19 +98,37 @@ fn topic_languages() -> Vec<String> {
     SpeechRecognizer::SupportedTopicLanguages().map(|l| l.into_iter().filter_map(|x| x.LanguageTag().ok()).map(|t| t.to_string()).collect()).unwrap_or_default()
 }
 
+/// "en-IN": the language of the person's Windows.
+fn own_language() -> String {
+    windows::System::UserProfile::GlobalizationPreferences::Languages().and_then(|l| l.GetAt(0)).map(|t| t.to_string()).unwrap_or_default()
+}
+/// Is there a microphone at all? Asked before opening one, because the recognisers only answer with a number.
+fn no_mic() -> bool {
+    use windows::Win32::Media::Audio::{eCapture, eConsole, IMMDeviceEnumerator, MMDeviceEnumerator};
+    use windows::Win32::System::Com::{CoCreateInstance, CLSCTX_ALL};
+    unsafe { CoCreateInstance::<_, IMMDeviceEnumerator>(&MMDeviceEnumerator, None, CLSCTX_ALL).is_ok_and(|all| all.GetDefaultAudioEndpoint(eCapture, eConsole).is_err()) }
+}
+
+/// The page of the Windows settings with the switch that only the person can turn.
+pub fn open_settings(which: &str) -> Result<(), String> {
+    super::control::open_url(match which { "speech" => "ms-settings:privacy-speech", "sound" => "ms-settings:sound", _ => "ms-settings:privacy-microphone" })
+}
+
 pub fn support() -> SpeechSupport {
     mta();
-    let (online, denied, any) = (online_speech(), mic_denied(), !topic_languages().is_empty());
-    let hint = if !any { "Windows dictation is not available on this PC. Add a speech language in Settings > Time & language > Speech, or use a key" }
-        else if denied { MIC_OFF }
-        else if online != Some(true) { ONLINE_OFF }
-        else { "" };
+    let (online, denied, offline) = (online_speech() == Some(true) && !topic_languages().is_empty(), mic_denied(), here_only::can(""));
+    let hint = if denied { MIC_OFF }
+        else if no_mic() { MIC_NONE }
+        else if online { "" }
+        else if offline { "Works offline. Online speech recognition in Windows hears better" }
+        else if !topic_languages().is_empty() { ONLINE_OFF }
+        else { "Windows dictation is not available on this PC. Add a speech language in Settings > Time & language > Speech, or use a key" };
     SpeechSupport {
-        available: any && online != Some(false),
-        on_device: false, // the dictation topic is Microsoft's online recogniser
+        available: online || offline,
+        on_device: false, // not for certain: it is Microsoft's online recogniser once that is turned on
         here: !denied && !list_languages().is_empty(), // a list of words is heard on the PC itself
         sharp: false,
-        permission: if denied { "denied" } else if online == Some(true) { "granted" } else { "ask" },
+        permission: if denied { "denied" } else if online || offline { "granted" } else { "ask" },
         hint: hint.into(),
     }
 }
@@ -115,7 +140,6 @@ pub fn start(app: &AppHandle, lang: &str, vocab: &[String], _over: bool, here: b
     cancel();
     let list = here.then(|| vocab.to_vec());
     if here && vocab.is_empty() { return Err("Nothing to listen for".into()); }
-    if !here && online_speech() == Some(false) { return Err(ONLINE_OFF.into()); }
     if mic_denied() { return Err(MIC_OFF.into()); }
     let (tx, rx) = channel();
     *live() = Some(tx.clone());
@@ -147,7 +171,17 @@ fn session(app: &AppHandle, lang: &str, list: Option<&[String]>, tx: &Sender<Msg
 }
 
 fn listen(app: &AppHandle, lang: &str, list: Option<&[String]>, tx: &Sender<Msg>, rx: &Receiver<Msg>, keep: &mut Option<SpeechRecognizer>) -> End {
-    run_session(app, lang, list, tx, rx, keep).unwrap_or_else(|e| e)
+    if no_mic() { return End::Error(MIC_NONE.into()); }
+    let online = list.is_some() || online_speech() == Some(true);
+    let end = if online { run_session(app, lang, list, tx, rx, keep).unwrap_or_else(|e| e) } else { End::Error(ONLINE_OFF.into()) };
+    // An error means that nothing was heard yet, so nothing is lost by hearing it on the PC instead.
+    match end {
+        End::Error(why) if list.is_none() => {
+            if let Some(r) = keep.take() { let _ = r.Close(); }
+            if here_only::can(lang) { here_only::run(app, lang, rx) } else { End::Error(why) }
+        }
+        end => end,
+    }
 }
 
 /// Wait for a WinRT call while still hearing "stop" and "cancel", and never for ever.
@@ -227,8 +261,8 @@ fn run_session(app: &AppHandle, lang: &str, list: Option<&[String]>, tx: &Sender
             None => Duration::from_secs(3600),
         };
         match rx.recv_timeout(wait) {
-            Ok(Msg::Hypothesis(t)) => { heard.guess(t); if finish.is_none() { say(SpeechEvent::Partial { text: heard.text(), firm: heard.firm() }); } }
-            Ok(Msg::Result(t)) => { heard.settle(&t); if finish.is_none() { say(SpeechEvent::Partial { text: heard.text(), firm: heard.firm() }); } }
+            Ok(Msg::Hypothesis(t)) => { heard.guess(t); if finish.is_none() { say(SpeechEvent::Partial { text: heard.text(), firm: heard.firm(), whole: false }); } }
+            Ok(Msg::Result(t)) => { heard.settle(&t); if finish.is_none() { say(SpeechEvent::Partial { text: heard.text(), firm: heard.firm(), whole: false }); } }
             Ok(Msg::Done(s)) => {
                 let text = heard.text();
                 // Ended by itself after a long silence, or as asked: what was heard counts. Words are never thrown away.
@@ -313,9 +347,33 @@ mod pure {
         have.iter().find(|h| h.to_lowercase() == w).or_else(|| have.iter().find(|h| base(h) == base(&w))).cloned()
     }
 
+    /// How SAPI names a language, best match first: the country's own number, then the language's.
+    pub fn sapi_languages(tag: &str) -> Vec<&'static str> {
+        let t = tag.trim().replace('_', "-").to_lowercase();
+        let exact = match t.as_str() {
+            "en-us" => Some("409"), "en-gb" => Some("809"), "en-au" => Some("C09"), "en-ca" => Some("1009"), "en-in" => Some("4009"),
+            "fr-fr" => Some("40C"), "fr-ca" => Some("C0C"), "de-de" => Some("407"), "es-es" => Some("C0A"), "es-mx" => Some("80A"), "it-it" => Some("410"),
+            "ja-jp" => Some("411"), "zh-cn" | "zh-hans-cn" => Some("804"), "zh-tw" | "zh-hant-tw" => Some("404"), "pt-br" => Some("416"), "pt-pt" => Some("816"), "ko-kr" => Some("412"), _ => None,
+        };
+        // Recognisers list the plain language as well ("409;9"); where one does not, its best known country is tried.
+        let wide: &[&str] = match t.split('-').next().unwrap_or("") {
+            "en" => &["9", "409", "809"], "fr" => &["C", "40C"], "de" => &["7", "407"], "es" => &["A", "C0A"], "it" => &["10", "410"], "ja" => &["11", "411"],
+            "zh" if t.contains("tw") || t.contains("hant") => &["404"], "zh" => &["804"], "pt" => &["16", "416"], "ko" => &["12", "412"], _ => &[],
+        };
+        exact.into_iter().chain(wide.iter().copied().filter(|w| Some(*w) != exact)).collect()
+    }
+
     #[cfg(test)]
     mod tests {
         use super::*;
+        #[test]
+        fn sapi_gets_the_country_then_the_language() {
+            assert_eq!(sapi_languages("en-IN"), ["4009", "9", "409", "809"]);
+            assert_eq!(sapi_languages("en_us"), ["409", "9", "809"]);
+            assert_eq!(sapi_languages("zh-TW"), ["404"]);
+            assert_eq!(sapi_languages("de"), ["7", "407"]);
+            assert!(sapi_languages("").is_empty() && sapi_languages("xx-YY").is_empty());
+        }
         #[test]
         fn partials_carry_the_whole_text() {
             let mut h = Heard::default();

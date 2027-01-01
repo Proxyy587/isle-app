@@ -9,6 +9,9 @@ import { COLOURS, SITES, SIZE_WORDS, address, findApp, findScreenNamed, findSpec
 import { matchCommand } from "./router";
 import { FILLERS, numberize, words } from "./spoken";
 import { named, type Routine } from "./routines";
+import { money } from "../day/money";
+import { parseRule } from "../day/rules";
+import { digits, eventOf, reminder } from "../day/when";
 
 export interface Known { screens: Screen[]; current: string; apps: string[]; specs: Spec[]; /** Helpers have been at work in this conversation. */ crew?: boolean; /** Something is drawn on the screen. */ ink?: boolean; /** Everything that can be pressed has a number on it now. */ numbers?: boolean; routines?: Routine[]; /** The last thing done that can simply be done once more. */ last?: Call | null; /** What was done just before this in the same request: a search then belongs to the site that was opened. */ prev?: Call | null }
 
@@ -63,7 +66,7 @@ function single(raw: string, k: Known, now: Date): Call[] | null {
   if ((m = s.match(/^rename (.+?)(?: (?:screen|page|tab))? to (.{1,24})$/)) && findScreenNamed(k.screens, m[1], k.current)) return one("screen.rename", { screen: m[1], name: said.replace(/^.*\bto\s+/i, "") });
   if ((m = s.match(/^(?:remove|delete|get rid of) (.+) (?:screen|page|tab)$/)) && findScreenNamed(k.screens, m[1], k.current)) return one("screen.remove", { screen: m[1] });
   if ((m = s.match(/^(hide|show) (.+) (?:tab|page|screen)$/)) && findScreenNamed(k.screens, m[2], k.current)) return m[1] === "hide" ? one("screen.show", { screen: m[2], on: false }) : one("open", { page: m[2] });
-  if ((m = s.match(/^(?:use |switch to |apply |set |give me |change to |go to )?(?:the )?(\w+) (?:pack|setup)$/)) && PACKS.some((p) => p.id === m![1])) return one("pack", { id: m[1] });
+  if ((m = s.match(/^(?:use |switch to |apply |set |give me |change to |go to )?(?:the )?(\w+) (?:pack|setup)$/)) && PACKS.some((p) => p.id === m![1] || p.name.toLowerCase() === m![1])) return one("pack", { id: m[1] });
   if (/^(?:edit|customi[sz]e|rearrange|change)(?: (?:the|my|this))?(?: (?:layout|screens?|notch|widgets|island))$/.test(s)) return one("edit");
 
   // Widgets
@@ -87,6 +90,18 @@ function single(raw: string, k: Known, now: Date): Call[] | null {
     const on = m[1] === "on" || m[2] === "on", name = m[1] === "on" || m[1] === "off" ? m[2]! : m[1]!, sp = findSpec(k.specs, name.replace(/^the /, ""));
     if (sp && (sp.kind === "switch" || sp.kind === "choice")) return one("set", { key: sp.k, value: on ? "on" : "off" });
   }
+
+  // Room on the disk, and the images that are selected
+  if (/^(?:clean(?: up)?|tidy(?: up)?|clear(?: out| up)?|free up(?: some)? space on|speed up|optimi[sz]e|declutter) (?:all )?(?:the |my |this )?(?:mac(?:book)?|computer|pc|laptop|disk|drive|system|storage|junk|caches?|space)(?: up)?$/.test(s) || /^(?:clean up|free(?: up)?(?: some)? (?:disk )?space|make (?:some )?(?:room|space)|(?:clear|delete|remove)(?: all)?(?: the| my)? (?:junk|caches?|cache files|junk files))(?: on (?:my |the |this )?(?:mac|computer|pc|disk|drive|laptop))?$/.test(s)) return one("clean.run");
+  if (/^empty (?:the |my )?(?:trash|bin|recycle bin)$/.test(s)) return one("clean.trash");
+  if (/^(?:what s (?:taking(?: up)?|using|eating)(?: up)?(?: all)?(?: of)?(?: my| the)? (?:space|storage|disk(?: space)?|memory|ram)|how (?:much|full)(?: (?:free|disk))*(?: space| storage)? (?:is|do i have)(?: (?:my|the) (?:disk|drive|mac))?(?: left| free)?|show(?: me)? (?:my |the )?(?:storage|disk space|free space))$/.test(s)) return one("open", { page: "cleanup" });
+  if ((m = s.match(/^(?:compress|shrink|optimi[sz]e|make) (?:(?:this|that|these|those|the|my) )?(?:selected )?(?:image|photo|picture|screenshot|pic)s?(?: (smaller|lighter))?(?: (?:to |under |below )*(\d+) ?(kb|mb))?$/)) && (!s.startsWith("make") || m[1])) return one("file.image", { path: "selected", do: "compress", ...(m[2] ? { kb: Number(m[2]) * (m[3] === "mb" ? 1000 : 1) } : {}) });
+  if ((m = s.match(/^(?:convert|change|turn|save|make) (?:(?:this|that|these|those|the|my) )?(?:selected )?(?:image|photo|picture|screenshot|pic|heic|png|webp|file)s? (?:(?:in)?to|as|into) (?:an? )?(jpe?g|png|heic|webp)s?$/))) return one("file.image", { path: "selected", do: "convert", to: m[1] === "jpeg" ? "jpg" : m[1] });
+
+  // Any other file: what is on the shelf or selected
+  const KIND = "(?:files?|documents?|docs?|pdfs?|videos?|clips?|recordings?|audio|songs?|slides?|presentations?|spreadsheets?|sheets?|word (?:files?|documents?)|markdown|csv)", IT = "(?:(?:this|that|these|those|it|them|the|my) ?)";
+  if ((m = s.match(new RegExp(`^(?:convert|export) (?:${IT}|${IT}?(?:selected )?${KIND} )(?:(?:in)?to|as|into) (?:an? |one )?(pdf|word|docx?|excel|xlsx?|csv|json|text|txt|gif|mp4|wav|html|markdown|jpe?g|png|webp)s?(?: (?:file|document|doc|image))?$`)) ?? s.match(new RegExp(`^(?:turn|change|make|save) ${IT}?(?:selected )?${KIND} (?:(?:in)?to|as|into) (?:an? |one )?(pdf|word|docx?|excel|xlsx?|csv|json|text|txt|gif|mp4|wav|html|markdown|jpe?g|png)s?(?: (?:file|document|doc))?$`)))) return one("convert", { to: m[1]!, path: "this" });
+  if ((m = s.match(new RegExp(`^(compress|shrink|merge|combine|join|zip|unzip|split)(?: up)? (?:${IT}?(?:selected )?${KIND}|these|those|them|${IT})(?: (?:together|into one(?: (?:file|pdf))?))?$`)))) return one("convert", { to: ({ compress: "small", shrink: "small", combine: "merge", join: "merge" } as Record<string, string>)[m[1]!] ?? m[1]!, path: "this" });
 
   // The computer itself, sums and the like
   const pc = computer(s, said, now); if (pc) return pc;
@@ -127,7 +142,8 @@ function single(raw: string, k: Known, now: Date): Call[] | null {
   if ((m = said.match(/^play\s+(.+?)\s+on\s+(spotify|youtube|apple music)$/i))) return one("play", { q: m[1]!, on: norm(m[2]!) === "apple music" ? "music" : norm(m[2]!) });
   if ((m = said.match(/^(?:play|put on)\s+(?:some\s+|the song\s+|me\s+)?(.{2,80})$/i)) && MUSIC.test(said) && !/^(?:it|this|that|something|the (?:first|next|last))\b/i.test(m[1]!)) return one("play", { q: m[1]! });
 
-  if ((m = s.match(/^(?:quit|exit) (?:the )?(.+)$/))) { const app = findApp(k.apps, m[1]!); if (app) return one("app.quit", { name: app }); }
+  if ((m = s.match(/^(?:get|bring|pull|put) (?:me )?(?:the |my )?(.+?) (?:up|open|on (?:the |my )?screen)$/))) { const app = findApp(k.apps, m[1]!); if (app) return one("app", { name: app }); }
+  if ((m = s.match(/^(?:quit|exit|close) (?:the )?(.+)$/))) { const app = findApp(k.apps, m[1]!); if (app) return one("app.quit", { name: app }); }
   if (k.prev?.t === "app") { const app = findApp(k.apps, s); if (app) return one("app", { name: app }); } // "open Notes and Calendar"
   // Opening: a screen by its name, an app by its exact name, a widget, a site
   if ((m = said.match(/^(?:open|launch|start|show(?: me)?|go(?: over)? to|switch(?: over)? to|bring up|(?:take|get) me to|pull up|fire up|head(?: over)? to|visit)\s+(?:up\s+)?(.+)$/i))) {
@@ -168,10 +184,28 @@ const MUSIC = /\b(?:songs?|music|albums?|playlists?|artists?|tracks?|radio|sound
 export const MORE = /\b(?:and|then)\s+(?:then\s+)?(?:open|click|tell|find|send|write|book|buy|order|play|summari|compare|read|give|show|make|add|put|reply|email|pick|choose|download|sign|fill|type|post)/i;
 /** A search on a page makes opening that page first unnecessary. */
 const joined = (l: Call[]) => l.filter((c, i) => { const s = siteOf(c), n = l[i + 1]; return !(n && ((s && n.t === "search" && SITES[String(n.a.on)]?.url === c.a.url) || (n.t === "play" && ((s === "youtube" && n.a.on === "youtube") || (c.t === "app" && norm(String(c.a.name)) === "spotify" && n.a.on === "spotify"))))); });
+/** About the day: a whole sentence of its own, however many commas are in it. */
+function day(t: string, k: Known, now: Date): Call[] | null {
+  const said = t.trim().replace(POLITE, "").replace(TAIL, "").trim(), s = norm(said); let m: RegExpMatchArray | null;
+  if (k.routines?.length && named(k.routines, s.replace(/^(?:run|start|do|begin) /, ""))) return null; // their own word for it comes first
+  if (parseRule(said)) return one("rule.add", { say: said });
+  if ((m = s.match(/^(?:remove|delete|drop|forget) (?:the |my )?(?:(.+) rule|rule (?:about |for |with )?(.+))$/))) return one("rule.drop", { say: m[1] ?? m[2] });
+  if (!MORE.test(said)) { const r = reminder(said, now); if (r) return one("remind", { ...r }); const e = eventOf(said, now); if (e) return one("event.add", { title: e.title, start: e.at, minutes: e.minutes }); }
+  if (/^(?:brief me|(?:give me |what s |whats )?(?:my |the )?(?:morning |daily |day )?brief(?:ing)?|good morning|catch me up|(?:what s|whats|what is|how s|hows|how is) my day(?: (?:look|looking)(?: like)?)?)$/.test(s)) return one("brief", { kind: "day" });
+  if (/^(?:recap(?: my day)?|(?:give me )?(?:a |my )?(?:day |daily )?recap|how was my day|what did i (?:do|get done) today|wrap up my day)$/.test(s)) return one("brief", { kind: "recap" });
+  if ((m = digits(said).match(/^(?:start |begin |go into )?(?:a )?(?:(\d{1,3})[ -]?min(?:ute)?s? (?:of )?)?(?:deep work|focus (?:block|session|time)|quiet time)(?: for (\d{1,3}) ?min(?:ute)?s?)?$/))) return one("deepwork", { minutes: Number(m[1] ?? m[2] ?? 50) });
+  if (/^(?:stop|end|finish|cancel) (?:the |my )?(?:deep work|focus (?:block|session|time)|quiet time)$/.test(s)) return one("deepwork", { on: false });
+  const a = money(said) ?? money(digits(said)); if (a) return one("money", { ...a });
+  if ((m = said.match(/^(?:what(?:['’]?s| is)|how(?:['’]?s| is)) the weather (?:like )?in ([\p{L} .'’-]{2,40}?)(?: (?:now|today|right now))?$/iu) ?? said.match(/^weather in ([\p{L} .'’-]{2,40}?)(?: (?:now|today|right now))?$/iu)) && !/\b(?:tomorrow|tonight|week|weekend|monday|tuesday|wednesday|thursday|friday|saturday|sunday|and)\b/i.test(m[1]!)) return one("weather.in", { place: m[1]! });
+  if ((m = said.match(/^(?:run|start) (?:my |the )?(?:(.{2,60}) shortcut|shortcut (?:called |named )?(.{2,60}))$/i))) return one("shortcut.run", { name: m[1] ?? m[2] });
+  if ((m = said.match(/^(?:find |show (?:me )?|any |where (?:is|are) )?(?:the |a |an |some )?([\p{L} ’'-]{3,40}?) (?:near me|nearby|around here|near here)$/iu)) && !/\b(?:and|then|file|folder)\b/i.test(m[1]!)) return one("search", { q: `${m[1]!} near me`, on: "maps" });
+  return null;
+}
 /** What to do, or null when a model has to think about it. Several things in one breath work when every part is clear. */
 export function instant(text: string, k: Known, now = new Date()): Call[] | null {
   const t = text.split(/\s+/).filter((w) => !FILLERS.has(w.toLowerCase().replace(/[^a-z]/g, ""))).join(" ").trim().replace(TAIL, "");
   if (!t || t.length > 400) return null;
+  const today = day(t, k, now); if (today) return today;
   const parts = t.split(/\s*(?:[,.;]\s*(?:and\s+)?(?:then\s+)?|\s+(?:and then|then|and)\s+)\s*/i).filter((x) => /[a-z0-9]/i.test(x));
   // A list of commands wins over one command with "and" in it only when every part stands alone as an order.
   if (parts.length > 1 && parts.length <= 6 && !/^\s*(?:(?:type|dictate)\b|(?:make|create|add|save|new)\b.{0,16}\broutine\b)/i.test(t.replace(POLITE, ""))) {

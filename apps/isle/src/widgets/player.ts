@@ -8,6 +8,7 @@ import { load, save } from "../shell/store";
 import { esc } from "../shell/ui";
 import { follow, lyricsView, type LyricsView } from "./lyrics-view";
 import { printed } from "./harbour/dress";
+import { WHOLE_EVENT } from "../shell/events";
 import { register } from "./registry";
 import "./player.css";
 
@@ -18,14 +19,16 @@ const LYR = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h1
 const SRC_NAME: Record<string, string> = { Spotify: "Spotify", Music: "Apple Music", spotify: "Spotify", firefox: "Firefox", chrome: "Chrome", chromium: "Chromium", brave: "Brave", vlc: "VLC", rhythmbox: "Rhythmbox", mpv: "mpv" };
 
 // A bright version of the cover's average colour, used flat on the progress bar and the wave. Cheap: an 8x8 canvas.
-function tint(img: HTMLImageElement): string | null {
+// `deep` is the same colour, dark enough for white words: the card is made of it.
+function tint(img: HTMLImageElement): { art: string; deep: string } | null {
   try {
     const c = document.createElement("canvas"); c.width = c.height = 8;
     const g = c.getContext("2d", { willReadFrequently: true })!; g.drawImage(img, 0, 0, 8, 8);
     const d = g.getImageData(0, 0, 8, 8).data; let r = 0, gg = 0, b = 0;
     for (let i = 0; i < d.length; i += 4) { r += d[i]!; gg += d[i + 1]!; b += d[i + 2]!; }
     const n = d.length / 4, mix = (v: number) => Math.round(Math.min(255, v / n + (255 - v / n) * 0.38));
-    return `rgb(${mix(r)}, ${mix(gg)}, ${mix(b)})`;
+    const lum = (0.3 * r + 0.59 * gg + 0.11 * b) / n, k = Math.min(1, 34 / Math.max(1, lum)), dark = (v: number) => Math.round((v / n) * k);
+    return { art: `rgb(${mix(r)}, ${mix(gg)}, ${mix(b)})`, deep: `rgb(${dark(r)}, ${dark(gg)}, ${dark(b)})` };
   } catch { return null; }
 }
 
@@ -56,7 +59,7 @@ register({
         </div></div>`;
     const $ = <T extends HTMLElement>(s: string) => el.querySelector<T>(s)!;
     const player = $("[data-player]"), track = $("[data-track]"), lbtn = $("[data-lbtn]");
-    let dragging = false, release: (() => void) | null = null, artSrc = "";
+    let dragging = false, release: (() => void) | null = null, artSrc = "", artLook = "";
     // Lyrics are part of the player, from the button in the row: under it in the small view, beside it in the wide one. The button is always there. Next to a Lyrics
     // widget the words are on the screen already, so there the panel waits to be asked for, and that is not remembered for the other screens.
     let lyrOn = load<boolean>("lyrics.on", false), lyr: LyricsView | null = null, twin: boolean | null = null;
@@ -67,8 +70,9 @@ register({
       lbtn.hidden = !can; lbtn.setAttribute("aria-pressed", String(lyrOn));
       if (can && lyrOn) { if (!lyr) { lyr = lyricsView(ctx, () => { lyrOn = false; keep(); placeLyrics(); }); el.append(lyr.el); lyr.refresh(true); } else lyr.refresh(); }
       else { lyr?.dispose(); lyr = null; }
-      el.classList.toggle("haslyr", !!lyr);
+      if (el.classList.contains("haslyr") !== !!lyr) { el.classList.toggle("haslyr", !!lyr); el.dispatchEvent(new Event(WHOLE_EVENT, { bubbles: true })); }
     };
+    const look = () => document.documentElement.dataset.theme ?? ""; // some themes redraw the cover
     const setP = (pos: number, dur: number) => {
       track.style.setProperty("--p", String(dur ? Math.min(1, pos / dur) : 0));
       $("[data-pos]").textContent = fmt(pos); $("[data-dur]").textContent = fmt(dur); $("[data-rem]").textContent = dur ? `-${fmt(Math.max(0, dur - pos))}` : "";
@@ -93,10 +97,10 @@ register({
       $("[data-artist]").textContent = m ? m.artist : music.can() ? "Play something in any media app" : "This desktop does not share what is playing";
       const a = $("[data-art]"), src = music.art();
       if (src) {
-        if (artSrc !== src) {
-          artSrc = src; a.innerHTML = `<img alt="" src="${esc(src)}">`;
+        if (artSrc !== src || artLook !== look()) {
+          artSrc = src; artLook = look(); a.innerHTML = `<img alt="" src="${esc(src)}">`;
           const img = a.querySelector("img")!; img.onload = () => {
-            const c = tint(img); if (c) player.style.setProperty("--art", c);
+            const c = tint(img); if (c) { player.style.setProperty("--art", c.art); player.style.setProperty("--deep", c.deep); }
             if (document.documentElement.dataset.theme === "pixel") { // chunky 28 px mosaic of the cover
               const cv = document.createElement("canvas"); cv.width = cv.height = 28; cv.getContext("2d")!.drawImage(img, 0, 0, 28, 28);
               img.onload = null; img.src = cv.toDataURL();
@@ -104,7 +108,8 @@ register({
             img.onload = null; if (img.src.startsWith("data:") || img.src.startsWith("blob:") || !/^https?:/.test(img.src) || new URL(img.src).origin === location.origin) printed(img);
           };
         }
-      } else { artSrc = ""; a.innerHTML = NOTE; player.style.removeProperty("--art"); }
+      } else { artSrc = ""; a.innerHTML = NOTE; player.style.removeProperty("--art"); player.style.removeProperty("--deep"); }
+      player.classList.toggle("hasart", !!src);
       $("[data-bars]").classList.toggle("on", !!m?.playing && ctx.settings.musicBars);
       $("[data-seek]").hidden = !m; $("[data-ctl]").hidden = !m;
       $("[data-pp]").innerHTML = m?.playing ? icons.pause : icons.play;
@@ -132,7 +137,7 @@ register({
     cover.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); openPage(); } });
     lbtn.addEventListener("click", () => { lyrOn = !lyrOn; keep(); ctx.haptic("tick"); placeLyrics(); });
     render();
-    const off = music.subscribe(render), stop = follow(ctx, () => { const m = music.get(); if (m && !dragging) setP(music.position(), m.duration); lyr?.sync(); });
+    const off = music.subscribe(render), stop = follow(ctx, () => { const m = music.get(); if (artSrc && artLook !== look()) render(); if (m && !dragging) setP(music.position(), m.duration); lyr?.sync(); });
     queueMicrotask(placeLyrics); // once its neighbours are on the grid
     return () => { clearTimeout(linkT); off(); stop(); lyr?.dispose(); release?.(); };
   },

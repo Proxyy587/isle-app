@@ -1,0 +1,21 @@
+/* Clean up: the disk as one bar, the part that can go in the accent colour, and rows that can be left out. */
+.cu-b { display: flex; flex-direction: column; gap: 10px; }
+.cu-top { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.cu-free { min-width: 0; display: flex; flex-direction: column; } .cu-free b { font-size: 20px; font-weight: 600; letter-spacing: -.02em; line-height: 1.1; } .cu-free span { font-size: 11.5px; color: var(--ink2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.cu .chip:disabled { opacity: .55; }
+.cu-bar { display: flex; height: 6px; border-radius: 6px; overflow: hidden; background: var(--t2); flex: none; }
+.cu-bar i { display: block; height: 100%; background: var(--ink2); transition: width .5s var(--ease); } .cu-bar .can { background: var(--accent); } .cu-bar.hot i:first-child { background: var(--warm); }
+.cu-list { display: flex; flex-direction: column; gap: 1px; margin: 0 -6px; }
+.cu-r, .cu-f { display: flex; align-items: center; gap: 9px; width: 100%; padding: 4px 6px; border-radius: 8px; text-align: left; font-size: 12.5px; color: var(--ink); cursor: pointer; }
+.cu-r:hover, .cu-f:hover { background: var(--t1); }
+.cu-r i { flex: none; width: 14px; height: 14px; border-radius: 50%; box-shadow: inset 0 0 0 1.5px var(--ink3); transition: box-shadow .2s; } .cu-r[aria-checked=true] i { box-shadow: inset 0 0 0 4.5px var(--accent); }
+.cu-r span, .cu-f span { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } .cu-r small { display: none; font-size: 11px; color: var(--ink3); margin-left: 7px; }
+.cu-r b, .cu-f b { font-weight: 500; font-size: 12px; color: var(--ink2); } .cu-t i { visibility: hidden; }
+.cu-r[aria-checked=false] { color: var(--ink2); }
+.cu-more { display: none; grid-template-columns: 1fr 1fr; gap: 14px; } .cu-more h4 { margin: 0 0 3px; font-size: 11.5px; font-weight: 500; color: var(--ink2); } .cu-more > div { min-width: 0; }
+.cu-f { padding: 3px 0; font-size: 12px; } .cu-f:hover { background: none; } .cu-f em { display: none; font-style: normal; font-size: 11.5px; color: var(--accent); } .cu-f[data-quit]:hover em { display: inline; } .cu-f[data-quit]:hover b { display: none; }
+[data-size=s] > .cu .cu-list, .cu[data-size=s] .cu-list { display: none; } .cu[data-size=s] .cu-top { flex-direction: column; align-items: stretch; }
+.cu[data-size=l] small, .cu[data-size=f] small { display: inline; } .cu[data-size=l] .cu-more, .cu[data-size=f] .cu-more { display: grid; }
+/* The medium card is one row high: the groups stand side by side, and the Trash is for the larger sizes. */
+.cu[data-size=m] .cu-list { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 4px; margin: auto -6px 0; } 
+.cu[data-size=m] .cu-r { display: grid; grid-template-columns: 12px minmax(0, 1fr); column-gap: 7px; row-gap: 0; padding: 2px 6px; font-size: 12px; line-height: 1.3; } .cu[data-size=m] .cu-r i { width: 12px; height: 12px; } .cu[data-size=m] .cu-r b { grid-column: 2; font-size: 11.5px; } .cu[data-size=m] .cu-b { flex: 1; gap: 8px; } .cu[data-size=m] .cu-t { display: none; }

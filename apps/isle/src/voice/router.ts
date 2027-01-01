@@ -38,7 +38,7 @@ export type Routed =
 export const PAGE_NAMES = ["home", "clipboard", "shelf", "timer", "agents", "tools", "settings"];
 const THEME_IDS: ThemeId[] = ["midnight", "graphite", "dusk", "moss", "smoke", "soft", "terminal", "pixel", "harbour"];
 
-const STRONG_WAKE = /^(?:(?:hey|ok|okay)\s+)?(?:isle|aisle|iles?|eyel|ile)\b[\s,.:;!?-]*/i;
+const STRONG_WAKE = /^(?:(?:hey|ok|okay)\s+)?(?:isle|aisle|iles?|eyel|ile|skipper)\b[\s,.:;!?-]*/i;
 /** "I'll" starts real sentences ("I'll send it"): it only counts as the wake word when a command follows. */
 const WEAK_WAKE = /^(?:(?:hey|ok|okay)\s+)?(?:i'll|ill|i will)\b[\s,.:;!?-]*/i;
 
@@ -54,7 +54,20 @@ export function stripWake(text: string): { rest: string; wake: "strong" | "weak"
 
 const tidy = (s: string) => s.replace(/\s+/g, " ").replace(/^[\s,.:;!?-]+|[\s,.:;!?-]+$/g, "");
 
-/** A command in `text` (the wake word already removed), or null. */
+/** Words that may stand in a quick command about time, besides the numbers. One word more and it is about something else:
+ *  "set a 3 hour study plan" is no timer, and "my exam timer app is broken" is no request to add a minute. */
+const PLAIN = "a an the my me us new please now just can could you i we to for of on in at by with from it that this is s and half quarter another more here right".split(" ");
+const LENGTH = "hour hours hr hrs minute minutes min mins second seconds sec secs".split(" ");
+const bag = (...l: (string | string[])[]) => new Set(l.flatMap((x) => (typeof x === "string" ? x.split(" ") : x)));
+const TIMER = bag(PLAIN, LENGTH, "timer timers countdown set start put make create give run begin go pause stop hold freeze reset cancel clear dismiss delete kill remove off resume continue unpause add extend plus long quick up"), LEFT = bag(PLAIN, LENGTH, "timer timers how much long time left remaining what does have there do got still are");
+const WATCH = bag(PLAIN, "stopwatch stop watch start begin go resume pause reset clear run"), ALARM = bag(PLAIN, "alarm alarms wake up set turn off cancel stop disable delete clear remove add make create am pm m p oh o clock oclock past noon midnight today tomorrow tonight morning evening afternoon night early");
+const all = (w: string[], ok: Set<string>) => w.every((x) => /^\d/.test(x) || ok.has(x));
+/** "… for the pasta": what a timer is for may follow, in a few words that ask for nothing. */
+const LABEL = /\s+for\s+(?:(?:the|my|our|some)\s+)?(?!\d)[\p{L}'-]+(?:\s+[\p{L}'-]+)?$/u;
+/** Something to work on, rather than a line to write down: then a list or a plan is wanted, not the sentence itself. */
+const BIG = /\b(?:and|then)\s+(?:then\s+)?(?:make|create|write|help|plan|teach|explain|quiz|test|tell|give|find|search|look up|open|send|build|prepare|start|set|show|ask|remind|summari[sz]e|add|put|play)\b/i;
+
+/** A command in `text` (the wake word already removed), or null. Only when all of it is that command. */
 export function matchCommand(text: string, now = new Date()): Intent | null {
   const raw = tidy(text);
   if (!raw) return null;
@@ -62,49 +75,57 @@ export function matchCommand(text: string, now = new Date()): Intent | null {
   const has = (re: RegExp) => re.test(s);
 
   // Things to remember keep the speaker's own words and casing, so they match on the raw text.
-  let m = raw.match(/^(?:please\s+)?(?:add|create|make)\s+(?:a\s+|an\s+)?(?:new\s+)?(?:task|to-?do|todo)(?:\s+(?:to|for|called|named))?[\s:,]+(.+)$/i)
+  let m = raw.match(/^(?:please\s+)?(?:add|create|make)\s+(?:a\s+|an\s+)?(?:new\s+)?(?:task|to-?do|todo)(?!\s+(?:lists?|plans?|app|items?|for)\b)(?:\s+(?:to|called|named))?[\s:,]+(.+)$/i)
     ?? raw.match(/^(?:please\s+)?remind me to\s+(.+)$/i)
     ?? raw.match(/^(?:please\s+)?add\s+(.+?)\s+to\s+(?:my\s+|the\s+)?(?:tasks?|to-?do(?:\s+list)?|todos?)$/i);
-  if (m?.[1]) return { t: "task.add", text: cap(tidy(m[1])) };
-  m = raw.match(/^(?:please\s+)?(?:take a note|make a note|note|jot down|write down)(?:\s+that)?[\s:,]+(.+)$/i)
+  if (m?.[1]) return BIG.test(m[1]) ? null : { t: "task.add", text: cap(tidy(m[1])) };
+  m = raw.match(/^(?:please\s+)?(?:(?:take|make) a note(?:\s+(?:that|to self))?|note(?:\s+(?:that|down|to self)|(?=\s*[:,]))|(?:jot|write) down(?:\s+that)?)[\s:,]+(?!(?:everything|anything|all|what|whatever|how|why|the (?:answer|steps|main|key|most)|some|of|on|about|for|a (?:list|plan|summary|few))\b)(.+)$/i)
     ?? raw.match(/^(?:please\s+)?add\s+(.+?)\s+to\s+(?:my\s+|the\s+)?notes?(?:pad)?$/i);
-  if (m?.[1]) return { t: "note.add", text: cap(tidy(m[1])) };
+  if (m?.[1]) return BIG.test(m[1]) ? null : { t: "note.add", text: cap(tidy(m[1])) };
 
   // Timer
-  if (has(/\btimer\b/)) {
-    if (has(/\b(?:how much|how long|time left|remaining|what'?s left)\b/)) return { t: "ask", what: "timer" };
+  // "For ten minutes" is a length and not what it is for, so the numbers are read first.
+  const timed = w.length > 1 && /\b(?:timer|countdown)\b/.test(n.replace(LABEL, "")) ? n.replace(LABEL, "") : s, tw = timed.split(" ");
+  if (/\b(?:timer|countdown)\b/.test(s)) {
+    if (/\b(?:how much|how long|time left|remaining|what s left)\b/.test(s)) return all(w, LEFT) ? { t: "ask", what: "timer" } : null;
+    if (!all(numberize(tw), TIMER)) return null;
     if (has(/\b(?:pause|stop|hold|freeze)\b/)) return { t: "timer.pause" };
-    if (has(/\b(?:reset|cancel|clear|dismiss|delete|kill)\b/)) return { t: "timer.reset" };
-    const d = parseDuration(raw, true);
+    if (has(/\b(?:reset|cancel|clear|dismiss|delete|kill|remove|off)\b/)) return { t: "timer.reset" };
+    const d = parseDuration(timed, true);
     if (has(/\b(?:add|extend|another|more|plus)\b/) && d) return { t: "timer.add", seconds: d };
     if (d) return { t: "timer.start", seconds: d };
     if (has(/\b(?:start|resume|continue|go|begin|unpause)\b/)) return { t: "timer.start" };
     return null;
   }
-  if (has(/^(?:set|start)\s+(?:a\s+|an\s+)?\d/) && parseDuration(raw) && !has(/\balarm\b/)) return { t: "timer.start", seconds: parseDuration(raw)! };
+  if (has(/^(?:set|start)\s+(?:a\s+|an\s+)?\d/) && all(numberize(w), TIMER) && parseDuration(raw)) return { t: "timer.start", seconds: parseDuration(raw)! };
   if (has(/\bstop ?watch\b/)) {
+    if (!all(w, WATCH)) return null;
     if (has(/\b(?:reset|clear)\b/)) return { t: "stopwatch", cmd: "reset" };
-    if (has(/\b(?:stop|pause)\b/)) return { t: "stopwatch", cmd: "stop" };
-    if (has(/\b(?:start|begin|go|resume)\b/)) return { t: "stopwatch", cmd: "start" };
+    if (/\b(?:stop|pause)\b/.test(s.replace(/\bstop ?watch\b/g, ""))) return { t: "stopwatch", cmd: "stop" };
+    if (has(/\b(?:start|begin|go|resume|run)\b/)) return { t: "stopwatch", cmd: "start" };
     return null;
   }
 
   // Alarm
   if (has(/\balarm\b/) || has(/\bwake me(?: up)?\b/)) {
+    if (!all(numberize(w), ALARM)) return null;
     if (has(/\b(?:off|cancel|stop|disable|delete|clear|remove)\b/) && !has(/\b(?:at|for)\s+\d/)) return { t: "alarm.off" };
     const time = parseClock(raw.replace(/^.*?\b(?:alarm|wake me(?: up)?)\b/i, ""), now) ?? parseClock(raw, now);
-    return time ? { t: "alarm.set", time } : null;
+    // Nobody is woken up at seven in the evening unless they say so.
+    const h = time ? Number(time.slice(0, 2)) : 0, plain = !/\b(?:am|pm|a m|p m|noon|midnight|evening|afternoon|tonight|night|\d{2}:\d{2})\b/.test(n);
+    return time ? { t: "alarm.set", time: /\bwake me\b/.test(s) && plain && h >= 16 ? `${String(h - 12).padStart(2, "0")}${time.slice(2)}` : time } : null;
   }
 
   // Music
   if (/^(?:please\s+)?(?:play|resume|continue)(?:\s+(?:the\s+)?(?:music|song|track|playback|it|something))?$/.test(s)) return { t: "music", cmd: "play" };
   if (/^(?:please\s+)?(?:pause|stop)(?:\s+(?:the\s+)?(?:music|song|track|playback|it|playing))?$/.test(s)) return { t: "music", cmd: "pause" };
+  if (/^(?:(?:turn|shut|switch)\s+(?:off\s+(?:the\s+|my\s+)?(?:music|song|track)|(?:the\s+|my\s+)?(?:music|song|track)\s+off)|(?:kill|cut)\s+the\s+music|(?:no\s+more\s+music|music off))$/.test(s)) return { t: "music", cmd: "pause" };
   if (/^(?:next|skip)(?:\s+(?:this\s+|the\s+)?(?:song|track))?$/.test(s) || /^(?:play\s+)?(?:the\s+)?next (?:song|track)$/.test(s)) return { t: "music", cmd: "next" };
   if (/^(?:previous|prev|last|go back)(?:\s+(?:song|track))?$/.test(s) || /^(?:play\s+)?(?:the\s+)?(?:previous|last) (?:song|track)$/.test(s)) return { t: "music", cmd: "prev" };
 
   // Volume
-  if (/^(?:please\s+)?(?:un ?mute|unmute)(?:\s+(?:the\s+)?(?:sound|volume|audio|it))?$/.test(s)) return { t: "volume.mute", muted: false };
-  if (/^(?:please\s+)?mute(?:\s+(?:the\s+)?(?:sound|volume|audio|it|everything))?$/.test(s)) return { t: "volume.mute", muted: true };
+  if (/^(?:please\s+)?(?:un ?mute|unmute|(?:turn\s+)?(?:the\s+)?sound (?:back )?on)(?:\s+(?:(?:the|my)\s+)?(?:sound|volume|audio|it|mac|macbook|computer|pc|laptop|speakers?))?$/.test(s)) return { t: "volume.mute", muted: false };
+  if (/^(?:please\s+)?(?:mute|(?:turn\s+)?(?:the\s+)?sound off|silence)(?:\s+(?:(?:the|my)\s+)?(?:sound|volume|audio|it|everything|mac|macbook|computer|pc|laptop|speakers?))?$/.test(s)) return { t: "volume.mute", muted: true };
   m = n.match(/\bvolume\b.*?\b(?:to|at)\s+(\d{1,3})\b/) ?? n.match(/\b(?:set|make)\b.*?\bvolume\b.*?\b(\d{1,3})\b/);
   if (m && has(/\bvolume\b/)) return { t: "volume.set", level: Math.min(100, Number(m[1])) };
   if (/^(?:please\s+)?(?:turn\s+(?:the\s+)?(?:volume\s+|it\s+|sound\s+)?up|volume up|louder|raise the volume|increase the volume)$/.test(s)) return { t: "volume.step", delta: 12 };

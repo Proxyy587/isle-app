@@ -3,9 +3,10 @@ export interface Entry { area: string | null; text: string }
 export interface Group { title: string; entries: Entry[] }
 export interface Release { id: string; name: string; date: string | null; unreleased: boolean; groups: Group[] }
 
-/** Inline markdown we allow in an entry: **bold** and `code`. Everything else is plain text. */
+/** Inline markdown we allow in an entry: **bold**, `code` and links (their words only). Everything else is plain text. */
 export type Span = { t: "text" | "b" | "code"; v: string };
 export function spans(s: string): Span[] {
+  s = s.replace(/\[([^\]]+)\]\([^)\s]+\)/g, "$1");
   const out: Span[] = [];
   const re = /\*\*([^*]+)\*\*|`([^`]+)`/g;
   let last = 0, m: RegExpExecArray | null;

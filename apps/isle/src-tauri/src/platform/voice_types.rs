@@ -26,7 +26,8 @@ pub enum SpeechEvent {
     Ready { clean: bool },
     /// Everything heard so far (whole text, not a delta).
     /// `firm`: the beginning of it that will hardly change any more, in its best wording. Good enough to be typed already.
-    Partial { text: String, #[serde(skip_serializing_if = "String::is_empty")] firm: String },
+    /// `whole`: it was heard into the silence after the last word, so nothing of what was said is missing.
+    Partial { text: String, #[serde(skip_serializing_if = "String::is_empty")] firm: String, #[serde(skip_serializing_if = "std::ops::Not::not")] whole: bool },
     /// `other`: the same words as a second engine heard them, or empty.
     Final { text: String, #[serde(skip_serializing_if = "String::is_empty")] other: String },
     /// 0..1, about 20 times a second.
@@ -84,6 +85,26 @@ pub struct Spot {
     pub role: &'static str,
     pub name: String,
     pub secure: bool,
+}
+
+/// The field the cursor is in and what stands around it, for picking the copy that belongs there. Nothing of a password.
+#[derive(Serialize, Clone, Debug, Default)]
+pub struct Field {
+    pub app: String,
+    pub title: String,
+    /// The address of the page it is on, empty when it is no web page.
+    pub site: String,
+    pub role: &'static str,
+    pub name: String,
+    /// What else the app calls it: the grey words inside it, its name in the page's code.
+    pub also: String,
+    /// What is written before the cursor already.
+    pub before: String,
+    pub secure: bool,
+    /// The things nearest to it in reading order. The field itself is the one with the role "here".
+    pub near: Vec<Element>,
+    /// The text on the clipboard now: a copy made a moment ago may not be in the history yet.
+    pub clip: String,
 }
 
 /// Where something private is about to go, as the app itself tells it: this is what the person is shown before they say it.
