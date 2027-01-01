@@ -1,47 +1,81 @@
-# Isle
+<p align="center"><a href="https://www.isleapp.site"><img src="apps/web/public/assets/share/home.png" alt="hello, isle. A small island in your notch: music, meetings, timers, files and AI agents" width="820"></a></p>
 
-**Tell your notch what to do, and it does it.** Isle is a dynamic island for macOS, with Windows and Linux builds in progress. Hold Control+Option+V
-and speak: it sees the app in front, clicks, types and carries on until the job is done.
+<h1 align="center">isle</h1>
+<p align="center"><b>A small island in your notch.</b><br>Your music, meetings, timers, files and AI agents, one glance away. For the rest, just say it.</p>
 
-- "Play chess until you win" or "do today's Wordle"
+<p align="center">
+  <a href="https://github.com/wannabeOSS/isle/releases/latest"><img src="https://img.shields.io/github/v/release/wannabeOSS/isle?label=newest&color=1f8fff&style=flat-square" alt="The newest version"></a>
+  <img src="https://img.shields.io/badge/mac_%C2%B7_windows_%C2%B7_linux-0f1117?style=flat-square" alt="For Mac, Windows and Linux">
+  <img src="https://img.shields.io/badge/free-no_account-2aa35a?style=flat-square" alt="Free, with no account">
+  <a href="LICENSE"><img src="https://img.shields.io/badge/source--available-do_not_copy-f08a3c?style=flat-square" alt="Source-available: read it, do not copy it"></a>
+</p>
+
+<p align="center">
+  <a href="https://www.isleapp.site"><b>Website</b></a> &nbsp;·&nbsp;
+  <a href="https://www.isleapp.site/download/"><b>Download</b></a> &nbsp;·&nbsp;
+  <a href="https://www.isleapp.site/setup/"><b>Set it up</b></a> &nbsp;·&nbsp;
+  <a href="https://www.isleapp.site/changelog/"><b>What is new</b></a> &nbsp;·&nbsp;
+  <a href="https://www.producthunt.com/products/isle-2"><b>Product Hunt</b></a> &nbsp;·&nbsp;
+  <a href="https://buymeacoffee.com/proxyy"><b>Buy me a coffee</b></a>
+</p>
+
+## Say it, and it does it
+
+Hold Control+Option+V on a Mac and speak. Isle sees the app in front, clicks, types and carries on until the job is done.
+
+- "Play chess until you win"
 - "Email Priya that I am ten minutes late"
-- "Write a post about today's release"
 - "Ask Claude to fix the login page in my shop project"
 - "Add lyrics to my home screen and make the glow purple"
 
-It uses the model you already have (Claude Code, Codex, OpenRouter, Ollama and more), asks before it sends, pays or deletes anything, waits while you
-use the mouse, and stops when you say stop or press Esc.
+It uses the model you already have (Claude Code, Codex, OpenRouter, Ollama and more). It asks before it sends, pays or deletes anything, waits while you use the mouse, and stops when you say stop or press Esc.
 
-The rest of the time it is a smooth, customizable notch: music and lyrics, clipboard, file shelf, timer, tasks, widgets and tools on screens you build
-yourself, plus a view of your coding agents with one-press Allow / Deny for Claude Code. No account. Nothing leaves your computer until you pick a model.
+## The rest of the time
 
-## Install
+| | |
+|---|---|
+| **Music** | what is playing, with lyrics if you want them |
+| **Clipboard and shelf** | what you copied, and a place for loose files |
+| **Time** | timers, meetings, tasks and the weather |
+| **Agents** | your coding agents at a glance, with Allow and Deny for Claude Code |
+| **Your own screens** | widgets, tools and themes, arranged the way you like |
 
-macOS and Linux:
+No account. Nothing leaves your computer until you pick a model.
+
+## Get it
+
+The easy way is the [download page](https://www.isleapp.site/download/). Or with one line, on Mac and Linux:
 
 ```bash
 curl -fsSL https://www.isleapp.site/install.sh | sh
 ```
 
-Windows (PowerShell):
+On Windows, in PowerShell:
 
 ```powershell
 irm https://www.isleapp.site/install.ps1 | iex
 ```
 
-Or download an installer from [isleapp.site/download](https://isleapp.site/download/).
+Every version is also in [wannabeOSS/isle](https://github.com/wannabeOSS/isle/releases). Isle then updates itself. It is used daily on macOS; Windows and Linux are newer and less tried.
 
-Releases are built by GitHub Actions; see the [code signing policy](CODE_SIGNING.md).
+## The code
 
-## Code
+| Folder | What it is |
+|---|---|
+| [`apps/isle`](apps/isle) | the app: Tauri 2, TypeScript without a framework, and Rust |
+| [`apps/web`](apps/web) | the website: Next.js |
+| [`apps/stats`](apps/stats) | the download counter |
 
-- `apps/isle`: the app (Tauri 2, TypeScript UI, small Rust layer).
-- `apps/web`: the marketing site (Next.js static export).
+To run the app from the code you need [Bun](https://bun.sh) and [Rust](https://rustup.rs):
 
-## Credits
+```bash
+cd apps/isle && bun install && bun run tauri dev
+```
 
-The better hearing is [Parakeet Ultra](https://huggingface.co/FluidInference/parakeet-ultra-coreml): Parakeet TDT 0.6b by NVIDIA, tuned by Moondream, made ready for Apple chips by FluidInference (CC BY 4.0).
+## License: look, but do not copy
 
-The natural voice is [Pocket TTS](https://huggingface.co/kyutai/pocket-tts) by Kyutai (CC BY 4.0). Its voices come from the [VCTK corpus](https://datashare.ed.ac.uk/handle/10283/3443) (CC BY 4.0).
+Isle is **source-available, not open source**. You may use it for free, read the code, and change it for yourself on your own computer. You may **not** share, publish or sell it, or put its code, design, artwork or texts in something that other people get, for money or for free. [The full license](LICENSE) has the details, and [these parts](THIRD_PARTY.md) were made by others.
 
-Status: the macOS app is in daily testing; Windows and Linux compile in CI but have not been run by hand. Design notes and project docs are kept privately and are not part of this repository.
+Want to do something it does not allow, or seen a copy? [Tell us](https://github.com/wannabeOSS/isle/issues).
+
+<sub><a href="https://www.isleapp.site/privacy/">Privacy</a> · <a href="https://www.isleapp.site/terms/">Terms</a> · <a href="CODE_SIGNING.md">Code signing</a> · <a href="CHANGELOG.md">Changelog</a></sub>
