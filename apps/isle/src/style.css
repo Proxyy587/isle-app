@@ -108,7 +108,7 @@ html.dev #stage { outline: 1px dashed rgba(255,255,255,0.08); }
 .seg.plain { gap: 2px; }
 
 /* buttons */
-.ibtn { width: 28px; height: 28px; border-radius: 999px; display: grid; place-items: center; color: var(--ink2); transition: background .15s, color .15s, transform .12s; }
+.ibtn { width: 28px; height: 28px; padding: 0; border-radius: 999px; display: grid; place-items: center; color: var(--ink2); transition: background .15s, color .15s, transform .12s; }
 .ibtn:hover { background: var(--t2); color: var(--ink); }
 .ibtn:active { transform: scale(.92); }
 .ibtn svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; }
