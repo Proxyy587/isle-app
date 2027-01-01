@@ -10,5 +10,11 @@
         }
       ]
     }
+  ],
+  "rewrites": [
+    {
+      "source": "/assets/share/:version(\\d+)/:picture",
+      "destination": "/assets/share/:picture"
+    }
   ]
 }
