@@ -29,11 +29,14 @@ export function setCalm(until: number) { calm = until; save("calm", until); told
 /** Meetings, reminders, rules and an empty battery still come through. */
 export const speaks = (id: string, tone?: string) => !calmUntil() || tone === "warn" || /^(?:calendar|remind|rule|update)/.test(id);
 
-export async function exchange(a: Ask): Promise<string | null> {
-  const day = new Date().toDateString(), had = load<{ got: string; r: Rates } | null>("rates", null); let r = had?.r ?? null;
-  if (had?.got !== day) { const fresh = parseRates(await bridge.rates().catch(() => null)); if (fresh) { r = fresh; save("rates", { got: day, r }); } }
-  return r && convert(a, r);
+/** The rates that were fetched last, if there were any. */
+export const lastRates = (): Rates | null => load<{ r?: Rates } | null>("rates", null)?.r ?? null;
+/** Those of today: fetched once a day, and the last ones while that does not work. */
+export async function ratesToday(): Promise<Rates | null> {
+  const day = new Date().toDateString(); if (load<{ got?: string } | null>("rates", null)?.got === day) return lastRates();
+  const fresh = parseRates(await bridge.rates().catch(() => null)); if (fresh) save("rates", { got: day, r: fresh }); return fresh ?? lastRates();
 }
+export async function exchange(a: Ask): Promise<string | null> { const r = await ratesToday(); return r && convert(a, r); }
 
 const sky = (h12: boolean): string | undefined => { if (weather.sample()) return undefined; const d = weather.day(), h = weather.now(); return `It is ${degrees(d.hours[Math.floor(h) % 24]!.temp, unitNow())}° outside. ${sentence(words(d, h, h12))}`; };
 const sentence = (t: string) => { const s = t.trim(); return s ? `${s[0]!.toUpperCase()}${s.slice(1)}${/[.!?]$/.test(s) ? "" : "."}` : ""; };
