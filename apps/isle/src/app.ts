@@ -17,6 +17,7 @@ import "./widgets/core";
 import { startAgents } from "./widgets/agents/widget";
 import { startMusic } from "./shell/music";
 import { startSystem } from "./shell/system";
+import { startSubs } from "./widgets/subs/store";
 import { ASK_EVENT } from "./widgets/skipper/widget";
 import { startSongPeek } from "./shell/songpeek";
 import { startSoon } from "./shell/soon";
@@ -79,7 +80,7 @@ setScanning(settings.agentScan);
 onAgentAsk((a) => island.showAsk(a));
 onAgentAskDone((id) => island.askDone(id));
 startMusic(() => island.ctx.isOpen(), (on, text, art) => island.ctx.live("music", on, text, art));
-startSystem(island.ctx); startSongPeek(island.ctx); startSoon(island.ctx);
+startSystem(island.ctx); startSongPeek(island.ctx); startSoon(island.ctx); startSubs(island.ctx, () => island.reveal("subs"));
 startAlarm((t) => { island.ctx.alert(t); if (island.ctx.settings.chime && !embed) { if (/^Alarm/.test(t)) ring(); else void chime(0.2); } });
 addEventListener("pointerdown", hush, true); addEventListener("keydown", hush, true); // any touch answers a ringing alarm
 startTimerLive((on, text) => island.ctx.live("timer", on, text));

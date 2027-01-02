@@ -81,6 +81,7 @@ export const CATALOG: CatalogEntry[] = [
   e("notifications", "Notifications", "system", "bell", "#FF3B30", "sml", "s", "What asked for your attention"),
 
   e("rules", "Rules", "tools", "bolt", "#FF9F0A", "ml", "m", "When this happens, do that", { words: ["automation", "when", "every day", "battery", "trigger"] }),
+  e("subs", "Subscriptions", "tools", "card", "#14A3A8", "smlf", "m", "What renews, and what it costs", { page: true, width: 460, words: ["subscription", "renewal", "renew", "bills", "money", "monthly", "yearly", "payments", "netflix", "spotify", "cost"] }),
   e("generate", "Generate", "tools", "generate", "#34C759", "slf", "s", "UUID, password, time, filler", { words: ["password", "uuid", "lorem"] }),
   e("transform", "Transform", "tools", "transform", "#5856D6", "slf", "s", "Clean up what you copied", { words: ["json", "base64", "jwt"] }),
   e("colour", "Colour", "tools", "colour", "#FF2D55", "slf", "s", "Pick, copy, check contrast", { words: ["color", "picker", "hex"] }),

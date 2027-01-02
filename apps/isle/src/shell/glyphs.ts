@@ -93,6 +93,7 @@ const G = {
   sun: ["sun.max", "E706", '<circle class="b" cx="12" cy="12" r="4"/><path d="M12 3v2M12 19v2M3 12h2M19 12h2M5.6 5.6l1.4 1.4M17 17l1.4 1.4M18.4 5.6L17 7M7 17l-1.4 1.4"/>'],
   feel: ["hand.tap", "E877", '<path d="M12 3v3M12 18v3M3 12h3M18 12h3"/><circle cx="12" cy="12" r="3.2"/>'],
   message: ["bubble.left", "E8BD", '<path class="b" d="M6.4 5h11.2A2.4 2.4 0 0 1 20 7.400v6.700a2.4 2.4 0 0 1-2.400 2.400h-5.300L8 20v-3.500H6.400A2.4 2.4 0 0 1 4 14.100V7.400A2.4 2.4 0 0 1 6.400 5z"/><path d="M8.200 9.300h7.600M8.200 12.300h4.600"/>'],
+  card: ["creditcard", "E8C7", '<rect class="b" x="3.2" y="5.400" width="17.600" height="13.200" rx="3.200"/><path d="M3.400 10h17.200M7 14.600h3.400"/>'],
   info: ["info.circle", "E946", '<circle class="b" cx="12" cy="12" r="8"/><path d="M12 11v5M12 8v.1"/>'],
 } as const;
 export type GlyphName = keyof typeof G;

@@ -132,6 +132,10 @@ export interface Settings {
   calendarGlance: boolean;
   /** Minutes before an event that the notch says so. */
   calendarLead: number;
+  /** A subscription that is about to renew (widgets/subs/store.ts). */
+  subsGlance: boolean;
+  /** Days before. */
+  subsLead: number;
   /** A finished download, by name. Off until asked for: macOS asks before an app may see that folder. */
   downloadGlance: boolean;
   /** Once a morning, what the day holds, if it holds anything. */
@@ -291,6 +295,8 @@ export const DEFAULTS: Settings = {
   songGlance: false,
   calendarGlance: true,
   calendarLead: 10,
+  subsGlance: true,
+  subsLead: 1,
   downloadGlance: false,
   morningBrief: true,
   chime: true,
@@ -393,6 +399,7 @@ export function normalize(raw: unknown): Settings {
   if (!["cover", "classic"].includes(n.playerStyle)) n.playerStyle = "cover";
   if (n.lyrics !== "on") n.taskbarLyrics = false; // the strip is a lyrics view: it cannot outlive the opt-in
   n.calendarLead = clamp(n.calendarLead, 1, 60);
+  n.subsLead = Math.round(clamp(n.subsLead, 0, 14));
   n.notchW = clamp(n.notchW, -40, 60);
   n.notchH = clamp(n.notchH, -8, 16);
   if (!["off", "soft", "accent"].includes(n.outline)) n.outline = "off";

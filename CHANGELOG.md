@@ -6,6 +6,9 @@ Format: `- **Area:** what you can do now.` Use Added / Changed / Fixed. No inter
 
 ## Unreleased
 
+### Added
+- **Subscriptions:** a new widget for what you pay for. See what renews next and what it all costs a month and a year, with every coming renewal as an island on the water: the taller, the more it costs. Type “Netflix 15 dollars a month” and it is in. Works with several currencies, and the notch tells you a day before one renews, unless you turn that off. Everything stays on your computer: no account and no bank connection.
+
 ## 2.0.9 - 2027-01-01
 
 ### Added
