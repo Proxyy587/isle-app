@@ -24,6 +24,7 @@ import { OPEN_TOOL_EVENT, REMEASURE_EVENT } from "./events";
 import { micFix } from "../voice/micfix";
 import { glyph, useSystemGlyphs } from "./glyphs";
 import { esc } from "./ui";
+import { forgetStyles, pageChanged } from "./letgo";
 import { firstRow, findScreen, opensAt } from "./screens";
 import { screens } from "./screenstore";
 import { screenPage, widgetPage } from "../pages/screen";
@@ -886,7 +887,7 @@ export class Island {
   goto(id: string, animate = true, fromX = 0) {
     this.endAskOnly(); // going somewhere needs the whole island
     const page = this.all.get(id) ?? (screens.get(id) ? screenPage(id) : id.startsWith("w:") && entry(id.slice(2)) ? widgetPage(id.slice(2)) : null); if (!page || this.cur?.page.id === id) return;
-    this.dropPageHolds();
+    this.dropPageHolds(); pageChanged();
     if (animate) this.machine.settle(1600);
     const order = this.settings.pages, from = this.cur ? order.indexOf(this.cur.page.id) : -1, to = order.indexOf(id);
     const dir = to >= from ? 1 : -1;
@@ -983,7 +984,7 @@ export class Island {
   private ear() { return this.settings.surface === "glass" && this.hasBlur ? 0 : Math.min(26, 20 * this.settings.roundness); }
 
   private onState(next: IslandState, from: IslandState) {
-    this.syncBeat();
+    this.syncBeat(); forgetStyles(next !== "open");
     if (this.askOnly && next !== "open") { clearTimeout(this.askEndT); this.askEndT = setTimeout(() => this.endAskOnly(), 400) as unknown as number; }
     if (next === "open" && !this.asking) this.endAskOnly(); // opened by hand while the last question was still fading
     if (next === "open") {

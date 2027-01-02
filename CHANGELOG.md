@@ -12,6 +12,9 @@ Format: `- **Area:** what you can do now.` Use Added / Changed / Fixed. No inter
 - **Subscriptions:** a new widget for what you pay for. See what renews next and what it all costs a month and a year, with every coming renewal as an island on the water: the taller, the more it costs. Type “Netflix 15 dollars a month” and it is in. Works with several currencies, and the notch tells you a day before one renews, unless you turn that off. Everything stays on your computer: no account and no bank connection.
 - **Skipper:** say “add Netflix, 15 dollars a month”, or ask what your subscriptions cost.
 
+### Fixed
+- **Lighter:** Isle no longer uses more memory the longer you use it. Pages you have left are really gone now, and Settings opens with half the work.
+
 ## 2.0.9 - 2027-01-01
 
 ### Added
