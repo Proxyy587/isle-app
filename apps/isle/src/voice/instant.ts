@@ -11,6 +11,7 @@ import { FILLERS, numberize, words } from "./spoken";
 import { named, type Routine } from "./routines";
 import { money } from "../day/money";
 import { parseRule } from "../day/rules";
+import { dayOf, readLine } from "../widgets/subs/model";
 import { digits, eventOf, reminder } from "../day/when";
 
 export interface Known { screens: Screen[]; current: string; apps: string[]; specs: Spec[]; /** Helpers have been at work in this conversation. */ crew?: boolean; /** Something is drawn on the screen. */ ink?: boolean; /** Everything that can be pressed has a number on it now. */ numbers?: boolean; routines?: Routine[]; /** The last thing done that can simply be done once more. */ last?: Call | null; /** What was done just before this in the same request: a search then belongs to the site that was opened. */ prev?: Call | null }
@@ -195,6 +196,10 @@ function day(t: string, k: Known, now: Date): Call[] | null {
   if (/^(?:recap(?: my day)?|(?:give me )?(?:a |my )?(?:day |daily )?recap|how was my day|what did i (?:do|get done) today|wrap up my day)$/.test(s)) return one("brief", { kind: "recap" });
   if ((m = digits(said).match(/^(?:start |begin |go into )?(?:a )?(?:(\d{1,3})[ -]?min(?:ute)?s? (?:of )?)?(?:deep work|focus (?:block|session|time)|quiet time)(?: for (\d{1,3}) ?min(?:ute)?s?)?$/))) return one("deepwork", { minutes: Number(m[1] ?? m[2] ?? 50) });
   if (/^(?:stop|end|finish|cancel) (?:the |my )?(?:deep work|focus (?:block|session|time)|quiet time)$/.test(s)) return one("deepwork", { on: false });
+  // "Add Netflix, 15 dollars a month": a name, a price and how often, all in one sentence, is a subscription
+  if ((m = said.match(/^(?:add|track|log|i (?:pay|subscribed) for)\s+(?:(?:a|my|the) )?(?:(?:new )?subscription (?:to |for |called )?)?(.+?)(?:\s+(?:to|in) my subscriptions)?$/i)) && !MORE.test(said) && !/\b(?:tasks?|notes?|reminders?|calendar|list|rule)\b/i.test(said)) { const r = readLine(m[1]!, dayOf(now)) ?? readLine(digits(m[1]!), dayOf(now)); const from = r ? m[1]!.toLowerCase().indexOf(r.name.toLowerCase()) : -1, name = r && (from < 0 ? r.name : m[1]!.slice(from, from + r.name.length)).replace(/(?<=\S) subscription$/i, ""); if (r && name) return one("subs.add", { name, price: r.price, ...(r.cur ? { currency: r.cur } : {}), every: r.every, unit: r.unit, ...(r.day ? { next: r.day } : {}) }); }
+  if (/^(?:what are my subscriptions|(?:show |list |read )?(?:me )?my subscriptions|how much (?:do i (?:pay|spend) (?:for|on)|are) (?:my |all my )?subscriptions(?: cost)?(?: (?:a|per|each) (?:month|year))?|what do my subscriptions cost|(?:what|which)(?: subscription)? renews next|what s (?:my )?next (?:renewal|subscription))$/.test(s)) return one("subs.read", {});
+  if ((m = s.match(/^(?:remove|delete|drop) (?:the |my )?(.+) subscription$/))) return one("subs.drop", { name: m[1] });
   const a = money(said) ?? money(digits(said)); if (a) return one("money", { ...a });
   if ((m = said.match(/^(?:what(?:['’]?s| is)|how(?:['’]?s| is)) the weather (?:like )?in ([\p{L} .'’-]{2,40}?)(?: (?:now|today|right now))?$/iu) ?? said.match(/^weather in ([\p{L} .'’-]{2,40}?)(?: (?:now|today|right now))?$/iu)) && !/\b(?:tomorrow|tonight|week|weekend|monday|tuesday|wednesday|thursday|friday|saturday|sunday|and)\b/i.test(m[1]!)) return one("weather.in", { place: m[1]! });
   if ((m = said.match(/^(?:run|start) (?:my |the )?(?:(.{2,60}) shortcut|shortcut (?:called |named )?(.{2,60}))$/i))) return one("shortcut.run", { name: m[1] ?? m[2] });

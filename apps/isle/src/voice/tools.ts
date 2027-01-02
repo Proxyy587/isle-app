@@ -17,6 +17,8 @@ import { normalize, type Settings } from "../shell/settings";
 import { load, save } from "../shell/store";
 import { entry } from "../widgets/catalog";
 import { amount, chosen, cleaner, question, sum } from "../widgets/cleanup/store";
+import { addSaid, dropSaid, saySubs, setSubs, subs } from "../widgets/subs/store";
+import { curOf, dayText, dayOf as isoDay, everyText, money as priced, readDay, UNITS, type Unit } from "../widgets/subs/model";
 import { addPlan, byDay, type Task as Todo } from "../widgets/tasks";
 import { runIntent, type Stage as Basic } from "./actions";
 import { ruleOf } from "../day/make";
@@ -166,11 +168,11 @@ const icon = (v: unknown, name: string): GlyphName => { const g = str(v) as Glyp
 const widgetsOf = (v: unknown): string => (Array.isArray(v) ? v.map(String).join(" ") : str(v, 1000)).replace(/,/g, " ").split(/\s+/).map((x) => { const [w, s] = x.split(":"), e = w ? findWidget(w) : null; return e ? `${e.id}:${sizeOf(s) ?? e.size}` : ""; }).filter(Boolean).join(" ");
 
 // ---- undo
-interface Snap { screens: Screen[]; settings: Partial<Settings>; tasks: unknown; note: unknown }
+interface Snap { screens: Screen[]; settings: Partial<Settings>; tasks: unknown; note: unknown; subs: unknown }
 const snaps: Snap[] = [];
 const SKIP = new Set(["pages", "pagesSeen", "version"]);
 export function snapshot(st: Stage) {
-  snaps.push({ screens: list(), settings: Object.fromEntries(Object.entries(st.settings).filter(([k]) => !SKIP.has(k))) as Partial<Settings>, tasks: load("tasks", []), note: load("note", "") });
+  snaps.push({ screens: list(), settings: Object.fromEntries(Object.entries(st.settings).filter(([k]) => !SKIP.has(k))) as Partial<Settings>, tasks: load("tasks", []), note: load("note", ""), subs: subs() });
   if (snaps.length > 12) snaps.shift();
 }
 export const canUndo = () => snaps.length > 0;
@@ -181,6 +183,7 @@ function undo(st: Stage): Done {
   if (JSON.stringify(s.screens) !== JSON.stringify(list())) screens.set(s.screens);
   if (JSON.stringify(s.tasks) !== JSON.stringify(load("tasks", []))) { save("tasks", s.tasks); window.dispatchEvent(new Event("isle:tasks")); }
   if (s.note !== load("note", "")) { save("note", s.note); window.dispatchEvent(new Event("isle:note")); }
+  if (JSON.stringify(s.subs) !== JSON.stringify(subs())) setSubs(s.subs as ReturnType<typeof subs>);
   return ok("Put back", { show: st.current() });
 }
 
@@ -289,6 +292,13 @@ export const TOOLS: Record<string, Tool> = {
     if (a.on === false) { setCalm(0); timerControl.reset(); return ok("Quiet time is over"); } const n = Math.min(480, Math.max(5, Math.round(num(a.minutes) ?? 50))); timerControl.start(n * 60); setCalm(Date.now() + n * 60_000); return ok(`Quiet for ${n} minutes`);
   } },
   money: { args: '{"n":100,"from":"USD","to":"INR"}', about: "money, at today's rate", async run(a) { const q: Ask | null = money(`${num(a.n) ?? 1} ${str(a.from, 24)} in ${str(a.to, 24)}`); if (!q) return no("I have no rate for that currency"); const t = await exchange(q); return t ? ok(t, { say: t, data: t }) : no("Could not get today’s rates"); } },
+  "subs.add": { args: '{"name":"Netflix","price":15,"currency":"USD","every":1,"unit":"month","next":"2026-01-31"}', about: "a subscription they pay for; the same name changes it. unit: day, week, month or year. next: when it renews, only if they said so", edits: true, run(a) {
+    const name = cap(str(a.name, 60)), price = num(a.price), cur = str(a.currency, 12), code = cur ? curOf(cur) : null, unit = str(a.unit, 8) as Unit, every = num(a.every), t = isoDay(new Date()), day = str(a.next, 24) ? readDay(str(a.next, 24), t) : null;
+    if (!name || price === null || price < 0) return no("Which subscription, and what does it cost?"); if (cur && !code) return no("I do not know that currency"); if (str(a.next, 24) && !day) return no("On which day does it renew?");
+    const r = addSaid({ name, price, cur: code, day, ...(UNITS.includes(unit) ? { unit } : {}), ...(every && every > 0 ? { every } : {}) }); return r ? ok(`${short(r.s.name, 30)}, ${priced(r.s.price, r.s.cur)} ${everyText(r.s)}, next on ${dayText(r.s.from, t)}`, { show: "subs" }) : no("Could not keep that subscription");
+  } },
+  "subs.drop": { args: '{"name":"Netflix"}', about: "takes it off Isle's list; it does not cancel it with the company, so say that", edits: true, run(a) { const s = dropSaid(str(a.name, 60)); return s ? ok(`${short(s.name, 30)} is off the list. Cancelling it is still up to you`, { show: "subs" }) : no("No such subscription"); } },
+  "subs.read": { args: "", about: "their subscriptions, when each renews, and what they cost a month and a year", async run() { const r = await saySubs(); return r ? ok("Looked at your subscriptions", { say: r.say, data: r.data }) : ok("No subscriptions yet", { say: "There are no subscriptions in Isle yet." }); } },
   "weather.in": { args: '{"place":"Mumbai"}', about: "the weather there now", async run(a, { stage }) { const p = str(a.place, 60); if (!p) return no("Where?"); try { const t = await weatherIn(p, stage.settings.hour12); return t ? ok(t, { say: t, data: t }) : no(`I do not know where ${short(p, 30)} is`); } catch (e) { return fail(e, "Could not get the weather"); } } },
   "event.add": { args: '{"title":"Haircut","start":"2026-01-31T15:00","minutes":60}', about: "put it into their calendar. It asks them first by itself", risk: (a) => { const t = when(a.start); return str(a.title) && t ? { q: `Add “${short(str(a.title, 200), 50)}” ${dayAt(t)} to your calendar?`, yes: "Add it", no: "No" } : null; }, async run(a, { link }) {
     const t = when(a.start), title = cap(str(a.title, 200)), mins = Math.min(1440, Math.max(5, num(a.minutes) ?? 60)); if (!t || !title) return no("When is it, and what is it called?");

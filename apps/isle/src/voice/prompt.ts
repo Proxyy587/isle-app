@@ -29,6 +29,8 @@ ${lines(["clean.look", "clean.run", "clean.trash"])}
 Look first when they ask what takes the room or makes it slow, and answer with the two or three things that matter. Big files are theirs: name them, never remove them unasked. A slow computer: say which app takes the most and offer app.quit for it.` },
   day: { when: /\b(?:remind\w*|reminders?|calendar|events?|schedule|meetings?|appointment|lunch|dinner|every|whenever|when(?: my| i| the)|rules?|automat\w*|brief\w*|recap|today|deep work|focus|quiet|dollars?|euros?|rupees?|pounds?|yen|usd|eur|inr|gbp|currency|exchange|weather|shortcuts?|copied|clipboard)\b/i, text: () => `THE DAY
 ${lines(["remind", "event.add", "rule.add", "rule.drop", "brief", "deepwork", "money", "weather.in", "shortcut.run", "clipboard.list"])}` },
+  subs: { when: /\b(?:subscri\w*|renew\w*|memberships?|(?:a|per|each|every) (?:month|year)|monthly|yearly)\b/i, text: () => `SUBSCRIPTIONS
+${lines(["subs.add", "subs.drop", "subs.read"])}` },
   games: { when: /\b(?:chess|wordle|2048|games?|play(?:ing)? (?:against|till|until|with))\b/i, text: () => `GAMES
 ${lines(["chess", "slide", "wordle"])}
 chess is your player: give it the board's left, top and size in picture pixels once, then after each look only what the other side played. One chess command is a whole turn: it moves on the screen and waits for the answer. If the piece did not move, use drag. If the other side has not answered yet, watch. On chess sites play the computer or a friend, not strangers: those sites forbid help.
@@ -69,7 +71,7 @@ export function settingsFor(said: string, specs: Spec[]): string {
   const list = hit.length && !/\bsettings?\b/i.test(said) ? hit : SOME.test(said) ? specs : hit; return list.length ? `SETTINGS for set${list.length < specs.length ? ' (more: help {"on":"settings"})' : ""}\n${list.map(specLine).join("\n")}` : "";
 }
 /** The parts of TOPICS that go with this request in this app. */
-export const tips = (said: string, front = "", skip: string[] = []): string => [...Object.entries(TOPICS).filter(([n, t]) => !skip.includes(n) && (t.when.test(said) || (n !== "teach" && n !== "agents" && n !== "goals" && n !== "clean" && n !== "day" && t.when.test(front)))).map(([, t]) => t.text()), skip.includes("connections") ? "" : linkTips(said)].filter(Boolean).join("\n\n");
+export const tips = (said: string, front = "", skip: string[] = []): string => [...Object.entries(TOPICS).filter(([n, t]) => !skip.includes(n) && (t.when.test(said) || (n !== "teach" && n !== "agents" && n !== "goals" && n !== "clean" && n !== "day" && n !== "subs" && t.when.test(front)))).map(([, t]) => t.text()), skip.includes("connections") ? "" : linkTips(said)].filter(Boolean).join("\n\n");
 
 /** How to work an app nobody taught it: look, do a little, look again. */
 const JOBS = (app: boolean, helper = false) => `WORKING THE COMPUTER
@@ -94,7 +96,7 @@ ${app ? "Writing: do it in the app itself. Never open an address that already ca
 /** Only where helpers can work side by side. */
 const CREW = new Set(["swarm", "helper.tell", "helper.stop", "helper.close"]);
 /** Told with a request that needs it: at first what is on the notch, files and agents; the rest once there is a job. */
-export const early = (said: string, specs: Spec[]): string => [settingsFor(said, specs), ...["goals", "files", "clean", "agents", "day"].filter((n) => TOPICS[n]!.when.test(said)).map((n) => TOPICS[n]!.text()), linkTips(said)].filter(Boolean).join("\n\n");
+export const early = (said: string, specs: Spec[]): string => [settingsFor(said, specs), ...["goals", "files", "clean", "agents", "day", "subs"].filter((n) => TOPICS[n]!.when.test(said)).map((n) => TOPICS[n]!.text()), linkTips(said)].filter(Boolean).join("\n\n");
 /** What a job in another app is made of: told when there is one. */
 const DEEP = new Set(["focus", "wait", "fill", "click", "drag", "hover", "watch", "chess", "wordle", "press", "remember", "secret", "menu", "show", "draw", "done", "slide"]);
 
@@ -125,11 +127,11 @@ swarm sends out two to four helpers that work at the same time, each in a window
 Give each a short name, everything it has to know in "do" (it hears nothing else), and the page or app to begin with in "start". What is to be made out of all their results goes in "then". After swarm write one short sentence and stop.
 While helpers are at work, <now> lists them. What the person says then may be for one of them (helper.tell, helper.stop) or something new.
 ` : ""}
-WIDGETS (id: name, sizes; s one column, m two, l two by two, f full width)
+WIDGETS (id: name, sizes; s 1 column, m 2, l 2x2, f full width)
 ${CATALOG.map((c) => `${c.id}: ${c.name}, ${c.sizes.join("")}`).join("; ")}
-A screen is two columns wide (three when expanded) and reads left to right, top to bottom. Good screens have three to six widgets.
+A screen is two columns wide (three expanded) and reads left to right, then down. Good screens have 3 to 6 widgets.
 
-MORE COMMANDS AND NAMES come with a request that needs them: SETTINGS (the ${specs.length || "many"} keys for set: looks, opening, place, voice), FILES (make, find, read, move, open, convert files; the tools of Flick), CODING AGENTS (start one), THE DAY (reminders, rules). Not there? Ask first, alone: help {"on":"settings|files|clean|agents|goals|day"}
+MORE COMMANDS AND NAMES come with a request that needs them: SETTINGS (the ${specs.length || "many"} keys for set: looks, opening, place, voice), FILES (make, find, read, move, open, convert; the tools of Flick), CODING AGENTS (start one), THE DAY (reminders, rules). Not there? Ask first, alone: help {"on":"settings|files|clean|agents|goals|day|subs"}
 
 RULES
 - An exam, trip or deadline is never just a timer or task: help {"on":"goals"}, unless GETTING SOMEONE READY is there.
@@ -148,7 +150,7 @@ type {"text":"Thanks, that works for me."}
 const HELPS = ["app", "url", "search", "look", "press", "fill", "focus", "menu", "click", "drag", "hover", "scroll", "type", "keys", "watch", "wait", "remember", "window", "help", "file.pdf", "file.sheet", "file.write", "file.find", "file.list", "file.read", "file.open", "folder.make", "convert", "tool.find", "tool.run", "claude.start"];
 export const helps = (t: string) => HELPS.includes(t);
 /** Told when a job needs it (TOPICS), so not in the list that is read at every step. */
-const LATER = /^(?:mcp$|clean\.|file\.|folder\.|claude\.|chess$|slide$|wordle$|show$|draw$|remind$|event\.add$|rule\.|brief$|deepwork$|money$|convert$|tool\.|weather\.in$|shortcut\.|clipboard\.list$)/;
+const LATER = /^(?:mcp$|clean\.|file\.|folder\.|claude\.|chess$|slide$|wordle$|show$|draw$|remind$|event\.add$|rule\.|brief$|deepwork$|money$|convert$|tool\.|weather\.in$|subs\.|shortcut\.|clipboard\.list$)/;
 /** What one of several helpers is told. The same for all of them, so that it is read once; its own task comes with the first message. */
 export const helperSystem = (app: boolean): string => `You are one of several helpers of Isle, an assistant that lives in the notch of the person's screen. You work at the same time as the others, each of you in a window of your own. You see and touch only yours: the first app or url you open becomes it, and later addresses open in it too. Do your own task and leave the rest to the others.
 
